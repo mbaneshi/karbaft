@@ -338,6 +338,12 @@ fn resolve_refs(builders: &mut [&mut ModuleBuilder]) -> anyhow::Result<()> {
             }
         }
     }
+    for def in builders.iter().flat_map(|b| &b.entities) {
+        // Nothing may stand in the way of an account's erasure.
+        if def.customer.is_some() && !(def.referenced_by.is_empty() && def.held_by().is_empty()) {
+            bail!("{}: a customer's record may not be held", def.type_);
+        }
+    }
     Ok(())
 }
 

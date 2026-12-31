@@ -17,6 +17,7 @@
 
 use crate::clock::to_db;
 use crate::ctx::Ctx;
+use crate::entity::EntityDef;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
 use crate::otp::{Judged, new_code};
@@ -26,6 +27,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::sync::Arc;
 
 /// A sign-in code is valid this long after it is sent.
 pub const CODE_TTL_SECS: i64 = 180;
@@ -400,6 +402,7 @@ pub async fn count(pool: &SqlitePool) -> anyhow::Result<i64> {
 /// request). Records `end_user.exported` (audit on export, no values).
 pub async fn export(
     pool: &SqlitePool,
+    defs: &[Arc<EntityDef>],
     subject_id: &str,
     now: DateTime<Utc>,
 ) -> anyhow::Result<Option<Value>> {
@@ -420,6 +423,7 @@ pub async fn export(
     .bind(to_db(now))
     .fetch_all(&mut *tx)
     .await?;
+    let records = crate::entity::export_in(&mut tx, defs, subject_id).await?;
     // Takes the write lock before the event (eventlog::append's rule).
     sqlx::query("UPDATE end_user SET last_seen_at = last_seen_at WHERE id = ?")
         .bind(subject_id)
@@ -444,6 +448,7 @@ pub async fn export(
             .into_iter()
             .map(|(created_at, expires_at)| json!({"created_at": created_at, "expires_at": expires_at}))
             .collect::<Vec<_>>(),
+        "records": records,
         "exported_at": to_db(now),
     })))
 }
@@ -452,10 +457,12 @@ pub async fn export(
 /// phone, with one `end_user.<event>` (`erased` on request, `purged` by
 /// retention) naming the subject only. False when there was no account.
 ///
-/// Rows other capabilities keep under this subject are theirs to remove;
-/// they can follow `end_user.erased` / `end_user.purged` in the event log.
+/// Records of a type with [`crate::entity::Customer`] go in the same
+/// transaction (`defs` names them). Other rows kept under this subject are
+/// their capability's to remove, by these two events.
 pub async fn erase(
     pool: &SqlitePool,
+    defs: &[Arc<EntityDef>],
     subject_id: &str,
     by: &Actor,
     now: DateTime<Utc>,
@@ -470,6 +477,8 @@ pub async fn erase(
     let Some(phone) = phone else {
         return Ok(false);
     };
+    let records = ctx(by, now, cause);
+    crate::entity::erase_in(&mut tx, &records, defs, subject_id, event_name).await?;
     sqlx::query("DELETE FROM end_user_code WHERE phone = ?")
         .bind(&phone)
         .execute(&mut *tx)
@@ -493,11 +502,19 @@ pub struct Swept {
     pub accounts: u64,
     pub sessions: u64,
     pub codes: u64,
+    /// Records of an erased account that were still there.
+    pub records: u64,
+    /// Records whose account is missing and never was erased: kept.
+    pub unowned: u64,
 }
 
 /// Retention (H0-4): expired codes and sessions go, and accounts with no
 /// sign-in for [`INACTIVE_DAYS`] and no stored file are erased (`end_user.purged`).
-pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swept> {
+pub async fn sweep(
+    pool: &SqlitePool,
+    defs: &[Arc<EntityDef>],
+    now: DateTime<Utc>,
+) -> anyhow::Result<Swept> {
     let mut out = Swept {
         codes: sqlx::query("DELETE FROM end_user_code WHERE expires_at <= ?")
             .bind(to_db(now))
@@ -509,16 +526,22 @@ pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swep
             .execute(pool)
             .await?
             .rows_affected(),
-        accounts: 0,
+        ..Swept::default()
     };
+    (out.records, out.unowned) = sweep_records(pool, defs, now).await?;
     let stale: Vec<String> =
         sqlx::query_scalar("SELECT id FROM end_user WHERE last_seen_at < ? AND id NOT IN (SELECT subject_id FROM storage_object WHERE state = 'ready') ORDER BY id")
             .bind(to_db(now - Duration::days(INACTIVE_DAYS)))
             .fetch_all(pool)
             .await?;
     for id in stale {
+        // An open matter waits for its own retention, then the account goes.
+        if crate::entity::holds(pool, defs, &id).await? {
+            continue;
+        }
         if erase(
             pool,
+            defs,
             &id,
             &Actor::system(),
             now,
@@ -533,6 +556,44 @@ pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swep
     Ok(out)
 }
 
+/// The daily safety net: the records of an account the log says was erased go
+/// (their module was not in the build that day). One whose account is missing
+/// with no such line stays, and is counted so that somebody sees it: a site
+/// restored or moved without its accounts keeps its records.
+async fn sweep_records(
+    pool: &SqlitePool,
+    defs: &[Arc<EntityDef>],
+    now: DateTime<Utc>,
+) -> anyhow::Result<(u64, u64)> {
+    let (mut gone, mut unowned) = (0, 0);
+    let by = ctx(&Actor::system(), now, Some("retention"));
+    for def in defs {
+        for (subject, n, erased) in crate::entity::missing(pool, def).await? {
+            if !erased {
+                unowned += n.unsigned_abs();
+                continue;
+            }
+            let mut tx = crate::db::begin_write_in(pool).await?;
+            let one = std::slice::from_ref(def);
+            crate::entity::erase_in(&mut tx, &by, one, &subject, "end_user.purged").await?;
+            tx.commit().await?;
+            gone += n.unsigned_abs();
+        }
+    }
+    Ok((gone, unowned))
+}
+
+/// The context of what the kernel does to an account and its records.
+fn ctx(by: &Actor, now: DateTime<Utc>, cause: Option<&str>) -> Ctx {
+    Ctx {
+        lang: None,
+        actor: by.clone(),
+        clock: Arc::new(crate::clock::FixedClock(now)),
+        ids: Arc::new(crate::ids::UuidV7),
+        cause: cause.map(str::to_owned),
+    }
+}
+
 async fn event(
     tx: &mut SqliteConnection,
     by: &Actor,
@@ -541,16 +602,9 @@ async fn event(
     subject_id: &str,
     name: &str,
 ) -> anyhow::Result<()> {
-    let ctx = Ctx {
-        lang: None,
-        actor: by.clone(),
-        clock: std::sync::Arc::new(crate::clock::FixedClock(now)),
-        ids: std::sync::Arc::new(crate::ids::UuidV7),
-        cause: cause.map(str::to_owned),
-    };
     eventlog::append(
         tx,
-        &ctx,
+        &ctx(by, now, cause),
         None,
         NewEvent {
             entity_type: ENTITY_TYPE,

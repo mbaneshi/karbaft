@@ -1,0 +1,341 @@
+//! `Entity::CUSTOMER`: a record that belongs to a signed-in customer goes
+//! with their account, is exported with it, and only its module writes the
+//! customer's id.
+
+use chrono::{DateTime, Duration, Utc};
+use karb_core::auth::Actor;
+use karb_core::command::{Autonomy, Command, CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
+use karb_core::module_db::Db;
+use karb_core::sdk::{Customer, Entity};
+use karb_core::{db, end_user, policy::RolePolicy, settings::Registry};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use std::sync::{Arc, Mutex};
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Matter {
+    title: String,
+    inner: Option<String>,
+    subject_id: Option<String>,
+}
+
+impl Entity for Matter {
+    const TYPE: &'static str = "matter";
+    const LABEL: &'static str = "درخواست";
+    const LABEL_PLURAL: &'static str = "درخواست‌ها";
+    const TITLE_FIELD: &'static str = "title";
+    const CUSTOMER: Option<Customer> = Some(Customer::GoesWith {
+        field: "subject_id",
+        gives: &["title"],
+    });
+}
+
+struct Hand;
+
+#[async_trait::async_trait]
+impl Command for Hand {
+    const NAME: &'static str = "rec.nothing";
+    const DESCRIPTION: &'static str = "Nothing.";
+    const PERMISSION: &'static str = "rec:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, _: &Ctx, _: Value) -> Result<Value, CommandError> {
+        Ok(Value::Null)
+    }
+}
+
+const MANIFEST: &str = "id = \"rec\"\nversion = \"0.1.0\"\nlabel = \"rec\"\nkernel = \">=0.1\"\n";
+
+struct Rec(Arc<Mutex<Option<Db>>>);
+
+impl Module for Rec {
+    fn manifest(&self) -> &'static str {
+        MANIFEST
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Matter>();
+        let out = self.0.clone();
+        m.command_with(move |db| {
+            *out.lock().unwrap() = Some(db);
+            Hand
+        });
+    }
+}
+
+struct Site {
+    _dir: tempfile::TempDir,
+    pool: SqlitePool,
+    registry: ModuleRegistry,
+    commands: Commands,
+    db: Db,
+}
+
+async fn build(
+    module: Box<dyn Module>,
+) -> anyhow::Result<(ModuleRegistry, Commands, SqlitePool, tempfile::TempDir)> {
+    let dir = tempfile::tempdir()?;
+    let pool = db::open(dir.path()).await?;
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let registry = ModuleRegistry::build(
+        vec![],
+        vec![module],
+        pool.clone(),
+        &mut Registry::new(),
+        &mut commands,
+        &Capabilities::default(),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
+        Default::default(),
+    )
+    .await?;
+    Ok((registry, commands, pool, dir))
+}
+
+async fn site() -> Site {
+    let out = Arc::new(Mutex::new(None));
+    let (registry, commands, pool, dir) = build(Box::new(Rec(out.clone()))).await.unwrap();
+    let db = out.lock().unwrap().take().unwrap();
+    Site {
+        _dir: dir,
+        pool,
+        registry,
+        commands,
+        db,
+    }
+}
+
+fn owner() -> Ctx {
+    Ctx::system(Actor::system())
+}
+
+/// A person with every right, for the commands of the registry.
+async fn admin(pool: &SqlitePool) -> Ctx {
+    let secret = uuid::Uuid::now_v7().to_string();
+    let user = karb_core::auth::create_user(pool, "owner", &secret, "admin").await;
+    Ctx::system(user.unwrap())
+}
+
+async fn sign_in(pool: &SqlitePool, phone: &str, at: DateTime<Utc>) -> String {
+    let issued = end_user::issue_code(pool, phone, at).await.unwrap();
+    end_user::verify_code(pool, phone, &issued.code, at, &karb_core::ids::UuidV7)
+        .await
+        .unwrap()
+        .subject_id
+}
+
+/// As the module's own command writes one.
+async fn write(s: &Site, title: &str, subject: Option<&str>) -> String {
+    let mut tx = s.db.write("rec.fill").await.unwrap();
+    let data = json!({"title": title, "inner": "staff only", "subject_id": subject});
+    let (id, _) = tx.create(&owner(), "matter", data).await.unwrap();
+    tx.commit().await.unwrap();
+    id
+}
+
+async fn titles(pool: &SqlitePool) -> Vec<String> {
+    sqlx::query_scalar("SELECT json_extract(data, '$.title') FROM rec_matter ORDER BY 1")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+async fn erase(s: &Site, id: &str) -> anyhow::Result<bool> {
+    let defs = s.registry.customer_entities();
+    let by = Actor::system();
+    end_user::erase(&s.pool, &defs, id, &by, Utc::now(), None, "end_user.erased").await
+}
+
+#[tokio::test]
+async fn an_account_takes_its_records_and_nobody_elses() {
+    let s = site().await;
+    let one = sign_in(&s.pool, "09120000001", Utc::now()).await;
+    let two = sign_in(&s.pool, "09120000002", Utc::now()).await;
+    write(&s, "a", Some(&one)).await;
+    write(&s, "b", Some(&two)).await;
+    write(&s, "phoned", None).await;
+    let defs = s.registry.customer_entities();
+    let out = end_user::export(&s.pool, &defs, &one, Utc::now())
+        .await
+        .unwrap()
+        .unwrap();
+    let rows = out["records"]["matter"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    let mut keys: Vec<&String> = rows[0].as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["created_at", "title", "updated_at"]);
+    // Switched off, the module's records still go.
+    let off = json!({"module": "rec", "enabled": false});
+    s.commands
+        .run(&admin(&s.pool).await, "modules.set_enabled", off)
+        .await
+        .unwrap();
+    assert!(erase(&s, &one).await.unwrap());
+    assert_eq!(titles(&s.pool).await, ["b", "phoned"]);
+    let deleted: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'matter.deleted'")
+            .fetch_one(&s.pool)
+            .await
+            .unwrap();
+    assert_eq!(deleted, 1);
+}
+
+#[tokio::test]
+async fn a_failure_half_way_keeps_the_account_and_every_record() {
+    let s = site().await;
+    let one = sign_in(&s.pool, "09120000001", Utc::now()).await;
+    write(&s, "a", Some(&one)).await;
+    write(&s, "b", Some(&one)).await;
+    sqlx::query(
+        "CREATE TRIGGER stop BEFORE DELETE ON rec_matter
+         WHEN json_extract(old.data, '$.title') = 'b' BEGIN SELECT RAISE(ABORT, 'stop'); END",
+    )
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    assert!(erase(&s, &one).await.is_err());
+    assert_eq!(titles(&s.pool).await, ["a", "b"]);
+    assert_eq!(end_user::count(&s.pool).await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn the_daily_pass_needs_the_log_to_say_the_account_was_erased() {
+    let s = site().await;
+    let one = sign_in(&s.pool, "09120000001", Utc::now()).await;
+    write(&s, "left behind", Some(&one)).await;
+    write(&s, "unknown", Some("nobody-the-log-knows")).await;
+    write(&s, "phoned", None).await;
+    // Erased while the module was not in the build.
+    let by = Actor::system();
+    end_user::erase(&s.pool, &[], &one, &by, Utc::now(), None, "end_user.erased")
+        .await
+        .unwrap();
+    let defs = s.registry.customer_entities();
+    let swept = end_user::sweep(&s.pool, &defs, Utc::now()).await.unwrap();
+    assert_eq!((swept.records, swept.unowned), (1, 1));
+    assert_eq!(titles(&s.pool).await, ["phoned", "unknown"]);
+}
+
+#[tokio::test]
+async fn a_dormant_account_waits_while_it_holds_a_record() {
+    let s = site().await;
+    let long_ago = Utc::now() - Duration::days(end_user::INACTIVE_DAYS + 5);
+    let one = sign_in(&s.pool, "09120000001", long_ago).await;
+    sign_in(&s.pool, "09120000002", long_ago).await;
+    write(&s, "open", Some(&one)).await;
+    let defs = s.registry.customer_entities();
+    let swept = end_user::sweep(&s.pool, &defs, Utc::now()).await.unwrap();
+    assert_eq!(swept.accounts, 1);
+    assert_eq!(titles(&s.pool).await, ["open"]);
+}
+
+#[tokio::test]
+async fn only_the_module_writes_the_customers_id() {
+    let s = site().await;
+    let person = admin(&s.pool).await;
+    let run = async |name: &str, input: Value| s.commands.run(&person, name, input).await;
+    let data = json!({"title": "typed", "subject_id": "somebody"});
+    let refused = run("matter.create", json!({ "data": data })).await;
+    assert!(
+        matches!(refused, Err(CommandError::Invalid(_))),
+        "{refused:?}"
+    );
+    let id = write(&s, "theirs", Some("somebody")).await;
+    let other = json!({"title": "theirs", "subject_id": "another"});
+    let refused = run(
+        "matter.update",
+        json!({"id": id, "version": 1, "data": other}),
+    )
+    .await;
+    assert!(
+        matches!(refused, Err(CommandError::Invalid(_))),
+        "{refused:?}"
+    );
+    // A form that leaves the field out, or empty, does not part the two.
+    for (version, data) in [
+        (1, json!({"title": "x"})),
+        (2, json!({"title": "y", "subject_id": ""})),
+    ] {
+        let input = json!({"id": id, "version": version, "data": data});
+        run("matter.update", input).await.unwrap();
+    }
+    let kept: String =
+        sqlx::query_scalar("SELECT json_extract(data, '$.subject_id') FROM rec_matter")
+            .fetch_one(&s.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, "somebody");
+}
+
+macro_rules! bad {
+    ($name:ident, $gives:expr, $intake:expr, $field:expr) => {
+        #[derive(Serialize, Deserialize, JsonSchema)]
+        struct $name {
+            title: String,
+            who: Option<String>,
+        }
+        impl Entity for $name {
+            const TYPE: &'static str = "bad";
+            const LABEL: &'static str = "بد";
+            const LABEL_PLURAL: &'static str = "بدها";
+            const TITLE_FIELD: &'static str = "title";
+            const INTAKE_FIELDS: &'static [&'static str] = $intake;
+            const CUSTOMER: Option<Customer> = Some(Customer::GoesWith {
+                field: $field,
+                gives: $gives,
+            });
+        }
+    };
+}
+bad!(GivesNothing, &[], &[], "who");
+bad!(GivesUnknown, &["nope"], &[], "who");
+bad!(NoSuchField, &["title"], &[], "nope");
+bad!(FromAForm, &["title"], &["who"], "who");
+
+#[test]
+fn a_declaration_that_does_not_fit_stops_the_start() {
+    use karb_core::entity::EntityDef;
+    for of in [
+        EntityDef::of::<GivesNothing> as fn(&str) -> EntityDef,
+        EntityDef::of::<GivesUnknown>,
+        EntityDef::of::<NoSuchField>,
+        EntityDef::of::<FromAForm>,
+    ] {
+        assert!(std::panic::catch_unwind(|| of("rec")).is_err());
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Note {
+    #[schemars(extend("x-ref" = "matter"))]
+    matter: String,
+}
+
+impl Entity for Note {
+    const TYPE: &'static str = "note";
+    const LABEL: &'static str = "یادداشت";
+    const LABEL_PLURAL: &'static str = "یادداشت‌ها";
+    const TITLE_FIELD: &'static str = "matter";
+}
+
+struct Held;
+
+impl Module for Held {
+    fn manifest(&self) -> &'static str {
+        MANIFEST
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Matter>();
+        m.entity::<Note>();
+    }
+}
+
+#[tokio::test]
+async fn a_record_another_type_points_at_stops_the_start() {
+    let refused = build(Box::new(Held)).await.map(|_| ()).unwrap_err();
+    assert!(refused.to_string().contains("may not be held"), "{refused}");
+}

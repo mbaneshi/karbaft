@@ -770,12 +770,19 @@ impl ModuleRegistry {
             .collect()
     }
 
-    /// Every entity with a retention rule, enabled or not: a disabled
+    /// Every customer's record type, enabled or not: an account takes its
+    /// records with it even while their module is off.
+    pub fn customer_entities(&self) -> Vec<Arc<EntityDef>> {
+        let all = self.parts().flat_map(|m| m.entities.iter());
+        all.filter(|d| d.customer.is_some()).cloned().collect()
+    }
+
+    /// Every entity the daily sweep reads, enabled or not: a disabled
     /// module's personal data still ages out (H0-4).
     pub fn retained_entities(&self) -> Vec<Arc<EntityDef>> {
         self.parts()
             .flat_map(|m| m.entities.iter())
-            .filter(|d| d.retention_days.is_some())
+            .filter(|d| d.retention_days.is_some() || d.customer.is_some())
             .cloned()
             .collect()
     }

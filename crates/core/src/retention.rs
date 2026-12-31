@@ -159,7 +159,7 @@ pub async fn sweep(
     .rows_affected();
 
     report.inbound = crate::inbound::sweep(pool, now).await?;
-    report.end_users = crate::end_user::sweep(pool, now).await?;
+    report.end_users = crate::end_user::sweep(pool, defs, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;
     report.user_codes = crate::phone_signin::sweep(pool, now).await?;
     let mut tx = crate::db::begin_write_in(pool).await?;
