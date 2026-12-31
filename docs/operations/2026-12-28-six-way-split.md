@@ -8,13 +8,13 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: MERGE #1592 FROM 14:42 UTC (18:12 Tehran) ON. It is whole; batch 6 above it is red and needs a new head
+> ## `1`: NOW. MERGE #1592 (14:42 UTC, 18:12 Tehran). It is whole; all 22 parts of batch 6's red head are in, nothing runs
 >
 > ```bash
 > scripts/ci-merge 1592 039dbfc3965e2d78e6b807d4ca68cfb213b8ece7
 > ```
 >
-> Nothing to accept. A few minutes from now, so that the machines have begun the last piece of the red head.
+> Nothing to accept.
 >
 > ## `13`: batch 6 (#1593, f0a06ed23) is RED by its own new test, no fault of the program (14:35 UTC, tests-a-d)
 >
@@ -26,7 +26,7 @@
 > | `mcp_key_used.key_id` | missing (a table of #1590) | where it comes from; as with the other keys' tables most likely `kernel` |
 > | `mcp_key_used.at` | missing | the same |
 >
-> *From reading, not run.* The last two are for its maker to say, not to guess: that is what the test is for. New head on the `dev` with #1592. The queue runs the other parts on; a second fault comes here. **It is a fifth list that `join-current` does not know, and not in your server run either (it stands in `crates/modules/all`): `cargo test -p karb-modules` whole before the push, a minute.**
+> *From reading, not run.* The last two are for its maker to say, not to guess: that is what the test is for. New head on the `dev` with #1592. **No second fault: 21 of 22 green, only this one test is red (14:42 UTC).** **It is a fifth list that `join-current` does not know, and not in your server run either (it stands in `crates/modules/all`): `cargo test -p karb-modules` whole before the push, a minute.**
 >
 > ## Two stacked: settings with the product's page (#1592), batch 6 (#1593) on it. `1`: merge NEITHER before both say whole
 >
