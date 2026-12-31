@@ -2,31 +2,34 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 19:35 Tehran. `dev` is `63894ae23`: v0.18.59 (tagged on `7dda0aa75`) and the rent pages' notice.
+Written 31 December 2026, 20:34 Tehran. `dev` is `11272c829`: v0.18.59, the rent pages' notice and the first repairs (#1611).
 
 ## The stack, bottom first
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1611 `train/fix-1` | the repairs of v0.18.60, first head: a booking made once, the last choice stands, a write runs to its end, a failing handler answers, the clean-up of old records is fast | `25eb52a94`, `4d393f0c` | F, F2, G | nobody yet, 15 gets it | whole run, by use |
+| #1615 `train/fix-2` | repairs, second head: a notice goes to each client once, the query box writes joins with `ON`, one test | `eda4f4eb1`, `3a0f9db6` | F, and mcp for the query box | mcp: holds; 15 on the notice | whole run, 15 |
+| #1616 `train/fix-3` | signing in, alone: one password gate, and a proof for a new sign-in phone | `a25101ca2`, `97b95edb` | F2, F | 15, not yet | whole run, 15 |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
 ## Behind it, each a head on the one before
 
-1. **`train/fix-2`**, the second head of the repairs; session 5 names its parts. Joined so far, not pushed: #1598, #1605, #1610.
-2. **The brand** (`c20956cf1`) with the preview's test (`f62470dea`) and `claude/public-cut` (`7250eb56f`), for v0.18.61; batch 8 in it if it is final. All three are joined by 13, not pushed.
-3. **The plan pages** (`59d4cb647`), alone: a signed-in customer is in them. Joined with `claude/mcp-3` they need `Who::MaybeMember(_)` in `staffs()`.
-4. The assistant's steps 1 to 3, crm's hooks.
-5. For v0.18.61, behind the repairs, each when its maker has brought it onto `dev`. The founder's yes to each: 31 December 2026, 19:40, in session 5 (as told by session 5; the pull request says so too): `claude/reads-by-ctx`; `claude/mismatch-replay` (`c84ec6add`), alone, beside money; `claude/mcp-2` (`51e975dc6`); `m.step`, after which the list of ways to register is closed again.
-- `claude/karb-sheet` without its line in `scripts/boundary-check`; that line comes with `train/checks`.
+1. **`train/fix-4`**: three slow reads made fast (#1607), when its maker says final. The last of the repairs.
+2. **The pure moves**, `train/moves-1`, by the steward: the brand, `claude/public-cut`, `claude/karb-sheet`, `claude/page-leaves`, the preview's test, `claude/agent-row-3`.
+3. cell-spec's lighter pages, when final.
+4. **Batch 8** (`claude/batch-8-w3` `7cf0e2d1d`): joined by 13 on #1616, not pushed.
+5. **The plan pages** (`59d4cb647`), alone. Joined with `claude/mcp-3` they need `Who::MaybeMember(_)` in `staffs()`.
+6. Batch 9; signing in again, alone; `claude/mismatch-replay`, alone, beside money; `claude/mcp-3` with `claude/mcp-2`; `claude/reads-by-ctx`; `m.step` with #1613. The founder's yes to the last ones: 31 December 2026, 19:40, in session 5, as told by session 5.
+
+Who joins: 13 what changes behaviour, the steward the pure moves. At most three heads wait, over both.
 - **Waits, a draft:** the visit reports, the sales numbers and `/usage` (#1604), for the same reason as the next line; they have no switch.
 - **Waits, a draft:** the five pages as whole pieces (#1594), until a page from a document loads less (the founder's word, 31 December).
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` (left out of the pieces on purpose, a file under `.github` closes the gate: theme, markdown, views, `/crates/pages/  @mbaneshi`) and a call of `scripts/test-by-use`.
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `25eb52a94`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `a25101ca2`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
