@@ -1055,7 +1055,7 @@ async fn a_packs_phone_menu_is_for_a_new_site_only() {
     let d = language_pack("fa", "one");
     let plain = pack::load(d.path().to_str().unwrap()).unwrap();
     let mut folded = plain.clone();
-    let phone = karb_server::phone_ui::PhoneSettings {
+    let phone = karb_pages::settings::phone::PhoneSettings {
         fold_menu: true,
         ..Default::default()
     };

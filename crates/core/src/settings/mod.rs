@@ -3,7 +3,6 @@
 
 pub mod commands;
 pub mod languages;
-pub mod site;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -371,6 +370,22 @@ impl SettingsStore {
             registry,
             bus,
         }
+    }
+
+    /// The default of a registered group, as stored JSON.
+    pub(crate) fn default_of(&self, group: &str) -> Option<Value> {
+        self.registry.entry(group).map(|e| e.default.clone())
+    }
+
+    /// What `value` breaks of a registered group's schema, one line each.
+    pub(crate) fn schema_problems(&self, group: &str, value: &Value) -> Vec<String> {
+        let Some(e) = self.registry.entry(group) else {
+            return Vec::new();
+        };
+        crate::validate::schema_errors(&e.validator, value)
+            .into_iter()
+            .map(|(p, _, m)| format!("{p}: {m}"))
+            .collect()
     }
 
     /// [`base_lang_in`] on a pooled connection.
