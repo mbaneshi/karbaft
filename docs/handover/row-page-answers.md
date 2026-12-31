@@ -68,7 +68,10 @@ On batch 8 (`claude/batch-8-w3` `e58b1210e`), over everything above. For F, F2, 
 **For F to read:**
 1. `site.block`: a named read: does the published page `slug` hold the block `block` of type `type`, pieces opened. It gives the block's id and nothing else.
 2. `req.lang()` is `Option<Lang>`: the second language the page was asked for in; `None` is the site's own, `site().lang`.
-3. An address with `{booking}`, like one that runs a command, is a step of something begun: open while the module is off, not counted as a visit, not held back while the owner has not filled the module. As before.
+3. `Address::begun()`: the address itself says that it is a step of something
+   begun; one that runs a command is. Such a page is open while the module is
+   off, not counted as a visit, not held back while the owner has not filled
+   the module. As before. (It was the word `{booking}` in the path; F asked.)
 4. Where a form's command is off, its page is a 404: the cancel page says "booking is closed" for a good link too, as before.
 5. `portuguese::zone` moved from the words library into the kernel's `portuguese`, which the sdk gives already; the library passes it on.
 
