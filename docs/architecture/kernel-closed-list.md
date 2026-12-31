@@ -54,6 +54,7 @@ No row is promised until somebody has read its code whole.
 | `tx.run(ctx, name, input)`: a piece of another module's work inside this transaction, which its owner opened for it and this module's manifest asks; the owner's code writes the owner's tables, nobody else does | Booking, Channels, Leads (all ask CRM) | after CRM's own writes |
 | `read.inbox(..)`, by the address's request or a command's ctx | Notices, Agent | with its row |
 | `Who::Staff`: anyone of the staff who is signed in, where each part's right is checked by the kernel further in; its addresses are named in a test | Notices | with its row |
+| `NamedRead.mine(label, right)`: a screen that shows a person their own rows only; no module may ask it. Its load says whose by `read.me()` (the person's id and the time), and one that never asked is an error | MCP, a person's own account | with MCP's page |
 | `NamedRead.of::<T>()`: a part's fields and how each is shown, taken from a Rust type | dashboard pages that show sums and counts | with the first page |
 | `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
 | `db.files()`: `keep`, `read` with a cap, `take_back`; the site's own files, the right to files checked by the kernel | Studio, Packs, Agent | now: Studio's turn |

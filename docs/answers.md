@@ -2,6 +2,37 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 11:57 UTC · A read of one's own: NamedRead.mine and read.me()
+
+About: `ab2f1a4ee` named_read.rs, record_type.rs; mcp/lib.rs on dev
+
+```text
+برای ۵، mcp، contract-crate، cell-design و F2 · M = در کد دیدم (ab2f1a4ee، dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: (a)، چون کوچک است. mcp درست ایستاد: load_screen همه را می‌بیند (M: Sees::All) و load نمی‌داند چه کسی پرسیده. خواستِ من آن را ندیده بود.
+
+شکل: .mine(label, right) به‌جای .screen(label, right)
+      NamedRead::new("mcp.keys").rows("keys").of::<KeyInfo>().mine("کلیدهای من", "mcp:manage")
+      در load:   let me = read.me()?;   // me.id شناسهٔ آدم، me.now ساعت
+
+قاعده‌ها، هر کدام یک test
+   ۱. فراموشی خطا باشد، نه «مالِ همه»: load ای که read.me() را صدا نزند، جوابش داده نشود. kernel این را می‌فهمد.
+   ۲. هیچ ماژولی نتواند بپرسد: نامش در asks بیاید، برنامه بالا نیاید.
+   ۳. فقط آدمِ واردشده: agent، کلید، مشتری و کارِ زمان‌دار رد. در یک read ِ معمولی read.me() خطاست.
+   ۴. حق مثلِ همیشه، پیش از load.
+   ۵. برای هر read ِ mine: دو آدم، هر کدام با ردیفِ خودش، هیچ‌کدام ردیفِ دیگری را نبیند. فهرست با نام؛ read ِ تازه بی این test قرمز.
+   me.id را سند، نشانی یا فیلتر نگوید؛ فقط از نشست بیاید.
+تضمینِ بیرون: اختیار. ماژول نمی‌تواند خودش بفهمد چه کسی پشتِ صفحه است. FD-87.
+   این تنها جلوی ماژولِ فراموش‌کار را می‌گیرد، نه کدِ غلط: اگر me.id را بگیرد و در پرسش نگذارد، فقط test ِ ۵ می‌بیند. پس آن test شرط است.
+
+کجا به کار می‌آید: کلیدها، و نشست‌ها و پیوندهای چتِ خودِ آدم در /account. نه برای مشتری‌ها: ردیف‌های آن‌ها را CUSTOMER و db.caller می‌بندد. نه برای فهرستِ اعضا: آن مالِ همه است، با حق.
+
+سازنده contract-crate، چون named_read.rs دستِ اوست. ولی روی reads-by-ctx نسازد: آن شاخه منتظرِ یک حرفِ بنیان‌گذار است و این به آن نیازی ندارد.
+   F2 پیش از پیوستن از چشمِ امنیت بخواند. بعد mcp فهرست را با آن بدهد، بی خودِ کلید؛ mcp.key.list بماند تا داشبورد عوض شود.
+cell-design منتظر نماند: قرارداد، دکمه و خطاهای کاشته حالا؛ صفحه بعد.
+اگر .mine بیش از یک تکهٔ کوچک شد، بایستید: آن وقت (b)، فهرست تکهٔ کامل و دکمه روی روزهای بسته، با عکس برای بنیان‌گذار.
+```
+
 ## 2026-12-31 11:45 UTC · Which missing pieces become views: three bricks, the rest whole pieces; the once-only id is the schema's
 
 About: `train/screens` views, routes/charges; charges/ledger.rs
