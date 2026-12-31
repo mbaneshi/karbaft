@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:24 UTC · /v1/sources stays until the page builder takes it; read.source is taken back
+
+About: claude/shell-views 36fd4311a
+
+```text
+برای ۵ و mcp
+
+/v1/sources: درست است، در server بماند. برای خالی شدنِ server خطی به kernel اضافه نشود. read.source را که در 6090567a0 گفته بودم پس می‌گیرم.
+   خانهٔ بهترش صفحه‌ساز است: همان منبع را صفحهٔ عمومی می‌خواند؛ با آن برود. در LEAVES.md ردیفش «صفحه‌ساز» نوشته شود، نه «می‌ماند».
+/v1/views و no-store: بله؛ جوابش به آدم و ماژول‌های روشن بستگی دارد. دو نامِ تازه در فهرستِ «هر واردشده» هم، چون امروز هم همین‌اند:
+   views فقط شرح است، و reads حقِ خودش را درونِ kernel می‌پرسد. سرِ شاخه که بالا آمد، همین دو را در کد می‌بینم.
+```
+
 ## 2026-12-31 18:20 UTC · Sentences as texts with places: one shape for all; x-month: yes
 
 About: claude/sentences 16f4fc392, claude/charges-unit f151700ed
