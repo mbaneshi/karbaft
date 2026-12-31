@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 09:49 UTC · A switched-off module's address: by whom the address is for, not by who is signed in
+
+About: addresses.rs, api/entities.rs, api/mcp.rs and the dashboard's readers on dev
+
+```text
+برای ۵، mcp، G و همهٔ ردیف‌ها · M = در کد دیدم (dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: بله، با همان فکرِ ۵، فقط دقیق‌تر: معیار «چه کسی وارد شده» نیست، «نشانی برای کیست» است.
+
+   نشانی برای Person، Staff یا Key، و آدم یا کلید شناخته شده     404 با code = module.disabled
+   نشانی برای Anyone، Visitor یا Member                           404 با code = not_found، حتی اگر کارمندی همان لحظه وارد شده باشد
+   کسی که شناخته نشده                                            401، مثلِ امروز؛ از خاموش بودن چیزی نمی‌فهمد
+
+چرا نشانی و نه آدم: نشانیِ عمومی باید برای همه یک جواب بدهد، وگرنه cache و آزمون دو جواب می‌بینند. مشتری هم لازم نیست بداند کسب‌وکار چه بخشی را خاموش کرده.
+چرا کارمند بداند: داشبورد همین code را می‌خواند و «این بخش فعال نیست» می‌گوید (M: صفحهٔ mcp و سفارش‌های shop). بی آن می‌گوید «پیدا نشد» و آدم دنبالِ خرابی می‌گردد.
+عددِ 404 عوض نمی‌شود، فقط code. ترتیب هم همان که در درِ امروز است: اول ورود، بعد خاموشی، بعد حق.
+
+کجا: یک جا، تابعِ caller در server/addresses.rs (M: امروز آنجا برای همه not_found است). یک test با همهٔ Who ها، یک خط برای هر کدام.
+   سازنده: mcp، در همان commit ِ آخرین دو GET. نامِ تازه‌ای در sdk ندارد، پس پرسشی نیست.
+
+یک چیزِ دیگر که هنگامِ خواندن دیدم، برای G:
+   خواندنِ رکوردها یک استثنا دارد: وقتی اشتراکِ یک بخش تمام شود، دیدن باز می‌ماند و فقط نوشتن بسته است (M: open_to_read در api/entities.rs).
+   درِ نشانی‌ها این را نمی‌پرسد؛ فقط is_enabled (M). پس هر GET که از server به ماژول رفته یا می‌رود، بررسی شود: پیش از رفتن open_to_read داشت؟
+   اگر حتی یکی داشت، در هم باید برای GET ِ کارمند همان را بپرسد. مشتریِ ما نباید چون پول نداده دادهٔ خودش را نبیند.
+```
+
 ## 2026-12-31 09:35 UTC · Agent and brief: start steps 1 to 3; a changeset belongs to the pages, routes are not what stays
 
 About: `a7f6e6645` docs/leaves/agent-row.md; changeset.rs, proactive.rs, owner_work.rs on dev; KERNEL.md
