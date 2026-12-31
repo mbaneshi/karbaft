@@ -1,7 +1,8 @@
 //! The sales numbers (#377): counts from the CRM's own deals, activities,
 //! payments and recorded stage changes. The same counts the dashboard's page
 //! works out in the browser (`routes/sales/numbers/logic.ts`), here where the
-//! data is, so the page, an assistant and an app can ask for one answer.
+//! data is. Today one door serves them, `GET /v1/reads/{name}`, to a signed-in
+//! person; an assistant and an app have none yet.
 //! `sales_numbers_cases.json` holds made-up data with the answers both give.
 
 use crate::{CUSTOMER_STAGES, LEGACY_STAGES};

@@ -11,6 +11,7 @@ use axum::{
     routing::get,
 };
 use karb_core::command::FieldErrors;
+use karb_core::policy::Decision;
 use karb_core::site::source::{self, Bind};
 use karb_core::view;
 use serde::Deserialize;
@@ -43,10 +44,9 @@ async fn screen_read(
     if !state.modules.is_enabled(owner) && !state.modules.open_to_read(owner) {
         return Err(Problem::module_disabled());
     }
-    actor
-        .can(decl.permission)
-        .then_some(())
-        .ok_or_else(Problem::forbidden)?;
+    if let Decision::Deny { .. } = state.policy.check(&actor, decl.permission) {
+        return Err(Problem::forbidden());
+    }
     if let Some(k) = query.keys().find(|k| !decl.filters.contains(&k.as_str())) {
         return Err(Problem::invalid_field(
             k,

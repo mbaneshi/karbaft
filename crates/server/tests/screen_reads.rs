@@ -101,6 +101,34 @@ async fn the_sales_numbers_are_read_by_name() {
     let odd = get("/v1/reads/crm.sales_numbers?x=1", &boss).await.0;
     assert_eq!(odd, StatusCode::UNPROCESSABLE_ENTITY);
 
+    // A customer's own roles may hold one of the two rights.
+    for (user, right) in [
+        ("deals", "crm_opportunity:read"),
+        ("acts", "crm_activity:read"),
+    ] {
+        sqlx::query("INSERT INTO roles (id, name, perms) VALUES ($1, $1, $2)")
+            .bind(user)
+            .bind(format!("[\"{right}\"]"))
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        create_user(&state.pool, user, "pw-123456", user)
+            .await
+            .unwrap();
+    }
+    let deals = login(&app, "deals").await;
+    let (status, _, body) = get("/v1/reads/crm.sales_numbers", &deals).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["numbers"]["conversations"], 1);
+    let other = get("/v1/reads/crm.sales_activity", &deals).await.0;
+    assert_eq!(other, StatusCode::FORBIDDEN);
+    let acts = login(&app, "acts").await;
+    let (status, _, body) = get("/v1/reads/crm.sales_activity", &acts).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["activity"].get("conversations"), None);
+    let other = get("/v1/reads/crm.sales_numbers", &acts).await.0;
+    assert_eq!(other, StatusCode::FORBIDDEN);
+
     let writer = login(&app, "writer").await;
     let refused = get("/v1/reads/crm.sales_numbers", &writer).await.0;
     assert_eq!(refused, StatusCode::FORBIDDEN);

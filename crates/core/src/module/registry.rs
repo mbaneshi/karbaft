@@ -853,6 +853,7 @@ impl ModuleRegistry {
             .flat_map(|m| m.entities.iter().map(|d| format!("{}:read", d.type_)))
             .collect();
         let exists = |right: &str| commands.asks(right) || records.iter().any(|r| r == right);
+        self.check_screen_rights(exists)?;
         self.inner.owner.check_rights(exists)
     }
 

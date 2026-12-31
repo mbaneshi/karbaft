@@ -6,7 +6,7 @@
 
 - `GET /v1/reads/{name}`, once for all modules (`server/src/api/views.rs`): signed in, the name, the module on, the person's right, the load; `no-store`. A read without `.screen` is 404 there. A query name outside `narrow_by` is 422.
 - The read is listed in `/v1/views` from the same declaration (`core/src/named_read.rs`); two values in one stop the start. No new name in the sdk.
-- Size: code lines without comments, core 39 of 40, server 30 of 25 (5 over, accepted by session 5). Budget claim `line-budget/377-screen-read.txt`: 47 with comments.
+- F2 4f30b7553, all five: a made-up or empty right stops the start with the read's name; a second declaration with another right is refused; the address asks `state.policy.check`; the two comments. F has lifted the line limits.
 
 ## For F2: to read
 

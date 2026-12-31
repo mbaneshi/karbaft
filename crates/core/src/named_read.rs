@@ -93,7 +93,8 @@ impl NamedRead {
         self
     }
 
-    /// A dashboard read too, for a person who holds `right`.
+    /// A dashboard read too, for a person who holds `right`. A filter's value
+    /// from the address is always text (`"3"`, not 3).
     pub fn screen(mut self, label: &'static str, right: &'static str) -> NamedRead {
         self.screen = Some((label, right));
         self
@@ -112,8 +113,8 @@ impl NamedRead {
         let (fields, route) = (fields.leak(), "GET /v1/reads/{name}");
         #[rustfmt::skip]
         let decl = ReadDecl { name, label, shape, filters, fields, route, permission };
-        // Declared once a process: a second build finds it.
-        view::read(name).map_or_else(|| view::register_read(owner, decl), |_| Ok(()))
+        // A second build declares the same again; another one is refused.
+        view::register_read(owner, decl)
     }
 
     /// What is given of `answer`. A given field that is not there is an error.
@@ -210,6 +211,17 @@ impl Reads {
 }
 
 impl crate::module::ModuleRegistry {
+    /// Every read with a screen names a right that `exists`, so a misspelt one
+    /// does not pass unseen by the owner, who holds them all.
+    pub(crate) fn check_screen_rights(&self, exists: impl Fn(&str) -> bool) -> anyhow::Result<()> {
+        for (name, (_, r)) in &self.inner.reads.all {
+            if let Some((_, right)) = r.screen {
+                ensure!(exists(right), "named read {name}: no right {right:?}");
+            }
+        }
+        Ok(())
+    }
+
     /// What a screen gets. The caller has asked the person's right.
     pub async fn load_screen_read(
         &self,
