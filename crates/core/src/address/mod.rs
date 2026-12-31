@@ -1,4 +1,5 @@
 use crate::asked::Asked;
+use crate::auth::{Actor, ActorKind};
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::inbox_item::Waits;
@@ -293,6 +294,13 @@ impl Request {
         self.ctx.actor.customer()
     }
 
+    /// The member of staff who calls, or the one behind the key, as a command
+    /// run by this request names them in its ctx. An error for a visitor and a
+    /// customer. Under a [`Who::Key`] address its callers are named in a test.
+    pub fn person(&self) -> Result<&Actor, Refuse> {
+        person(&self.ctx.actor)
+    }
+
     /// The time of the call.
     pub fn now(&self) -> chrono::DateTime<chrono::Utc> {
         self.ctx.clock.now()
@@ -366,3 +374,38 @@ pub struct Host {
 /// Agents that only fetch a link to preview it; not `curl`, a person's test.
 const PREVIEW_AGENTS: &str =
     "bot whatsapp facebookexternalhit telegrambot bale preview crawler spider slack";
+
+/// A person of the staff, or an agent user acting as one. A customer is a kind
+/// of visitor, so is refused with them.
+fn person(actor: &Actor) -> Result<&Actor, Refuse> {
+    match actor.kind {
+        ActorKind::Human | ActorKind::Agent => Ok(actor),
+        ActorKind::Visitor | ActorKind::System => {
+            let reason = "nobody of the staff is calling".to_owned();
+            Err(CommandError::Forbidden { reason }.into())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Actor, ActorKind, person};
+
+    #[test]
+    fn only_staff_are_a_person() {
+        let of = |sub: &str, kind| Actor {
+            sub: sub.to_owned(),
+            kind,
+            ..Actor::system()
+        };
+        for kind in [ActorKind::Human, ActorKind::Agent] {
+            let actor = of("u1", kind);
+            assert_eq!(person(&actor).ok(), Some(&actor));
+        }
+        assert!(person(&Actor::visitor(Vec::new())).is_err());
+        let customer = of("end_user:c1", ActorKind::Visitor);
+        assert!(customer.customer().is_some());
+        assert!(person(&customer).is_err());
+        assert!(person(&Actor::system()).is_err());
+    }
+}
