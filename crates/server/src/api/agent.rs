@@ -299,6 +299,7 @@ fn refused(why: Refusal) -> Problem {
         Refusal::Unsupported => "document.unsupported",
         Refusal::Busy => "document.busy",
         Refusal::NoRoom => "document.no_room",
+        Refusal::NotHere => "document.not_here",
     };
     let status = match why {
         Refusal::Busy | Refusal::NoRoom => StatusCode::TOO_MANY_REQUESTS,

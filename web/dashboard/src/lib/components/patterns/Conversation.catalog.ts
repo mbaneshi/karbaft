@@ -21,6 +21,7 @@ const CODES = [
 	'document.unsupported',
 	'document.busy',
 	'document.no_room',
+	'document.not_here',
 	'storage.not_found',
 	'storage.too_large',
 	'ai.pictures_off',

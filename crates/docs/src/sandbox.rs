@@ -4,6 +4,10 @@
 //! [`Refusal`], comes back on its standard output. The child:
 //!
 //! - gets an empty environment, so none of the parent's secrets;
+//! - gives up, before it reads the file, the file system, the network,
+//!   starting programs and reaching other processes. Where it cannot (a Linux
+//!   without Landlock or seccomp, another system), it reads nothing:
+//!   [`Refusal::NotHere`];
 //! - has no logger and a discarded standard error, because parser messages can
 //!   quote the document;
 //! - is killed when it runs past [`Limits::max_time`];
@@ -21,9 +25,9 @@
 //! the child has no memory cap; the other protections and the size limits in
 //! [`Limits`] still apply.
 //!
-//! What this gives is containment of a crash, a hang and runaway memory, and
-//! nothing more: the child runs as the same user as its parent, with the same
-//! files and the same network.
+//! The child runs as the same user as its parent. What keeps it from that
+//! user's files, network and processes is what it gives up itself, on Linux,
+//! before it reads; it also may start threads and no other process.
 
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
@@ -34,7 +38,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::{Document, Limits, Note, Pages, Refusal, Room, detect, extract};
+use crate::{Document, Limits, Note, Pages, Refusal, Room, closed, detect, extract};
 
 /// The hidden argument with which the program starts itself as the reader.
 pub const CHILD_COMMAND: &str = "read-document";
@@ -44,12 +48,18 @@ pub const MEMORY_BYTES: u64 = 512 * 1024 * 1024;
 pub const AT_ONCE: usize = 2;
 /// Past [`Limits::max_time`], so the child can say "too slow" itself.
 const GRACE: Duration = Duration::from_secs(1);
+/// The line that asks a reader only whether it can shut itself in.
+const PROBE: &str = "probe";
+/// The longest that answer is waited for.
+const PROBE_TIME: Duration = Duration::from_secs(10);
 
 /// Starts readers. Keep one per process: it holds the count of those running.
 pub struct Sandbox {
     program: PathBuf,
     args: Vec<String>,
     running: AtomicUsize,
+    /// What a reader answered when asked whether it can shut itself in.
+    closed: OnceLock<bool>,
     /// Stands in for what is measured, in tests.
     room: Option<Room>,
 }
@@ -61,6 +71,7 @@ impl Sandbox {
             program: program.into(),
             args: args.iter().map(|a| (*a).to_string()).collect(),
             running: AtomicUsize::new(0),
+            closed: OnceLock::new(),
             room: None,
         }
     }
@@ -71,6 +82,66 @@ impl Sandbox {
     pub fn with_room(mut self, room: Room) -> Self {
         self.room = Some(room);
         self
+    }
+
+    /// Takes the reader as closed without asking it, for tests whose
+    /// stand-in reader cannot answer.
+    #[doc(hidden)]
+    pub fn unprobed(self) -> Self {
+        let _ = self.closed.set(true);
+        self
+    }
+
+    /// Whether files can be read here: whether a reader, started for this
+    /// alone, shuts itself in. The answer is kept; a reader that gave none
+    /// counts as a no, and is asked again.
+    pub fn can_read(&self) -> bool {
+        if let Some(&closed) = self.closed.get() {
+            return closed;
+        }
+        match self.probe() {
+            Some(closed) => *self.closed.get_or_init(|| closed),
+            None => false,
+        }
+    }
+
+    fn probe(&self) -> Option<bool> {
+        let mut child = self.command().spawn().ok()?;
+        let answered = child
+            .stdin
+            .take()
+            .is_some_and(|mut stdin| writeln!(stdin, "{PROBE}").is_ok());
+        let ended = wait_until(&mut child, Instant::now() + PROBE_TIME);
+        if ended.is_none() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        if !answered || !ended?.success() {
+            return None;
+        }
+        let mut reply = String::new();
+        child.stdout?.take(16).read_to_string(&mut reply).ok()?;
+        match reply.as_str() {
+            "closed\n" => Some(true),
+            "open\n" => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The reader as it is started, with nothing of the parent's.
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.program);
+        command
+            .args(&self.args)
+            .env_clear()
+            // One allocator arena: each more would reserve 64 MiB of the cap.
+            .env("MALLOC_ARENA_MAX", "1")
+            // The PDF library's pool would be a thread and its stack per CPU.
+            .env("RAYON_NUM_THREADS", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        command
     }
 
     fn room(&self) -> Room {
@@ -107,14 +178,18 @@ impl Sandbox {
     }
 
     /// A place to read a file in, or [`Refusal::Busy`] with all of them
-    /// taken and [`Refusal::NoRoom`] with too little free. A caller that has a
-    /// file to fetch takes its place first, so the files held in memory are no
-    /// more than the places.
+    /// taken, [`Refusal::NoRoom`] with too little free and
+    /// [`Refusal::NotHere`] where the reader cannot shut itself in. A caller
+    /// that has a file to fetch takes its place first, so the files held in
+    /// memory are no more than the places, and none is opened for nothing.
     pub fn place(&self) -> Result<Place<'_>, Refusal> {
         let room = self.room();
         let places = if room.one_at_a_time() { 1 } else { AT_ONCE };
         let slot = Slot::take(&self.running, places).ok_or(Refusal::Busy)?;
         room.child_cap(MEMORY_BYTES).ok_or(Refusal::NoRoom)?;
+        if !self.can_read() {
+            return Err(Refusal::NotHere);
+        }
         Ok(Place {
             sandbox: self,
             _slot: slot,
@@ -131,17 +206,7 @@ impl Sandbox {
     fn run(&self, bytes: &[u8], name: &str, limits: &Limits) -> Result<Document, Refusal> {
         // Measured again, with the file now held.
         let cap = self.room().child_cap(MEMORY_BYTES).ok_or(Refusal::NoRoom)?;
-        let mut command = Command::new(&self.program);
-        command
-            .args(&self.args)
-            .env_clear()
-            // One allocator arena: each more would reserve 64 MiB of the cap.
-            .env("MALLOC_ARENA_MAX", "1")
-            // The PDF library's pool would be a thread and its stack per CPU.
-            .env("RAYON_NUM_THREADS", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+        let mut command = self.command();
         // One clock for the whole life of the child.
         let deadline = Instant::now() + limits.max_time.saturating_add(GRACE);
         let mut child = command.spawn().map_err(|_| Refusal::Unreadable)?;
@@ -182,7 +247,11 @@ impl Sandbox {
                 // Only a child that ended well has said all it had to say.
                 Ok(Ok(reply)) if status.success() => parse(&reply),
                 // Ran into a cap smaller than the usual one.
-                _ if cap < MEMORY_BYTES && out_of_memory(status) => Err(Refusal::NoRoom),
+                _ if cap < MEMORY_BYTES && out_of_memory(status) => {
+                    // Nothing of the file: its name and words stay out of logs.
+                    tracing::warn!(%status, cap, "{}", ended_why(status));
+                    Err(Refusal::NoRoom)
+                }
                 _ => Err(Refusal::Unreadable),
             }
         })
@@ -202,6 +271,21 @@ fn out_of_memory(status: ExitStatus) -> bool {
 #[cfg(not(unix))]
 fn out_of_memory(_: ExitStatus) -> bool {
     false
+}
+
+/// What [`out_of_memory`] can stand for, so that a bad parser is looked for.
+#[cfg(unix)]
+fn ended_why(status: ExitStatus) -> &'static str {
+    use std::os::unix::process::ExitStatusExt;
+    match status.signal() {
+        Some(9) => "the file reader was killed for memory",
+        _ => "the file reader ran out of memory, or its parser crashed (a stack overflow)",
+    }
+}
+
+#[cfg(not(unix))]
+fn ended_why(_: ExitStatus) -> &'static str {
+    "the file reader ran out of memory, or its parser crashed"
 }
 
 /// How the child ended, or `None` when it had not by `deadline`. A child
@@ -271,16 +355,25 @@ pub fn child() {
 pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Refusal>) {
     let mut input = io::stdin().lock();
     let mut line = String::new();
-    let Some((name, limits, cap)) = input
-        .read_line(&mut line)
-        .ok()
-        .and_then(|_| parse_header(&line))
-    else {
+    let got = input.read_line(&mut line);
+    if got.is_ok() && line.trim_end() == PROBE {
+        let answer = if closed::shut() { "closed" } else { "open" };
+        if writeln!(io::stdout(), "{answer}").is_err() {
+            std::process::exit(2);
+        }
+        return;
+    }
+    let Some((name, limits, cap)) = got.ok().and_then(|_| parse_header(&line)) else {
         std::process::exit(2);
     };
     // Before a byte of the file is looked at; no cap, no reading.
     if confine(&limits, cap).is_err() {
         std::process::exit(3);
+    }
+    // Also before a byte of it: from here on there is nothing to reach.
+    if !closed::shut() {
+        answer(&format!("no {}\n", code(Refusal::NotHere)));
+        return;
     }
     let mut bytes = Vec::new();
     let most = (limits.max_input_bytes as u64).saturating_add(1);
@@ -302,6 +395,10 @@ pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Re
         }
         Err(refusal) => format!("no {}\n", code(refusal)),
     };
+    answer(&reply);
+}
+
+fn answer(reply: &str) {
     let mut output = io::stdout().lock();
     if output
         .write_all(reply.as_bytes())
@@ -380,7 +477,7 @@ fn parse_header(line: &str) -> Option<(String, Limits, u64)> {
     Some((parts.next()?.to_string(), limits, cap))
 }
 
-const REFUSALS: [(&str, Refusal); 9] = [
+const REFUSALS: [(&str, Refusal); 10] = [
     ("large", Refusal::TooLarge),
     ("unpacks", Refusal::UnpacksTooLarge),
     ("slow", Refusal::TooSlow),
@@ -390,6 +487,7 @@ const REFUSALS: [(&str, Refusal); 9] = [
     ("unsupported", Refusal::Unsupported),
     ("busy", Refusal::Busy),
     ("room", Refusal::NoRoom),
+    ("here", Refusal::NotHere),
 ];
 
 fn code(refusal: Refusal) -> &'static str {

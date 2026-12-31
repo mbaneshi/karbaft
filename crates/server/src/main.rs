@@ -3,6 +3,7 @@
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use karb_core::{auth, config::Config, db, eventlog};
+use karb_docs::sandbox::Sandbox;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
@@ -1482,6 +1483,16 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         tracing::warn!("{w}");
     }
     let (app, state) = karb_server::app::build_app(config).await?;
+    // Once, so the person who runs the site knows before a file is attached.
+    let documents = tokio::task::spawn_blocking(|| Sandbox::this_program().can_read()).await?;
+    if documents {
+        tracing::info!("documents can be read on this host");
+    } else {
+        tracing::warn!(
+            "documents cannot be read on this host \
+             (it needs Linux 5.13 or newer with Landlock and seccomp)"
+        );
+    }
     let listener = tokio::net::TcpListener::bind(bind)
         .await
         .with_context(|| format!("binding {bind}"))?;

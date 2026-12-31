@@ -29,6 +29,8 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'document.no_text': 'This PDF is a scan (pictures only) and has no text to read.',
 	'document.unreadable': 'This file is damaged or cannot be read.',
 	'document.unsupported': 'This kind of file cannot be read.',
+	'document.not_here':
+		'Documents cannot be read on this server.',
 	'document.no_room': 'There is not enough free memory to read a file now. Try again later.',
 	'document.busy': 'Other files are being read right now. Try again in a moment.',
 	'agent.conversation_not_found': 'This conversation was not found.',

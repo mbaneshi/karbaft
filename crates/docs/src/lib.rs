@@ -26,6 +26,7 @@
 //! - a mostly-English line that holds Persian may come out in another order
 //!   than it was typed in.
 
+mod closed;
 mod pdf;
 mod room;
 mod rtl;
@@ -176,6 +177,8 @@ pub enum Refusal {
     Busy,
     /// Not enough memory is free to read a file now.
     NoRoom,
+    /// No file is read on this host.
+    NotHere,
 }
 
 impl Refusal {
@@ -188,6 +191,7 @@ impl Refusal {
             Self::NoTextLayer => "این PDF تصویر است (اسکن) و متنی برای خواندن ندارد.",
             Self::Unreadable => "این فایل خراب است یا قابل خواندن نیست.",
             Self::Unsupported => "این نوع فایل خوانده نمی‌شود.",
+            Self::NotHere => "خواندن سند روی این سرور ممکن نیست.",
             Self::NoRoom => "الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.",
             Self::Busy => "الان فایل‌های دیگری در حال خواندن است. کمی بعد دوباره بفرستید.",
         }
@@ -206,6 +210,7 @@ impl fmt::Display for Refusal {
             Self::NoTextLayer => "This PDF is a scan (pictures only) and has no text to read.",
             Self::Unreadable => "This file is damaged or cannot be read.",
             Self::Unsupported => "This kind of file cannot be read.",
+            Self::NotHere => "Documents cannot be read on this server.",
             Self::NoRoom => "There is not enough free memory to read a file now. Try again later.",
             Self::Busy => "Other files are being read right now. Try again in a moment.",
         })
