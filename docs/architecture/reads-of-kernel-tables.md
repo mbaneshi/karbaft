@@ -16,6 +16,25 @@ own tables with SQL; these go to tables of the kernel, so each needs a door. **T
 | 9 | `channels/send.rs`, `author` | `proposal`: which approved proposal this run carries out | none; `read.proposed` tells what still waits (D) | waits |
 | 10 | `fleet/demo.rs`, `provision_zone` | `settings`: the zone of our own demo sites | none; the group is the server's (E) | waits |
 
+## In three lines, for the closed list
+
+- **Moved, 2:** the language over `base_lang_in` (this branch), "is the crm on" over the named read (`claude/channels-asks`).
+- **No door, 8:** `outbox` 2, `site_post` 2, `event_log` 2, `proposal` 1, `settings` 1.
+- **New doors for them: five, A to E below.** None is begun.
+
+## Is this r1's door 11?
+
+Door 11 (`docs/handover/kernel-closing-list-2.md` on `claude/row-kernel-list`) is `read.ask("kernel.outbox", ..)`: the kernel answers named reads about its
+own tables. It fits what the shell asks there, counts and yes/no. **Of these eight it fits none well:**
+
+| Rows | Why not door 11 |
+|---|---|
+| 3, 4 `outbox` | They ask about a list of ids; a named read is narrowed by plain values, so it would be one ask for each message. Row 4 asks again inside its write, and a write cannot ask (`Tx::ask` is not there). `outbox::progress` takes a list and a write already: door A |
+| 5, 6 `site_post` | A named read, yes, but of the module `site`, not of the kernel: door B |
+| 7, 8 `event_log` | They need the values before and after, which may be about a person. A read of the log for any module that asks would let them out; the hook and the subscription know them already: door C |
+| 9 `proposal` | Asked inside a write, about the run itself: door D |
+| 10 `settings` | The module's own settings, no other's: door E |
+
 ## What is missing, the smallest first
 
 Each is a kernel line, so each is F's to say. Nothing of it is begun.
