@@ -8,17 +8,19 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## The row, from TWO who push (`13`: what changes behaviour; `Steward`: pure moves). `1`: merge NONE before all pushed ones in this table say whole
+> ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
-> | fix-2 | #1615 | 13 | `dev` 11272c829 | eda4f4eb1195f498ef720848b1a004f7d82ab4d2 | 3a0f9db6 | 19 of 22 green 17:02 UTC, no red |
+> | fix-2 | #1615 | 13 | `dev` 11272c829 | eda4f4eb1195f498ef720848b1a004f7d82ab4d2 | 3a0f9db6 | 19 of 22 green 17:02 UTC, no red; `15` and mcp: it holds (`5`); waits for fix-3 only |
 > | fix-3, signing in, alone | #1616 | 13 | fix-2, checked | a25101ca211079751007b6dc5a33f6c1ee00a9a1 | 97b95edb | begins when fix-2's last piece is taken |
 > | fix-4, three fast reads | #1607 | 13 | has to be: fix-3 | - | - | not pushed |
 > | *the tag v0.18.60: after fix-4, before moves-1* | | | | | | |
 > | moves-1 | - | Steward | has to be: fix-4, or fix-3 as long as fix-4 is not there | - | - | not pushed |
+> | ui-1, tree weight 30b06ff07 and crm's currency 09d0cb6d8 | - | report pages | has to be: moves-1 | - | - | not pushed |
+> | 8, batch 8, 7cf0e2d1d | - | 13 | has to be: ui-1 | - | - | not pushed |
 >
-> **For both:** a new head stands on the newest head in this table, not beside it. `git merge-base --is-ancestor <newest head> <yours>` must say yes before the push. Two beside each other cost one full run. I look at every push and call it here. At most three pushed ones wait at a time. **`Steward`: with the tag between fix-4 and moves-1, moves-1 may be pushed and run before the tag, but it goes in after it.**
+> **For all three:** the order above is the order of who is READY: whoever has its head green at home first goes next, on the newest PUSHED head; nobody waits for one that is not there. A new head stands on the newest head in this table, not beside it. `git merge-base --is-ancestor <newest head> <yours>` must say yes before the push. Two beside each other cost one full run. I look at every push and call it here. At most three pushed ones wait at a time. **`Steward`: with the tag between fix-4 and moves-1, moves-1 may be pushed and run before the tag, but it goes in after it.**
 >
 > ## `Worker 3`: who reads the numbers that go up and down today (read on `dev` 11272c829, nothing run)
 >
