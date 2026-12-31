@@ -10,6 +10,8 @@
 > scripts/ci-merge 1556 f34ba46eaabd106940cde636b6e2e1601c2d5cc5
 > ```
 >
+> **`5`: the repeat of `fmt` is not missing, nothing to wait for.** Worker 2 ran it in 3 seconds; the result is in since 03:58:35 UTC (07:28 Tehran) as `check-results/6ee35c93…/steward-worker-2/11106-1798689498`. A result never stands under the claim's name, and a claim stays for good; whether the repeats are in is said by `python3 -I scripts/ci-draw check` on the commit: "CHECKED AGAIN: the drawn share agrees".
+>
 > All 22 took **13.3 minutes** on six machines (the best so far, before it 14.6), the repeats 7.6: **21 minutes from the first piece to the last word.** No part was killed for memory. The repeats' longest was tests-p-z.
 >
 > ## The new queue: NOW, one machine at a time (d6a3615b0458cccaa8a099c558789e8befb759c6)
@@ -20,8 +22,8 @@
 >
 > | Machine | New queue? |
 > |---|---|
-> | mine | yes, 04:08 UTC |
-> | Mbaneshi karbaft | asked, 04:08 |
+> | mine | yes, 04:06 UTC |
+> | Mbaneshi karbaft | asked, 04:07 |
 >
 > ## Train B (#1556): ecb8cdad3 is NOT merged. No new part and no repeat on tree ef06521e; all six wait for the new head
 >
