@@ -30,6 +30,7 @@
 //!   code: after `FROM|INTO|UPDATE|JOIN|TABLE` (so `DELETE FROM` too), with or
 //!   without a quote, or as a quoted entity table (`"crm_crm_…"`). Zero since
 //!   channels reads a contact through the CRM: its limit is 0.
+//!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A rename can fool it; the list stops drift, it is not a proof.
 

@@ -257,6 +257,7 @@ fn files_that_hand_site_in_are_printed() {
             } else if path.extension().is_some_and(|e| e == "rs")
                 && !path.ends_with("src/app.rs")
                 && !path.ends_with("tests/command_list.rs")
+                && !path.ends_with("tests/boundary_ratchet.rs")
                 && std::fs::read_to_string(&path)
                     .unwrap()
                     .contains("SiteModule")
