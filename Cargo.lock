@@ -1983,6 +1983,14 @@ name = "karb-look"
 version = "0.1.0"
 
 [[package]]
+name = "karb-markdown"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "pulldown-cmark",
+]
+
+[[package]]
 name = "karb-module-aliases"
 version = "0.1.0"
 dependencies = [
@@ -2433,6 +2441,7 @@ dependencies = [
  "karb-engine",
  "karb-fleet-proto",
  "karb-look",
+ "karb-markdown",
  "karb-module-appointments",
  "karb-module-channels",
  "karb-module-crm",
@@ -2453,7 +2462,6 @@ dependencies = [
  "lopdf",
  "mime_guess",
  "minijinja",
- "pulldown-cmark",
  "rand",
  "reqwest",
  "ring",
