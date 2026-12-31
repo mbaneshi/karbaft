@@ -13,21 +13,28 @@ use sqlx::SqlitePool;
 use std::fmt::Write;
 use url::Url;
 
-pub(crate) fn sitemap_xml(
+/// `/sitemap.xml` without the addresses in `hidden`.
+pub(crate) fn sitemap_response(
     base: &Url,
-    entries: Vec<(String, String)>,
+    mut entries: Vec<(String, String)>,
     hidden: &[String],
 ) -> Response {
+    let base = base.as_str().trim_end_matches('/');
+    entries.retain(|(loc, _)| {
+        !karb_modules::seo_hidden(hidden, loc.strip_prefix(base).unwrap_or(loc))
+    });
+    (
+        [(header::CONTENT_TYPE, "application/xml; charset=utf-8")],
+        sitemap_xml(entries),
+    )
+        .into_response()
+}
+
+pub fn sitemap_xml(entries: Vec<(String, String)>) -> String {
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
     );
     for (loc, lastmod) in entries {
-        let path = loc
-            .strip_prefix(base.as_str().trim_end_matches('/'))
-            .unwrap_or(&loc);
-        if karb_modules::seo_hidden(hidden, path) {
-            continue;
-        }
         let _ = writeln!(
             xml,
             "<url><loc>{}</loc><lastmod>{}</lastmod></url>",
@@ -36,11 +43,7 @@ pub(crate) fn sitemap_xml(
         );
     }
     xml.push_str("</urlset>\n");
-    (
-        [(header::CONTENT_TYPE, "application/xml; charset=utf-8")],
-        xml,
-    )
-        .into_response()
+    xml
 }
 
 /// `(absolute url, lastmod)`: published pages (`home` is `/`), then the
@@ -137,7 +140,7 @@ pub(crate) async fn entries(
 }
 
 /// `YYYY-MM-DD` from a stored timestamp (W3C date, enough for crawlers).
-fn day(ts: &str) -> String {
+pub fn day(ts: &str) -> String {
     ts.chars().take(10).collect()
 }
 
@@ -229,7 +232,7 @@ async fn post_dates(read_pool: &SqlitePool, path: &str) -> Option<(String, Strin
 }
 
 /// The feed holds at most this many posts.
-const RSS_ITEMS: usize = 50;
+pub const RSS_ITEMS: usize = 50;
 /// The longest item description, in characters; a longer one is cut and
 /// ends with an ellipsis.
 const RSS_DESCRIPTION_CHARS: usize = 500;
@@ -303,7 +306,7 @@ fn capped(text: &str) -> String {
 }
 
 /// What the feed says about one post.
-pub(crate) struct FeedItem {
+pub struct FeedItem {
     pub slug: String,
     pub title: String,
     pub published_at: Option<String>,
@@ -311,21 +314,18 @@ pub(crate) struct FeedItem {
 }
 
 /// `/rss.xml`: the published posts, newest first, at most 50, as RSS 2.0. An item's text is
-/// the post's excerpt line if it has one, never the body. Left out: a post marked `noindex`
-/// (as in the sitemap), dated after today, or written in a second language. One feed, in the
-/// base language: there is none under a language prefix.
-pub(crate) fn rss_xml(base: &Url, title: &str, posts: &[FeedItem], hidden: &[String]) -> String {
-    let base = base.as_str().trim_end_matches('/');
+/// the post's excerpt line if it has one, never the body. Left out by who gives `posts`: a
+/// post marked `noindex` (as in the sitemap), dated after today, or written in a second
+/// language. One feed, in the base language: there is none under a language prefix.
+pub fn rss_xml(base: &str, title: &str, posts: &[FeedItem]) -> String {
+    let base = base.trim_end_matches('/');
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\"><channel>\n",
     );
     let _ = writeln!(xml, "<title>{}</title>", escape(title));
     let _ = writeln!(xml, "<link>{}/blog</link>", escape(base));
     let _ = writeln!(xml, "<description>{}</description>", escape(title));
-    let shown = posts
-        .iter()
-        .filter(|post| !karb_modules::seo_hidden(hidden, &format!("/blog/{}", post.slug)));
-    for post in shown.take(RSS_ITEMS) {
+    for post in posts.iter().take(RSS_ITEMS) {
         let link = format!("{base}/blog/{}", post.slug);
         let _ = write!(
             xml,

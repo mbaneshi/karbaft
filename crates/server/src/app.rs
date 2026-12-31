@@ -1287,7 +1287,7 @@ pub(crate) async fn sitemap(State(state): State<AppState>) -> Response {
     match listed {
         Ok(entries) => {
             let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
-            seo::sitemap_xml(&state.config.base_url, entries, &hidden)
+            seo::sitemap_response(&state.config.base_url, entries, &hidden)
         }
         Err(e) => server_error(&state, "sitemap", &e),
     }
@@ -1325,13 +1325,14 @@ pub(crate) async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Re
                 None
             }
         })
+        .filter(|p| !karb_modules::seo_hidden(&hidden, &format!("/blog/{}", p.slug)))
         .collect();
     let (site, _) = match state.settings.get("site").await {
         Ok(s) => s,
         Err(e) => return server_error(&state, "rss", &anyhow::Error::from(e)),
     };
     let title = site["name"].as_str().unwrap_or_default();
-    let xml = seo::rss_xml(&state.config.base_url, title, &posts, &hidden);
+    let xml = seo::rss_xml(state.config.base_url.as_str(), title, &posts);
     let etag = public::static_etag(xml.as_bytes());
     let fresh = headers
         .get(header::IF_NONE_MATCH)
