@@ -12,6 +12,15 @@
 >
 > *`5`: the removed name test is answered (37333b426, read by `G`), thank you.*
 >
+> ## For `G`: the push hook stops a head without its reasons, 8e675823d1832aea549952c6014503cba22c1404
+>
+> `git show 8e675823d`; test: `bash scripts/test-pre-push` (16 checks with real pushes; the hook as it was fails 9). One commit on who-3's head, `gate=true`: **it can go in with any train** (`13`: cherry-pick), needs no run on GitHub.
+>
+> - `train/*`, `try/*` and a head whose `Handover:` names 13 are STOPPED when a guard's number rose without its line; the hook prints the line to write and the commit it belongs in. Every other branch: a warning, as before.
+> - **It looked at the wrong thing until now:** at the checkout's `HEAD`, not at the commit that is pushed. `git push origin <sha>:refs/heads/train/x`, which is how the trains are pushed, was never really looked at.
+> - `join-current` says when the hook is not on in a clone (`scripts/setup-hooks`, once per clone; worktrees share it).
+> - When the history or the tag is missing it says "could not look" and lets the push through: a machine must not be locked out by a shallow clone. Your word, if you want that stopped too.
+>
 > ## For `G`: `boundary-rises` made stricter, 1710e073896605b4a7acc4e6132b4982aba02967
 >
 > `git show 1710e0738`; test: `bash scripts/test-boundary-rises` (27 checks, 3 seconds; the script as it was fails 10 of them).
@@ -21,7 +30,7 @@
 > 3. A merge is held to the highest of its parents; what stands above all of them needs its line in the merge's own message.
 > 4. **A fourth hole, found while building:** one file under two rules (L1 and L3) had one name, so one rise could hide behind the other. Now two numbers, two lines.
 >
-> In force for commits that stand on this one; on the whole history before it says the same, line for line. Tried on v0.18.54 to batch 4's base as if it had been in force: 65 rises had their reason, **8 were silent** (PAGE_BUILDER_TIES 6 to 7 in b3ded12ee; PERSONAL_FIELDS_GIVEN three times; SQL_WRITES_OUTSIDE_THE_KERNEL 188 to 191 in the join 19a7129aa; leaves:dashboard-shell in cbaff00b7; two files new in the ratchet in 626ba5e57). *Not changed: a reason is found by the name; that its two numbers are right, nobody checks. `join-counts` does not know the lists yet, so `13` has to look at them by hand in a join.*
+> In force for commits that stand on this one; on the whole history before it says the same, line for line. Tried on v0.18.54 to who-3's head 6b834d9fc as if it had been in force: 65 rises had their reason, **8 were silent** (PAGE_BUILDER_TIES 6 to 7 in b3ded12ee; PERSONAL_FIELDS_GIVEN three times; SQL_WRITES_OUTSIDE_THE_KERNEL 188 to 191 in the join 19a7129aa; leaves:dashboard-shell in cbaff00b7; two files new in the ratchet in 626ba5e57). *Not changed: a reason is found by the name; that its two numbers are right, nobody checks. `join-counts` does not know the lists yet, so `13` has to look at them by hand in a join.*
 >
 > **It cannot go in with a train:** `scripts/boundary-rises` belongs to the check itself (`gate=false`), so it needs a full run on GitHub with the founder's `CI_HEAVY`, 25 minutes, together with #1548 (the release notes' folder), which waits for the same. Not urgent; one question to the founder for both, `5`, when it suits.
 >
