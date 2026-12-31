@@ -2499,6 +2499,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-resend"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-s3"
 version = "0.1.0"
 dependencies = [
@@ -2640,6 +2652,7 @@ dependencies = [
  "karb-provider-kavenegar",
  "karb-provider-mellipayamak",
  "karb-provider-openai-compat",
+ "karb-provider-resend",
  "karb-provider-s3",
  "karb-provider-smsgate",
  "karb-provider-stripe",

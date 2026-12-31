@@ -41,6 +41,7 @@ pub mod readiness;
 pub mod render;
 pub mod sample_site;
 pub mod send_once;
+pub mod setup_mail;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;

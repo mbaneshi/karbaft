@@ -87,6 +87,7 @@ karb-provider-mellipayamak = { path = "../providers/mellipayamak" }
 karb-provider-s3 = { path = "../providers/s3" }
 karb-provider-smsgate = { path = "../providers/smsgate" }
 karb-provider-openai-compat = { path = "../providers/openai_compat" }
+karb-provider-resend = { path = "../providers/resend" }
 karb-provider-zarinpal = { path = "../providers/zarinpal" }
 karb-provider-ifthenpay = { path = "../providers/ifthenpay" }
 karb-provider-stripe = { path = "../providers/stripe" }

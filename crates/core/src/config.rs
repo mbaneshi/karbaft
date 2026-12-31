@@ -71,6 +71,10 @@ pub struct Config {
     /// payment provider. Keys are key-file references.
     #[serde(default)]
     pub stripe: Option<StripeConfig>,
+    /// `[resend]`: e-mail through Resend. A foreign-lane site only. Today its one use is
+    /// the owner's setup link (`karb user create-owner --email`).
+    #[serde(default)]
+    pub resend: Option<ResendConfig>,
     /// `[wallet]`: operator settings for the prepaid wallet (#59).
     #[serde(default)]
     pub wallet: Option<WalletConfig>,
@@ -675,6 +679,33 @@ impl<'de> Deserialize<'de> for StripeConfig {
     }
 }
 
+/// `[resend]`. The key is a key-file reference. `from` is `a@b.pt` or `Name <a@b.pt>` on a
+/// domain verified at Resend.
+#[derive(Clone, Debug)]
+pub struct ResendConfig {
+    pub key_file: PathBuf,
+    pub from: String,
+    pub api_base: Option<url::Url>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for ResendConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<ResendConfig, D::Error> {
+        const KEYS: [&str; 4] = ["key_file", "from", "api_base", "timeout_secs"];
+        let table = Block::open("resend", toml::Value::deserialize(d)?, &KEYS)?;
+        let b = Block {
+            name: "resend",
+            table: &table,
+        };
+        Ok(ResendConfig {
+            key_file: b.path("key_file", true)?.expect("required"),
+            from: b.string("from", true)?.expect("required"),
+            api_base: b.url("api_base")?,
+            timeout_secs: b.timeout()?,
+        })
+    }
+}
+
 /// `[wallet]` in the site config file. Owned by the operator (`[operator]`),
 /// never editable from the dashboard.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1171,10 +1202,11 @@ impl Config {
             s.key_file =
                 resolve_key_file(&s.key_file, path, credentials_dir).context("[[sms]] key_file")?;
         }
-        // The foreign payment blocks exist only on a foreign-lane site (ADR 0029).
+        // The foreign blocks exist only on a foreign-lane site (ADR 0029).
         for (block, set) in [
             ("ifthenpay", config.ifthenpay.is_some()),
             ("stripe", config.stripe.is_some()),
+            ("resend", config.resend.is_some()),
         ] {
             if set && config.lane != Lane::Foreign {
                 anyhow::bail!(
@@ -1203,6 +1235,10 @@ impl Config {
                 *w = resolve_key_file(w, path, credentials_dir)
                     .context("[stripe] webhook_secret_file")?;
             }
+        }
+        if let Some(r) = config.resend.as_mut() {
+            r.key_file = resolve_key_file(&r.key_file, path, credentials_dir)
+                .context("[resend] key_file")?;
         }
         if let Some(s3) = config.storage.s3.as_mut() {
             s3.secret_key_file = resolve_key_file(&s3.secret_key_file, path, credentials_dir)
