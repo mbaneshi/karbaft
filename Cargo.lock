@@ -2450,6 +2450,7 @@ dependencies = [
  "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
+ "karb-words",
  "lopdf",
  "mime_guess",
  "minijinja",
@@ -2471,6 +2472,14 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "zip",
+]
+
+[[package]]
+name = "karb-words"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "karb-core",
 ]
 
 [[package]]
