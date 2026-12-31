@@ -11,9 +11,9 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 | in dev, switch off | 1 | its document is in `dev`; the page's own drawing is what people see |
 | read by G | 0 | G has said yes to the document; not in `dev` yet |
 | document | 6 | its document is on the named branch |
-| pinned | 3 | today's behaviour is held by a test of its own, on the named branch |
+| pinned | 5 | today's behaviour is held by a test of its own, on the named branch |
 | stays by hand | 1 | `/bazdid/paths` |
-| – | 48 | nothing yet |
+| – | 46 | nothing yet |
 
 The states follow in this order: pinned, document, read by G, in dev, switched on.
 
@@ -71,7 +71,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 | 1 | `/shop/categories` | *view-head*, row-actions | e2e/shop, readonly | document (`screens-from-documents`) |
 | 1 | `/shop/delivery` | *view-head*, row-actions | e2e/shop-orders | document (`screens-from-documents`) |
 | 1 | `/shop/requests` | row-actions | e2e/shop | document (`screens-from-documents`, by cell-spec) |
-| 1 | `/studio` | dialog-form, *view-head*, row-actions | **none** | – |
+| 1 | `/studio` | dialog-form, *view-head*, row-actions | page.test | pinned (`screens-from-documents`, by cell-spec) |
 | 2 | `/shop/categories/[id]` | *view-head*, *view-action*, notice, *record-view*, revision-history | **none** | – |
 | 2 | `/shop/delivery/[id]` | *view-head*, *view-action*, notice, *record-view*, revision-history | **none** | – |
 | 2 | `/shop/products/[id]` | *view-head*, *view-action*, notice, *record-view*, revision-history | e2e/shop | – |
@@ -99,7 +99,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 |---|---|---|---|---|
 | 4 | `/shop` | card-grid, filter-bar, *view-head*, notice, search-box | e2e/shop, e2e/shop-orders, readonly, shop | – |
 | 4 | `/shop/orders` | filter-bar, notice, row-actions, search-box | e2e/shop-orders, orders | – |
-| 4 | `/shop/settings` | *view-head*, notice, *record-view*, revision-history, settings-form | e2e/shop-orders | – |
+| 4 | `/shop/settings` | *view-head*, notice, *record-view*, revision-history, settings-form | e2e/shop-orders | pinned (`screens-from-documents`, by cell-spec) |
 | 4 | `/e/[type]` | dialog-form, *view-head*, notice, row-actions, row-link, search-box | e2e/answers, e2e/content, e2e/daftar-table, e2e/fleet-demos, entity, status | – |
 | 4 | `/guide` | row-link | e2e/guide, guide | – |
 | 4 | `/outbox` | card-grid, *view-action*, notice, *record-view*, row-actions | e2e/content, outbox | – |
