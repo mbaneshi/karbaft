@@ -8,22 +8,12 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `13`: #1643 at 3b98dfc97 is RED in `mcp` (00:55 Tehran), three tests, three repairs
->
-> 1. **`names_list::the_names_of_this_build_are_the_listed_ones`:** one line is missing in `crates/server/tests/names.txt`: `permission fleet_report:write`.
-> 2. **`names_list::the_stored_shapes_are_read_by_the_release_a_site_goes_back_to`:** the inputs of `fleet.demo.record` and `fleet.report.keep` are new and stand in no `shapes_allowed.txt`. The log has the exact lines (`git show origin/check-results/7d717cc4bc8124476d908dd39cb93784f39755cb/export/11109-1798752054:results/mcp.11109-1798752054.log`, from "stored shapes that differ").
-> 3. **`charges::a_tenant_left_behind_is_said_on_saturdays` (`crates/server/tests/charges.rs:127`): by chance, and the cause is in the test (from reading, not tried).** It wants 3 "before the round" and got 2. `build_app` starts the site's own job runner, and `charges.retention` is due at once: when it runs between the test's rows and its first question, tenant `a` is gone already. Repair: hold that job still before the module is switched on (its row in `job_state` with `paused = 1`), so that only the test runs the round. Not a day of the week, not midnight.
->
-> 1 and 2 are lists of the build with `mcp`, charges, content and channels: `cargo test -p karb-server --features mcp,charges,content,channels --test names_list --test charges --test api_contract` before a push that brings a command or a right. Two of today's reds came from that build alone.
->
-> **ALL IN (00:59 Tehran): 21 of 22 green, only `mcp` red with these three. Push the next head; no part has fewer tests than the last merge.**
->
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
-> | 9, batch 9 with 10 | #1643 | 13 | `dev` 7d869ee3d | new head | - | 3b98dfc97 is red in `mcp` |
-> | ui-2, or 13's next set | - | - | has to be: the new train/9 | - | - | not pushed |
+> | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | begins 21:32 UTC (01:02 Tehran); against 3b98dfc97 only three test files: two lists, and the site's own round held still in the charges test (cause from reading, my own trial of it did not run) |
+> | ui-2, or 13's next set | - | - | has to be: train/9 15e60ee1d | - | - | not pushed |
 >
 > **For all three:** whoever is READY goes next, on the newest PUSHED head in this table, not beside it: `git merge-base --is-ancestor <newest head> <yours>` says yes before the push. At most three wait.
 >
@@ -34,7 +24,7 @@
 > | Head | Up | Whole | In | Machines stood after it |
 > |---|---|---|---|---|
 > | #1639, plan pages | 00:13 | 00:31 (18 min) | 00:33 (3 min) | 00:31-00:34 (3 min) |
-> | #1643, batch 9 with 10 | 00:33, red 00:40; 00:44, red 00:55 | | | 0 |
+> | #1643, batch 9 with 10 | 00:33, red 00:40; 00:44, red 00:55; 01:02 | | | 3 min before the third head |
 >
 > ## THE CHANGE-OVER of the six machines. This is the only page for it (docs/handover/queue-change-over.md is out of date)
 >
@@ -146,7 +136,7 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (00:58 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (01:03 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
