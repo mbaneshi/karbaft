@@ -657,3 +657,53 @@ fn only_a_visitor_is_a_customer() {
         assert_eq!(actor.customer(), None);
     }
 }
+
+/// Staff and jobs write a customer's record; whose it is stays.
+#[tokio::test]
+async fn a_change_by_staff_keeps_whose_record_it_is() {
+    let s = site().await;
+    let id = write(&s, "a", Some("one")).await;
+    let ctx = Ctx::system(Actor::job(&[]));
+    let db = as_of(&s, Actor::job(&[]));
+    for (version, data) in [
+        (1, json!({"title": "b"})),
+        (2, json!({"title": "c", "subject_id": ""})),
+        (3, json!({"title": "d", "subject_id": "one"})),
+    ] {
+        let mut tx = db.write("rec.nothing").await.unwrap();
+        tx.update(&ctx, "matter", &id, data, version).await.unwrap();
+        tx.commit().await.unwrap();
+        let row = db.get("matter", &id).await.unwrap().unwrap();
+        assert_eq!(row["data"]["subject_id"], "one");
+    }
+    let mut tx = db.write("rec.nothing").await.unwrap();
+    let data = json!({"title": "e", "subject_id": "two"});
+    let moved = tx.update(&ctx, "matter", &id, data, 4).await;
+    assert!(matches!(moved, Err(CommandError::Invalid(_))));
+}
+
+/// The generated reads an agent has do not ask who is asking.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Open {
+    #[schemars(extend("x-agent" = true))]
+    title: String,
+    subject_id: Option<String>,
+}
+
+impl Entity for Open {
+    const TYPE: &'static str = "open";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "title";
+    const RETENTION_DAYS: Option<u32> = Some(30);
+    const CUSTOMER: Option<Customer> = Some(Customer::GoesWith {
+        field: "subject_id",
+        gives: &["title"],
+    });
+}
+
+#[tokio::test]
+async fn an_agent_is_given_no_field_of_a_customers_record() {
+    let said = refusal::<Open>().await;
+    assert!(said.contains("no x-agent field"), "{said}");
+}

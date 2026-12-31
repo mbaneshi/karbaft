@@ -20,6 +20,7 @@ use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::customer::Customer;
+use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
 use crate::record_type::Sees;
@@ -87,7 +88,8 @@ impl Db {
     /// jobs all of them; a visitor none. Without it such a type is refused.
     /// Its `read`, `write`, `get` and every read they make take the caller
     /// along, a named read of another module too. `conn` does not: a module
-    /// with such a type uses none.
+    /// with such a type uses none. A side table's row has no owner: get the
+    /// record through `records` first, then what stands beside it.
     pub fn caller(&self, ctx: &Ctx) -> Db {
         let sees = sees(ctx);
         Db {
@@ -174,8 +176,12 @@ impl Db {
     ) -> Result<Value, CommandError> {
         let def = self.def(type_)?;
         // The page does not narrow: a customer asks `read().records()`.
-        if def.customer.is_some() && !matches!(self.sees, Sees::All) {
-            return Err(Sees::unsaid(type_).into());
+        if def.customer.is_some() {
+            match self.sees {
+                Sees::All => {}
+                Sees::Unsaid => return Err(Sees::unsaid(type_).into()),
+                _ => return Err(anyhow!("{type_}: a customer asks read().records()").into()),
+            }
         }
         Ok(self
             .inner
@@ -458,7 +464,14 @@ impl Tx {
             return Ok(data);
         };
         let own = match &self.db.sees {
-            Sees::All => return Ok(data),
+            // Staff and jobs make a row for whom they name; they move none.
+            Sees::All => {
+                if let Some(id) = id.filter(|_| !data.is_null()) {
+                    let row = self.records().get(&def.type_, id).await?;
+                    keep_owner(field, row, &mut data)?;
+                }
+                return Ok(data);
+            }
             Sees::Own(own) => own.clone(),
             Sees::Nothing => return Err(CommandError::EntityNotFound),
             Sees::Unsaid => return Err(Sees::unsaid(&def.type_).into()),

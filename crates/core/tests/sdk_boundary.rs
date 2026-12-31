@@ -103,8 +103,8 @@ fn no_module_builds_an_actor() {
     }
 }
 
-/// `conn` passes by the owner of a row: a module with a customer's record
-/// type uses it nowhere.
+/// A connection passes by the owner of a row: a module with a customer's
+/// record type takes none and names no `sqlx`.
 #[test]
 fn a_module_with_a_customers_type_takes_no_connection() {
     let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
@@ -123,7 +123,10 @@ fn a_module_with_a_customers_type_takes_no_connection() {
         }
         for (f, c) in files.iter().zip(&code) {
             let c = c.split("#[cfg(test)]\nmod ").next().unwrap_or("");
-            assert!(!c.contains(".conn()"), "{} takes a connection", f.display());
+            for word in [".conn()", "::conn", "sqlx", "SqliteConnection"] {
+                let f = f.display();
+                assert!(!c.contains(word), "{f} takes a connection: {word}");
+            }
         }
     }
 }
