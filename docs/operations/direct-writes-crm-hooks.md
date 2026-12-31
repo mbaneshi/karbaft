@@ -70,6 +70,13 @@ its row, worked out from the record (state, `decided_at`, `outbox_id`). A decide
 customers' sites), 36, 40, 50, 55 and 58 the guard, the copy and the pin stand together with their start-up text, and the step with its copy. The one marked draft that gets no pin names no deal; the type demands one.
 Not looked at: a real site.
 
+**An old site, asked by itself** (`crm-old-drafts`, `358e9df48c05` against `e780ed53da75`): 72 drafts from before the guard, the copy and the pin: three marked reasons and three plain ones; the deal there, gone, or never named;
+undecided, without a state, rejected, sent. Then the start-up text, and each is edited, given another reason, moved, decided, deleted, rejected and erased.
+
+- The deal is there, or **was gone when the pins were filled: the same in both**. The pin is taken from the draft's own field, so a deal that is gone gets one too.
+- Marked, undecided and naming **no deal at all**: 6 of the 72. The old program refuses to delete, reject or erase it, so it stays for ever; the new one lets a person delete it. The type demands a deal, so no command
+  can have stored one. It counts for no deal, so nobody gets one message more by its going. I would leave it.
+
 ## The 27 that are left (`claude/crm-writes-left`, on `claude/batch-8` `bdd89cdfa`)
 
 Counted in the source, start-up texts apart. It was 37; the draft took 7, the stage history 3.
