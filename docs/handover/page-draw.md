@@ -143,3 +143,24 @@ Served bytes against `99b2a9f41`, two separate targets: 232 answers, **0 differ*
 purpose: 225 differ. Binaries, SHA-256:
 `c06dad642e181a3f7ff5a6f9f0b19a0182e5a687be5f7af838e81dd0a47d37eb` (before),
 `ef361476fb1aabe6f193af76c486d2ba3c999e937e0f921a3e43e97e11b1cc3e` (after).
+
+## Step 2 of `page-rest.md`, second part: the drawing
+
+`e07769ded` (change, nothing different for a person): the page's HTML is made by one function from values handed in.
+`afb46b833` (moves only): it is `karb_public::draw::page_html`. The row's lines: 5,553.
+
+Served bytes against `d142f1edf`, two separate targets: 232 answers, **0 differ**; the second-language mark turned round
+on purpose: 58 differ. Binaries, SHA-256:
+`91d0acde1a8e579447b45f739d043777b1f53705b2c80c171056b27036608eb0` (before),
+`eed0afd83c356f65b97a3ad6f0010aaeb944e0e92a5e2a4e7a8b430615b3cbd3` (after). The comparison asks as a visitor only: a
+preview's and the editor's render are held by the tests.
+
+Stopped here, and not decided by anyone:
+
+- `bound_data` stays in the server. It asks the kernel which modules are on, which `sdk` does not say, and reads through
+  `sdk::source::read`, which `sdk` offers for a module's tests of its own sources. Either the host keeps handing the
+  answer in, or F names it.
+- A booking block is read and drawn in by the server; another session works on it.
+- The store front, the currency, member sign-in: no named read. The stored `site` and `chrome` groups are read into
+  `karb-pages`'s types in the server.
+- Routes, forms and change sets: not started.
