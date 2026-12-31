@@ -219,7 +219,7 @@ async fn export_and_erasure_are_audited_without_the_phone() {
     end_user::issue_code(&pool, PHONE, t0() + Duration::minutes(5))
         .await
         .unwrap();
-    let me = end_user::actor(&s.subject_id);
+    let me = end_user::actor(&s.subject_id, Vec::new());
     assert!(
         end_user::erase(&pool, &s.subject_id, &me, t0(), None, "end_user.erased")
             .await

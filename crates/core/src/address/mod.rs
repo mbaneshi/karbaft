@@ -206,6 +206,13 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
+    /// The signed-in customer's id, on a [`Who::Member`] address; `None` on
+    /// every other. An opaque id: no name, no phone. It comes from the
+    /// customer's session, never from what the caller sent.
+    pub fn member(&self) -> Option<&str> {
+        self.ctx.actor.customer()
+    }
+
     /// Whether the caller only fetches the link to show a preview.
     pub fn link_preview(&self) -> bool {
         Request::is_preview(&self.user_agent)

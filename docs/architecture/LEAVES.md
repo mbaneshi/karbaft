@@ -43,7 +43,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 5,131 | 77 | 23 |
 | Page builder and look | a shared program | 15,036 | 85 | 226 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
-| Members and plans | a shared program | 3,297 | 42 | 16 |
+| Members and plans | a shared program | 3,313 | 43 | 18 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here | 3,282 | 27 | 26 |
 | Languages | a shared program | 1,560 | 29 | 54 |
@@ -51,8 +51,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,736 | 32 | 34 |
 | Dashboard shell | a shared program | 2,561 | 62 | 15 |
-| Stays: server | the program that starts, listens and hands out | 8,728 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 24,475 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,776 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 24,504 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
