@@ -106,3 +106,6 @@ Neither is the page builder's; F's reading, for the founder's list.
   through a command and has its event. No module gets this kind. `agent_message` and `proposal` are the kernel's.
 - **One program and another.** No function is called across. Data by named read, work by command, pure reckoning in
   a library under the kernel; a finished page never: give `Answer::Page`, the frame draws itself.
+
+- **A row whose work is to say no.** One odd row does not stop the others, except where the row may forbid the act itself (a contact's "do not contact"): there "cannot be read" means no, and everything it could reach waits. The owner is told once, with the row's id and date, and can remove it.
+- **`const GOES_WITH: &[&str]`** on a record type: reference fields whose target takes this record along when it is deleted, erased or swept, each by `delete_in` with its own event, in the same transaction, a switched-off module's too. A circle stops the start. At most 80 lines.
