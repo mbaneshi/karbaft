@@ -6,7 +6,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 |---|---|---|---|
 | `crm-deals.rs.txt` | crm | activities, demo links, a deal won, rows spoiled by hand | ready |
 | `crm-prospects.rs.txt` | crm | filing and importing found businesses, the first message, the referral ask | ready |
-| `booking.rs.txt` | appointments | book, hold as a visitor, the low-slots alert going out, the counts and names the server asks for | ready |
+| `booking.rs.txt` | appointments | book, hold as a visitor, bookings written straight onto the grid, the low-slots alert going out, the counts and names the server asks for | ready |
 | `crm-notices.rs.txt` | crm | notices, reminders, demo links, deletions of deals and marked drafts, the rows left; 24 sites, 30 s | ready |
 | `crm-inbox.rs.txt` | crm | which message a reply answers, the outreach settings, the text for a tag, "not suitable" with several waiting, the draft inbox; rows spoiled; 20 sites, 40 s. Sites 15 to 20 have ids in no order: see `../2026-12-31-crm-inbox-by-use.md` | ready |
 | `booking-lists.rs.txt` | appointments | the day view, the lists of coming and past bookings, for the owner and an agent; one broken place | ready |
@@ -77,6 +77,17 @@ In `e9b875bdc`, one at a time, against the sound program of the same commit (m2,
 | `booking-slots` | the time kept free after a booking is ignored | **0 at first**; 816 now |
 | `booking-pass` | a reminder isn't noted as sent | it fails by itself: 41 of 45 reminded twice |
 | `booking-pass` | a reminder goes on any day | it fails by itself: 52 not due |
+
+| `booking` | the day's count takes bookings of a provider who is gone | 83 of 12,710 |
+| `booking` | "still to confirm" leaves out those waiting for approval | 56 |
+| `booking` | a mobile's earlier hold stays when it holds again | 91 |
+| `booking` | the low-slots alert looks at 7 days whatever is set | 34 |
+| `booking` | the alert's day is taken in UTC | seen; the number of lines moves |
+| `booking` | **`slot.taken` of the grid is ignored: two bookings at one time** | seen; the number of lines moves |
+| `booking-holds` | the same | **0 of 9,458** |
+| `booking` | a lapsed hold counts toward a mobile's limit | 0, and rightly: every hold of that mobile is ended just before the count |
+
+The grid's own refusal can't be reached by the booking commands one after the other: they ask `is_free` first. So `booking` now also writes bookings straight, by `booking.create` and `booking.update` (it came to `slot.taken` 6 times), and prints the grid that is left. A change of the booking's hook needs `booking` beside `booking-holds`.
 
 `booking-slots` was blind to both: no service had time kept free, and no asked day was near. It asks today now, and the services differ in both. A comparison made with the older file says nothing of these two.
 

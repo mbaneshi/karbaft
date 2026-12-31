@@ -1,5 +1,5 @@
-//! booking by use: book, hold, the low-slots alert, the counts and names the
-//! server asks for. Prints every answer to the file named by OUT.
+//! booking by use: book, hold, bookings written past every check, the low-slots
+//! alert, the counts and names the server asks for, and the grid left behind. Prints every answer to the file named by OUT.
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, Value, json, sqlx};
@@ -7,6 +7,8 @@ use karb_module_appointments::*;
 use karb_module_appointments::browse::slot_token;
 use std::io::Write;
 macro_rules! q { ($s:expr, $f:ident $(, $a:expr)*) => {{ let mut c = $s.read_as("appointments").await; $f(&mut c.records() $(, $a)*).await.map_err(|e| { let _ = e; "error" }) }}; }
+// The two counts of a day take the read itself from the fourth piece on: `run-scenarios` puts `&mut c` here for a side that has it.
+macro_rules! day { ($s:expr, $f:ident, $d:expr) => {{ let mut c = $s.read_as("appointments").await; $f(&mut c.records(), $d).await.map_err(|e| { let _ = e; "error" }) }}; }
 fn data(v: Value) -> Value { v }
 struct Rng(u64);
 impl Rng {
@@ -20,7 +22,7 @@ impl Rng {
 async fn ask(s: &Site, r: &mut Rng, books: &[String], svcs: &[String], locs: &[String], provs: &[String], out: &mut Vec<String>) {
     for d in 12..=20 {
         let day = format!("2026-12-{d}");
-        out.push(format!("{day} shown {:?} unconfirmed {:?}", q!(s, day_screen_bookings, &day), q!(s, unconfirmed_bookings, &day)));
+        out.push(format!("{day} shown {:?} unconfirmed {:?}", day!(s, day_screen_bookings, &day), day!(s, unconfirmed_bookings, &day)));
         let p = q!(s, pending_approvals, &day).map(|v| v.into_iter().map(|(id, d)| (id, data(d))).collect::<Vec<_>>());
         out.push(format!("{day} pending {p:?}"));
     }
@@ -67,7 +69,7 @@ async fn by_use() {
             let mobile = ["09121234567", "۰۹۱۲۱۲۳۴۵۶۷", "+989351112233", "0912 123 45 67", "912", "", "+351912345678", "09351112233"][r.n(8)];
             let start: DateTime<Utc> = format!("2026-12-{}T{:02}:{}:00Z", 13 + r.n(6), 6 + r.n(7), ["00", "30"][r.n(2)]).parse().unwrap();
             let key = format!("k{}", r.n(60));
-            let say = match r.n(8) {
+            let say = match r.n(10) {
                 0..=2 => {
                     let got = s.run_at(s.owner(), "appointment.book", json!({"service": svcs[n], "provider": provs[n], "start": start.to_rfc3339(), "name": "نام آزمایشی", "mobile": mobile, "answers": {}, "idempotency_key": key, "notify": false}), now).await;
                     if let Ok(v) = &got && let Some(b) = v["booking"].as_str().or(v["id"].as_str()) { books.push(b.to_owned()); }
@@ -79,7 +81,25 @@ async fn by_use() {
                     let got = got.map(|mut v| { if let Some(b) = v["booking"].as_str() { books.push(b.to_owned()); } if v["code"].is_string() { v["code"] = json!("code"); } v });
                     format!("hold {mobile} {got:?}")
                 }
-                5 => format!("low {:?}", s.run_at(s.owner(), "appointment.low_slots", json!({}), now).await.map_err(|e| e.code())),
+                // Past every check, straight onto the grid: only its own guard says no.
+                5 => {
+                    let status = ["booked", "confirmed", "cancelled", "held"][r.n(4)];
+                    let whole = json!({"service": svcs[n], "provider": provs[n], "location": locs[n % 2], "location_mode": "in_person", "start_at": start.to_rfc3339(), "end_at": (start + Duration::minutes([30, 45, 180][r.n(3)])).to_rfc3339(), "local_date": start.format("%Y-%m-%d").to_string(), "status": status, "hold_expires_at": (now + Duration::minutes([-5, 10][r.n(2)])).to_rfc3339(), "name": "ن", "mobile": "09121234567", "source": "web"});
+                    let got = s.run_at(s.owner(), "booking.create", json!({"data": whole}), now).await;
+                    if let Ok(v) = &got && let Some(b) = v["id"].as_str() { books.push(b.to_owned()); }
+                    format!("straight {status} {got:?}")
+                }
+                6 if !books.is_empty() => {
+                    let id = r.pick(&books);
+                    let Some(row) = s.get("booking", &id).await else { continue };
+                    let mut d = row["data"].clone();
+                    if !d.is_object() { continue; }
+                    d["start_at"] = json!(start.to_rfc3339());
+                    d["end_at"] = json!((start + Duration::minutes(30)).to_rfc3339());
+                    d["status"] = json!("booked");
+                    format!("moved {:?}", s.run_at(s.owner(), "booking.update", json!({"id": id, "data": d, "version": row["version"]}), now).await)
+                }
+                7 => format!("low {:?}", s.run_at(s.owner(), "appointment.low_slots", json!({}), now).await.map_err(|e| e.code())),
                 _ => {
                     let (t, set) = [
                         ("booking", "json_remove(data,'$.mobile')"), ("booking", "json_set(data,'$.status',3)"), ("booking", "json_set(data,'$.provider','gone')"),
@@ -95,6 +115,11 @@ async fn by_use() {
             };
             out.push(format!("{step} {say}"));
             if step % 6 == 5 { ask(&s, &mut r, &books, &svcs, &locs, &provs, &mut out).await; }
+        }
+        for q in ["SELECT calendar_id || ' ' || cell_start || ' ' || kind || ' ' || coalesce(expires_at, '-') FROM appointments_occupancy ORDER BY 1", "SELECT id || ' ' || version || ' ' || data FROM appointments_booking ORDER BY rowid"] {
+            let rows: Vec<Option<String>> = sqlx::query_scalar(q).fetch_all(s.pool()).await.unwrap();
+            // A hold's code and its secret are the machine's own.
+            out.extend(rows.into_iter().map(|x| format!("left {}", x.unwrap_or_default())));
         }
         for m in s.outbox().await { out.push(format!("outbox {m:?}")); }
     }
