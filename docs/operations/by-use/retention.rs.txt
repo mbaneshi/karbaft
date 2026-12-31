@@ -1,0 +1,139 @@
+//! Asks: does the daily sweep take one row too many or leave one too few. Starts of a booking in every spelling, by the program's own reader; the edge of the day and of the zone; rules that read two tables beside an odd row in the other; a sweep dropped anywhere and begun again; a row written while the sweep looks at it; a sound old row behind an odd one.
+use chrono::{DateTime, Duration, Utc};
+use karb_core::clock::{FixedClock, to_db};
+use karb_core::retention::sweep;
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Module, Value, json, sqlx};
+use std::sync::Arc;
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn say(text: String) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap(); all.entry(name).or_default().push_str(&(text.replace('\n', " / ") + "\n"));
+    let whole: String = all.iter().map(|(n, t)| format!("== {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT"), whole).unwrap();
+}
+const NOW: &str = "2026-12-31T09:00:00Z";
+fn now() -> DateTime<Utc> { NOW.parse().unwrap() }
+fn ago(d: i64) -> String { to_db(now() - Duration::days(d)) }
+const TYPES: [&str; 5] = ["booking", "crm_contact", "crm_offer_reply", "channels_message", "channels_thread"];
+async fn site() -> Site {
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm) as Box<dyn Module>, Box::new(karb_module_appointments::Appointments), Box::new(karb_module_channels::Channels)]).await;
+    // As a hand may have left it: without the indexes that read the data.
+    let ix: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type='index' AND sql LIKE '%json%'").fetch_all(s.pool()).await.unwrap();
+    for n in ix { sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {n}"))).execute(s.pool()).await.unwrap(); }
+    s
+}
+async fn put(s: &Site, table: &str, id: &str, data: &str, made: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO {table} (id, data, version, search_key, created_at, updated_at) VALUES (?, ?, 1, '', ?3, ?3)"))).bind(id).bind(data).bind(made).execute(s.pool()).await.unwrap();
+}
+fn defs(s: &Site) -> Vec<Arc<karb_core::entity::EntityDef>> { TYPES.iter().map(|t| s.def(t)).collect() }
+async fn go(s: &Site, at: DateTime<Utc>) -> String { let r = sweep(s.pool(), &defs(s), Arc::new(FixedClock(at))).await; match r { Ok(r) => format!("ok, {} went", r.purged), Err(e) => format!("FAILED {e:#}") } }
+async fn there(s: &Site, table: &str, id: &str) -> bool { sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table} WHERE id = ?"))).bind(id).fetch_one(s.pool()).await.unwrap() == 1 }
+
+#[tokio::test]
+async fn a_every_spelling_of_a_start() {
+    let s = site().await;
+    let mut starts: Vec<String> = ["now", "NOW", " now", "12:00", "12:00:00", "2460000.5", "2461000", "0", "-1", "1e3", "2028-01-01", "2028-01-01T10:00", "2028-01-01 10:00:00", "2028-01-01T10:00:00", "2028-01-01T10:00:00Z", "2028-01-01t10:00:00z", "2028-01-01T10:00:00z", "2028-01-01 10:00:00Z", "2028-01-01T10:00:00.000Z", "2028-01-01T10:00:00.123456789Z", "2028-01-01T10:00:60Z", "2028-06-30T23:59:60Z", "2028-12-31T23:59:60+00:00", "2028-01-01T24:00:00Z", "2028-01-01T10:00:00+03:30", "2028-01-01T10:00:00-00:00", "2028-01-01T10:00:00+14:00", "2028-01-01T10:00:00+14:30", "2028-01-01T10:00:00+15:00", "2028-01-01T10:00:00+18:00", "2028-01-01T10:00:00-23:59", "2028-01-01T10:00:00+0330", "2028-01-01T10:00:00+03", "2028-02-29T10:00:00Z", "2028-02-30T10:00:00Z", "2027-02-29T10:00:00Z", "2027-04-31T10:00:00Z", " 2028-01-01T10:00:00Z", "2028-01-01T10:00:00Z ", "2028-01-01T10:00:00.Z", "2028-01-01T10:00:00,5Z", "9999-12-31T23:59:59Z", "+12028-01-01T10:00:00Z", "12028-01-01T10:00:00Z", "0000-01-01T00:00:00Z", "۲۰۲۸-۰۱-۰۱T10:00:00Z", "2028-1-1T10:00:00Z", "2028-01-01T10:00:00\\u0000Z"].iter().map(|s| (*s).to_owned()).collect();
+    for d in [1, 729, 730, 731] { for z in ["Z", "+03:30", "-11:00", "+14:00"] { for ms in [-1i64, 0, 1] { let off = match z { "+03:30" => 210, "-11:00" => -660, "+14:00" => 840, _ => 0 }; let t = now() - Duration::days(d) + Duration::milliseconds(ms) + Duration::minutes(off); starts.push(format!("{}{z}", t.format("%Y-%m-%dT%H:%M:%S%.3f"))); } } }
+    for (i, st) in starts.iter().enumerate() { let data = format!(r#"{{"name":"x","start_at":"{st}"}}"#); put(&s, "appointments_booking", &format!("s{i}"), &data, &ago(1500)).await; }
+    say(go(&s, now()).await);
+    let cutoff = now() - Duration::days(730);
+    for (i, st) in starts.iter().enumerate() {
+        let gone = !there(&s, "appointments_booking", &format!("s{i}")).await;
+        let own: Option<DateTime<Utc>> = DateTime::parse_from_rfc3339(st).ok().map(|t| t.with_timezone(&Utc));
+        let what = match (own, gone) { (Some(t), true) if t >= cutoff => if t - cutoff < Duration::hours(15) { "early by hours" } else { "ONE TOO MANY" }, (Some(t), false) if t < cutoff => if cutoff - t < Duration::hours(15) { "late by hours" } else { "ONE TOO FEW" }, (None, false) => "no day for the program, STAYS", (None, true) => "no day, gone", _ => "right" };
+        say(format!("{st:?}: {} {what}", if gone { "gone" } else { "stays" }));
+    }
+}
+/// Which of them the form itself lets in: only those can stand on a site without a hand in the database.
+#[tokio::test]
+async fn b_what_the_form_lets_in() {
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm) as Box<dyn Module>, Box::new(karb_module_appointments::Appointments)]).await;
+    let loc = s.create("location", json!({"name": "ک", "timezone": "Asia/Tehran"})).await.unwrap();
+    let svc = s.create("service", json!({"name": "و", "duration_min": 30, "location": loc})).await.unwrap();
+    let p = s.create("provider", json!({"name": "الف", "location": loc})).await.unwrap();
+    for (a, b) in [("now", "now"), ("12:00", "12:30"), ("2028-01-01T10:00:60Z", "2028-01-01T10:30:00Z"), ("2028-01-02T10:00:00+18:00", "2028-01-02T10:30:00+18:00"), ("2028-01-03t10:00:00z", "2028-01-03t10:30:00z"), ("2028-01-04 10:00:00Z", "2028-01-04 10:30:00Z"), ("2028-01-05T10:00:00+03:30", "2028-01-05T10:30:00+03:30"), ("2028-01-06T10:00:00", "2028-01-06T10:30:00"), ("2460000.5", "2460000.6"), ("+12028-01-01T10:00:00Z", "+12028-01-01T10:30:00Z")] {
+        for st in ["booked", "cancelled"] {
+            let r = s.create("booking", json!({"service": svc, "provider": p, "location": loc, "location_mode": "in_person", "start_at": a, "end_at": b, "local_date": "2028-01-01", "status": st, "name": "م", "mobile": "09120000000", "source": "staff"})).await;
+            let kept = match &r { Ok(id) => format!("stored as {}", s.get("booking", id).await.unwrap()["data"]["start_at"]), Err(_) => "refused".into() };
+            say(format!("{a:?} {st}: {kept}"));
+        }
+    }
+}
+/// Each rule beside an odd row in every table it reads: sound old rows go, sound live rows stay.
+#[tokio::test]
+async fn c_rules_that_read_two_tables() {
+    for made in [1400, 1] { for (odd_table, odd) in [("", ""), ("crm_crm_contact", "{bad"), ("crm_crm_opportunity", "{bad"), ("crm_crm_activity", "{bad"), ("crm_crm_business", "{bad"), ("channels_channels_message", "{bad"), ("channels_channels_thread", "{bad"), ("appointments_booking", "{bad"), ("crm_crm_opportunity", "null"), ("channels_channels_message", "null")] {
+        let s = site().await;
+        put(&s, "crm_crm_business", "b1", r#"{"name":"x"}"#, &ago(1500)).await;
+        for (o, b, d) in [("live", "b-live", 3), ("dead", "b-dead", 900)] { put(&s, "crm_crm_opportunity", o, &json!({"business": b, "title": "t"}).to_string(), &ago(d)).await; }
+        put(&s, "crm_crm_activity", "act", r#"{"opportunity":"dead","kind":"note"}"#, &ago(900)).await;
+        for (c, b) in [("c-old", "b-dead"), ("c-live-deal", "b-live"), ("c-alone", "b1")] { put(&s, "crm_crm_contact", c, &json!({"business": b, "name": "n"}).to_string(), &ago(800)).await; }
+        put(&s, "crm_crm_contact", "c-new", r#"{"business":"b1","name":"n"}"#, &ago(5)).await;
+        for (t, m) in [("t-old", 0), ("t-live-message", 1), ("t-late", 2)] { put(&s, "channels_channels_thread", t, &json!({"address": "0912", "last_in_at": if m == 2 { ago(2) } else { ago(400) }}).to_string(), &ago(500)).await; }
+        put(&s, "channels_channels_message", "m-live", r#"{"thread_id":"t-live-message","body":"x"}"#, &ago(2)).await;
+        put(&s, "channels_channels_message", "m-old", r#"{"thread_id":"t-old","body":"x"}"#, &ago(400)).await;
+        put(&s, "appointments_booking", "k-old", &json!({"start_at": ago(800)}).to_string(), &ago(820)).await; put(&s, "appointments_booking", "k-live", &json!({"start_at": ago(-9)}).to_string(), &ago(1500)).await;
+        if !odd_table.is_empty() { put(&s, odd_table, "odd", odd, &ago(made)).await; }
+        say(format!("an odd {odd}, {made} days old, in {odd_table:?}: {}", go(&s, now()).await));
+        for (t, id, want) in [("crm_crm_contact", "c-old", false), ("crm_crm_contact", "c-alone", false), ("crm_crm_contact", "c-live-deal", true), ("crm_crm_contact", "c-new", true), ("channels_channels_thread", "t-old", false), ("channels_channels_thread", "t-live-message", true), ("channels_channels_thread", "t-late", true), ("channels_channels_message", "m-live", true), ("channels_channels_message", "m-old", false), ("appointments_booking", "k-old", false), ("appointments_booking", "k-live", true)] {
+            let is = there(&s, t, id).await; if is != want { say(format!("  {id}: {}", if is { "ONE TOO FEW" } else { "ONE TOO MANY" })); }
+        }
+    } }
+}
+/// Dropped at another moment each time, then whole: the same rows left as by one whole sweep, each gone with one event.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn d_cut_off_and_begun_again() {
+    let mut kept = std::collections::BTreeSet::new();
+    for r in 0..12u64 {
+        let s = site().await;
+        for i in 0..60 { put(&s, "appointments_booking", &format!("k{i:03}"), &if i % 9 == 4 { "{bad".to_owned() } else { json!({"start_at": ago(if i % 3 == 0 { -5 } else { 900 })}).to_string() }, &ago(1000 + i)).await; put(&s, "crm_crm_contact", &format!("c{i:03}"), &json!({"business": "b", "name": "n"}).to_string(), &ago(if i % 4 == 0 { 9 } else { 900 + i })).await; }
+        for k in 0..3u64 { let _ = tokio::time::timeout(std::time::Duration::from_micros(500 + 2300 * ((r * 3 + k * 5) % 17)), sweep(s.pool(), &defs(&s), Arc::new(FixedClock(now())))).await; let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_booking").fetch_one(s.pool()).await.unwrap(); kept.insert(n); }
+        let end = go(&s, now()).await; let failed = end.starts_with("FAILED");
+        let left: Vec<String> = sqlx::query_scalar("SELECT id FROM appointments_booking UNION ALL SELECT id FROM crm_crm_contact ORDER BY 1").fetch_all(s.pool()).await.unwrap();
+        let twice: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM (SELECT entity_id FROM event_log WHERE event LIKE '%.purged' GROUP BY 1 HAVING COUNT(*) > 1)").fetch_one(s.pool()).await.unwrap();
+        let events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event LIKE '%.purged'").fetch_one(s.pool()).await.unwrap();
+        say(format!("round {r}: failed {failed}, left {}, gone and logged alike {}, twice {twice}", left.len(), events + left.len() as i64 == 120));
+    }
+    println!("NOTE bookings left at the cuts {kept:?}");
+}
+/// Written while the sweep is at work: each old row is made live by a person after the sweep has looked at it and before it comes to it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn e_a_write_into_a_row_meanwhile() {
+    let (mut many, mut saved) = (0, 0);
+    for r in 0..6u64 {
+        let s = Arc::new(site().await);
+        for i in 0..200 { put(&s, "crm_crm_contact", &format!("c{i:03}"), &json!({"business": "b", "name": "n"}).to_string(), &ago(900 + i)).await; }
+        let t = s.clone(); let h = tokio::spawn(async move { go(&t, now()).await });
+        tokio::time::sleep(std::time::Duration::from_millis(5 + 2 * r)).await;
+        // The youngest come last in the sweep: these are still there.
+        let mut live = vec![];
+        for i in 0..12 { let id = format!("c{i:03}"); let d = sqlx::query("UPDATE crm_crm_contact SET data = json_set(data, '$.name', 'زنده'), version = version + 1, updated_at = ? WHERE id = ?").bind(ago(0)).bind(&id).execute(s.pool()).await.unwrap(); if d.rows_affected() == 1 { live.push(id); } }
+        h.await.unwrap(); for id in live { if there(&s, "crm_crm_contact", &id).await { saved += 1 } else { many += 1 } }
+    }
+    say(format!("written meanwhile and gone all the same: {}", if many > 0 { "SOME, ONE TOO MANY" } else { "none" }));
+    println!("NOTE written meanwhile: {many} gone, {saved} kept");
+}
+/// The clock and the zone at the edge: one millisecond before and after two years.
+#[tokio::test]
+async fn f_the_edge() {
+    let s = site().await;
+    for (id, ms) in [("just-old", -1i64), ("exact", 0), ("just-young", 1)] {
+        let at = to_db(now() - Duration::days(730) + Duration::milliseconds(ms));
+        put(&s, "appointments_booking", id, &json!({"start_at": at}).to_string(), &ago(1500)).await; put(&s, "appointments_booking", &format!("{id}-made"), "null", &at).await; put(&s, "crm_crm_contact", id, r#"{"business":"b"}"#, &at).await;
+    }
+    say(go(&s, now()).await);
+    for t in ["appointments_booking", "crm_crm_contact"] { let left: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT id FROM {t} ORDER BY 1"))).fetch_all(s.pool()).await.unwrap(); say(format!("{t}: {left:?}")); }
+    // A clock that runs back takes nothing more, one that jumps ahead by a year only what is due then.
+    say(go(&s, now() - Duration::days(400)).await); say(go(&s, now() + Duration::days(365)).await);
+}
+#[allow(unused)] fn v(_: Value) {}
+/// Which tables of these rules can hold a row that is no JSON at all, with the indexes a site has.
+#[tokio::test]
+async fn g_where_no_json_can_stand() {
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm) as Box<dyn Module>, Box::new(karb_module_appointments::Appointments), Box::new(karb_module_channels::Channels)]).await;
+    for t in ["crm_crm_contact", "crm_crm_opportunity", "crm_crm_activity", "crm_crm_business", "crm_crm_offer_reply", "channels_channels_message", "channels_channels_thread", "appointments_booking"] {
+        let r = sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO {t} (id, data, version, search_key, created_at, updated_at) VALUES ('odd', '{{bad', 1, '', '2020', '2020')"))).execute(s.pool()).await;
+        say(format!("{t}: {}", if r.is_ok() { "can" } else { "cannot" }));
+    }
+}
