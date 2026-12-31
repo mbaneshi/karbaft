@@ -15,9 +15,8 @@
 </script>
 
 <script lang="ts">
-	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
+	import PieceLost from '$lib/components/PieceLost.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-	import { NETWORK_ERROR } from '$lib/api';
 	import { KIT } from '$lib/messages/kit';
 
 	/** Draws a view once its code is here; until then, the same waiting lines as for its read. */
@@ -36,7 +35,6 @@
 	{:then View}
 		<View {...props} />
 	{:catch}
-		<!-- A second press loads the page anew, and with it the part that did not arrive. -->
-		<ErrorPanel message={NETWORK_ERROR} onretry={() => location.reload()} />
+		<PieceLost />
 	{/await}
 {/if}

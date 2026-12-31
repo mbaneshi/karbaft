@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { NETWORK_ERROR } from '$lib/api';
 import { KIT } from '$lib/messages/kit';
+import { LOST } from '$lib/messages/lost';
 import LazyView, { bring } from './LazyView.svelte';
 import StatCard from '$lib/components/data/StatCard.svelte';
 
@@ -28,7 +28,7 @@ describe('a view loaded when a document names it', () => {
 
 	it('says so, with another try, when its code does not arrive', async () => {
 		render(LazyView, { props: { load: () => Promise.reject(new Error('gone')), props } });
-		expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: KIT.retry })).toBeInTheDocument();
+		expect(await screen.findByText(LOST.piece)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: LOST.load })).toBeInTheDocument();
 	});
 });
