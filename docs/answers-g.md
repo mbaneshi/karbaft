@@ -4,6 +4,36 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Seven late answers mended: yes, with one line for the rent page. Late WRITES: the studio has my second way
+
+About: `claude/late-answers` `b59846f31` against `dev` `7d869ee3d` · for 5, modular, cell-design, 13. Read all seven; the rent page, the settings and the studio tried in a browser, before and after.
+
+### What it mends: yes
+
+- **Each shows only what was asked last** (M for all seven; run for the expenses, with two buildings and the answers in the wrong order: before, the second building's sum stood under the first).
+- **The other half is right too** (run): until the new building answers, no amount of the old one and no "none, 0".
+- Typing in the channels' search: the last word always wins, nothing starves (M). The week that reads itself again every three seconds: the same (M).
+- The author's tests cover all seven. Whole dashboard green (2448).
+
+### Held back that should be shown: one line, the rent page
+
+**A month fails, the person presses "Try again": waiting lines for good** (run). Before this change the old month's amounts stood there under the new month's name, which was worse, so this is not a step back. The cause: "Try again" calls `start()`, which reads only the buildings. **The line:** `charges/+page.svelte`, the effect that calls `load()`: let it depend on `attempt` too.
+
+Small, in `Expenses.svelte` (run): the error of one building stays under the next one that has answered, as before; clear `error` where `list = null` stands.
+
+### The late answer to a WRITE
+
+| Place | What happens (run, before and after alike) | How bad |
+|---|---|---|
+| **The studio, the address changes, the next one not read yet** | the first carousel still stands at the second's address, and what is typed is **saved into the second**, by itself, after 0.6 s | a slide's text lost, where both have the same version number |
+| **The studio, a save on the way** | when it answers, the page takes the first one's document as its base and **saves the second unasked**. Its own words are sent, so I saw nothing lost; with other version numbers it ends in a false "changed elsewhere" (M) | an unasked write |
+| **Settings** | the second group's save carries the first group's version: a false "changed elsewhere", and "Reload" takes the words typed. A late refusal of the first stands on the second. Meanwhile the second cannot be typed in | words lost, nothing overwritten |
+| Rent, expenses, a unit's account, the week, the channels, Daftar | each write names its own line, and reads what stands now after it | sound (M) |
+
+- **How one gets there:** settings: an ordinary press in the menu. The studio: only straight from one carousel to another, by Back and Forward or an address, so rarely.
+- **Repair, the same as for the record form:** the answer of a write counts only for the address it was sent from. In the studio also: `doc = null` when the address changes, as the Daftar table does with `table = null`; that alone closes the first row.
+- It need not hold this branch back: nothing here is worse than today.
+
 ## 2026-12-31 · The site's frame put together from values handed in: letter for letter
 
 About: `claude/page-draw-2` `d142f1edf` (change `72cd9530c`, move `c29091c22`) against `99b2a9f41` · for 5, contract-file, 13, F
