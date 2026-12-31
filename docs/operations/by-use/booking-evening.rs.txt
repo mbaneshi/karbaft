@@ -246,3 +246,35 @@ async fn c_a_pass_that_breaks_at_the_nth() {
     } }
     note(format!("kept from the broken passes: {kept:?}"));
 }
+/// In the morning, all jobs lost: the pass sets them again in groups, one booking of a group can't be read, and others of the same group move, cancel and come.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn d_an_odd_one_in_the_middle_of_a_group() {
+    let mut o = Out(String::new());
+    let mut said = BTreeMap::new();
+    for r in 0..24usize {
+        let w = world(json!({"sms_code": false, "reminder": true})).await;
+        let mut ids = vec![];
+        for i in 0..30usize { ids.push(w.must(w.book(&w.plain, i % 3, 45 * (i / 3) as i64, &format!("g{r}-{i}"))).await); }
+        for q in ["DELETE FROM job_once", "DELETE FROM appointments_job_at"] { sqlx::query(q).execute(w.s.pool()).await.unwrap(); }
+        // A booking an import left, its id no id: no job can be written for it. It sorts beside one of ours: first, last or in the middle of a group.
+        let odd = ids[[0, 12, 24, 29][r % 4]].clone();
+        sqlx::query("INSERT INTO appointments_booking (id, search_key, version, data, created_by, created_at, updated_at) SELECT '0 odd one', '', 1, json_remove(data,'$.tracking_code','$.tracking','$.idempotency_key'), created_by, created_at, updated_at FROM appointments_booking WHERE id = ?").bind(&odd).execute(w.s.pool()).await.unwrap();
+        let pass = || -> Ask { (system(), "appointment.run_due".to_owned(), json!({}), now()) };
+        let id = |k: usize| ids[(r * 7 + k) % 30].clone();
+        let mut v = vec![pass(), pass()];
+        if r % 3 != 2 {
+            for k in 0..3 { v.push(w.moved(&id(k), 450, Some(k), &format!("h{r}{k}"), now())); }
+            for k in 3..6 { v.push((w.me(), "appointment.set_status".into(), json!({"booking": id(k), "status": "cancelled"}), now())); }
+        }
+        let rs = spread(&w, v).await;
+        for x in &rs { *said.entry(told(x)).or_insert(0) += 1; }
+        o.say(format!("round {r}: the passes {}", if rs[..2].iter().all(Result::is_ok) { "ran" } else { "FAILED" }));
+        for x in &rs[..2] { if let Ok(x) = x { *said.entry(format!("skipped {}", x["skipped"])).or_insert(0) += 1; } }
+        let left = w.one(pass()).await.map(|v| v["skipped"].clone()); o.say(format!("  one more pass: {left:?}"));
+        // The row away: all the others of its group have their jobs, without another pass.
+        sqlx::query("DELETE FROM appointments_booking WHERE id = '0 odd one'").execute(w.s.pool()).await.unwrap();
+        sound(&mut o, &w, now(), "  the others of the group").await;
+        w.one(pass()).await.unwrap(); sound(&mut o, &w, now(), "  after it").await;
+    }
+    note(format!("in the groups {said:?}"));
+}

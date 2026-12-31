@@ -1,0 +1,93 @@
+//! Asks: drafts of an old site, made before the guard, the copy and the pin existed, their deal there, gone or never named; after the start-up text every one is edited, given another reason, moved, decided and deleted through the generic commands, then rejected and erased.
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use std::collections::HashMap;
+/// Prints every answer and the tables after it, ids and tags numbered.
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
+}
+struct Out { seen: HashMap<String, usize>, text: String }
+impl Drop for Out { fn drop(&mut self) { keep(&self.text); } }
+impl Out {
+    // An internal error is one line without its words: they may change.
+    fn say(&mut self, what: &str, v: &str) {
+        let v = &match v.find("Err(Other(") { Some(i) => format!("{}Err(Other)", &v[..i]), None => v.replace('\n', " / ") };
+        let mut line = String::new(); let mut word = String::new();
+        for c in v.chars().chain([' ']) {
+            if c.is_ascii_hexdigit() || c == '-' { word.push(c); continue; }
+            if word.len() == 36 || word.len() == 12 { let n = self.seen.len(); let n = *self.seen.entry(word.clone()).or_insert(n); line += &format!("#{n}"); } else { line += &word; }
+            word.clear(); line.push(c);
+        }
+        self.text += &format!("{what}: {line}\n");
+    }
+}
+async fn run(s: &Site, o: &mut Out, cmd: &str, input: Value, now: &str) -> Value {
+    let r = s.run_at(s.owner(), cmd, input, now.parse().unwrap()).await;
+    o.say(cmd, &format!("{r:?}"));
+    r.unwrap_or_default()
+}
+struct Rng(u64);
+impl Rng { fn n(&mut self, m: u64) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 % m } }
+fn pick<'a>(r: &mut Rng, v: &[&'a str]) -> &'a str { v[r.n(v.len() as u64) as usize] }
+/// With the scenario's own clock, never the machine's.
+async fn make(s: &Site, kind: &str, data: Value) -> String {
+    let at = "2026-12-19T07:00:00Z".parse().unwrap();
+    let made = s.run_at(s.owner(), &format!("{kind}.create"), json!({"data": data}), at).await.unwrap();
+    made["id"].as_str().unwrap().to_owned()
+}
+async fn sides(s: &Site, o: &mut Out) {
+    for t in ["crm_notice", "crm_notice_to", "crm_offer_seen", "crm_outreach_draft_guard", "crm_outreach_followup", "crm_outreach_followup_opportunity", "crm_outreach_seal", "crm_stage_seen", "crm_stage_change", "crm_next_step", "crm_crm_outreach_draft", "crm_crm_opportunity", "crm_crm_business", "outbox"] {
+        let cols: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?) WHERE name NOT IN ('created_at','updated_at','claimed_at','next_attempt_at','seq')").bind(t).fetch_all(s.pool()).await.unwrap();
+        let what = cols.iter().map(|c| format!("quote(\"{c}\")")).collect::<Vec<_>>().join("||' '||");
+        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {what} FROM {t} ORDER BY rowid"))).fetch_all(s.pool()).await.unwrap();
+        for r in rows { o.say(t, &r); }
+    }
+    let ev: Vec<(String, String, String, Option<String>)> = sqlx::query_as("SELECT entity_type, event, entity_id, coalesce(command,'')||coalesce(after,'') FROM event_log ORDER BY rowid DESC LIMIT 12").fetch_all(s.pool()).await.unwrap();
+    for e in ev { o.say("event", &format!("{e:?}")); }
+}
+
+/// What a hook refuses is told by its words: they are ours, and which rule spoke matters here.
+async fn ask(s: &Site, o: &mut Out, cmd: &str, input: Value, now: &str) -> Value {
+    let r = s.run_at(s.owner(), cmd, input, now.parse().unwrap()).await;
+    if let Err(e) = &r { let e = format!("{e:?}"); for w in ["created only undecided", "only the pulse writes", "a decided draft is not edited", "the reason of a follow-up", "the opportunity of a follow-up", "a decided draft is kept", "a follow-up draft is kept", "only by crm.outreach.settings_set", "only through crm.next_step.set", "seal was left"] { if e.contains(w) { o.say("rule", w); } } }
+    o.say(cmd, &format!("{r:?}"));
+    r.unwrap_or_default()
+}
+#[tokio::test]
+async fn an_old_site() {
+    let mut o = Out { seen: HashMap::new(), text: String::new() };
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm)]).await;
+    let b = make(&s, "crm_business", json!({"name": "n"})).await;
+    let (here, other) = (make(&s, "crm_opportunity", json!({"business": b, "title": "t"})).await, make(&s, "crm_opportunity", json!({"business": b, "title": "u"})).await);
+    let mut all = vec![];
+    for reason in [json!("پیگیری خودکار"), json!("پیگیری خودکار: نه"), json!("درخواست معرفی"), json!("x"), json!(""), Value::Null] {
+        for deal in [json!(here), json!("00000000-0000-7000-8000-00000000dead"), Value::Null] {
+            for state in [json!("draft"), Value::Null, json!("rejected"), json!("sent")] {
+                let id = format!("00000000-0000-7000-8000-{:012}", all.len());
+                let d = json!({"opportunity": deal, "asset_tag": "a-tag", "channel": "manual", "body": "b", "state": state, "reason": reason});
+                sqlx::query("INSERT INTO crm_crm_outreach_draft (id, data, version, search_key, created_at, updated_at) VALUES (?, ?, 1, '', ?3, ?3)").bind(&id).bind(d.to_string()).bind("2026-12-01T00:00:00.000Z").execute(s.pool()).await.unwrap();
+                all.push((id, format!("reason {reason} deal {} state {state}", if deal == json!(here) { "there" } else if deal.is_null() { "none" } else { "gone" })));
+            }
+        }
+    }
+    sqlx::raw_sql(karb_module_crm::GUARD_SETUP).execute(s.pool()).await.unwrap();
+    sides(&s, &mut o).await;
+    let now = "2026-12-19T09:00:00Z";
+    for (id, what) in &all {
+        o.say("draft", what);
+        for f in [json!({"body": "c"}), json!({"reason": "y"}), json!({"reason": "پیگیری خودکار"}), json!({"opportunity": other}), json!({"state": "approved"})] {
+            let x = s.get("crm_outreach_draft", id).await.unwrap(); let mut d = x["data"].clone(); for (k, v) in f.as_object().unwrap() { d[k] = v.clone(); }
+            ask(&s, &mut o, "crm_outreach_draft.update", json!({"id": id, "version": x["version"], "data": d}), now).await;
+        }
+        let v = s.get("crm_outreach_draft", id).await.unwrap()["version"].clone();
+        ask(&s, &mut o, "crm_outreach_draft.delete", json!({"id": id, "version": v}), now).await;
+        if s.get("crm_outreach_draft", id).await.is_some() { ask(&s, &mut o, "crm.outreach.reject", json!({"id": id, "reason": "نه"}), now).await; ask(&s, &mut o, "crm.outreach.erase", json!({"id": id}), now).await; }
+    }
+    sides(&s, &mut o).await;
+}
