@@ -107,6 +107,9 @@ impl Declared {
             ctx,
             commands,
             writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
+            method: self.method,
+            takes: self.takes,
+            body: Vec::new(),
             reads,
             own: self.own.clone(),
         }
@@ -130,6 +133,9 @@ pub struct Request {
     commands: Arc<Commands>,
     /// `None` runs no command.
     writes: Option<&'static [&'static str]>,
+    method: Method,
+    takes: Takes,
+    body: Vec<u8>,
     reads: SqlitePool,
     own: Vec<Arc<EntityDef>>,
     /// This site's forms note nothing (a public sample). Not filled for a
@@ -141,13 +147,6 @@ pub struct Request {
 impl Request {
     pub fn param(&self, name: &str) -> &str {
         self.params.get(name).map_or("", String::as_str)
-    }
-
-    /// An opaque key of who calls, for limits: one caller, one key; it names
-    /// nobody. Not built yet: empty. An empty key is nobody's: it is never
-    /// counted as a person, and a limit refuses it.
-    pub fn caller(&self) -> &str {
-        ""
     }
 
     /// Whether the caller only fetches the link to show a preview.
@@ -176,7 +175,7 @@ impl Request {
             return Err(CommandError::Forbidden { reason });
         };
         let reads = self.commands.authorize(&self.ctx, name)?.reads();
-        if !reads && !writes.contains(&name) {
+        if !reads && self.method == Method::Get && !writes.contains(&name) {
             let reason = format!("{name} writes, and this address is a GET");
             return Err(CommandError::Forbidden { reason });
         }
