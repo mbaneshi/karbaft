@@ -12,7 +12,7 @@
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | 22 of 22 green 12:10 UTC, no red, the repeats run; its merge waits also for the founder's yes on six changed pictures |
+> | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | **YES:** 22 of 22, no red, all repeats agree, nothing to accept, WOULD MERGE onto f806346b5; waits for batch 5 and for the founder's yes on six changed pictures (asked, no answer in my chat yet) |
 > | 5 | #1586 | feebce554f14e9a7d65841567f4de2b09b6847ed (replaces 6e65f62d9: two pieces beside a payment go alone) | 47fa333d | begins 12:17 UTC |
 >
 > Both `gate=true`, `dev` f806346b5 inside; both heads are locked. Batch 5: no picture; the brand's exception for `packs` is gone, as promised; no fewer tests to be expected.
