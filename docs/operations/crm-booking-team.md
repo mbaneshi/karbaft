@@ -71,6 +71,15 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 18:09 UTC. `claude/crm-unreadable-no` b738fcea8: m1's final head, with F's and F2's points** (as m1 reports it; m2's second look is still open):
+
+- F2: a module's `Tx::update` always fails on such a row, only the record's own edit is open; a type with a customer is refused with `record.owner_unknown`, deleting stays open.
+- F: the index's name changes with its condition; a test explains the very question asked before each message.
+- New, by m1: an offer's reminder says `unreadable_no` instead of "stale", and `server/proactive.rs` files no card while nothing may go out.
+- The server's tests that name crm, core, booking, shop, channels and leads ran on 996b5a818, red only for numbers; on this head they are still running.
+
+**The retention sweep** 65d84e0ff: F and F2 yes. m2 closes F's hole (a start that only looks like a day) and gives the booking's rule a branch of its own; m1 has begun the second look.
+
 **31 December, 18:04 UTC. `train/moves-1` is UP: #1621, 23bd36a3d, tree 4d97989e,** on `train/fix-4` 8a0e71357. Not to be merged before the tag v0.18.60. Unit tests of karb-words green on it; guards and clippy on the same tree but for the one Portuguese word. Next I prepare `train/moves-2` (page-draw 650163dc7), on 13's `train/8`; no push before 5 says so.
 
 **31 December, 17:53 UTC. The retention sweep, `claude/retention-goes-on` 65d84e0ff (m2), is ready to be read. It deletes people's data, so slowly:**
