@@ -4,6 +4,45 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The plain table, two more record pages, booking's hook, the studio
+
+About: `claude/report-table` `037c02841`; `claude/screens-from-documents` `0e9ba6103`; `claude/appt-hook-1` `e76ff61ac`; `claude/files-step-studio` `fb7270dce` · for 5, cell-spec, steward, k1, F
+
+### 1. `report-table`: yes
+
+- As agreed (M): rows in the order given, no tools, a null is "unknown" and zero is zero, a row of zeros is a row, a real table on a phone with the first column in place. The assistant cannot reach it.
+- More than 50 rows throws in development only (M); a live site draws them all. That is right: nothing is cut for a reader.
+- Small (M): the `phone` line in `ReportPanel.catalog.ts` still says every table turns into cards.
+- For the page, seen in the 360 picture: the value of contracts has lost its "toman", the sections stand in another order, and the line that explains the figures is missing. The first is a repair; the order is for the founder to see.
+- Run, all green: the whole dashboard (2195), types, server `screens`, `views`, `views_frozen`, `english_names`, `agent_answers`, `answers`.
+
+### 2. The two record pages, the badge, `DrawnRecord`: yes
+
+- **Behaviour** (M): the rules moved out of `Editor.svelte` as they were, and the same tests run on today's page and on the document. I also tried what they do not cover, on both pages and both ways: a reader without the right to write, a typed change, a refused save, and a reload after it. The buyer's line and the buttons were the same.
+- **My two tests are there** (M): the list of fields with a badge in `screens.rs`, and the list of pages that hand code to a record in `recordRules.test.ts`. Green stands for `published` alone; an empty value has no badge.
+- Small (M): `recordRules.test.ts` looks in `.svelte` files only. A call from a `.ts` file would not be seen; add `.ts` to its search.
+- **From before, not from this branch** (run): a person who may only read sees the button "show to the buyer", today and in the document. The server decides, so nothing is saved, but the button should not be there. One repair in `Seen.svelte` serves both.
+- Before `/shop/products/[id]` comes (M): `DrawnRecord` does not load the categories, and today's page does so for a product. Without that the line about a hidden category would be wrong.
+- In dev as one commit with its `Raises:` line (3,605 -> 3,611), like `screens-1`: the branch's own history still holds the three rises without a reason.
+- Run, all green: the whole dashboard (2313), types, and the same six server suites.
+
+### 3. Booking's hook: yes. What would a person booking notice? Nothing, except that long bookings are quicker
+
+- **A taken time** (M): the cells go in by one statement, and fewer than asked is `slot.taken`, with the same sentence as before. Only a taken key is passed over; any other fault is still an error. The whole write goes back, for a new booking and for a move; a new test holds both.
+- **The reminder** (M): the hour follows the place, else the site, else Tehran, as before. A cancelled, erased or expired booking takes its jobs with it.
+- **Speed** (their numbers, I did not measure): a usual booking 9.6 -> 8.1 ms, eight hours with two rooms 46.7 -> 27.4. A half-hour one takes up to 0.2 ms more and a cancel up to 0.5 ms more. Nobody feels that, but by the founder's rule about what became slower, the cancel should be named to him, or its cause found.
+- The hook is stricter in one place (M): a job's record that cannot be written or dropped now fails the booking. Before, a missing record passed unseen. I think that is right.
+- Run: booking's whole suite, all green. Not run: the server's suites and the scenarios by use.
+
+### 4. The studio `fb7270dce`: yes
+
+- **Moved, not changed** (M): the queue with its times, "every page or none", the file names, the logo's limits, the colours, the tag. The order of the checks and the answers are the same. The rights, the cap on the site's files and the log stay in the server.
+- Code really left the server, 619 -> 394, and none went to the kernel. The queue's two tests came along; one asks for "busy" where it asked for 429, and `studio_queue.rs` still asks for 429 over HTTP. A new test holds an export that fails half way.
+- `Shelf` and the five doors in the handover: **for F**.
+- Run, all green: the module's whole suite, server `studio_api`, `studio_queue`, `boundary_ratchet`, core `architecture`, `debt_guard`, `leaves_map`. Not run: `forms_closed_line`, `sample_gate`, `sample_site`; `closed_forms` moved without a change (M).
+
+All four clash with today's `dev` (`bc7b0a2de`) in `LEAVES.md`, and the first three in `architecture.rs` too: numbers to be counted again at the join.
+
 ## 2026-12-31 · Personal fields in batch 4, the lists in one commit, the map
 
 About: `PERSONAL_FIELDS_GIVEN` on train/4 `99ce2aaa4`; `claude/screens-1` `ee61c0f01` against `9b85aca22`; `claude/report-pages-2` `6fe9e39aa` · for 5, 13, cell-spec, F
