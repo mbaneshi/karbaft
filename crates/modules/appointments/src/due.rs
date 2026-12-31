@@ -24,7 +24,6 @@ use karb_core::sdk::{
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 
 /// Rows handled per run; the rest wait for the next run.
 const BATCH: u32 = 500;
@@ -61,14 +60,6 @@ pub struct RunDueOut {
     pub reminded: u32,
     /// "Slots running short" owner alerts queued by this run (0 or 1).
     pub slot_alerts: u32,
-    /// Bookings this run could not write and left as they are; the log says
-    /// which and why. Absent when there are none.
-    #[serde(default, skip_serializing_if = "none")]
-    pub skipped: u32,
-}
-
-fn none(n: &u32) -> bool {
-    *n == 0
 }
 
 pub struct RunDue {
@@ -106,190 +97,75 @@ impl Command for RunDue {
         // On a date that is tomorrow somewhere near UTC.
         let day = |n| (now.date_naive() + Duration::days(n)).to_string();
         let near = to_remind(&mut read, &now_db, [day(0), day(2)], BATCH).await?;
-        let mut wanting = wants_a_job(&mut read, &now_db, BACKFILL).await?;
+        let wanting = wants_a_job(&mut read, &now_db, BACKFILL).await?;
         let stale = to_forget(&mut read, &now_db, BACKFILL).await?;
         drop(read);
 
-        let over: Vec<String> = over
-            .iter()
-            .filter_map(|row| row["id"].as_str().map(str::to_owned))
-            .collect();
-
-        let mut skipped = BTreeSet::new();
-        // 1. Lapsed holds → expired (the update hook frees the cells).
-        let expired = self.each(ctx, Step::Expire, &over, &mut skipped).await?;
-        // 2. Reminders, each checked in its location's own timezone.
-        let reminded = self.each(ctx, Step::Remind, &near, &mut skipped).await?;
-        // Kept here as well: the alert goes out at most once a local day. It
-        // has a job of its own, which fails aloud when it can't be made.
         let mut tx = self.db.write(Self::NAME).await?;
-        let slot_alerts = match low_slots(&mut tx, ctx, now).await {
-            Ok(sent) => {
-                tx.commit().await?;
-                sent
+        // 1. Lapsed holds → expired (the update hook frees the cells).
+        let mut expired = 0;
+        for id in over.iter().filter_map(|row| row["id"].as_str()) {
+            if let Some((data, version)) = load(&mut tx, id).await?
+                && lapsed(&data, &now_db)
+            {
+                expire_one(&mut tx, ctx, id, data, version).await?;
+                expired += 1;
             }
-            Err(e) if !of_the_row(&e) => return Err(e),
-            Err(e) => {
-                drop(tx);
-                tracing::warn!(reason = %reason(&e), "the low-slots alert was left out of the pass");
-                0
+        }
+        // 2. Reminders, each checked in its location's own timezone.
+        let mut reminded = 0;
+        for id in &near {
+            if let Some((data, version)) = load(&mut tx, id).await?
+                && remind_one(&mut tx, ctx, now, id, data, version).await?
+            {
+                reminded += 1;
             }
-        };
-        // 3. The records of jobs that no booking wants any more.
-        self.each(ctx, Step::Forget, &stale, &mut skipped).await?;
+        }
+        // Kept here as well: the alert goes out at most once a local day.
+        let slot_alerts = low_slots(&mut tx, ctx, now).await?;
+        tx.commit().await?;
+
+        // 3. The records of jobs that no booking wants any more. In small
+        // writes, as the backfill below.
+        for some in stale.chunks(AT_ONCE) {
+            let mut tx = self.db.write(Self::NAME).await?;
+            let mut forgot = false;
+            for key in some {
+                forgot |= schedule::forget(&mut tx, key, &now_db).await?;
+            }
+            if forgot {
+                synced(&mut tx, ctx).await?;
+            }
+            tx.commit().await?;
+        }
+
         // 4. Backfill: every booking that still wants a job gets one, at
         // whatever hour this pass runs (a reminder is sent by its own job at
-        // its own time). Not one that was just left out: its job would do the
-        // same again, and fail.
-        wanting.retain(|id| !skipped.contains(id));
-        self.each(ctx, Step::Schedule, &wanting, &mut skipped)
-            .await?;
+        // its own time). In small writes: there may be thousands to look at,
+        // and somebody who books meanwhile gets their turn in between.
+        for some in wanting.chunks(AT_ONCE) {
+            let mut tx = self.db.write(Self::NAME).await?;
+            let mut scheduled = false;
+            for id in some {
+                if let Some((data, _)) = load(&mut tx, id).await?
+                    && still_wants_a_job(&data, &now_db)
+                {
+                    scheduled |= schedule::sync(&mut tx.hook(ctx, "booking")?, id, &data, now)
+                        .await
+                        .map_err(other)?;
+                }
+            }
+            if scheduled {
+                synced(&mut tx, ctx).await?;
+            }
+            tx.commit().await?;
+        }
         Ok(RunDueOut {
             expired,
             reminded,
             slot_alerts,
-            skipped: u32::try_from(skipped.len()).unwrap_or(u32::MAX),
         })
     }
-}
-
-/// What the pass does with one booking.
-#[derive(Debug, Clone, Copy)]
-enum Step {
-    Expire,
-    Remind,
-    /// Of a job record's key, not of a booking's id.
-    Forget,
-    Schedule,
-}
-
-impl RunDue {
-    /// Does `step` with each of `ids`; how many it did something with. In
-    /// small writes: there may be thousands, and somebody who books meanwhile
-    /// gets their turn in between.
-    ///
-    /// One that fails is left out, its own writes with it, said in the log and
-    /// put into `skipped`; the others go on. An error that isn't the booking's
-    /// ([`of_the_row`]) stops the pass.
-    async fn each(
-        &self,
-        ctx: &Ctx,
-        step: Step,
-        ids: &[String],
-        skipped: &mut BTreeSet<String>,
-    ) -> Result<u32, CommandError> {
-        let mut done = 0;
-        for some in ids.chunks(AT_ONCE) {
-            if let Ok(n) = self.together(ctx, step, some).await? {
-                done += n;
-                continue;
-            }
-            // One of them can't be written, and all of this write went back:
-            // again, each in a write of its own.
-            for id in some {
-                match self.together(ctx, step, std::slice::from_ref(id)).await? {
-                    Ok(n) => done += n,
-                    Err(e) => {
-                        tracing::warn!(booking = %id, ?step, reason = %reason(&e), "left out of the hourly pass");
-                        skipped.insert(id.rsplit(':').next().unwrap_or(id).to_owned());
-                    }
-                }
-            }
-        }
-        Ok(done)
-    }
-
-    /// Does `step` with all of `ids` in one write. The inner error is a
-    /// booking's, and nothing of the write is kept then.
-    async fn together(
-        &self,
-        ctx: &Ctx,
-        step: Step,
-        ids: &[String],
-    ) -> Result<Result<u32, CommandError>, CommandError> {
-        let mut tx = self.db.write(Self::NAME).await?;
-        let mut done = 0;
-        for id in ids {
-            match one(&mut tx, ctx, step, id).await {
-                Ok(did) => done += u32::from(did),
-                Err(e) if of_the_row(&e) => return Ok(Err(e)),
-                Err(e) => return Err(e),
-            }
-        }
-        if done > 0 && matches!(step, Step::Forget | Step::Schedule) {
-            synced(&mut tx, ctx).await?;
-        }
-        tx.commit().await?;
-        Ok(Ok(done))
-    }
-}
-
-/// Does `step` with one booking, read again and checked again in this write;
-/// whether there was anything to do.
-async fn one(tx: &mut Tx, ctx: &Ctx, step: Step, id: &str) -> Result<bool, CommandError> {
-    let now = ctx.clock.now();
-    let now_db = db_time(now);
-    if let Step::Forget = step {
-        return schedule::forget(tx, id, &now_db).await;
-    }
-    let Some((data, version)) = load(tx, id).await? else {
-        return Ok(false);
-    };
-    match step {
-        Step::Expire if lapsed(&data, &now_db) => {
-            expire_one(tx, ctx, id, data, version).await?;
-            Ok(true)
-        }
-        Step::Remind => remind_one(tx, ctx, now, id, data, version).await,
-        Step::Schedule if still_wants_a_job(&data, &now_db) => {
-            let mut hook = tx.hook(ctx, "booking")?;
-            let synced = schedule::sync(&mut hook, id, &data, now).await;
-            synced.map_err(other)
-        }
-        _ => Ok(false),
-    }
-}
-
-/// Whether the error is about what a row holds: a record that is refused, or
-/// words of our own (`slot.taken`), or a text that doesn't parse. Any other,
-/// the database's above all, says nothing of the row, and must not pass for
-/// one odd booking.
-fn of_the_row(e: &CommandError) -> bool {
-    let e = match e {
-        CommandError::Invalid(_) => return true,
-        CommandError::Other(e) => e,
-        _ => return false,
-    };
-    // A hook's error comes wrapped.
-    if let Some(inner) = e.downcast_ref::<CommandError>() {
-        return of_the_row(inner);
-    }
-    // Words alone: a remark of ours put before the database's error is not.
-    let words = e.chain().count() == 1 && (e.is::<String>() || e.is::<&'static str>());
-    words || e.is::<serde_json::Error>() || e.is::<chrono::ParseError>()
-}
-
-/// Why a booking failed, for the log: fields and codes of a refused record,
-/// else the error's words without what a person may have written. A message
-/// may quote a value: from the first quotation mark to the last all goes, and
-/// so does every word with more than three digits.
-fn reason(e: &CommandError) -> String {
-    let words = match e {
-        CommandError::Invalid(errors) => {
-            let of = |(field, code): (&String, &String)| format!("{field} {code}");
-            return errors.codes.iter().map(of).collect::<Vec<_>>().join(", ");
-        }
-        CommandError::Other(e) => e.to_string(),
-        e => e.code().to_owned(),
-    };
-    let mark = |c| c == '"' || c == '`';
-    let words = match (words.find(mark), words.rfind(mark)) {
-        (Some(first), Some(last)) => format!("{}…{}", &words[..first], &words[last + 1..]),
-        _ => words,
-    };
-    let number = |w: &str| w.chars().filter(|c| c.is_numeric()).count() > 3;
-    let plain = words.split(' ').map(|w| if number(w) { "…" } else { w });
-    plain.collect::<Vec<_>>().join(" ")
 }
 
 /// Logs that the bookings' own jobs were brought in line.
@@ -597,49 +473,4 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     )
     .await?;
     Ok(1)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_log_says_why_and_nothing_a_person_wrote() {
-        let words = |s: &str| reason(&other(anyhow::anyhow!(s.to_owned())));
-        assert_eq!(words("slot.taken"), "slot.taken");
-        assert_eq!(
-            words("invalid type: string \"مریم \\\"م\\\" الف\", expected u32 at line 1"),
-            "invalid type: string …, expected u32 at line 1"
-        );
-        assert_eq!(
-            words("invalid type: integer `912`, expected a string"),
-            "invalid type: integer …, expected a string"
-        );
-        assert_eq!(words("to 09121234567 or ۰۹۱۲۱۲۳ now"), "to … or … now");
-        let mut refused = karb_core::sdk::FieldErrors::default();
-        let message = "912 is not of type \"string\"".to_owned();
-        refused.insert("/data/mobile".into(), "type".into(), message);
-        assert_eq!(reason(&CommandError::Invalid(refused)), "/data/mobile type");
-    }
-
-    #[test]
-    fn only_a_rows_own_error_is_left_out() {
-        let taken = || other(anyhow::anyhow!("slot.taken"));
-        let unread = serde_json::from_str::<u8>("x").unwrap_err();
-        let late = "x".parse::<DateTime<Utc>>().unwrap_err();
-        let refused = CommandError::Invalid(Default::default());
-        for e in [taken(), other(taken()), other(unread), other(late), refused] {
-            assert!(of_the_row(&e), "{e:?}");
-        }
-        let disk = || other(std::io::Error::other("disk"));
-        let said = anyhow::Error::from(std::io::Error::other("disk")).context("the event");
-        for e in [
-            disk(),
-            other(disk()),
-            other(said),
-            CommandError::EntityNotFound,
-        ] {
-            assert!(!of_the_row(&e), "{e:?}");
-        }
-    }
 }

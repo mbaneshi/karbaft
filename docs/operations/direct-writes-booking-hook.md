@@ -76,46 +76,9 @@ The other columns, asked the same:
 | `job_id` | the kernel | no |
 | `kind` | our two words | no |
 
-Seen beside it, the same before my change: a booking after the year 2262, typed in the generic form, makes the program panic in `occupancy::floor` (`TimestampExceedsLimit`). It is not stored.
+**One more of mine, repaired:** since `9dba630ff` the hourly pass stopped when a stored booking held `null` and had a record of a job. The old `DELETE` took such a record away; so does this again, with a test that was red.
 
-## One booking must not stop the hourly pass
-
-**How it was,** in the program before the hooks moved (`92e94a3be`) and after it (`02b6ec598`), the same in both: five bookings to remind, one of them stored oddly by hand, an import or an old version.
-
-| What the one holds | Before: reminders | Before: holds that lapse | Now |
-|---|---|---|---|
-| a room that is empty, spaced or 300 bytes | all go | all lapse | the same |
-| switches that don't parse | the others go; it asks for none | all lapse | the same |
-| a mobile stored as a number | the others go | **the pass stops** | the others go on |
-| a mobile this site doesn't take | **the pass stops** | **stops** | the others go on |
-| a start or an end that is no moment, an end before the start | **stops** | **stops** | the others go on |
-| no name | **stops** | **stops** | the others go on |
-| a buffer out of range | **stops** | **stops** | the others go on |
-| a time that is another's | **stops** | all lapse | the others go on |
-| data that is `null`, a number, a list | never looked at | the same | the same |
-| data that is no JSON | the database refuses to store it | | |
-
-"Stops" meant: nobody was reminded, every hour again, as long as the row was there.
-
-**Now.** What is left out: that one booking, whole. Its message, its stamp, its cells, its jobs and its events go back together; the holds, the reminders, the records to forget and the jobs to make go the same way. The log names its id, the step and the reason: fields and codes, or the error's words with every quoted value and every long number cut out. The answer of `appointment.run_due` has a new field `skipped`, a number, only when it isn't zero. A booking just left out gets no new job from the same pass: that job would fail as well.
-
-What still stops the pass, aloud: every error that isn't about what a row holds, the database's above all. Left out are only a refused record, words of our own (`slot.taken`) and a text that doesn't parse; anything unknown stops. My first form left out every error; `kernel_invariants` caught it, by a failing event log that was taken for an odd booking. The low-slots alert goes by the same rule, and has its own five-minute job.
-
-**How.** The bookings go in writes of 100, holds and reminders too, which were one write before. When one fails, that write goes back whole and its bookings are done again, each in a write of its own. So an ordinary pass costs nothing more, and one odd booking costs its hundred a second time. Between two writes others get their turn.
-
-Alternating order, four runs of each, release build, ms, before (`0238c8883`) -> after:
-
-| | 600 bookings | 6,000 bookings |
-|---|---|---|
-| the first pass | 190 to 205 -> 193 to 218 | 1936 to 2163 -> 1936 to 2020 |
-| the median of 30 hours | 82 to 89 -> 80 to 91 | 739 to 789 -> 761 to 786 |
-| the longest wait of another command | 25 to 30 -> 28 to 29 | 74 to 85 -> 34 to 37 |
-
-By use against `0238c8883`: `booking`, `booking-holds`, `booking-hours-pass`, `booking-pass`, `booking-words`, `booking-grid` (m1's), 150,407 lines, 0 differ.
-
-Tests: `tests/pass_goes_on.rs`, twelve odd bookings, each among four good ones, as reminders and as holds: everybody else once, also after the next pass, and nothing half of the odd one. A failing event log, outbox, grid and job table each stop the pass and leave nothing.
-
-**A fault of mine, repaired here:** since `9dba630ff` the pass stopped when a booking held `null` and had a record of a job. The old `DELETE` took such a record away; so does this again, with a test.
+What one odd booking does to the hourly pass is a change of its own: `claude/appt-pass-1`, on top of this branch.
 
 What follows is the page as it stood before the code: what was missing, and why.
 
