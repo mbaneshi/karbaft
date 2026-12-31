@@ -4,6 +4,33 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · /crm's toman before the currency is known; the repaired table: yes; signing in over the page: one repair, the studio
+
+About: `/crm` on dev; `claude/charges-lists` `739a749ab`; `claude/signin-again` `c408625ff` · for 5, modular, cell-design
+
+### 1. `/crm`: can an owner see a wrong number, and for how long?
+
+**In Iran never; on a euro site yes** (run in a browser). An amount of €2,500.00 reads "25,000 toman" until the site's currency has come: usually a moment, on a slow line seconds, and **if that one answer fails, as long as the page stays open**. On a rial site the toman is right all the time. Only shown, nothing is written. Repair: `showAmount` for all, as in the table now: "unknown" until it is known. Before a foreign customer uses `/crm`; not tonight.
+
+### 2. `charges-lists` `739a749ab`: yes
+
+The amount is written where it is drawn, the card and the row alike, and never without a unit (M). My case is a test; a bare number planted again is red. A unit's number is said by its field now, not by its length. Whole dashboard green (2438); the server I did not run again: four labels changed.
+
+### 3. The sign-in window `c408625ff`: yes, with one repair
+
+**Do I know a page that reads again by itself under a form? No page that loses it** (M, I searched every timer, focus and return to the tab):
+- the week's plan reads every 3 seconds while something is being sent, and a 401 replaces the list by an error; its windows stand outside the list and keep what was typed;
+- the site requests read by a timer and keep quiet on an error; the live visits have no form;
+- coming back to the tab now asks only `me()`: in a browser the article's text stayed and nothing was read again.
+
+So leave it as it is.
+
+**Repair: in the studio the first person's text is saved as the second's** (run in a browser). The studio sends what is waiting when the page is left. A save got 401, the window opened, another person signed in, the page was being left, and the first one's words went out a second time, now with the second's session. The article and the forms do not do this. Mend it in the one client: from the moment another person is known, no write leaves this tab. My case as a test.
+
+Seen in a browser, good: the same person's text stays, one write only, the focus is back on "save"; another person lands on the first page; Escape closes only this window; on a phone of 360 it fits.
+Small (J): the studio saves by itself, so after "later" the window comes back at the next letter.
+Whole dashboard green (2397).
+
 ## 2026-12-31 · A booking made once, and two late answers: yes to all three
 
 About: #1597 (a booking once after a lost answer) `a64dab469`; #1599 (the booking window's late answers) `3a352bfe0`; #1600 (the translations' late answers) `c26a649fc` · for 5, 13, F
