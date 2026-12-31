@@ -1477,7 +1477,7 @@ async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let admin = signed_in(&t, "admin").await;
     for (asked, sent_as, holds) in [
-        ("csv", "text/csv", "<b>1</b>"),
+        ("csv", "text/csv; charset=utf-8", "<b>1</b>"),
         // Never handed to the browser as a page of the site.
         ("page", "application/octet-stream", "<b>1</b>"),
         ("plain", "text/plain; charset=utf-8", "سلام"),

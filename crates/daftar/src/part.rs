@@ -37,13 +37,13 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sqlx::SqlitePool;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 /// What the host gives. The module list is built after the parts, so it is
-/// bound later; it is read at every request, for locks and switches change.
+/// bound later, and weakly, for it holds this part; it is read at every request, for locks and switches change.
 #[derive(Clone)]
 pub struct Host {
-    pub modules: Arc<OnceLock<ModuleRegistry>>,
+    pub modules: Arc<OnceLock<Weak<ModuleRegistry>>>,
     pub pool: SqlitePool,
     pub data_dir: PathBuf,
     /// What the events of a reveal, an export and a query are written with.
@@ -110,9 +110,9 @@ pub async fn tables_of(
 }
 
 impl Host {
-    fn modules(&self) -> Result<&ModuleRegistry, Refuse> {
+    fn modules(&self) -> Result<Arc<ModuleRegistry>, Refuse> {
         let none = || Refuse::Failed("the module list is not bound".into());
-        self.modules.get().ok_or_else(none)
+        self.modules.get().and_then(Weak::upgrade).ok_or_else(none)
     }
 
     /// The table, if `user` may open it.
@@ -122,7 +122,7 @@ impl Host {
         let asker = Asker {
             may: &may,
             buys: <Purchase as Command>::PERMISSION,
-            records: records(modules),
+            records: records(&modules),
         };
         let withheld = modules.withheld_tables();
         let got = open::spec_for(&self.pool, &asker, &withheld, table).await;
@@ -232,7 +232,7 @@ impl Address for Tables {
     }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let got = tables_of(self.0.modules()?, &self.0.pool, req.person()?).await;
+        let got = tables_of(&*self.0.modules()?, &self.0.pool, req.person()?).await;
         answer(Catalogue {
             tables: got.map_err(refused)?,
         })
