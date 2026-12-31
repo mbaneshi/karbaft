@@ -13,7 +13,7 @@ mod answer;
 mod page;
 mod takes;
 mod who;
-pub use answer::{Answer, Refuse};
+pub use answer::{Answer, Refuse, text_type};
 pub use takes::{Method, Takes};
 pub use who::Who;
 
@@ -110,6 +110,7 @@ impl Declared {
             method: self.method,
             takes: self.takes,
             body: Vec::new(),
+            content_type: String::new(),
             reads,
             own: self.own.clone(),
         }
@@ -136,6 +137,7 @@ pub struct Request {
     method: Method,
     takes: Takes,
     body: Vec<u8>,
+    content_type: String,
     reads: SqlitePool,
     own: Vec<Arc<EntityDef>>,
     /// This site's forms note nothing (a public sample). Not filled for a

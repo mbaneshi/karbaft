@@ -9,8 +9,8 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    Address, Answer, ModuleBuilder, PageFuture, PageInput, PublicPage, Read, Refuse, Who,
-    async_trait, json,
+    Address, Answer, Method, ModuleBuilder, PageFuture, PageInput, PublicPage, Read, Refuse, Takes,
+    Who, async_trait, json,
 };
 use karb_core::settings::Registry;
 use schemars::JsonSchema;
@@ -294,6 +294,46 @@ fn request(declared: &Declared) -> Request {
     };
     let reads = sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap();
     declared.request(ctx, Arc::new(commands), reads, "")
+}
+
+/// Takes what `.0` says.
+struct TakesIt(Takes);
+
+#[async_trait]
+impl Address for TakesIt {
+    fn path(&self) -> &'static str {
+        "/here"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("aa:see")
+    }
+    fn method(&self) -> Method {
+        Method::Post
+    }
+    fn takes(&self) -> Takes {
+        self.0
+    }
+    async fn answer(&self, _: Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+#[tokio::test]
+async fn a_file_is_read_only_where_the_address_takes_one() {
+    let sent = |takes| {
+        let mut req = request(&Declared::of(Arc::new(TakesIt(takes))));
+        req.receive(b"{\"a\":1}".to_vec());
+        req.receive_type("image/png");
+        req
+    };
+    let req = sent(Takes::File(9));
+    let (content_type, bytes) = req.file().unwrap();
+    assert_eq!((content_type, bytes), ("image/png", &b"{\"a\":1}"[..]));
+    assert!(matches!(req.body::<Value>(), Err(Refuse::Failed(_))));
+    for takes in [Takes::Nothing, Takes::Json(9), Takes::Form(9)] {
+        assert!(matches!(sent(takes).file(), Err(Refuse::Failed(_))));
+    }
+    assert_eq!(sent(Takes::Json(9)).body::<Value>().unwrap()["a"], 1);
 }
 
 #[tokio::test]

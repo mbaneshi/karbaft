@@ -1,0 +1,4 @@
+# Step 6: an address takes one file as the body and answers with a file or a
+# text of a closed list of types (Takes::File, Request::file, Answer::File,
+# Answer::Text). Counted against b53bd37cc.
+42

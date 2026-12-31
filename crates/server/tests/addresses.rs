@@ -560,6 +560,115 @@ async fn a_persons_data_is_given_and_never_kept() {
     }
 }
 
+/// Gives a file or a text, by the last part of its path: `.0` is the path,
+/// `.1` who may call.
+struct Hands(&'static str, Who);
+
+#[async_trait]
+impl Address for Hands {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let file = |name: &str, content_type: &str| Answer::File {
+            name: name.into(),
+            content_type: content_type.into(),
+            bytes: b"<b>1</b>".to_vec(),
+        };
+        let text = |content_type| Answer::Text {
+            content_type,
+            body: "سلام".into(),
+        };
+        Ok(match req.param("as") {
+            "csv" => file("گزارش.csv", "text/csv"),
+            "page" => file("../a\"\r\nx: y.html", "Text/HTML; charset=utf-8"),
+            "plain" => text("text/plain"),
+            "map" => text("application/xml"),
+            "feed" => text("application/rss+xml"),
+            _ => text("text/html"),
+        })
+    }
+}
+
+struct HandsOut;
+
+impl Module for HandsOut {
+    fn manifest(&self) -> &'static str {
+        "id = \"hands\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Hands("/v1/hands/{as}", Who::Person(&["*:*"])));
+        m.address(Hands("/hands/{as}", Who::Visitor("hands:see")));
+    }
+}
+
+#[tokio::test]
+async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(HandsOut));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (status, _, _) = call(&t, Method::GET, "/v1/hands/csv", "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let admin = signed_in(&t, "admin").await;
+    for (asked, sent_as, holds) in [
+        ("csv", "text/csv", "<b>1</b>"),
+        // Never handed to the browser as a page of the site.
+        ("page", "application/octet-stream", "<b>1</b>"),
+        ("plain", "text/plain; charset=utf-8", "سلام"),
+        ("map", "application/xml; charset=utf-8", "سلام"),
+        ("feed", "application/rss+xml; charset=utf-8", "سلام"),
+    ] {
+        for (uri, cookie, person) in [
+            (format!("/v1/hands/{asked}"), admin.as_str(), true),
+            (format!("/hands/{asked}"), "", false),
+        ] {
+            let (status, headers, body) = call(&t, Method::GET, &uri, cookie).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            assert_eq!(body, holds, "{uri}");
+            assert_eq!(headers[header::CONTENT_TYPE], sent_as, "{uri}");
+            assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff", "{uri}");
+            assert_eq!(
+                headers[header::CONTENT_SECURITY_POLICY],
+                "default-src 'none'; sandbox",
+                "{uri}"
+            );
+            let kept = headers.get(header::CACHE_CONTROL);
+            assert_eq!(kept.is_some_and(|v| v == "no-store"), person, "{uri}");
+            let named = headers.get(header::CONTENT_DISPOSITION);
+            let named = named.map(|v| v.to_str().unwrap());
+            match asked {
+                "csv" => assert_eq!(
+                    named,
+                    Some(
+                        "attachment; filename=\"_____.csv\"; \
+                         filename*=UTF-8''%DA%AF%D8%B2%D8%A7%D8%B1%D8%B4.csv"
+                    )
+                ),
+                "page" => {
+                    assert!(named.unwrap().starts_with("attachment; "), "{named:?}");
+                    assert!(!named.unwrap().contains(".."), "{named:?}");
+                    assert!(!headers.contains_key("x"), "{uri}");
+                }
+                _ => assert_eq!(named, None, "{uri}"),
+            }
+        }
+    }
+    let (status, _, body) = call(&t, Method::GET, "/hands/other", "").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!body.contains("سلام"), "{body}");
+}
+
 /// A module whose address is a route the server already has.
 struct Taken;
 

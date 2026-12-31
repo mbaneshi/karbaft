@@ -38,6 +38,7 @@ impl Request {
     pub fn body<T: DeserializeOwned>(&self) -> Result<T, Refuse> {
         let read = match self.takes {
             Takes::Nothing => return Err(Refuse::Failed("this address takes no body".into())),
+            Takes::File(_) => return Err(Refuse::Failed("a file is read with file()".into())),
             Takes::Json(_) => serde_json::from_slice(&self.body).map_err(|e| e.to_string()),
             Takes::Form(_) => serde_urlencoded::from_bytes(&self.body).map_err(|e| e.to_string()),
         };
@@ -50,6 +51,15 @@ impl Request {
     /// The one file of [`Takes::File`]: the type the caller says it is, and
     /// its bytes. Neither is checked; a name comes in the query.
     pub fn file(&self) -> Result<(&str, &[u8]), Refuse> {
-        Err(Refuse::Failed("a file is not read yet".into()))
+        match self.takes {
+            Takes::File(_) => Ok((&self.content_type, &self.body)),
+            _ => Err(Refuse::Failed("this address takes no file".into())),
+        }
+    }
+
+    /// The type the caller says the body is; set by the server beside
+    /// [`Request::receive`].
+    pub fn receive_type(&mut self, content_type: &str) {
+        content_type.clone_into(&mut self.content_type);
     }
 }
