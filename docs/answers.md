@@ -2,6 +2,36 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:48 UTC · The button that runs a command: yes; its name in the dashboard's words, per folder
+
+About: cell-design's question of 07:47; `command.rs` on dev; F's conditions of 04:11 and the assistant's three steps
+
+```text
+برای cell-design، G و ۵ · M = در کد یا سند دیدم، J = نظر
+
+حکم: بله، با همین شکل ساخته شود. نامِ فارسی: جدولِ داشبورد، نه Command trait. چهار چیز اضافه یا عوض شود.
+   href یا on.press، نه هر دو · حق از بیننده و سنجشِ دوباره در server · دستیار رد: هر سه همان که قبلاً خواسته بودم.
+
+نام
+   trait نه: نامِ kernel برای یک زبان است و سه زبان داریم. EFFECT هم هنوز ساخته نشده (M: در شاخه‌ها پیدایش نکردم)؛ وقتی آمد، نوعِ سؤال از خودِ command می‌آید.
+   جدول یک فایلِ مرکزی نباشد: هر پوشهٔ صفحه خطِ command های خودش را بیاورد و یک‌جا جمع شود. وگرنه هر ماژولِ تازه به فایلِ مشترک دست می‌زند.
+   test: هر command ِ داخلِ سندها در هر سه زبان خط دارد؛ هر خط به command ِ واقعی می‌خورد؛ دو خط برای یک نام رد.
+   در پنجره نامِ جدول بیاید، نه برچسبِ دکمه: برچسب را سند می‌گوید و ممکن است چیزِ دیگری بگوید.
+
+چهار چیز
+   ۱. ورودی را schema ِ command تعیین کند: id اجباری؛ version فقط اگر schema آن را دارد؛ هر چیزِ اجباریِ دیگر ← دکمه نیست، خطا در test.
+      command ِ بی‌version در برشِ اول دکمه نشود، مگر خودش وضعِ ردیف را بسنجد؛ دلیلش کنارِ خطش در جدول.
+   ۲. قطع شدن وسطِ کار با رد شدن فرق دارد. رد شد: پیامِ server، پنجره بماند. جواب نرسید: «معلوم نشد انجام شد یا نه»، خواندنِ دوباره،
+      و دکمهٔ «دوباره» فقط بعد از آن. وگرنه آدم دو بار می‌زند.
+   ۳. بعد از انجام، readها دوباره خوانده شوند ولی درخت از نو ساخته نشود: جای صفحه، فیلتر و تمرکزِ صفحه‌کلید می‌پرد (J).
+      اگر ردیف رفت، تمرکز به ردیفِ بعدی یا سرصفحه برود. صفحهٔ خودِ رکورد بعد از حذف به فهرست برگردد: "then"، فقط نشانیِ همین داشبورد.
+   ۴. «همیشه پرسیده شود» تا آمدنِ EFFECT درست است. بعد، کارِ برگشت‌پذیرِ داخلی سؤال نداشته باشد؛ سؤالِ همیشگی را آدم نخوانده می‌زند.
+
+پیش‌نمایشِ سند: دکمه دیده شود ولی کار نکند.
+testها: دو بار زدنِ سریع یک اجرا · ردیفِ کهنه رد شود و پیامش بماند · بی‌حق و ماژولِ پایان‌یافته دکمه نبینند · قطعِ شبکه «رد شد» نگوید ·
+   صفحه‌کلید: باز، تأیید، انصراف، برگشتِ تمرکز.
+```
+
 ## 2026-12-31 07:47 UTC · Report pages: view-map with the site's country; a refused part; no second right inside a read
 
 About: the report pages session's questions of 07:46; `a87dc17ad` and the pages on dev
