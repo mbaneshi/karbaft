@@ -16,7 +16,9 @@ An object that lacks things is read: what is missing says nothing.
 
 ## In the kernel
 
-Unreadable to the kernel is a text that is no JSON, no object, or an object that says **any** key twice.
+Unreadable to the kernel is a text that is no JSON, no object, or an object that says **two different values** for any key. The same value said twice is no doubt: such a row is a record as before, for every type (m2: a booking stored so got no reminder and could not be cancelled). crm's own five names stay strict: said twice at all, they hold.
+
+Where a program or a command of the staff was to write over two values, the answer is `record.two_values` with words in three languages that say what to do: open the record's own form, check the value, save. A row that is no JSON fails as before.
 
 1. **Deleting** a row that is no JSON failed with an internal error. It goes now; its event says nothing of what it held; what names it still guards it.
 2. **Writing over** an unreadable row: a person only, whole, with its version, judged as a new record. A job, an agent, a module's own write (whoever runs its command) and a change of some fields are refused. A record that belongs to a signed-in customer is refused with `record.owner_unknown`: whose it is nobody knows; it can only be deleted. The event is `updated` with no `before`.

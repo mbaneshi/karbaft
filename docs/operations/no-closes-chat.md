@@ -12,8 +12,9 @@ The founder's yes: 31 December 2026, 22:43, in session 5's window. How: F, `docs
 - A chat id kept as a number and one kept as a text are the same chat. A contact without a business closes its own.
 - **Only an id that is a positive number is one person's chat** and leads on to another business. Every other id (a group's, which is negative; a name; one nobody can read) closes that chat alone, for all who share it, and nobody else's business. The "no" of the contact still closes its own business and number. A ruling of F and F2, not a word of the founder's.
 - **The way back:** a person takes the "no" off the contact and off its business, which keeps it; then the chat is open again everywhere.
+- **A contact who said "no" is deleted:** their chat opens as their number does, because no list of closed ones is kept beside the records (the founder, 31 December 2026, in F2's window: "let it open, like the number"). The "no" their business was given stays.
 - **The owner's own chat** for notices never closes: those messages don't ask here at all.
-- Compared by what is written: Persian and Arabic digits as Latin ones, spaces and signs nobody sees left out, and then as the number the sender reads: `+700` and `0700` are chat 700.
+- Compared by what is written: Persian and Arabic digits as Latin ones, spaces and signs nobody sees left out, and then as the number the sender reads: `+700`, `0700` and a stored `700.0` are chat 700.
 - A contact whose record says its chat twice can't be gone by, so it holds everybody, like the four others on [the page of the unreadable no](crm-unreadable-no.md). The two small indexes have a new name for it (`..._suspect_3`), the old ones are dropped at the start.
 
 **Who sends to a person on Bale: four, all through crm**; no sender outside crm writes to a customer's chat by itself. Looked for by every call of `outbox::enqueue` and every `"bale"` in the source. Each asks about the very chat the message goes to:
@@ -35,5 +36,6 @@ No table, field or stored shape changes.
 
 ## Tried
 
+- The server's tests that name crm, on 40498e469: green but for the shared number.
 - `crm/tests/closed_chat.rs` (nine tests), `channels/tests/reply.rs` (one, through the command). Five faults planted, one for each sender and one for the second business: each red.
 - **A drafted SMS** asks about the very number it goes to now, as the chat is asked. Until then it asked only whether its business is closed, and the number of a business one step from the "no" went through. Tested at the check; the approval asks through the same place.

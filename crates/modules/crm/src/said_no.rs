@@ -89,7 +89,12 @@ fn chat_key(field: &str) -> Option<String> {
             c => Some(c),
         })
         .collect();
-    let key = key.parse::<i64>().map_or(key, |n| n.to_string());
+    // A number stored with a fraction of nothing: 700.0.
+    let whole = match key.split_once('.') {
+        Some((whole, rest)) if !rest.is_empty() && rest.bytes().all(|b| b == b'0') => whole,
+        _ => key.as_str(),
+    };
+    let key = whole.parse::<i64>().map_or(key.clone(), |n| n.to_string());
     (!key.is_empty()).then_some(key)
 }
 

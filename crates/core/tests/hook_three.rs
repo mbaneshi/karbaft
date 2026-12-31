@@ -351,6 +351,15 @@ async fn a_person_writes_over_a_row_nobody_can_read() {
             |data: Value, version: i64| json!({"id": id, "data": data, "version": version});
         let whole = || json!({"text": "b", "mark": true});
 
+        // Two values have a code of their own (the test below).
+        let refused = |done: &Result<i64, CommandError>| match done {
+            Err(CommandError::Invalid(no)) => {
+                stored == twice.as_bytes() && no.codes.contains_key("")
+            }
+            Err(CommandError::Other(_)) => stored != twice.as_bytes(),
+            _ => false,
+        };
+
         // A part of it, a stale version, and nobody but a person.
         let part = s
             .commands
@@ -365,10 +374,10 @@ async fn a_person_writes_over_a_row_nobody_can_read() {
         let mut tx = s.db.write("rec.fill").await.unwrap();
         let job = Ctx::system(Actor::system());
         let done = tx.update(&job, "note", id, whole(), 1).await;
-        assert!(matches!(done, Err(CommandError::Other(_))), "{stored_as}");
+        assert!(refused(&done), "{stored_as}: {done:?}");
         // Nor a module's own write when it is a person who runs its command.
         let done = tx.update(&s.owner, "note", id, whole(), 1).await;
-        assert!(matches!(done, Err(CommandError::Other(_))), "{stored_as}");
+        assert!(refused(&done), "{stored_as}: {done:?}");
         drop(tx);
         assert_eq!(seen(&s).await.len(), 1, "{stored_as}: nothing was written");
 
@@ -396,5 +405,41 @@ async fn a_person_writes_over_a_row_nobody_can_read() {
         .await
         .unwrap();
         assert_eq!(event, ("note.updated".to_owned(), None), "{stored_as}");
+    }
+}
+
+/// A key said twice with one value is no doubt: a program writes over it, and
+/// `before()` is what it says. With two values the refusal has a code of its own.
+#[tokio::test]
+async fn a_key_said_twice_is_a_doubt_only_with_two_values() {
+    let same = r#"{"text":"a","te\u0078t":"a","mark":true,"mark":true}"#;
+    let two = r#"{"text":"a","text":"b"}"#;
+    for (stored, sound) in [(same, true), (two, false)] {
+        let s = site().await;
+        let data = json!({"data": {"text": "a"}});
+        let made = s.commands.run(&s.owner, "note.create", data).await.unwrap();
+        let id = made["id"].as_str().unwrap();
+        sqlx::query("UPDATE rec_note SET data = ? WHERE id = ?")
+            .bind(stored)
+            .bind(id)
+            .execute(&s.pool)
+            .await
+            .unwrap();
+        let mut tx = s.db.write("rec.fill").await.unwrap();
+        let job = Ctx::system(Actor::system());
+        let done = tx.update(&job, "note", id, json!({"text": "c"}), 1).await;
+        if sound {
+            done.unwrap();
+            tx.commit().await.unwrap();
+            let before = seen(&s).await.pop().unwrap().1;
+            assert_eq!(before, Some(json!({"text": "a", "mark": true})));
+        } else {
+            let no = done.unwrap_err();
+            assert!(no.row_fault().is_some(), "a job leaves it out: {no:?}");
+            let CommandError::Invalid(no) = no else {
+                panic!("{no:?}")
+            };
+            assert_eq!(no.codes[""], "record.two_values");
+        }
     }
 }

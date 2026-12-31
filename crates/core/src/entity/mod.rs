@@ -1356,7 +1356,10 @@ async fn checked_update(
     // Nobody else: a program would take "I don't know" for "nothing".
     let by_a_person = ctx.actor.kind == ActorKind::Human && unreadable == Unreadable::Anew;
     if !read && !by_a_person {
-        return Err(corrupt("only a person may write over it"));
+        return Err(match stored.as_deref().is_some_and(says_two_things) {
+            true => two_values(),
+            false => corrupt("only a person may write over it"),
+        });
     }
     let before = record.map(|r| r.unwrap_or_else(|| json!({})));
     refuse_language_slug(def, &data, before.as_ref())?;
@@ -1371,9 +1374,10 @@ async fn checked_update(
     })
 }
 
-/// The record in a stored text, if it is one: an object that says each thing
-/// once. Of a key said twice SQL reads the first and Rust the last, so what
-/// such a row says nobody can tell.
+/// The record in a stored text, if it is one: an object that says of each thing
+/// one value. Of a key said twice SQL reads the first and Rust the last, so
+/// where the two differ nobody can tell what such a row says; the same said
+/// twice is no doubt.
 fn as_record(text: &[u8]) -> Option<Value> {
     struct Once;
     impl<'de> Visitor<'de> for Once {
@@ -1384,7 +1388,11 @@ fn as_record(text: &[u8]) -> Option<Value> {
         fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Self::Value, A::Error> {
             let mut record = Map::new();
             while let Some((name, value)) = fields.next_entry()? {
-                if record.insert(name, value).is_some() {
+                let same = record
+                    .get(&name)
+                    .is_none_or(|before: &Value| *before == value);
+                record.insert(name, value);
+                if !same {
                     return Err(serde::de::Error::custom("a key said twice"));
                 }
             }
@@ -1395,6 +1403,20 @@ fn as_record(text: &[u8]) -> Option<Value> {
     let record = text.deserialize_map(Once).ok()?;
     text.end().ok()?;
     Some(Value::Object(record))
+}
+
+/// An object all the same, so it is no record only because of two values.
+fn says_two_things(text: &[u8]) -> bool {
+    serde_json::from_slice::<Map<String, Value>>(text).is_ok()
+}
+
+/// A program was to write over it. A person can put it right in the record's own
+/// form, so this is told by a code with words, not as an error of ours.
+fn two_values() -> CommandError {
+    CommandError::Invalid(FieldErrors::root(
+        "record.two_values",
+        "the stored record says two things of one field; save it in its own form first".to_owned(),
+    ))
 }
 
 fn corrupt(why: impl std::fmt::Display) -> CommandError {
