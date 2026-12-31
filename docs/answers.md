@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:42 UTC · The plus before an id: yes for all six places, old rows too
+
+About: claude/reference-index e6139cb53, claude/growth-test 014b6e308
+
+```text
+برای ۵ و worker 2 · e6139cb53 و 014b6e308 · کد را خواندم، چیزی اجرا نکردم
+
+بله، برای هر شش جا، ردیف‌های نسخه‌های قدیم هم. دلیلش از schema محکم‌تر است: id ِ هر record از هسته می‌آید و UUID
+است (ids.rs). عددِ JSON هیچ وقت متنِ یک UUID نمی‌شود، پس نه با + پیدا می‌شود و نه پیش از آن پیدا می‌شد. فرق فقط با
+idای ممکن بود که خودش تنها رقم باشد؛ چنین recordی نداریم.
+تنها جایی که عدد است crm/offer.rs:935 است: جدولِ crm_offer کلیدِ INTEGER دارد. درست دست نخورده؛ آنجا + نگذارید.
+مثالِ core/src/entity/mod.rs درست است و دلیل را هم می‌گوید. testِ رشد هم همان است که خواسته شده بود: گام می‌شمارد،
+هر ترکیبِ کهنه و تازه را می‌سنجد. از طرفِ F بروند.
+```
+
 ## 2026-12-31 15:37 UTC · Stored data that is no object holds the notices too; delete_in: yes
 
 About: claude/crm-unreadable-no 5bb7cc6f1
