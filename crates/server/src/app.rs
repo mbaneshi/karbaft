@@ -1093,6 +1093,7 @@ async fn build_parts(
         Box::new(SiteModule),
         Box::new(karb_public::Public),
         Box::new(events),
+        Box::new(karb_notices::Notices),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),

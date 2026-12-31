@@ -125,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 21);
+    assert_eq!(views.len(), 26);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -267,13 +267,17 @@ async fn a_public_source_reads_for_a_signed_in_person() {
 }
 
 /// `(method, path)` of every `/v1` route, read from `api/mod.rs` and the
-/// group files (as `bot_api.rs` does).
+/// group files (as `bot_api.rs` does), and the addresses of the shared program
+/// of notices, which is built in.
 fn v1_routes() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let registry = std::fs::read_to_string(root.join("api/mod.rs")).unwrap();
     let groups = registry.split("const GROUPS").nth(1).unwrap();
     let groups = groups.split("];").next().unwrap();
-    let mut out = vec![];
+    let notices = include_str!("../../notices/src/lib.rs").lines();
+    let own = notices.filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix('"'));
+    let own = own.filter(|p| p.starts_with("/v1/"));
+    let mut out: Vec<(String, String)> = own.map(|p| ("GET".into(), p.into())).collect();
     for entry in groups.split(',').map(str::trim) {
         let Some(path) = entry
             .strip_suffix("routes")
@@ -343,7 +347,7 @@ fn boots_at_the_same_moment_register_each_view_once() {
             });
         }
     });
-    assert_eq!(karb_core::view::views_json().len(), 21);
+    assert_eq!(karb_core::view::views_json().len(), 26);
 }
 
 #[tokio::test]

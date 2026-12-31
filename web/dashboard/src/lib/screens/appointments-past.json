@@ -96,7 +96,8 @@
               ],
               "emptyTitle": "text:APPT.nonePast",
               "emptyIcon": "calendar",
-              "offText": "text:APPT.off"
+              "offText": "text:APPT.off",
+              "look": "plain"
             },
             "bind": {
               "from": "appointments.upcoming",

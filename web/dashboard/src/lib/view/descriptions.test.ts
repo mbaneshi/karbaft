@@ -31,6 +31,8 @@ function componentFiles(): Record<string, string> {
 		const from = imports[m[2]];
 		files[m[1]] = from.startsWith('./') ? `/src/lib/view/${from.slice(2)}` : from.replace('$lib', '/src/lib');
 	}
+	// A whole piece is loaded when drawn: `'type': piece(() => import('./X.svelte'))`.
+	for (const m of REGISTRY.matchAll(/'([\w-]+)':\s*piece\(\(\) => import\('\.\/(\w+\.svelte)'\)\)/g)) files[m[1]] = `/src/lib/view/${m[2]}`;
 	return files;
 }
 
@@ -186,6 +188,25 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'daftar-query': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-tables': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'translation-editor': {
+		settings: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'guide-lessons': { load: 'a function: the piece reads by itself; the gallery hands it a sample' },
+	'outbox-cards': {
+		load: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
 	'report-panel': {
 		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
 	},

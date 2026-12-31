@@ -26,9 +26,6 @@ export class ScreenState {
 	}
 }
 
-/** The record a screen's head is named by; the frame puts it in the tab's title. */
-export const screenTitle = $state<{ name?: string }>({});
-
 const KEY = Symbol('screen');
 
 export const provideScreen = (): ScreenState => setContext(KEY, new ScreenState());

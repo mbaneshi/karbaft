@@ -1093,6 +1093,12 @@
 	"واژهٔ زنده": "Word while live",
 	"واژهٔ متوقف": "Word while paused",
 	"وضعیت دنبال کردن": "Follow status",
+	"فهرست راهنماها": "Guide list",
+	"نمونه": "Sample",
+	"پیام‌های نرسیده": "Messages that did not arrive",
+	"ترجمه‌ها": "Translations",
+	"دفتر": "Daftar",
+	"پرس‌وجوی دفتر": "Daftar query",
 	"پانوشت صفحه": "Page footnote",
 	"پرسش نشانی": "Address query",
 	"یادداشت توقف": "Note while paused",
@@ -1200,8 +1206,10 @@
 	"نام خانه": "Field name",
 	"عنوان ستون": "Column heading",
 	"شکل": "Look",
+	"نشان وضعیت": "State badge",
 	"آخرین تغییر": "Last change",
 	"تقویم": "Calendar",
 	"دکمهٔ کم‌رنگ": "Outline button",
-	"زبانه": "Tab"
+	"زبانه": "Tab",
+	"با قاب": "Framed"
 }

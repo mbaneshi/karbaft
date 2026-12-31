@@ -1,16 +1,22 @@
 <script lang="ts">
-	import { draws, fill, SCREENS, useTree } from '$lib/screens';
-	import { apiReads } from '$lib/view/apiReads';
-	import ViewTree from '$lib/view/ViewTree.svelte';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import Bookings from '../Bookings.svelte';
 
 	/** The past bookings, newest first: the neighbour of `/appointments/all`. */
-	const doc = SCREENS['appointments-past'];
-	const tree = useTree('appointments-past') && draws(doc);
+	const tree = useTree('appointments-past');
 </script>
 
 {#if tree}
-	<ViewTree root={fill(doc)} reads={apiReads()} />
+	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['appointments-past'])}
+			<ViewTree root={fill(SCREENS['appointments-past'])} reads={apiReads()} />
+		{:else}
+			<Bookings shows="past" />
+		{/if}
+	{:catch}
+		<Bookings shows="past" />
+	{/await}
 {:else}
 	<Bookings shows="past" />
 {/if}
