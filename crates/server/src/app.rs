@@ -980,11 +980,11 @@ async fn build_parts(
     let mut registry = Registry::new();
     registry.country = config.country;
     registry.register::<SiteSettings>();
-    registry.register::<karb_pages::settings::theme::ThemeGroup>();
+    registry.keep_place::<karb_pages::settings::theme::ThemeGroup>();
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<crate::phone_ui::PhoneSettings>();
-    registry.register::<crate::header_ui::HeaderSettings>();
+    registry.keep_place::<crate::header_ui::HeaderSettings>();
     registry.register::<karb_pages::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
@@ -1031,6 +1031,7 @@ async fn build_parts(
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
+        Box::new(karb_pages::Pages),
         Box::new(karb_public::Public),
         Box::new(events),
         part!("colleagues", crate::colleagues::register),

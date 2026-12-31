@@ -20,7 +20,7 @@
 use crate::command::CommandError;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
-use crate::module_db::{Answers, Own, Read};
+use crate::module_db::{Answers, Groups, Own, Read};
 use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
 use serde_json::{Map, Value};
@@ -174,7 +174,7 @@ pub(crate) trait OwnReads: Send + Sync {
 pub(crate) type Brought<'a> = (
     &'a Manifest,
     Vec<NamedRead>,
-    (Vec<EntityDef>, Vec<SideTable>),
+    (Vec<EntityDef>, Vec<SideTable>, Groups),
 );
 
 /// Every named read of the build and who asks it.
@@ -197,7 +197,7 @@ impl Reads {
         on: impl Fn(&str, bool) -> bool + Send + Sync + 'static,
     ) -> anyhow::Result<Arc<Reads>> {
         let (mut all, mut asks, mut own) = (HashMap::new(), HashMap::new(), HashMap::new());
-        for (m, reads, (records, tables)) in modules {
+        for (m, reads, (records, tables, groups)) in modules {
             for r in reads {
                 let name = r.name;
                 let gives = !r.parts.is_empty() && r.parts.iter().all(|p| !p.2.is_empty());
@@ -221,7 +221,7 @@ impl Reads {
                 asks.insert((m.id.clone(), name.clone()), shown);
             }
             let records = records.into_iter().map(Arc::new).collect();
-            own.insert(m.id.clone(), (records, tables, Default::default()));
+            own.insert(m.id.clone(), (records, tables, Default::default(), groups));
         }
         for (asker, name) in asks.keys() {
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));

@@ -41,7 +41,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,132 | 77 | 23 |
-| Page builder and look | a shared program | 14,450 | 82 | 219 |
+| Page builder and look | a shared program | 14,451 | 82 | 219 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,297 | 42 | 16 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
@@ -51,15 +51,15 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,737 | 32 | 34 |
 | Dashboard shell | a shared program | 2,561 | 62 | 15 |
-| Stays: server | the program that starts, listens and hands out | 8,732 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 24,660 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,733 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 24,690 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
 | Stays: words, library | `karb-words`, a library under the server only; it went out of the server | 823 | – | – |
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
 | Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,286 | 7 | 0 |
-| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look"; what moved there is counted here, not as gone | 198 | – | – |
+| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look"; what moved there is counted here, not as gone | 253 | – | – |
 
 ## Order of the moves
 
@@ -102,4 +102,4 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Stays: words, library** `words/dates.rs`, `words/lib.rs`, `words/wording.rs`, `words/wording_pt.rs`
 - **Stays: media, pure** `media/lib.rs`
 - **Dashboard views** `views/`
-- **Stays: pages, the program** `pages/lib.rs`, `pages/settings/`
+- **Stays: pages, the program** `pages/lib.rs`, `pages/look.rs`, `pages/settings/`
