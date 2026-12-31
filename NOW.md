@@ -1,6 +1,8 @@
 # Now
 
-**Updated: 2026-12-31 10:26 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 10:39 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+
+**THE STACK (31 December, 10:42): four heads, each on the one before, merged from the bottom only when all are whole:** #1570 a customer's own records (`bb1b2f594`) · #1571 the grey look (`df76d5212`) · #1572 batch 3, the moves (`ddcfa82cf`) · #1573 own rows only (`6b834d9fc`). **Whoever builds on: base = `train/who-3` `6b834d9fc`.** Batch 4 is joined by steward worker 1 on `claude/batch-4`; the page tree (`claude/karb-tree`, read, yes) goes alone after them.
 
 **WHO STEP 1 IS IN (31 December, 10:08): `dev` = `8072a7405`** (#1567: a signed-in customer stands in the log by their own id). On the machines: WHO step 2, `train/who-2` `bb1b2f594` (#1570). Behind it: the grey look (#1571; the founder's own yes to its changed reference pictures, 31 December, 10:26), batch 3 (`train/3`), WHO step 3, the page tree, batch 4. **EVERY MAKER, before every push: `scripts/boundary-rises` on the own branch, exit 0:** a raised number without its `Raises:` line has cost three heads today.
 
