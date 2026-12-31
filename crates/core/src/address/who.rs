@@ -5,6 +5,8 @@
 pub enum Who {
     /// Someone signed in who holds any one of these rights.
     Person(&'static [&'static str]),
+    /// Any person signed in; for what each right is checked on further in.
+    Staff,
     /// Anyone, as a visitor holding this right.
     Visitor(&'static str),
     /// Anyone, with no right at all: it runs no command, it only reads.
@@ -24,7 +26,7 @@ impl Who {
         match self {
             Who::Person(rights) => !rights.is_empty() && !rights.contains(&""),
             Who::Visitor(right) | Who::Member(right) => !right.is_empty(),
-            Who::Anyone => true,
+            Who::Staff | Who::Anyone => true,
         }
     }
 }
