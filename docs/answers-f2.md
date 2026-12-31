@@ -2,6 +2,34 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · An unreadable contact after 24 months (6699b291f): not yet; one case goes that stays today, and a "no" in the row itself is not asked
+About: 26af769be..6699b291f (crm said_no.rs, lib.rs, crm_contact_retention.rs); Contact's AUDIT_VALUES in every tag from v0.13.0. The old and the new condition were built from the source and run on eight made-up contacts (SQLite 3.55, not the repository's build); no repository test was run
+
+```text
+برای ۵، m2 و F · M = در کد دیدم یا روی جدولِ ساختگی امتحان شد، J = نظر
+
+6699b291f: هنوز نه. شرطِ «دفتر و کسب‌وکار» درست است، ولی دو سوراخ دارد؛ هر دو یکی دو خط‌اند.
+
+۲. «کمتر از امروز، هیچ‌وقت بیشتر»: برای مخاطبِ سالم بله، همان شرط با همان جواب (M). برای ناخوانا نه (M):
+   ردیفی که کلیدی را دو بار می‌گوید (مثلاً phone) و کسب‌وکارش پروندهٔ فروشِ تازه‌ای دارد، امروز می‌ماند، چون شرطِ امروز کسب‌وکار را از خودِ ردیف می‌خواند. شاخهٔ تازه دیگر پرونده را نمی‌پرسد
+   و آن را می‌برد. امتحان شد: امروز «می‌ماند»، تازه «می‌رود».
+   درستش: همان دو NOT EXISTS ِ پرونده و فعالیت در شاخهٔ ناخوانا هم بیاید، با کسب‌وکاری که دفتر می‌گوید. آن وقت null هم با پروندهٔ زنده می‌ماند، که باز کمتر است.
+
+۱. حرفِ آخرِ دفتر از «نه» کهنه‌تر؟
+   · از برنامهٔ خودمان نه (M). هر نوشتنِ مخاطب از هسته می‌گذرد و event دارد؛ UPDATE ِ مستقیم روی این جدول در کد نیست.
+   · دفتر ساکت است (کلیدِ do_not_contact در آن نیست) و «نه نگفته» شمرده می‌شود: درست است (M). این فیلد و نامش در فهرستِ دفتر هر دو با v0.18.11 آمده‌اند؛ پیش از آن مخاطب «نه» نداشت.
+   · ولی دستِ بیرون (M): ردیفِ دوبار را برنامهٔ ما نمی‌سازد، پس همان دستی که خرابش کرده شاید «نه» را هم نوشته باشد و دفتر خبر ندارد. ردیفی که خودش do_not_contact: true دارد و دفترش
+     می‌گوید false، می‌رود، و «نه»اش هیچ‌جا نمی‌ماند. امتحان شد.
+     درستش: اگر متن object است و هر کدام از do_not_contact هایش «نه» است (json_each)، مثلِ «نه» ِ دفتر حساب شود: فقط وقتی برود که کسب‌وکار خودش «نه» می‌گوید.
+   دو test: این دو ردیف.
+
+۳. دفترِ کوتاه‌شده: هیچ کدی آن را کوتاه نمی‌کند و trigger جلویش را می‌گیرد (M). اگر دستی بریده شده باشد و خطی نماند، مخاطب می‌ماند.
+   سایتِ ۰٫۱۴ (M): business از همان v0.13.0، اولین نسخهٔ crm، در دفتر است؛ پس حرفِ آخرش خوانده می‌شود.
+
+یک چیز برای بنیان‌گذار (M): «نه» روی همان کسب‌وکار می‌ماند، ولی شمارهٔ مخاطب با ردیفش می‌رود. اگر همان شماره زیرِ کسب‌وکارِ دیگری هم باشد، آن‌جا دوباره باز می‌شود. برای مخاطبِ سالم هم
+   امروز همین است؛ ولی بلهٔ او با این جمله گرفته شده که «نه» می‌ماند. گفته شود.
+```
+
 ## 2026-12-31 · put_small takes back its own half-made file (01a4cc10f): yes; the unpaid upload may wait; and the line for mine()
 About: karb-files put_small as it stands at 01a4cc10f (changed in 2dc84e3c2), docs/handover/k1-studio.md; the entry of 5b0e7c6fb; read, not run
 
