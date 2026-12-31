@@ -16,7 +16,9 @@
 > | pages-draw, the drawing of the public pages leaves the server | #1648 | 13 | train/9 15e60ee1d, checked | 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8 | b757f363 | begins when train/9's last piece is taken. **Merge with `--accept without-leads --accept release`:** 6 tests fewer in each, they moved to `karb-public` and run in tests-unit; the reason is published |
 > | ui-2, or the next | - | - | has to be: pages-draw 85bc85de3 | - | - | not pushed |
 >
-> **For all three:** whoever is READY goes next, on the newest PUSHED head in this table, not beside it: `git merge-base --is-ancestor <newest head> <yours>` says yes before the push. At most three wait.
+> **Tonight's rule (`5`, 01:20): we stack on.** `1` HOLDS #1643, also when it is whole, while pieces of a head above it run. When the last of the stack is whole and nothing stands above it, I write "GAP" here: then `1` merges from below in one go, and each pusher brings `dev` in (the files stay the same). If an upper one is red, the ones below go in all the same.
+>
+> **For all three:** whoever is READY goes next, on the newest PUSHED head in this table, not beside it: `git merge-base --is-ancestor <newest head> <yours>` says yes before the push. 
 >
 > **Fewer tests:** as soon as a part is in I compare its count with the last merge and publish the reason with it, so that no whole head waits for one. The head's text names the tests that are gone; without that I ask at once.
 >
