@@ -71,6 +71,17 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:11 UTC. The third piece is whole: `cdb43055f`, also on `try/crm-booking-4`.** It stands on the second (17a03809f, in batch 2).
+
+| | |
+|---|---|
+| G | yes at 45494a72a, with two lines "for later", done in cdb43055f |
+| By use | m2 on crm's half: 16,094 lines, 0 differ (`claude/crm-booking-4-check` f20b4b813); m1 on the hourly pass: the same reminders. Both before the last small commit |
+| Run on exactly this tree | clippy of the workspace 0; three modules 592 passed; 14 server test files 200 passed. Not run: `slots_yardstick`, the 22 parts |
+| Numbers | writes outside the kernel 204 -> 188 lines (16 of the 66), raw queries 304 -> 277 |
+
+**Fourth piece, begun:** the day's count (`claude/appt-count` 33100f725), five of booking's reads by `Find` (`claude/appt-reads-2` 858bbdf93, 277 -> 272; m1 runs hold.rs by use). Fourteen reads are left in booking, m2 goes on; m1 makes the same table for crm.
+
 **31 December, 05:07 UTC. The two paper jobs.** (1) The decisions, FD-100 to FD-130, are on `claude/decisions-1` for G; the evening of 28 December was missing too and is in it. (2) The old open items (161 before 20 December, one of them a pull request) are with steward worker 1 on `claude/old-items-1`; nothing is closed.
 
 **31 December, 04:49 UTC. The hourly pass by use, by m1, dev f47975323 against b194fd0e0: yes.** The same texts to the same people, none twice, none missed: 72 hours with 265 reminders line for line; 7,000 bookings; 120 changes made while the pass waits, 20 times: no cancelled or deleted booking gets one, nine reminders come one pass later; broken rows the same. Two things to know: `booking_jobs.synced` is logged once per small write (95 against 20 in that run), and a pass over 7,000 takes a third longer without holding the lock all that time. Details: the last commit of `claude/crm-writes-1`. Its server tests: 390 passed, one red, a fallen number, written in the third piece.

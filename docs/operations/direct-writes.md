@@ -13,7 +13,7 @@ Write statements in the module's source, by the steward's list below; one-time s
 | | shop | 7 | 0 | 1, the order counter |
 | | **together** | **65** | **0** | **1** |
 
-**On `claude/crm-booking-4` 45494a72a, 04:42 UTC: 16 of the 66**, not in dev. crm 6 (43 -> 37), booking 9 (15 -> 6: `appointments_hold_code` 8, `appointments_slot_alert` 1), shop 1 (7 -> 6). The guard's own count of lines: 204 -> 188. G has read crm's and booking's: yes.
+**On `claude/crm-booking-4` cdb43055f, 05:11 UTC: 16 of the 66**, not in dev. crm 6 (43 -> 37), booking 9 (15 -> 6: `appointments_hold_code` 8, `appointments_slot_alert` 1), shop 1 (7 -> 6). The guard's own count of lines: 204 -> 188. G has read crm's and booking's: yes.
 
 **For whoever joins `claude/set-rows` c6f469aa3: not alone.** m1 found that it declares `crm_notice_to` before the module's own DDL, so a NEW site gets the table without `CHECK (state IN (...))`. Repaired in e0b485039 on `claude/crm-writes-1`, with a test. Existing sites are not touched by it.
 
