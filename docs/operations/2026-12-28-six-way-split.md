@@ -24,8 +24,8 @@
 > |---|---|---|---|---|---|---|
 > | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | **YES** (01:28 Tehran, all repeats agree, nothing to accept); HELD until "GAP" |
 > | pages-draw, the drawing of the public pages leaves the server | #1648 | 13 | train/9 15e60ee1d, checked | 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8 | b757f363 | **YES** (01:41 Tehran). **Merge with `--accept without-leads --accept release`:** 6 tests fewer in each, they moved to `karb-public` and run in tests-unit; the reason is published |
-> | the proven set, repaired | #1656 | 13 | `dev` 3821da7ea, checked | 337fec5647e8127936e1292f42631f4b235d97dd | 02fd7126 | begins 23:09 UTC (02:39 Tehran) |
-> | the next set | - | 13 | has to be: train/11 337fec564 | - | - | not pushed |
+> | the proven set, third head | #1656 | 13 | `dev` 3821da7ea, checked; against 337fec564 one unused line gone | 2d55b332c596cf0feee2bed942e2b84e6392641f | 45145781 | begins 23:35 UTC (03:05 Tehran) |
+> | the next set | - | 13 | has to be: train/11 2d55b332c | - | - | not pushed |
 > | ui-2 | - | report pages | has to be: the proven set | - | - | not pushed |
 >
 > **Tonight's rule (`5`, 01:20): we stack on.** `1` HOLDS #1643, also when it is whole, while pieces of a head above it run. When the last of the stack is whole and nothing stands above it, I write "GAP" here: then `1` merges from below in one go, and each pusher brings `dev` in (the files stay the same). If an upper one is red, the ones below go in all the same.
@@ -156,7 +156,7 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (02:49 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (03:06 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
