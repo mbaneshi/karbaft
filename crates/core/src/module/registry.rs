@@ -514,7 +514,12 @@ impl ModuleRegistry {
         };
         let brought = collected.iter_mut().map(|c| {
             let b = &mut c.builder;
-            let own = (take(&mut b.entities), crate::side_table::tables(&b.setup));
+            let groups = b.settings.iter().map(|s| s.group).collect();
+            let own = (
+                take(&mut b.entities),
+                crate::side_table::tables(&b.setup),
+                groups,
+            );
             (&c.manifest, take(&mut b.named_reads), own)
         });
         let reads = crate::named_read::Reads::new(brought, Box::new(kernel), answers)?;
@@ -677,6 +682,10 @@ impl ModuleRegistry {
                 gate,
             }),
         };
+        // A kept place that stays empty is a group nobody owns and nobody closes.
+        if let Some(group) = settings_registry.unfilled() {
+            bail!("settings group {group:?}: its place is kept and no part declares it");
+        }
         for command in ready {
             commands.register_erased(command);
         }

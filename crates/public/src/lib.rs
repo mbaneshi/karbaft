@@ -5,6 +5,7 @@
 mod address;
 mod head;
 mod hidden;
+mod look;
 mod page_head;
 mod robots;
 mod rss;
@@ -14,6 +15,7 @@ mod xml;
 
 use address::address_of;
 pub use address::url;
+pub use look::{Look, look};
 pub use page_head::{PageHead, page_head, takes_head};
 pub use rss::excerpt_of;
 pub use whats_new::Fills;

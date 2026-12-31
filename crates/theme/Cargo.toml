@@ -11,6 +11,7 @@ karb-look = { path = "../look" }
 schemars = "1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+tracing = "0.1.44"
 
 [lints.rust]
 unsafe_code = "forbid"

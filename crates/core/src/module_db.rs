@@ -246,8 +246,10 @@ impl ModuleAgent<'_> {
     }
 }
 
-/// A module's own record types, side tables, and (once built) commands with the site's clock.
-pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>);
+/// A module's own record types, side tables, (once built) commands with the site's clock, and the
+/// settings groups it declares.
+pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>, Groups);
+pub(crate) type Groups = Vec<&'static str>;
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).

@@ -1789,7 +1789,10 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+pages.look header: stay
+pages.look theme: json
 public asks kernel.sitemap
+public asks pages.look
 public asks seo.head
 public asks seo.hidden
 public asks site.addresses

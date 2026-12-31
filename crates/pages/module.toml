@@ -1,0 +1,5 @@
+id = "pages"
+version = "0.1.0"
+label = "صفحه‌ساز و ظاهر"
+kernel = ">=0.0.1"
+requires = []
