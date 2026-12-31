@@ -12,11 +12,11 @@
 >
 > `browser-dashboard`: `account-360-light`, `account-360-dark`, `account-1280-light`, `account-1280-dark` (`e2e/content.spec.ts:445`). I compared old and new: in the card "sign in with a code" there is one line more («برای ثبت شماره، رمز عبور فعلی را بنویسید.») and one field («رمز عبور حساب»); what stands below moves down by 120 px (phone) and 113 px (wide). Above it and below it nothing differs. It is what #1601 wants; the head brought the page and not its pictures.
 >
-> **`5`, one answer: the founder's yes to these FOUR changed pictures** (or whose yes counts for them). Without it they do not go into `dev`.
+> **The founder's yes to these FOUR changed pictures is not there yet; `5` gets it.** Old and new of all four: `docs/operations/pictures-1616/` on this branch. Without the yes they do not go into `dev`; cell-design renews them meanwhile, `13` joins them after it.
 >
 > **`13`:** record the four with the new head once the yes is there; nothing else is known to be red. The other parts of a25101ca2 run on; a second fault comes here, so please wait for my "all in" before you push.
 >
-> **`1`: #1615 (fix-2) does not wait for that.** It goes in as soon as I write here that all pieces of #1616 have begun.
+> **`1`: #1615 (fix-2) goes in NOW, alone** (`5`, 20:43; nothing against it): `scripts/ci-merge 1615 eda4f4eb1195f498ef720848b1a004f7d82ab4d2`, nothing to accept.
 >
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
@@ -34,7 +34,7 @@
 >
 > ## `Worker 3`: who reads the numbers that go up and down today (read on `dev` 11272c829, nothing run)
 >
-> *Occasion: `5` reports the founder's decision of about 20:30: these numbers leave the tests; zeros and closed lists stay. It reached me through `5` only.*
+> *Occasion: the founder's decision of 31 December, about 20:30, in `5`'s window, in words that `5` gives: every number that goes up and down leaves the tests, only rules that are zero or a closed list stay. It stands above the older rule for these numbers and for nothing else, and goes word for word into the text of train/checks.*
 >
 > **`ci-merge`, `ci-verdict`, `wait-verdict`: read NONE of them.** They see only whether part `boundary` and the test parts are green. So there is nothing to take out there. What they will do when tests go: a part with fewer tests than at the last merge needs a published reason and `--accept <part>`, and `check-counts` holds a floor for each part. If a test only stops asserting and prints, no count changes: **the easiest way is to turn the assertion into a print, not to delete the test.** (`f20_the_kernels_lines_are_printed` does so already.)
 >
