@@ -276,3 +276,24 @@ open over the page. Chromium only.
 **Steward worker 3, 10:55 UTC, why the queue stood after 09:50:** browser-dashboard waited for `~/.local/share/karbaft-ops/e2e.lock`, left since 07:04 by a run that died; removed, the piece runs. Before that (about 07:50 to 09:34) the window waited for an approval of a message and the container restarted. From the next start the loop removes such a lock and says so.
 
 **Steward worker 3, 11:03 UTC:** browser-dashboard on be1fb55e7 (tree 753e3982): 1066 passed. The part's result file says exit 0; the run log ends "MAC CHECK FAIL: dev moved" (it waited an hour for the dead lock). Not a red in the code.
+
+## The agent's row by use, steps 1 and 2 (7cd20603d against its base be1fb55e7)
+
+**HOLDS in what was run: 255 steps, 0 differ; 78 model requests, identical.** Steward worker 3.
+
+- Two programs, separate targets, sha256 begins: old 166c23ccfa0f523a, new 13ad7b978f2d4884. All features but cad,
+  dashboard stubbed (the diff has none). Made-up data, a stand-in model.
+- Both doors (dashboard, chat app with a linked account), engine off and on: hello, the same message again, twice at
+  once, two in one conversation, a proposal, provider answering 500 or hanging up, agents stopped mid-turn and after,
+  history and the list. Engine switched off after an engine turn. AI off, local only, online. Files: a chat's, the
+  site's, none, a picture with the switch on and off, a page as context, a second person with narrower rights
+  attaching the owner's file (not found). Wallet: none (refused), then running out (402).
+- Also identical: the owner's changesets and inbox, every table's rows (events, runs, wallet) but for latency,
+  migration timing and one job bookmark, and the server's warning and error lines.
+- **Planted fault seen:** with `has_turn` removed from `chat::bot_turn` (third build, never pushed), one step differs:
+  a repeated message after the engine is switched off asks the model again and is charged again.
+- Not compared: against dev f806346b5; streaming and `/agent/turns/{ref}`; documents other than plain text; a
+  provider that never answers (only 500 and a dropped connection); a restart mid-turn.
+- Seen in the diff, not run: `boundary_ratchet.json` allows one more L4 in `api/commands.rs` and `api/mod.rs`, two
+  files this diff does not change.
+
