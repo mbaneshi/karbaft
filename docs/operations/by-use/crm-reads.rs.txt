@@ -1,0 +1,130 @@
+//! Asks: the first message for a deal, a reply logged, the settings, a business not suitable, the drafts that wait; fields and whole rows spoiled.
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use std::collections::HashMap;
+/// Prints every answer and the tables after it, ids and tags numbered.
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
+}
+struct Out { seen: HashMap<String, usize>, text: String }
+impl Drop for Out { fn drop(&mut self) { keep(&self.text); } }
+impl Out {
+    // An internal error is one line without its words: they may change.
+    fn say(&mut self, what: &str, v: &str) {
+        let v = &match v.find("Err(Other(") { Some(i) => format!("{}Err(Other)", &v[..i]), None => v.replace('\n', " / ") };
+        let mut line = String::new(); let mut word = String::new();
+        for c in v.chars().chain([' ']) {
+            if c.is_ascii_hexdigit() || c == '-' { word.push(c); continue; }
+            if word.len() == 36 || word.len() == 12 { let n = self.seen.len(); let n = *self.seen.entry(word.clone()).or_insert(n); line += &format!("#{n}"); } else { line += &word; }
+            word.clear(); line.push(c);
+        }
+        self.text += &format!("{what}: {line}\n");
+    }
+}
+async fn run(s: &Site, o: &mut Out, cmd: &str, input: Value, now: &str) -> Value {
+    let r = s.run_at(s.owner(), cmd, input, now.parse().unwrap()).await;
+    o.say(cmd, &format!("{r:?}"));
+    r.unwrap_or_default()
+}
+async fn dump(s: &Site, o: &mut Out) {
+    for t in ["crm_business", "crm_opportunity", "crm_activity", "crm_site_audit", "crm_outreach_draft"] {
+        let rows: Vec<(String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT id, data, version FROM crm_{t} ORDER BY rowid"))).fetch_all(s.pool()).await.unwrap();
+        for r in rows { o.say(t, &format!("{r:?}")); }
+    }
+    let ev: Vec<(String, String, Option<String>)> = sqlx::query_as("SELECT entity_type, event, after FROM event_log ORDER BY rowid").fetch_all(s.pool()).await.unwrap();
+    for e in ev { o.say("event", &format!("{e:?}")); }
+}
+
+struct Rng(u64);
+impl Rng { fn n(&mut self, m: u64) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 % m } }
+fn pick<'a>(r: &mut Rng, v: &[&'a str]) -> &'a str { v[r.n(v.len() as u64) as usize] }
+async fn put(s: &Site, t: &str, id: String, data: Value, at: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO crm_crm_{t} (id, data, version, search_key, created_at, updated_at) VALUES (?, ?, 1, '', ?3, ?3)")))
+        .bind(id).bind(data.to_string()).bind(at).execute(s.pool()).await.unwrap();
+}
+const TAGS: [&str; 7] = ["first-dental-clinic", "first-general", "sample-dental-clinic", "first-gym", "sample-gym", "a-tag", "first-law"];
+async fn seeded(seed: u64, n: u64) -> (Site, Rng) {
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm)]).await;
+    let mut r = Rng(seed);
+    let days = ["2026-10-01T00:00:00.000Z", "2026-11-05T00:00:00.000Z", "2026-11-25T08:00:00.000Z", "2026-12-10T00:00:00.000Z", "2026-12-19T00:00:00.000Z"];
+    for (i, tag) in TAGS.iter().enumerate() {
+        let mut a = json!({"kind": pick(&mut r, &["message", "message", "message", "landing", "post"]), "title": "t", "tag": tag, "status": pick(&mut r, &["draft", "approved", "published", "retired"]), "body": pick(&mut r, &["سلام {business}\n{finding}\n{sample}\n{sender}", "متن {business}", " ", ""])});
+        for k in ["status", "body", "kind"] { if r.n(7) == 0 { a.as_object_mut().unwrap().remove(k); } }
+        put(&s, "growth_asset", format!("a{i}"), a, pick(&mut r, &days)).await;
+    }
+    for i in 0..n {
+        put(&s, "business", format!("b{i:04}"), json!({"name": format!("n{i}"), "category": pick(&mut r, &["dental clinic", "gym", "law", "ناشناس", ""]), "do_not_contact": r.n(12) == 0, "verification": "unverified"}), days[0]).await;
+        for d in 0..1 + r.n(3) {
+            let deal = format!("o{i:04}{d}");
+            let mut o = json!({"business": format!("b{i:04}"), "title": "t", "stage": pick(&mut r, &["discovered", "qualified", "contacted"]), "next_step": pick(&mut r, &["none", "prepare_demo", "follow_up"])});
+            if r.n(9) == 0 { o.as_object_mut().unwrap().remove("next_step"); }
+            put(&s, "opportunity", deal.clone(), o, days[0]).await;
+            for k in 0..r.n(4) {
+                let mut x = json!({"opportunity": deal, "asset_tag": "a-tag", "channel": "manual", "body": "b", "state": pick(&mut r, &["draft", "draft", "approved", "queued", "sent", "failed", "sent_manual", "rejected"]), "reason": pick(&mut r, &["", "پیگیری خودکار", "درخواست معرفی", "x"])});
+                if r.n(9) == 0 { x.as_object_mut().unwrap().remove("state"); }
+                put(&s, "outreach_draft", format!("d{i:04}{d}{k}"), x, pick(&mut r, &days)).await;
+            }
+            for k in 0..r.n(5) {
+                let mut x = json!({"opportunity": deal, "kind": pick(&mut r, &["outreach_sent", "outreach_sent", "outreach_sent", "note", "reply"]), "occurred_at": pick(&mut r, &days), "summary": "s", "asset_tag": format!("t{k}")});
+                for f in ["asset_tag", "occurred_at"] { if r.n(8) == 0 { x.as_object_mut().unwrap().remove(f); } }
+                if r.n(9) == 0 { x["asset_tag"] = Value::Null }
+                put(&s, "activity", format!("v{i:04}{d}{k}"), x, pick(&mut r, &days)).await;
+            }
+        }
+    }
+    (s, r)
+}
+async fn inbox(s: &Site, o: &mut Out, limit: u32) {
+    let src = s.inbox_sources().into_iter().find(|x| x.name() == "crm_outreach_draft").unwrap();
+    let c = karb_core::sdk::Ctx::system(s.owner().clone());
+    match src.waiting(&c, limit).await { Ok(v) => for i in v { o.say("inbox", &format!("{} {} {} {}", i.id, i.created_at, i.summary, i.detail)) }, Err(e) => o.say("inbox", &format!("{e:?}")) }
+    o.say("count", &format!("{:?}", src.count().await));
+}
+#[tokio::test]
+async fn compare() {
+    let mut o = Out { seen: HashMap::new(), text: String::new() };
+    for seed in [88172645463325252u64, 7, 99, 12345, 5550123] {
+        let (s, mut r) = seeded(seed, 25).await;
+        let now = "2026-12-20T09:00:00Z";
+        // Every deal before anything is written; then each text as it may stand.
+        sqlx::query("UPDATE crm_crm_opportunity SET data = json_set(data,'$.next_step','follow_up')").execute(s.pool()).await.unwrap();
+        for set in ["data", "json_remove(data,'$.status')", "json_set(data,'$.status','approved','$.kind',CASE WHEN data LIKE '%sample-%' THEN 'landing' ELSE 'message' END,'$.body','متن {business}'||char(10)||'{sample}')", "json_set(data,'$.body',json('{\"a\":[1,2]}'))", "json_set(data,'$.body',json('true'))", "json_set(data,'$.body','  ')", "json_set(data,'$.body','x {sample}','$.status','retired')", "json_set(data,'$.status','draft')"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE crm_crm_growth_asset SET data = {set}"))).execute(s.pool()).await.unwrap();
+            for i in 0..25 { run(&s, &mut o, "crm.first_contact.prepare", json!({"opportunity": format!("o{i:04}0")}), now).await; }
+        }
+        run(&s, &mut o, "crm.outreach.settings_set", json!({"recontact_days": 3}), now).await;
+        run(&s, &mut o, "crm.outreach.settings_set", json!({"stale_days": 9}), now).await;
+        for i in 0..25 {
+            let deal = format!("o{i:04}{}", r.n(3));
+            run(&s, &mut o, "crm.first_contact.prepare", json!({"opportunity": deal}), now).await;
+            run(&s, &mut o, "crm.outreach.log_reply", json!({"opportunity": deal, "stop": r.n(5) == 0}), now).await;
+            run(&s, &mut o, "crm.next_step.set", json!({"opportunity": deal, "step": pick(&mut r, &["not_suitable", "not_suitable", "follow_up"]), "reason": "دلیل"}), now).await;
+            inbox(&s, &mut o, 1 + r.n(9) as u32).await;
+        }
+        run(&s, &mut o, "crm.first_contact.starters", json!({}), now).await;
+        run(&s, &mut o, "crm.first_contact.starters", json!({}), now).await;
+        dump(&s, &mut o).await;
+        // Rows of a wrong kind, then one that is not JSON, in the tables no index reads into.
+        for (t, set) in [("activity", "json_set(data,'$.asset_tag',7)"), ("activity", "'[1]'"), ("outreach_draft", "json_set(data,'$.state',7)"), ("outreach_draft", "'\"x\"'"), ("growth_asset", "json_set(data,'$.body',7)"), ("growth_asset", "json_set(data,'$.status',7)"), ("activity", "'{bad'"), ("outreach_draft", "'{bad'"), ("growth_asset", "'{bad'")] {
+            if set == "'{bad'" {
+                let ix: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name = ? AND sql LIKE '%json_extract%'").bind(format!("crm_crm_{t}")).fetch_all(s.pool()).await.unwrap();
+                for x in ix { sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {x}"))).execute(s.pool()).await.unwrap(); }
+            }
+            let e = sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE crm_crm_{t} SET data = {set} WHERE rowid % 3 = 0"))).execute(s.pool()).await;
+            o.say(set, &format!("{:?}", e.map(|x| x.rows_affected()).map_err(|e| e.to_string())));
+            for i in 0..25 {
+                let deal = format!("o{i:04}0");
+                run(&s, &mut o, "crm.first_contact.prepare", json!({"opportunity": deal}), now).await;
+                run(&s, &mut o, "crm.outreach.log_reply", json!({"opportunity": deal}), now).await;
+                run(&s, &mut o, "crm.next_step.set", json!({"opportunity": deal, "step": "not_suitable", "reason": "دلیل"}), now).await;
+            }
+            inbox(&s, &mut o, 50).await;
+        }
+    }
+}

@@ -1,0 +1,161 @@
+//! Asks: the hourly pass, hour by hour: who is reminded when, bookings changed between two passes, broken rows.
+use chrono::{DateTime, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_module_appointments::Appointments;
+use std::collections::HashMap;
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
+}
+struct Out { seen: HashMap<String, usize>, text: String }
+impl Drop for Out { fn drop(&mut self) { keep(&self.text); } }
+impl Out {
+    // An internal error is one line without its words: they may change.
+    fn say(&mut self, what: &str, v: &str) {
+        let v = &match v.find("Err(Other(") { Some(i) => format!("{}Err(Other)", &v[..i]), None => v.replace('\n', " / ") };
+        let mut line = String::new(); let mut word = String::new();
+        for c in v.chars().chain([' ']) {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' { word.push(c); continue; }
+            let random = (word.starts_with("2026-12-31T")) || word.len() == 36 && word.matches('-').count() == 4 || word.len() >= 40 || (word.to_ascii_uppercase().starts_with("N-") && word.len() == 12);
+            if random { let n = self.seen.len(); let n = *self.seen.entry(word.to_ascii_lowercase()).or_insert(n); line += &format!("#{n}"); } else { line += &word; }
+            word.clear(); line.push(c);
+        }
+        self.text += &format!("{what}: {line}\n");
+    }
+}
+struct Rng(u64);
+impl Rng { fn n(&mut self, m: u64) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 % m } }
+impl Rng { fn pick<'a>(&mut self, v: &[&'a str]) -> &'a str { v[self.n(v.len() as u64) as usize] } }
+fn t(s: &str) -> DateTime<Utc> { s.parse().unwrap() }
+async fn run(s: &Site, o: &mut Out, who: &Actor, cmd: &str, input: Value, now: &str) -> Value {
+    let r = s.run_at(who, cmd, input, t(now)).await;
+    o.say(cmd, &format!("{r:?}"));
+    r.unwrap_or_default()
+}
+const NOW: &str = "2026-12-12T08:00:00Z";
+async fn make(s: &Site, type_: &str, data: Value) -> String {
+    s.run_at(s.owner(), &format!("{type_}.create"), json!({"data": data}), t(NOW)).await.unwrap()["id"].as_str().unwrap().to_owned()
+}
+async fn dump(s: &Site, o: &mut Out) {
+    let tables: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'appointments_%' OR name LIKE '%job%' OR name IN ('outbox','event_log')) ORDER BY name").fetch_all(s.pool()).await.unwrap();
+    for name in tables {
+        let cols: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)").bind(&name).fetch_all(s.pool()).await.unwrap();
+        let cols: Vec<String> = cols.into_iter().filter(|c| !c.contains("hash")).map(|c| format!("\"{c}\"")).collect();
+        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT json_array({}) FROM {name} ORDER BY rowid", cols.join(",")))).fetch_all(s.pool()).await.unwrap_or_default();
+        for r in rows { o.say(&name, &r); }
+    }
+}
+
+/// Rows of a query, sorted as text: the order of writing may differ.
+async fn set(s: &Site, o: &mut Out, what: &str, sql: &'static str) {
+    let mut rows: Vec<String> = sqlx::query_scalar(sql).fetch_all(s.pool()).await.unwrap(); rows.sort();
+    o.say(what, &rows.len().to_string()); for r in rows { o.say(what, &r); }
+}
+async fn all(s: &Site, o: &mut Out) {
+    set(s, o, "text", "SELECT created_at || ' ' || channel || ' ' || recipient || ' ' || replace(body, char(10), ' / ') FROM outbox").await;
+    set(s, o, "booking", "SELECT id || ' ' || version || ' ' || COALESCE(json_extract(data,'$.status'),'-') || ' ' || COALESCE(json_extract(data,'$.reminded_at'),'-') || ' ' || COALESCE(json_extract(data,'$.reminder.state'),json_extract(data,'$.reminder'),'-') FROM appointments_booking WHERE json_valid(data)").await;
+    set(s, o, "job_at", "SELECT key || ' ' || run_at FROM appointments_job_at").await;
+    set(s, o, "job", "SELECT key || ' ' || run_at || ' ' || status FROM job_once").await;
+    set(s, o, "cells", "SELECT COUNT(*) || '' FROM appointments_occupancy").await;
+    set(s, o, "codes", "SELECT booking_id FROM appointments_hold_code").await;
+}
+async fn clinic(s: &Site) -> Vec<String> {
+    let mut out = Vec::new();
+    for (n, z) in [("شمال", "Asia/Tehran"), ("Lisboa", "Europe/Lisbon"), ("East", "Asia/Tokyo"), ("West", "America/Los_Angeles"), ("هیچ", "")] {
+        let l = make(s, "location", json!({"name": n, "timezone": z})).await;
+        let sv = make(s, "service", json!({"name": format!("ویزیت {n}"), "duration_min": 30, "location": l})).await;
+        out.extend([l.clone(), sv.clone()]);
+        for d in 0..7 { let p = make(s, "provider", json!({"name": format!("دکتر {n} {d}"), "location": l})).await; make(s, "provider_service", json!({"provider": p, "service": sv})).await; out.push(p); }
+    }
+    out
+}
+fn bid(i: u64) -> String { format!("b{i:05}") }
+/// A booking as stored: at `start`, in place `k`.
+fn stored(c: &[String], r: &mut Rng, k: usize, d: usize, start: DateTime<Utc>) -> Value {
+    let zone: chrono_tz::Tz = ["Asia/Tehran", "Europe/Lisbon", "Asia/Tokyo", "America/Los_Angeles", "Asia/Tehran"][k].parse().unwrap();
+    let f = |d: DateTime<Utc>| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+    let status = r.pick(&["booked","booked","booked","confirmed","confirmed","held","cancelled","pending_approval","attended"]);
+    let mut b = json!({"service": c[k*9+1], "provider": c[k*9+2+d], "location": c[k*9], "location_mode": "in_person", "name": "نفر", "mobile": format!("0912000{:04}", r.n(9000)), "status": status, "answers": {}, "source": "web",
+        "start_at": f(start), "end_at": f(start + chrono::Duration::minutes(30)), "local_date": start.with_timezone(&zone).date_naive().to_string(), "unit_ids": [], "tracking_code": "",
+        "switches": SWITCHES.get().unwrap().clone()});
+    b["switches"]["reminder"] = json!(r.n(8) != 0); b["switches"]["reminder_hour"] = json!(([8, 14, 18, 20])[r.n(4) as usize]);
+    if status == "held" { b["hold_expires_at"] = json!(f(start - chrono::Duration::hours(r.n(60) as i64))); }
+    if r.n(12) == 0 { b["mobile"] = json!(""); if status == "held" { b["status"] = json!("booked"); } }
+    if r.n(10) == 0 { b["reminded_at"] = json!("2026-12-11T00:00:00.000Z"); }
+    b
+}
+static SWITCHES: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+async fn put(s: &Site, id: &str, b: &str) { sqlx::query("INSERT INTO appointments_booking (id,data,version,search_key,created_at,updated_at) VALUES (?,?,1,'','2026-12-10T00:00:00.000Z','2026-12-10T00:00:00.000Z')").bind(id).bind(b).execute(s.pool()).await.unwrap(); }
+/// The switches of a real booking, so that the stored ones read as real.
+async fn learn(s: &Site) {
+    let l = make(s, "location", json!({"name": "x", "timezone": "Asia/Tehran"})).await; let sv = make(s, "service", json!({"name": "x", "duration_min": 30, "location": l})).await; let p = make(s, "provider", json!({"name": "x", "location": l})).await;
+    for wd in ["sat","sun","mon","tue","wed","thu","fri"] { make(s, "availability_rule", json!({"provider": p, "weekday": wd, "start": "08:00", "end": "20:00"})).await; }
+    make(s, "provider_service", json!({"provider": p, "service": sv})).await;
+    let b = s.run_at(s.owner(), "appointment.book", json!({"service": sv, "provider": p, "start": "2026-12-14T06:30:00Z", "name": "x", "mobile": "09120009999", "answers": {}, "idempotency_key": "k", "notify": false}), t(NOW)).await.unwrap();
+    let d = s.get("booking", b["booking"].as_str().unwrap()).await.unwrap(); println!("SAMPLE {}", d["data"]); let _ = SWITCHES.set(d["data"]["switches"].clone());
+}
+fn sys() -> Actor { Actor { perms: vec!["appointment:system".into()], ..Actor::system() } }
+async fn seed(s: &Site, r: &mut Rng, n: u64) -> Vec<String> {
+    let c = clinic(s).await; for i in 0..n { let (k, d) = ((i % 5) as usize, (i / 5 % 6) as usize); let at = t("2026-12-12T00:00:00Z") + chrono::Duration::minutes((i / 30 * if n > 1000 { 1 } else { 7 } % 240) as i64 * 30); let b = stored(&c, r, k, d, at); put(s, &bid(i), &b.to_string()).await; } c
+}
+#[tokio::test]
+async fn a_hour_by_hour() {
+    let s = Site::new(vec![Box::new(Appointments)]).await; let mut o = Out { seen: HashMap::new(), text: String::new() }; let mut r = Rng(88172645463325252); learn(&s).await; seed(&s, &mut r, 900).await;
+    for h in 0..72i64 {
+        let now = t("2026-12-12T00:00:00Z") + chrono::Duration::hours(h);
+        o.say("hour", &now.to_rfc3339()); run(&s, &mut o, &sys(), "appointment.run_due", json!({}), &now.to_rfc3339()).await;
+        for _ in 0..4 { let id = bid(r.n(900)); let q = match r.n(5) { 0 => "UPDATE appointments_booking SET data = json_set(data,'$.status','cancelled') WHERE id = ?", 1 => "UPDATE appointments_booking SET data = json_set(data,'$.status','confirmed') WHERE id = ? AND json_extract(data,'$.mobile') <> ''", 2 => "DELETE FROM appointments_job_at WHERE key LIKE '%:' || ?", 3 => "UPDATE appointments_booking SET data = json_remove(data,'$.reminded_at') WHERE id = ?", _ => "DELETE FROM job_once WHERE key LIKE '%:' || ?" }; sqlx::query(q).bind(id).execute(s.pool()).await.unwrap(); }
+        if h % 12 == 11 { all(&s, &mut o).await; }
+    }
+    all(&s, &mut o).await;
+}
+/// While another write is open: the pass starts, then the other changes and saves.
+#[tokio::test]
+async fn b_changed_in_between() {
+    let s = Site::new(vec![Box::new(Appointments)]).await; let mut o = Out { seen: HashMap::new(), text: String::new() }; let mut r = Rng(1234567890123); learn(&s).await; let c = seed(&s, &mut r, 900).await; let mut next = 900;
+    for h in 0..20i64 {
+        let now = t("2026-12-12T06:00:00Z") + chrono::Duration::hours(h * 3); let nows = now.to_rfc3339();
+        let mut other = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap(); let mut changes: Vec<(String, String)> = Vec::new();
+        let f = |d: DateTime<Utc>| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+        for _ in 0..120 { let id = bid(r.n(next)); let q = match r.n(8) {
+            0 => "UPDATE appointments_booking SET data = json_set(data,'$.status','cancelled') WHERE id = ?".to_owned(),
+            1 => "UPDATE appointments_booking SET data = json_set(data,'$.status','confirmed') WHERE id = ? AND json_extract(data,'$.mobile') <> ''".to_owned(),
+            2 => format!("UPDATE appointments_booking SET data = json_set(data,'$.reminded_at','{nows}') WHERE id = ?"),
+            3 => format!("UPDATE appointments_booking SET data = json_set(data,'$.hold_expires_at','{}') WHERE id = ? AND json_extract(data,'$.status') = 'held'", f(now + chrono::Duration::hours(2))),
+            4 => "UPDATE appointments_booking SET data = json_set(data,'$.switches.reminder',json('false')) WHERE id = ?".to_owned(),
+            5 => { let far = t("2026-12-24T00:00:00Z") + chrono::Duration::minutes(id[1..].parse::<i64>().unwrap() * 30); format!("UPDATE appointments_booking SET data = json_set(data,'$.start_at','{}','$.end_at','{}','$.local_date','{}') WHERE id = ?", f(far), f(far + chrono::Duration::minutes(30)), far.date_naive()) }
+            6 => "UPDATE appointments_booking SET data = json_set(data,'$.mobile','09120008888') WHERE id = ? AND json_extract(data,'$.mobile') <> ''".to_owned(),
+            _ => "DELETE FROM appointments_booking WHERE id = ?".to_owned() }; changes.push((id, q)); }
+        if h % 4 == 3 { for _ in 0..5 { let b = stored(&c, &mut r, 0, 6, now + chrono::Duration::hours(20) + chrono::Duration::minutes(30 * (next % 5) as i64)); let mut b = b; b["status"] = json!("booked"); b["mobile"] = json!("09120007777"); b.as_object_mut().unwrap().remove("reminded_at"); let id = bid(next); next += 1; changes.push((id, format!("INSERT INTO appointments_booking (id,data,version,search_key,created_at,updated_at) VALUES (?, '{}', 1,'','2026-12-10T00:00:00.000Z','2026-12-10T00:00:00.000Z')", b))); } }
+        let sys = sys(); let pass = s.run_at(&sys, "appointment.run_due", json!({}), now);
+        let saves = async { tokio::time::sleep(std::time::Duration::from_millis(700)).await; for (id, q) in &changes { sqlx::query(sqlx::AssertSqlSafe(q.as_str())).bind(id).execute(&mut *other).await.unwrap(); } other.commit().await.unwrap(); };
+        let (out, ()) = tokio::join!(pass, saves);
+        o.say("raced", &format!("{nows} {out:?}")); run(&s, &mut o, &sys, "appointment.run_due", json!({}), &(now + chrono::Duration::minutes(1)).to_rfc3339()).await; all(&s, &mut o).await;
+    }
+    set(&s, &mut o, "events", "SELECT command || ' ' || event || ' ' || changed || ' ' || COUNT(*) FROM event_log WHERE command = 'appointment.run_due' GROUP BY command, event, changed").await;
+}
+#[tokio::test]
+async fn c_one_broken_row() {
+    let s = Site::new(vec![Box::new(Appointments)]).await; let mut o = Out { seen: HashMap::new(), text: String::new() }; let mut r = Rng(99999999977); learn(&s).await; seed(&s, &mut r, 200).await;
+    o.say("stored with its indexes", &format!("{}", sqlx::query("UPDATE appointments_booking SET data = 'not json' WHERE id = 'b00003'").execute(s.pool()).await.is_ok()));
+    for tb in ["appointments_booking", "appointments_location", "appointments_service", "appointments_provider"] {
+        let ix: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql LIKE '%json_extract%'").bind(tb).fetch_all(s.pool()).await.unwrap(); for n in ix { sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {n}"))).execute(s.pool()).await.unwrap(); }
+        let ids: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT id, data FROM {tb} ORDER BY rowid LIMIT 1 OFFSET 1"))).fetch_all(s.pool()).await.unwrap(); let (id, was) = ids[0].clone();
+        for bad in ["not json", "null", "[]", "{}"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {tb} SET data = ? WHERE id = ?"))).bind(bad).bind(&id).execute(s.pool()).await.unwrap(); o.say("broken", &format!("{tb} {bad}"));
+            run(&s, &mut o, &sys(), "appointment.run_due", json!({}), "2026-12-12T16:31:00Z").await; all(&s, &mut o).await;
+        }
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {tb} SET data = ? WHERE id = ?"))).bind(was).bind(&id).execute(s.pool()).await.unwrap(); run(&s, &mut o, &sys(), "appointment.run_due", json!({}), "2026-12-12T16:35:00Z").await; all(&s, &mut o).await;
+    }
+}
+#[tokio::test]
+async fn d_crowded() {
+    let s = Site::new(vec![Box::new(Appointments)]).await; let mut o = Out { seen: HashMap::new(), text: String::new() }; let mut r = Rng(31415926535); learn(&s).await; seed(&s, &mut r, 7000).await;
+    for h in [0i64, 1, 5, 10, 11, 12] { let now = t("2026-12-12T06:00:00Z") + chrono::Duration::hours(h); let a = std::time::Instant::now(); run(&s, &mut o, &sys(), "appointment.run_due", json!({}), &now.to_rfc3339()).await; println!("TIME {h} {:.0} ms", a.elapsed().as_secs_f64() * 1e3); all(&s, &mut o).await; }
+}

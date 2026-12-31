@@ -13,7 +13,10 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking-words.rs.txt` | appointments | the words of every message and cancel link, Persian and Portuguese | ready |
 | `booking-hours.rs.txt` | appointments | the working hours read, checked and set | ready |
 | `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
-| booking, the hourly pass and the reads | appointments | reminders over hours; same key, same mobile, eight at once | from m1 |
+| `booking-hours-pass.rs.txt` | appointments | the hourly pass over 72 hours; 120 changes between passes; broken rows; 7,000 bookings; 40 s | ready (m1) |
+| `booking-holds.rs.txt` | appointments | one key twice, two holds of a mobile, lapsed holds, eight at once, cancel links, approving, 16 fields spoiled, three random walks; 3 min | ready (m1) |
+| `crm-side-tables.rs.txt` | crm | notices sent, fed and stopped, reminders, drafts and deals deleted, a "no" between them; every side table whole; 10 s | ready (m1) |
+| `crm-reads.rs.txt` | crm | the first message, a reply logged, the settings, "not suitable", the waiting drafts; fields and whole rows spoiled; 20 s | ready (m1) |
 | shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
