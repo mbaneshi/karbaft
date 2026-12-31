@@ -1,0 +1,79 @@
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_module_crm::{Crm, direct::*};
+const Y: &str = "09120000002";
+async fn client(s: &Site, name: &str, phone: &str) -> (String, String) {
+    let b = s.create("crm_business", json!({"name": name, "phone": phone})).await.unwrap();
+    s.create("crm_opportunity", json!({"business": b, "title": "x", "stage": "active"})).await.unwrap();
+    let c = s.create("crm_contact", json!({"business": b, "name": "ن"})).await.unwrap();
+    (b, c)
+}
+async fn feed(s: &Site) -> Result<Value, String> {
+    let sys = Actor { perms: vec!["crm:system".into()], ..Actor::system() };
+    s.run_at(&sys, "crm.notice.feed", json!({}), "2026-12-20T09:00:00Z".parse().unwrap()).await.map_err(|e| format!("{e:?}"))
+}
+#[tokio::test]
+async fn who_gets_it() {
+    // (what, table, data as SQL; B: a business that said no, O: another, must the number Y be safe)
+    let t = |x: &str| format!("'{}'", x);
+    let cases: Vec<(&str, &str, String, bool)> = vec![
+        ("sound contact with no", "contact", t(r#"{"business":"O","name":"x","phone":"Y","do_not_contact":true}"#), true),
+        ("no, business missing", "contact", t(r#"{"name":"x","phone":"Y","do_not_contact":true}"#), true),
+        ("no, business null", "contact", t(r#"{"business":null,"name":"x","phone":"Y","do_not_contact":true}"#), true),
+        ("no, business empty", "contact", t(r#"{"business":"","name":"x","phone":"Y","do_not_contact":true}"#), true),
+        ("no, business a number", "contact", t(r#"{"business":5,"name":"x","phone":"Y","do_not_contact":true}"#), true),
+        ("no, business gone", "contact", t(r#"{"business":"gone","name":"x","phone":"Y","do_not_contact":true}"#), true),
+        ("contact of B, phone twice, Y last", "contact", t(r#"{"business":"B","name":"x","phone":"0935","phone":"Y"}"#), true),
+        ("contact of B, phone twice, Y first", "contact", t(r#"{"business":"B","name":"x","phone":"Y","phone":"0935"}"#), true),
+        ("contact, business twice, B last", "contact", t(r#"{"business":"O","business":"B","name":"x","phone":"Y"}"#), true),
+        ("contact, business twice, B first", "contact", t(r#"{"business":"B","business":"O","name":"x","phone":"Y"}"#), true),
+        ("no, phone a number", "business", t(r#"{"name":"x","phone":9120000002,"do_not_contact":true}"#), true),
+        ("no, phone a list", "business", t(r#"{"name":"x","phone":["0935","Y"],"do_not_contact":true}"#), true),
+        ("no, phone an object", "business", t(r#"{"name":"x","phone":{"a":"Y"},"do_not_contact":true}"#), true),
+        ("false, then no with an escaped letter", "business", t(r#"{"name":"x","phone":"Y","do_not_contact":false,"do_not_contac\u0074":true}"#), true),
+        ("no with an escaped letter alone", "business", t(r#"{"name":"x","phone":"Y","do_not_contac\u0074":true}"#), true),
+        ("no, phone key escaped", "business", t(r#"{"name":"x","\u0070hone":"Y","do_not_contact":true}"#), true),
+        ("bytes, a sound record in them", "business", r#"CAST('{"name":"x","phone":"Y","do_not_contact":true}' AS BLOB)"#.into(), true),
+        ("a zero byte in the text", "business", r#"'{"name":"a' || char(0) || '","phone":"Y","do_not_contact":true}'"#.into(), true),
+        ("after the text", "business", r#"'{"name":"a","phone":"Y"}' || char(0) || '"do_not_contact":true'"#.into(), true),
+        ("nested 200 deep, no", "business", format!("'{{\"name\":\"x\",\"phone\":\"Y\",\"do_not_contact\":true,\"notes\":{}{}}}'", "[".repeat(200), "]".repeat(200)), true),
+        ("half a letter, no", "business", t(r#"{"name":"\ud800","phone":"Y","do_not_contact":true}"#), true),
+        ("half a letter, no no", "business", t(r#"{"name":"\ud800","phone":"0935"}"#), false),
+        ("a number too large, no no", "business", t(r#"{"name":"x","phone":"0935","lead_score":1e999}"#), false),
+    ];
+    for (what, table, data, safe) in cases {
+        let s = Site::new(vec![Box::new(Crm)]).await;
+        s.run("crm.outreach.settings_set", json!({"optout_line": "لغو ۱۱", "quiet_from_hour": 21, "quiet_to_hour": 8})).await.unwrap();
+        let (two, contact) = client(&s, "two", Y).await;
+        let b = s.create("crm_business", json!({"name": "b", "do_not_contact": true})).await.unwrap();
+        let o = s.create("crm_business", json!({"name": "o"})).await.unwrap();
+        s.run("crm.notice.send", json!({"key": "k", "body": "خبر", "businesses": [two], "confirmed": 1})).await.unwrap();
+        let data = data.replace("\"B\"", &format!("\"{b}\"")).replace("\"O\"", &format!("\"{o}\"")).replace("\"Y\"", &format!("\"{Y}\""));
+        let q = format!("INSERT INTO crm_crm_{table} (id,data,version,search_key,created_at,updated_at) VALUES ('odd',{data},1,'','2026','2026')");
+        if let Err(e) = sqlx::query(sqlx::AssertSqlSafe(q)).execute(s.pool()).await { println!("--   {what}: can't be stored: {e}"); continue; }
+        let mut c = s.pool().begin().await.unwrap();
+        let noon = "2026-12-20T09:00:00Z".parse().unwrap();
+        let sms = check_sms(&mut c, noon, Y, "x").await.map_err(|e| format!("{e:?}"));
+        let bale = send_bale(&mut c, &karb_core::sdk::Ctx::system(s.owner().clone()), "t", &contact, "5", "x").await.map(|r| r.map(|_| "sent")).map_err(|e| format!("{e:?}"));
+        drop(c);
+        let f = feed(&s).await; let sent = s.outbox().await.len();
+        let went = sent > 0 || matches!(sms, Ok(Ok(_)));
+        println!("{} {what}: notice sent {sent} {} | sms {sms:?} | bale {bale:?}", if safe && went { "HOLE" } else if !safe && !went { "HELD" } else { "ok  " }, match &f { Ok(v) => v["held"]["why"].to_string(), Err(e) => format!("ERROR {}", &e[..e.len().min(90)]) });
+        // The way out.
+        let del = s.run(&format!("crm_{table}.delete"), json!({"id": "odd", "version": 1})).await.map(|_| ()).map_err(|e| format!("{e:?}"));
+        if let Err(e) = del { println!("       delete: {}", &e[..e.len().min(150)]); }
+    }
+}
+#[tokio::test]
+async fn consent_twice() {
+    for (what, x) in [("no then yes", r#""offers_ok":false,"offers_ok":true"#), ("yes then no", r#""offers_ok":true,"offers_ok":false"#)] {
+        let s = Site::new(vec![Box::new(Crm)]).await;
+        s.run("crm.outreach.settings_set", json!({"optout_line": "لغو ۱۱", "quiet_from_hour": 21, "quiet_to_hour": 8})).await.unwrap();
+        let (two, contact) = client(&s, "two", Y).await;
+        s.run("crm_contact.update", json!({"id": contact, "version": 1, "data": {"business": two, "name": "x", "phone": Y, "offers_ok": true}})).await.unwrap();
+        s.run("crm.notice.send", json!({"key": "k", "kind": "offer", "body": "خبر", "businesses": [two], "confirmed": 1})).await.unwrap();
+        sqlx::query("UPDATE crm_crm_contact SET data = ? WHERE id = ?").bind(format!(r#"{{"business":"{two}","name":"x","phone":"{Y}",{x}}}"#)).bind(&contact).execute(s.pool()).await.unwrap();
+        let mut c = s.pool().acquire().await.unwrap(); let fl = contact_flags(&mut c, &contact).await.unwrap().unwrap().offers_ok; drop(c);
+        println!("consent {what}: {:?}; outbox {}; the channels' flag {fl}", feed(&s).await, s.outbox().await.len());
+    }
+}

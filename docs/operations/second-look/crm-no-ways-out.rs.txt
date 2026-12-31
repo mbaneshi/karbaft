@@ -1,0 +1,85 @@
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_module_crm::Crm;
+use std::{sync::Arc, time::Instant};
+async fn client(s: &Site, name: &str, phone: &str) -> String {
+    let b = s.create("crm_business", json!({"name": name, "phone": phone})).await.unwrap();
+    s.create("crm_opportunity", json!({"business": b, "title": "x", "stage": "active"})).await.unwrap(); b
+}
+async fn feed(s: &Site) -> Result<Value, String> {
+    let sys = Actor { perms: vec!["crm:system".into()], ..Actor::system() };
+    s.run_at(&sys, "crm.notice.feed", json!({}), "2026-12-20T09:00:00Z".parse().unwrap()).await.map_err(|e| format!("{e:?}"))
+}
+async fn site() -> Site { let s = Site::new(vec![Box::new(Crm)]).await; s.run("crm.outreach.settings_set", json!({"optout_line": "لغو ۱۱", "quiet_from_hour": 21, "quiet_to_hour": 8, "daily_cap": 400})).await.unwrap(); s }
+async fn put(s: &Site, id: &str, d: &str) { sqlx::query("UPDATE crm_crm_business SET data = ? WHERE id = ?").bind(d).bind(id).execute(s.pool()).await.unwrap(); }
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_people() {
+    let s = Arc::new(site().await); let (a, b) = (client(&s, "a", "09120000001").await, client(&s, "b", "09120000002").await);
+    s.run("crm.notice.send", json!({"key": "k", "body": "خبر", "businesses": [a, b], "confirmed": 2})).await.unwrap();
+    put(&s, &a, "{bad").await;
+    println!("held: {:?}", feed(&s).await.map(|v| v["queued"].clone()));
+    let t: Vec<_> = (0..8).map(|i| { let (s, a) = (s.clone(), a.clone()); tokio::spawn(async move { s.run("crm_business.update", json!({"id": a, "version": 1, "data": {"name": format!("n{i}"), "phone": "09120000001", "do_not_contact": i % 2 == 0}})).await.map(|_| i).map_err(|e| format!("{e:?}")) }) }).collect();
+    let mut ok = vec![]; let mut no = vec![]; for x in t { match x.await.unwrap() { Ok(i) => ok.push(i), Err(e) => no.push(e) } }
+    println!("eight people at once: went {ok:?}; refused {} {:?}", no.len(), no.first());
+    let f: Vec<_> = (0..4).map(|_| { let s = s.clone(); tokio::spawn(async move { feed(&s).await.map(|v| v["queued"].clone()) }) }).collect();
+    for x in f { println!("   feed {:?}", x.await.unwrap()); }
+    println!("outbox {} (wanted {})", s.outbox().await.len(), if ok[0] % 2 == 0 { 1 } else { 2 });
+}
+#[tokio::test]
+async fn who_may() {
+    let s = site().await; let a = client(&s, "a", "09120000001").await; put(&s, &a, "{bad").await;
+    let all = vec!["*:*".to_owned()];
+    for (w, actor) in [("agent", s.agent()), ("job", Actor::job(&["crm_business:write"])), ("system", Actor { perms: all.clone(), ..Actor::system() }), ("visitor", Actor::visitor(all.clone()))] {
+        let r = s.run_as(&actor, "crm_business.update", json!({"id": a, "version": 1, "data": {"name": "n"}})).await; println!("{w}: {}", r.map(|_| "WENT".to_owned()).unwrap_or_else(|e| format!("{e:?}")));
+    }
+    let r = s.run("crm.import", json!({"rows": [{"name": "a", "phone": "09120000001"}]})).await; println!("import: {:?}", r.map_err(|e| format!("{e:?}")));
+    let d: String = sqlx::query_scalar("SELECT data FROM crm_crm_business WHERE id = ?").bind(&a).fetch_one(s.pool()).await.unwrap(); println!("still {d}; businesses {}", sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM crm_crm_business").fetch_one(s.pool()).await.unwrap());
+    let r = s.create("crm_contact", json!({"business": a, "name": "x", "do_not_contact": true})).await; println!("a contact's no while its business is unreadable: {:?}", r.map(|_| "kept").map_err(|e| format!("{e:?}")));
+}
+#[tokio::test]
+async fn half_a_letter_in_a_client() {
+    for (w, d) in [("half a letter", r#"{"name":"\ud800","phone":"09120000001"}"#.to_owned()), ("1e999", r#"{"name":"a","phone":"09120000001","lead_score":1e999}"#.to_owned()), ("nested 200", format!(r#"{{"name":"a","phone":"09120000001","notes":{}{}}}"#, "[".repeat(200), "]".repeat(200)))] {
+        let s = site().await; let (a, b) = (client(&s, "a", "09120000001").await, client(&s, "b", "09120000002").await);
+        s.run("crm.notice.send", json!({"key": "k", "body": "خبر", "businesses": [a, b], "confirmed": 2})).await.unwrap(); put(&s, &a, &d).await;
+        let r = s.run("crm.notice.result", json!({})).await;
+        println!("{w}: feed {:?} | outbox {} | the page's held {:?}", feed(&s).await, s.outbox().await.len(), r.map(|v| v["held"].clone()).map_err(|e| format!("{e:?}")));
+    }
+}
+#[tokio::test]
+async fn many() {
+    let s = site().await;
+    for t in ["business", "contact"] { let j = if t == "business" { "json_object('name','n'||i,'phone','0912'||(1000000+i),'notes',printf('%.*c',400,'x'))" } else { "json_object('name','n'||i,'business','b'||i,'phone','0935'||(1000000+i),'consent_note',printf('%.*c',200,'x'))" };
+        sqlx::query(sqlx::AssertSqlSafe(format!("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000) INSERT INTO crm_crm_{t} (id,data,version,search_key,created_at,updated_at) SELECT 'b'||i,{j},1,'','2026','2026' FROM n"))).execute(s.pool()).await.unwrap(); }
+    for (w, d) in [("sound", None), ("one broken", Some("{bad"))] {
+        if let Some(d) = d { put(&s, "b77", d).await; }
+        for t in ["business", "contact"] { let sql: String = sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE name = ?").bind(format!("crm_crm_{t}_suspect")).fetch_one(s.pool()).await.unwrap(); sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP INDEX crm_crm_{t}_suspect"))).execute(s.pool()).await.unwrap(); let c = Instant::now(); sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(s.pool()).await.unwrap(); println!("{w}: index on 5,000 {t} built in {:?}", c.elapsed()); }
+        println!("{w}: held {:?}", s.run("crm.contact.closed", json!({})).await.map(|v| v["businesses"].as_array().unwrap().len()).map_err(|e| format!("{e:?}").chars().take(80).collect::<String>()));
+    }
+}
+#[tokio::test]
+async fn twice_written_over() {
+    for who in ["job", "agent", "import", "import of a broken one", "person, one field"] {
+        let s = site().await; let b = client(&s, "b", "09120000002").await;
+        let found = json!({"name": "مطب ۱", "source": "osm", "source_ref": "osm:node/1", "phone": "02112345678"});
+        let imp = json!({"prospects": [{"business": found}]});
+        let r = s.run("crm.import", imp.clone()).await; if let Err(e) = &r { println!("import: {e:?}"); return; }
+        let a: String = sqlx::query_scalar("SELECT id FROM crm_crm_business WHERE json_extract(data,'$.source_ref') = 'osm:node/1'").fetch_one(s.pool()).await.unwrap();
+        s.run("crm.notice.send", json!({"key": "k", "body": "خبر", "businesses": [b], "confirmed": 1})).await.unwrap();
+        let d: String = sqlx::query_scalar("SELECT data FROM crm_crm_business WHERE id = ?").bind(&a).fetch_one(s.pool()).await.unwrap();
+        // It said no to the number of b; SQL reads the first, Rust the last.
+        let d = d.replace(r#""do_not_contact":false"#, r#""do_not_contact":true,"do_not_contact":false"#).replace("02112345678", "09120000002");
+        assert!(d.matches("do_not_contact").count() == 2, "{d}");
+        put(&s, &a, if who == "import of a broken one" { "{bad" } else { &d }).await;
+        let before = feed(&s).await.map(|v| v["held"]["why"].clone());
+        let mut whole: Value = serde_json::from_str(&d).unwrap(); whole["name"] = json!("نو");
+        let v: i64 = sqlx::query_scalar("SELECT version FROM crm_crm_business WHERE id = ?").bind(&a).fetch_one(s.pool()).await.unwrap();
+        let r = match who {
+            "job" => s.run_as(&Actor::job(&["crm_business:write"]), "crm_business.update", json!({"id": a, "version": v, "data": whole})).await,
+            "agent" => { let ag = Actor { perms: vec!["*:*".into()], ..s.agent() }; s.run_as(&ag, "crm_business.update", json!({"id": a, "version": v, "data": {"name": "نو"}})).await }
+            "person, one field" => s.run("crm_business.update", json!({"id": a, "version": v, "data": whole})).await,
+            _ => { let mut i = imp.clone(); i["prospects"][0]["business"]["phone"] = json!("09120000002"); i["prospects"][0]["business"]["website"] = json!("https://x.ir"); s.run("crm.import", i).await }
+        };
+        let now: String = sqlx::query_scalar("SELECT data FROM crm_crm_business WHERE id = ?").bind(&a).fetch_one(s.pool()).await.unwrap();
+        println!("{who}: held before {before:?}; {} ; 'do_not_contact' now {} times; feed {:?}; outbox {}", r.map(|v| v.to_string().chars().take(110).collect::<String>()).unwrap_or_else(|e| format!("{e:?}")), now.matches("do_not_contact").count(), feed(&s).await.map(|v| (v["queued"].clone(), v["held"]["why"].clone())), s.outbox().await.len());
+    }
+}
