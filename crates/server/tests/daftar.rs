@@ -1308,16 +1308,31 @@ async fn a_bad_body_is_answered_by_its_fault() {
     let json_kind = Some("application/json");
     for uri in POSTS {
         let cases = [
-            (None, "{}", 415, "Content-Type: application/json"),
-            (json_kind, "{", 400, "Failed to parse the request body"),
-            (json_kind, "{}", 422, "missing field"),
+            (None, "{}", 415, "request.media_type", "application/json"),
+            (
+                json_kind,
+                "{",
+                422,
+                "validation.failed",
+                "EOF while parsing",
+            ),
+            (json_kind, "{}", 422, "validation.failed", "missing field"),
         ];
-        for (kind, body, status, detail) in cases {
+        for (kind, body, status, code, detail) in cases {
             let got = answered(&app, post(uri, &admin, kind, body)).await;
             assert_eq!(got.0, status, "{uri} {body}: {}", got.2);
             assert_eq!(got.1, "application/problem+json", "{uri} {body}");
-            assert!(got.2.contains("request.malformed"), "{uri}: {}", got.2);
+            assert!(got.2.contains(code), "{uri}: {}", got.2);
             assert!(got.2.contains(detail), "{uri}: {}", got.2);
+        }
+        // What was sent never comes back.
+        for body in [
+            r#""sent-word""#,
+            r#"{"table":["sent-word"],"sql":["sent-word"]}"#,
+        ] {
+            let got = answered(&app, post(uri, &admin, json_kind, body)).await;
+            assert_eq!(got.0, 422, "{uri} {body}: {}", got.2);
+            assert!(!got.2.contains("sent-word"), "{uri}: {}", got.2);
         }
         // The right is asked before the body is read.
         let got = answered(&app, post(uri, &nobody, json_kind, "{")).await;
@@ -1328,9 +1343,10 @@ async fn a_bad_body_is_answered_by_its_fault() {
     }
 }
 
-/// What the rows' query says that it cannot.
+/// What the rows' query says that it cannot. A key sent twice is refused by
+/// the server, as on every address under `/v1/`.
 #[tokio::test]
-async fn a_bad_query_of_rows_is_answered_in_text() {
+async fn a_bad_query_of_rows_is_answered_without_its_value() {
     let (app, _state, _d) = setup().await;
     let c = login(&app, "admin").await;
     create_note(&app, &c, "a", "s", 1).await;
@@ -1339,23 +1355,30 @@ async fn a_bad_query_of_rows_is_answered_in_text() {
         req("GET", &uri, Some(&c), None)
     };
     let bad = [
-        ("limit=abc", "limit: invalid digit found in string"),
+        ("limit=abc", 400, "limit: invalid digit found in string"),
         (
             "desc=yes",
+            400,
             "desc: provided string was not `true` or `false`",
         ),
-        ("q=a&q=b", "duplicate field `q`"),
-        ("limit=1&limit=2", "duplicate field `limit`"),
+        ("q=a&q=b", 422, "/q"),
+        ("limit=1&limit=2", 422, "/limit"),
     ];
-    for (q, why) in bad {
+    for (q, status, why) in bad {
         let got = answered(&app, rows(q)).await;
-        let text = format!("Failed to deserialize query string: {why}");
-        assert_eq!(
-            got,
-            (400, "text/plain; charset=utf-8".to_owned(), text),
-            "{q}"
+        assert_eq!(got.0, status, "{q}: {}", got.2);
+        assert_eq!(got.1, "application/problem+json", "{q}");
+        assert!(got.2.contains(why), "{q}: {}", got.2);
+        assert!(
+            !got.2.contains("abc") && !got.2.contains("yes"),
+            "{}",
+            got.2
         );
     }
+    // The right to the table is asked before the query is read.
+    let uri = "/v1/daftar/tables/nothing/rows?limit=abc";
+    let got = answered(&app, req("GET", uri, Some(&c), None)).await;
+    assert_eq!(got.0, 404, "{}", got.2);
     // A key the query does not have is let be.
     assert_eq!(answered(&app, rows("nope=1")).await.0, 200);
 }
@@ -1372,8 +1395,9 @@ async fn the_export_is_a_file_nobody_keeps() {
     assert_eq!(res.status(), StatusCode::OK);
     let of = |name| res.headers()[name].to_str().unwrap().to_owned();
     assert_eq!(of(header::CONTENT_TYPE), "text/csv; charset=utf-8");
-    let disposition = "attachment; filename=\"notes_note.csv\"";
+    let disposition = "attachment; filename=\"notes_note.csv\"; filename*=UTF-8''notes_note.csv";
     assert_eq!(of(header::CONTENT_DISPOSITION), disposition);
+    assert_eq!(of(header::X_CONTENT_TYPE_OPTIONS), "nosniff");
     assert_eq!(of(header::CACHE_CONTROL), "no-store");
 }
 
