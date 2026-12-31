@@ -539,7 +539,12 @@ impl karb_core::settings::SettingsGroup for NoteSettings {
 }
 
 /// A registry with `notes` and its settings group, and the store over it.
-async fn with_group() -> (T, karb_core::settings::SettingsStore, Arc<Registry>) {
+async fn with_group() -> (
+    T,
+    karb_core::settings::SettingsStore,
+    Arc<Registry>,
+    ModuleRegistry,
+) {
     let (dir, pool, admin) = pool().await;
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut registry = Registry::new();
@@ -547,7 +552,7 @@ async fn with_group() -> (T, karb_core::settings::SettingsStore, Arc<Registry>) 
         manifest: NOTES,
         entity: |m| m.settings::<NoteSettings>(),
     });
-    ModuleRegistry::build(
+    let modules = ModuleRegistry::build(
         vec![],
         vec![m],
         pool.clone(),
@@ -570,12 +575,12 @@ async fn with_group() -> (T, karb_core::settings::SettingsStore, Arc<Registry>) 
         commands,
         admin,
     };
-    (t, store, registry)
+    (t, store, registry, modules)
 }
 
 #[tokio::test]
 async fn a_group_of_a_module_that_is_off_is_closed_and_its_row_stays() {
-    let (t, store, registry) = with_group().await;
+    let (t, store, registry, _) = with_group().await;
     let listed = |r: &Registry| r.schemas()["groups"].as_array().unwrap().len();
     let save = json!({"group": "notes", "version": 0, "value": {"footer": "x"}});
     t.commands
@@ -599,6 +604,33 @@ async fn a_group_of_a_module_that_is_off_is_closed_and_its_row_stays() {
         .await
         .unwrap();
     assert_eq!(row, r#"{"footer":"x"}"#);
+}
+
+#[tokio::test]
+async fn a_module_reads_its_own_group_typed() {
+    let (t, _, _, modules) = with_group().await;
+    let read = async |module: &str| {
+        let mut read = modules.read(module, &t.pool).await.unwrap();
+        read.settings::<NoteSettings>().await.map(|s| s.footer)
+    };
+    let row = async |value: &str| {
+        sqlx::query(
+            r#"INSERT OR REPLACE INTO settings ("group", value, version) VALUES ('notes', ?, 1)"#,
+        )
+        .bind(value)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    };
+    assert_eq!(read("notes").await.unwrap(), "");
+    row(r#"{"footer":"x"}"#).await;
+    assert_eq!(read("notes").await.unwrap(), "x");
+    assert!(read("other").await.is_err(), "not another module's to read");
+    row("not json").await;
+    assert!(read("notes").await.is_err());
+    // The snapshot's other reads do not care.
+    let mut other = modules.read("notes", &t.pool).await.unwrap();
+    other.site().await.unwrap();
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
