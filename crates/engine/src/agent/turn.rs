@@ -674,7 +674,7 @@ async fn run_tool(
 }
 
 fn system_prompt(brain: &Brain) -> String {
-    use karb_core::stored_shapes::PLACE_HELP;
+    use karb_core::site::node::PLACE_HELP;
     let profile = brain_prompt(brain);
     if profile.is_empty() {
         format!("{INSTRUCTIONS} {PLACE_HELP}\n\nThe business profile is still empty.")

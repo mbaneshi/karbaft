@@ -1,5 +1,5 @@
 //! The assistant as runs of the engine (issue #834, package G). Each test
-//! with a name from `agent_turn.rs` beside it` is its twin.
+//! with a name from `agent_turn.rs`, beside this file, is its twin.
 
 use karb_core::auth::{Actor, create_user};
 use karb_core::capability::{

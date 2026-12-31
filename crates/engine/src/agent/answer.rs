@@ -12,12 +12,19 @@
 
 use karb_core::capability::{Picture, ToolCall, ToolSpec};
 use karb_core::command::FieldErrors;
-use karb_core::site::change::{ChangeOp, one};
+use karb_core::site::change::ChangeOp;
 use karb_core::site::node::Node;
 use karb_core::site::source;
 use karb_core::view::{self, ViewAccepts, Writer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+
+/// One refusal at one place.
+fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
+    let mut e = FieldErrors::default();
+    e.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
+    e
+}
 
 pub const SHOW: &str = "view__show";
 pub const CATALOGUE: &str = "read__views";
