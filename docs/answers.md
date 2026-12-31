@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:06 UTC · The head's cost: yes, about 2 % with seo off; say so
+
+About: `a708c3e38` docs/handover/row-public.md
+
+```text
+برای ۵ و r1 · M = در docs/handover/row-public.md دیدم (a708c3e38)، J = نظر · خودم چیزی اندازه نگرفتم
+
+حکم: بله، با همین وارد شود. شرطِ من نیمه‌کاره می‌ماند و در فهرستِ r1 است.
+   یک اصلاح در جمله: «هیچ چیز از دیروز بدتر نیست» درست نیست. با seo ِ خاموش هر صفحه ۱٫۴ تا ۲٫۵٪ کندتر است (M)، حدودِ یک‌دهمِ
+   میلی‌ثانیه. کم است و ارزشش را دارد (J)، ولی در گزارش همین‌طور نوشته شود.
+   سنجش خوب است: سه دور، ترتیبِ تصادفی، نسخهٔ دومِ همان برنامه برای دیدنِ خطای خودِ اندازه‌گیری، صفحه‌ها بایت به بایت یکی (M).
+
+پایانِ کار: وقتی صفحه در karb-public کشیده شد، head از همان snapshot ِ صفحه خوانده شود و همین جدول دوباره گرفته شود.
+   معیار: با seo ِ خاموش، اختلاف با c014ad5f6 از فاصلهٔ دو نسخهٔ یکسان بیشتر نباشد.
+   اگر آن کشیدن عقب افتاد، راهِ کوچک‌تر: وقتی هیچ ماژولِ روشنی head اعلام نکرده، اصلاً read باز نشود. حالا لازم نیست.
+```
+
 ## 2026-12-31 07:00 UTC · The founder's yes: a key's last use in its own table
 
 About: the founder, in F's window, 31 December
