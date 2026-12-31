@@ -34,10 +34,28 @@
 	}
 </script>
 
-<p>{ACCOUNT.proofAsk}</p>
-<TextField id="{id}-password" type="password" label={ACCOUNT.phonePassword} bind:value={password} autocomplete="current-password" />
-{#if hasPhone}
-	<TextField id="{id}-code" label={ACCOUNT.phoneCurrentCode} bind:value={code} autocomplete="one-time-code" inputmode="numeric" dir="ltr" />
-	<Button onclick={send} loading={busy}>{ACCOUNT.phoneCurrentSend}</Button>
-{/if}
-{#if note}<p role="status">{note}</p>{/if}
+<div class="proof">
+	<p>{ACCOUNT.proofAsk}</p>
+	<TextField id="{id}-password" type="password" label={ACCOUNT.phonePassword} bind:value={password} autocomplete="current-password" />
+	{#if hasPhone}
+		<TextField id="{id}-code" label={ACCOUNT.phoneCurrentCode} bind:value={code} autocomplete="one-time-code" inputmode="numeric" dir="ltr" />
+		<Button onclick={send} loading={busy}>{ACCOUNT.phoneCurrentSend}</Button>
+	{/if}
+	{#if note}<p role="status">{note}</p>{/if}
+</div>
+
+<style>
+	.proof {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-gap-stack);
+		margin-block-end: var(--space-gap-stack);
+	}
+	.proof :global(.kit-field) {
+		align-self: stretch;
+	}
+	p {
+		margin: 0;
+	}
+</style>

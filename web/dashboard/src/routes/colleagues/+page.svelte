@@ -48,6 +48,13 @@
 		password = proofCode = '';
 	}
 
+	/** A refusal stays until the act it refused goes through. */
+	let refused = 0;
+	function refuse(e: unknown) {
+		toasts.dismiss(refused);
+		refused = toasts.show(say(e), 'danger', 0);
+	}
+
 	const proofAsked = (e: unknown) => e instanceof Problem && e.code === 'auth.proof_required';
 
 	let linkOpen = $state(false);
@@ -111,6 +118,7 @@
 		try {
 			const made = await addColleague({ username, phone, role, ...proofOf(password, proofCode) });
 			forgetProof();
+			toasts.dismiss(refused);
 			adding = false;
 			showLink(made.token);
 			await load();
@@ -122,7 +130,7 @@
 			const codes = err instanceof Problem ? (err.error_codes ?? {}) : {};
 			const found = Object.entries(codes).map(([k, code]) => [k.slice(1), T.refusals[code] ?? T.refusals.other]);
 			if (found.length) errors = Object.fromEntries(found);
-			else toasts.show(say(err), 'danger', 0);
+			else refuse(err);
 		} finally {
 			busy = false;
 		}
@@ -138,13 +146,14 @@
 			await run();
 			waitingOpen = false;
 			forgetProof();
+			toasts.dismiss(refused);
 			if (done) toasts.show(done, 'success');
 			await load();
 		} catch (e) {
 			if (proofAsked(e)) {
 				waiting = { title, run, done };
 				waitingOpen = true;
-			} else toasts.show(say(e), 'danger', 0);
+			} else refuse(e);
 		} finally {
 			busy = false;
 		}
@@ -174,12 +183,13 @@
 		try {
 			await setRole(p.id, nextRole, proofOf(password, proofCode));
 			forgetProof();
+			toasts.dismiss(refused);
 			roleOpen = false;
 			toasts.show(T.saved, 'success');
 			await load();
 		} catch (e) {
 			if (proofAsked(e)) asks = true;
-			else toasts.show(say(e), 'danger', 0);
+			else refuse(e);
 		} finally {
 			busy = false;
 		}
