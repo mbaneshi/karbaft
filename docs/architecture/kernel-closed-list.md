@@ -63,6 +63,7 @@ No row is promised until somebody has read its code whole.
 | `hook.set::<T>(id, fields)`: some fields of another record of the same module, only those checked, with a version and an event; it runs no hook, and its callers are named in a test | CRM, Shop | with those rows |
 | `CommandError::row_fault() -> Option<String>`: the reason, safe for a log, when the error is about what one row holds; `None` for every other, which stops the pass | every module with a timed job that walks rows | with Booking's pass |
 | `req.person()`: the member of staff who calls, or the one behind the key, as a command's ctx already names them; an error for a visitor and a customer. Under a key its callers are named in a test | Agent | with its row |
+| `tx.settings::<G>()`: the module's own settings group, inside its write; `db.check_settings::<G>(value)`: a draft of it, checked as the settings API would | Page builder | with its row |
 | `m.follow_ups(..)`: a module says its own cases that wait for an answer (subject, person, one of its own commands with its input, words); who files them, and how many a day, is not its business | Agent | with its row |
 | `Answer::Picture { kind, bytes, tag }` (png, jpeg, webp), `req.holds(tag)` and `Answer::Held(tag)`: a tag known before the picture is made | Studio | with its row |
 
@@ -88,6 +89,10 @@ Big parts, not doors, each with a design of its own: change of shape, then "who"
 
 Sign-in, staff and codes, and the customer's account with its sessions: part 1, "who", without any web code. Their
 pages and addresses leave. `admin.rs` and `daftar.rs` stay with the server, by name.
+
+The versions of a document (`core/document`) and the declared public reads (`site/source.rs`, `site/action.rs`) stay too: the
+first is written in the save of any record or settings group that keeps versions, the second is what modules declare.
+Neither is the page builder's; F's reading, for the founder's list.
 
 ## 6. Two rules
 

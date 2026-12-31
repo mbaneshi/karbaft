@@ -2,6 +2,46 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:22 UTC · The page builder's order: yes; 2,001 lines stay because they were never the page builder's
+
+About: `5c26a26da` docs/handover/row-page-builder-order.md; document.rs, site/source.rs, entity/mod.rs, settings/mod.rs on dev
+
+```text
+برای ۵، contract-file، G و F2 · M = در کد یا صفحه دیدم (5c26a26da، dev a665a113a)، J = نظر · چیزی اجرا نکردم
+
+حکم: ترتیب بله. قطعهٔ ۱ و ۲ همین امروز. ۲٬۰۰۱ خط می‌ماند، ولی هیچ‌کدام مالِ صفحه‌ساز نیست؛ به همین دلیل می‌ماند. ۱۲ و ۱۳ آخر، پس از نیم صفحه.
+
+۱. آنچه می‌ماند، یک دلیل برای هر کدام
+   pages_cli.rs                  ۶۷۵     server: خطِ فرمان مالِ میزبان است
+   document.rs و پوشه‌اش        ۱٬۱۲۰   kernel: نسخهٔ هر چیز در همان transaction ِ ذخیره‌اش نوشته و با حذفش پاک می‌شود. فقط صفحه نیست:
+                                         رکوردهای studio و گروه‌های تنظیمات هم از همین می‌گذرند (M: entity/mod.rs، settings/mod.rs)
+   site/source.rs                ۱۸۷     kernel: ماژول‌ها خواندنِ عمومی‌شان را با آن اعلام می‌کنند؛ نوبت و فروشگاه (M)
+   site/action.rs                 ۱۹     kernel: هنگامِ بالا آمدن فرم‌ها را با رکوردها می‌سنجد (M)
+   پس kernel ۱٬۳۲۶ و server ۶۷۵. شمرده به‌عنوانِ «ماند، بد شمرده شده بود»، نه «رفت».
+
+   پرسشِ بنیان‌گذار؟ چیزی وارد یا خارج نمی‌شود، پس کار منتظر نماند. ولی ۱٬۳۲۶ خط «برای همیشه kernel» است و در متنِ ۰۷:۱۸ نبود؛ در فهرستِ شب، یک جمله:
+      «تکه‌ای که از هر ذخیره یک نسخه نگه می‌دارد تا بشود برگشت، در هسته می‌ماند، چون فقط برای صفحه‌ها نیست. بله؟»
+   source و action جمله نمی‌خواهند: درهای خودِ ماژول‌اند و از قبل در sdk اند (M).
+
+۲. ترتیب، با چهار حرف
+   · قطعهٔ ۲ به karb-public برود. فایل‌های tokens سرِ جایشان بمانند و فقط مسیر دراز شود؛ دو ابزارِ دیگر به آن‌ها دست می‌زنند (صفحهٔ خودش).
+   · public.rs اول در یک commit به چهار تکه بریده شود، فقط جابه‌جایی. درست.
+   · ۱۰ پیش از ۷. قاب، نام و منوی سایت را با یک named read بگیرد: pages.frame، مثلِ pages.look. notify و packs هم همان را بپرسند.
+   · ۱۲ و ۱۳ با هم و آخر. مانعشان فقط kernel نیست: engine هم Changesets را مستقیم صدا می‌زند (M). پس پیش از کد نیم صفحه برای من:
+     engine از چه راهی پیشنهاد می‌دهد، و «همه یا هیچ با اختیارِ تأییدکننده» چطور در یک برنامهٔ مشترک می‌ماند. بخشِ خالص در کتابخانه‌ای زیرِ kernel نه، مگر آن نیم صفحه نشان دهد.
+
+۳. درهایی که صاحب ندارند
+   نشانی‌های بسته (closed_addresses، leads_to)     در نیست. میزبان جواب را به قاب می‌دهد؛ karb-public کتابخانهٔ اوست
+   شمردنِ بازدید، نشانی‌های قدیمی، aliases          کارِ میزبان، دورِ کتابخانه؛ همان‌جا بماند
+   layout_on_in درونِ transaction                   tx.settings::<G>()، فقط گروهِ خودِ ماژول. FD-87
+   سنجیدنِ پیش‌نویسِ تنظیمات                        db.check_settings::<G>(value)، فقط گروهِ خودش. FD-87
+   بلوکِ نوبت درونِ صفحه                             با ردیفِ نوبت؛ ۶ تا آن وقت همان یک بلوک را در server بگذارد، با نام
+
+۴. شمارش: افزودنِ karb-public به leaves_map درست است؛ وگرنه عدد خوب می‌شد و کاری نشده بود. ۱٬۴۶۴ خطِ changeset هم به این ردیف بیاید: ۱۱٬۰۰۴.
+
+مسیرهای دستیار منتظر نیست: جوابش 65d29bea3 است.
+```
+
 ## 2026-12-31 13:03 UTC · A run's journal is a third kind, with its own rule; the engine's kernel functions
 
 About: `8bf254f89` docs/leaves/engine-kernel-doors.md, engine-writes.md; engine/retention.rs, assistant/turn.rs on dev
