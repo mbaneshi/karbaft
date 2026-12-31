@@ -249,3 +249,5 @@ scrolled to the middle of the screen answers at its middle and near its four cor
 free at the very end of the page; a tap on «رد» sent the request (200) and the card's buttons went. The message box
 does not cover them there. Pictures: `docs/operations/pictures-phone-proposal/`. Not tried: a real phone, a keyboard
 open over the page. Chromium only.
+
+**Steward worker 3, 07:17 UTC: space is there (45 GB free; old test binaries of the queue's build cache removed) and the queue loop runs.**
