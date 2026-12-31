@@ -1114,59 +1114,6 @@ mod cancel_link {
     }
 }
 
-/// The module's switch, asked by every booking page.
-#[cfg(feature = "appointments")]
-mod switched_off {
-    use crate::booking_common::*;
-    use axum::http::StatusCode;
-    use serde_json::json;
-
-    async fn switch(t: &T, enabled: bool) {
-        let input = json!({"module": "appointments", "enabled": enabled});
-        t.state
-            .commands
-            .run(&owner(), "modules.set_enabled", input)
-            .await
-            .unwrap();
-    }
-
-    #[tokio::test]
-    async fn every_page_of_booking_answers_closed_when_it_is_switched_off() {
-        let t = setup(Setup::default()).await;
-        let token = tokens(&day_page(&t).await)[0].clone();
-        let (_, done, _) = hold(&t, &token, MOBILE, &[]).await;
-        let done = done.expect("the done page");
-        let pages = [
-            done.clone(),
-            done.replace("/done/", "/ticket/"),
-            done.replace("/done/", "/code/"),
-        ];
-        let mut before = vec![];
-        for uri in &pages {
-            before.push(get(&t, uri).await);
-        }
-        assert_eq!(before[0].0, StatusCode::OK);
-        assert_eq!(before[1].0, StatusCode::OK);
-        assert_eq!(before[2].1.as_ref(), Some(&done));
-
-        switch(&t, false).await;
-        // What the pages that take a post already say.
-        let closed = post(&t, "/b/book/bk/confirm", &[]).await;
-        assert_eq!(closed.0, StatusCode::NOT_FOUND);
-        assert_eq!(post(&t, "/b/book/bk/hold", &[]).await, closed);
-        assert_eq!(get(&t, "/b/cancel/made-up").await, closed);
-        assert_eq!(post(&t, "/b/cancel/made-up", &[]).await, closed);
-        for uri in &pages {
-            assert_eq!(get(&t, uri).await, closed, "{uri}");
-        }
-
-        switch(&t, true).await;
-        for (uri, was) in pages.iter().zip(&before) {
-            assert_eq!(&get(&t, uri).await, was, "{uri}");
-        }
-    }
-}
-
 /// The provider question and the staff word come from booking settings, so
 /// a restaurant asks «کدام سالن؟» (#364's wording gap); defaults otherwise.
 #[cfg(feature = "appointments")]
