@@ -2,6 +2,50 @@
 
 For: 5 (every evening by 20:00 Tehran), m1, m2, steward worker 1, F. The goal, the founder's order as F worded it (31 December, 04:06 UTC): **no unnamed write.** Each goes through the kernel, or stands in the list of exceptions with its reason.
 
+## 31 December, 19:30 Tehran: four numbers for the whole repository
+
+Counted on dev `63894ae23` (#1596). Lines of the source, by the guard's own function (`debt_guard.rs`); the rows and their lines from `LEAVES.md`. "Midnight" is dev `54a933235`.
+
+| | Midnight | Now | On branches |
+|---|---|---|---|
+| 1. rows still to leave the server and the kernel, of 20 | 20 | **12** | |
+| 2. their lines | 60,462 | **29,817** | |
+| 3. + 4. lines outside the kernel whose SQL writes | 204 in the morning | **172** | batch 8: 171, batch 9: 162 |
+| 3. of these without a name | | **114** | |
+| 4. exceptions by name | | **58**, and 16 of the files service apart | |
+
+**Read number 2 with care: a line that left its row is not a line that is gone.** Much of it stands in libraries now: `karb-packs` 5,593, `karb-theme` 2,968, `karb-files` 1,484, `karb-markdown` 1,115, `karb-words` 897, `karb-visits`, `karb-pages`.
+
+**3. Without a name, by place:** engine 43 · crm 21 · hub 13 · fleet 8 · shop 6 · licenses (deriving) 6 · server 5 · charges 4 · channels 3 · mcp 3 · daftar 1 · packs 1.
+
+**4. By name:**
+
+| Lines | What | Why, and until when |
+|---|---|---|
+| 12 | `crm_offer` 11, the count of presses 1 | become a record, after the founder's yes (m1's plan) |
+| 10 | `karb-visits`, its own tables, in `src/store/` | F's rule for shared programs |
+| 10 | the licences' import | F: stays |
+| 8 | crm's one-time statements at a start | F |
+| 5 | `charges_line`, the money ledger | F |
+| 4 | `knowledge_chunk` and its search index | free text and a virtual table |
+| 3 | `content_publication` | becomes a record |
+| 2 | `crm_payment` | becomes a record |
+| 1 each | the lease's title, a contact's "no", `shop_order_counter`, `crm_outreach_direct` | F's half page (`hook.set`) for the first two; order numbers; `tx.run` |
+
+**Added to the list today:** the files service's 16 (they stood in the kernel, where nobody counted them; none is new), `karb-visits` 10 (the same, from the server), `crm_outreach_direct` 1 (F: until `tx.run`). **None of them is a new write.** With batch 9 comes one that is: a start-up statement that puts the keys of old replies right.
+
+**crm, booking and shop, from 66 statements this morning (43 + 15 + 8):**
+
+| | Morning | In dev | On branches |
+|---|---|---|---|
+| booking | 15 | **0** | |
+| crm | 43 | **37** | 27 with batch 9; 26 with `claude/crm-writes-left` |
+| shop | 8 | **7**, the order counter by name among them | |
+
+**What F answered today:** the record hook's `before`, `command`, `append` (in) · `tx.run` for a module's table inside another's write (accounts builds) · the step's hold stays beside `PROGRAM_FIELDS` · a declared column no stricter than its source (a test, in dev) · one bad row doesn't stop a timed job (a test and five repairs, batch 9 and after it).
+
+**What blocks:** crm's offers wait for `GOES_WITH` and the founder's yes; engine's 43 have no plan on this page.
+
 ## The number, every evening
 
 Write statements in the module's source, by the steward's list below; one-time statements in `SETUP` and tests apart.
