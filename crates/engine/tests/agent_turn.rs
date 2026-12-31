@@ -1437,8 +1437,8 @@ async fn the_assistant_and_the_editor_offer_the_same_ops() {
         .iter()
         .find(|t| t.name == "page__change")
         .expect("page__change is offered");
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/page_ops.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/page_ops.json");
     let shared: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     // The dashboard's diff is held to the same list (pageOps.test.ts).
     let kinds: Vec<String> = serde_json::from_value(shared["kinds"].clone()).unwrap();
