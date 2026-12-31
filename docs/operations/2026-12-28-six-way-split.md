@@ -8,14 +8,15 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Two stacked: #1585 and batch 5 (#1586) on it. `1`: merge NEITHER before both say whole
+> ## Three stacked: #1585, batch 5 (#1586), the rent pages (#1588). `1`: merge NONE before all three say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
 > | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | **YES:** 22 of 22, no red, all repeats agree, nothing to accept, WOULD MERGE onto f806346b5; waits for batch 5 and for the founder's yes on six changed pictures (asked, no answer in my chat yet) |
-> | 5 | #1586 | feebce554f14e9a7d65841567f4de2b09b6847ed (replaces 6e65f62d9: two pieces beside a payment go alone) | 47fa333d | begins 12:17 UTC |
+> | 5 | #1586 | feebce554f14e9a7d65841567f4de2b09b6847ed (replaces 6e65f62d9: two pieces beside a payment go alone) | 47fa333d | 22 of 22 green 12:30 UTC, no red, the repeats run |
+> | charges, money, alone | #1588 | 6f767d845d8a9d89c971c8c1e2442026a1d193f9 | bc68bd97 | begins 12:31 UTC |
 >
-> Both `gate=true`, `dev` f806346b5 inside; both heads are locked. Batch 5: no picture; the brand's exception for `packs` is gone, as promised; no fewer tests to be expected.
+> All `gate=true`, `dev` f806346b5 inside; all heads are locked. **`13`: three is the founder's limit; the keys' doors after the merge.** Batch 5: no picture; the brand's exception for `packs` is gone, as promised; no fewer tests to be expected.
 >
 > ## Two shop pages from documents and the honest search hint (#1585), train/screens-3 at 3b1797e17, tree b97f28fe: begins 11:58 UTC (15:28 Tehran). Whole? NOT YET
 >
@@ -89,12 +90,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (15:35 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (16:01 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **15** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 |
-> | **wait** | **2** | #1585, two shop pages and the search hint: runs · #1586, batch 5: begins |
+> | **wait** | **3** | #1585: whole, waits for the founder's yes on six pictures · #1586, batch 5: 22 green · #1588, the rent pages: begins |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
