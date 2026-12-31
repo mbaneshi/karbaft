@@ -35,6 +35,7 @@ Group 1 is needed by most of the pages that follow, so it goes first although gr
 | `/dev-kit/catalog/[id]` | 199 | Developer tool that shows the blocks themselves; not for owners. |
 | `/login` | 229 | Runs before sign-in: there is no signed-in read and no kernel permission check. |
 | `/setup` | 109 | Runs before sign-in on a one-time link: the same reason. |
+| `/bazdid/paths` | | Entry pages, flows, exit pages: two reads that interleave; two documents would lose that order. |
 
 ## (b): the pages in build order (122 distinct reads named in all; `*` exists)
 
