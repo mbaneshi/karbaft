@@ -1,0 +1,418 @@
+    Checking cfg-if v1.0.5
+    Checking serde_core v1.0.230
+    Checking libc v0.2.192
+    Checking memchr v2.8.4
+    Checking itoa v1.0.19
+    Checking once_cell v1.21.4
+    Checking log v0.4.35
+   Compiling jobserver v0.1.36
+    Checking typenum v1.20.1
+    Checking stable_deref_trait v1.2.1
+   Compiling cc v1.13.0
+    Checking num-traits v0.2.19
+    Checking serde v1.0.230
+    Checking pin-project-lite v0.2.19
+    Checking rand_core v0.10.1
+    Checking zmij v1.0.23
+    Checking smallvec v1.16.6
+    Checking zerofrom v0.1.8
+    Checking getrandom v0.4.3
+    Checking yoke v0.8.4
+    Checking serde_json v1.0.157
+    Checking foldhash v0.2.0
+    Checking equivalent v1.0.3
+    Checking bitflags v2.13.2
+    Checking allocator-api2 v0.2.22
+    Checking tracing-core v0.1.36
+    Checking bytes v1.12.2
+    Checking zerovec v0.11.9
+    Checking scopeguard v1.2.0
+    Checking thiserror v2.0.24
+    Checking hashbrown v0.17.2
+    Checking percent-encoding v2.3.2
+    Checking writeable v0.6.4
+    Checking tracing v0.1.45
+    Checking tinystr v0.8.5
+    Checking futures-core v0.3.34
+    Checking litemap v0.8.3
+    Checking potential_utf v0.1.6
+    Checking zerotrie v0.2.5
+    Checking utf_types v1.0.0
+    Checking icu_locale_core v2.4.0
+    Checking utf8_iter v1.1.0
+    Checking cpufeatures v0.3.1
+    Checking regex-syntax v0.8.12
+    Checking icu_collections v2.4.0
+    Checking aho-corasick v1.1.5
+    Checking icu_provider v2.4.0
+    Checking errno v0.3.15
+    Checking simd-adler32 v0.3.10
+    Checking signal-hook-registry v1.4.8
+    Checking icu_properties_data v2.4.0
+    Checking socket2 v0.6.5
+    Checking mio v1.2.5
+    Checking regex-automata v0.4.19
+    Checking futures-sink v0.3.34
+    Checking cmov v0.5.4
+    Checking tokio v1.55.0
+    Checking ctutils v0.4.8
+    Checking ref-cast v1.0.27
+    Checking icu_properties v2.4.0
+    Checking hybrid-array v0.4.15
+    Checking adler2 v2.0.1
+    Checking crc32fast v1.5.6
+    Checking futures-task v0.3.34
+    Checking zlib-rs v0.6.10
+    Checking futures-io v0.3.34
+    Checking slab v0.4.12
+    Checking futures-util v0.3.34
+    Checking miniz_oxide v0.9.1
+    Checking crypto-common v0.2.2
+    Checking block-buffer v0.12.1
+    Checking lock_api v0.4.14
+    Checking base64 v0.22.1
+    Checking const-oid v0.10.3
+    Checking flate2 v1.1.11
+    Checking digest v0.11.3
+    Checking icu_normalizer_data v2.4.0
+    Checking iana-time-zone v0.1.65
+    Checking crossbeam-utils v0.8.23
+    Checking icu_normalizer v2.4.0
+    Checking chrono v0.4.46
+    Checking parking_lot_core v0.9.12
+    Checking form_urlencoded v1.2.3
+    Checking dyn-clone v1.0.20
+    Checking parking_lot v0.12.5
+    Checking schemars v1.2.3
+    Checking idna_adapter v1.2.2
+    Checking anyhow v1.0.105
+    Checking idna v1.1.0
+    Checking futures-channel v0.3.34
+    Checking weezl v0.1.12
+    Checking linux-raw-sys v0.12.1
+    Checking url v2.5.9
+    Checking zerocopy v0.8.66
+    Checking rustix v1.1.7
+    Checking sha2 v0.11.3
+    Checking indexmap v2.14.2
+    Checking either v1.19.0
+   Compiling bytemuck_derive v1.12.1
+    Checking winnow v1.0.5
+    Checking borrow-or-share v0.2.4
+    Checking base64 v0.23.1
+    Checking fluent-uri v0.4.1
+    Checking toml_parser v1.1.7+spec-1.1.0
+    Checking serde_spanned v1.1.3
+    Checking toml_datetime v1.1.3+spec-1.1.0
+    Checking ryu v1.0.23
+    Checking bit-vec v0.8.0
+    Checking bytecount v0.6.9
+    Checking micromap v0.3.0
+    Checking toml_writer v1.2.0+spec-1.1.0
+    Checking siphasher v1.0.4
+    Checking toml v1.2.3+spec-1.1.0
+    Checking bit-set v0.8.0
+    Checking ahash v0.8.16
+    Checking serde_urlencoded v0.7.1
+    Checking num-integer v0.1.47
+    Checking jsonschema-value v0.66.1
+    Checking referencing v0.66.1
+    Checking outref v0.5.2
+    Checking vsimd v0.8.0
+    Checking karb-look v0.1.0 (/root/karb-queue/tree/crates/look)
+    Checking num-bigint v0.4.8
+    Checking uuid-simd v0.8.0
+    Checking strum v0.28.0
+    Checking unicode-general-category v1.1.0
+    Checking jsonschema-graph v0.66.1
+    Checking fancy-regex v0.21.0
+    Checking regex v1.13.2
+    Checking jsonschema-regex v0.66.1
+    Checking chacha20 v0.10.2
+    Checking email_address v0.2.10
+    Checking data-encoding v2.11.1
+    Checking rand v0.10.5
+    Checking karb-theme v0.1.0 (/root/karb-queue/tree/crates/theme)
+    Checking jsonschema v0.66.1
+    Checking miniz_oxide v0.8.9
+    Checking fdeflate v0.3.7
+    Checking uuid v1.30.0
+    Checking fastrand v2.5.0
+    Checking tempfile v3.27.0
+    Checking png v0.18.1
+   Compiling libsqlite3-sys v0.40.0
+    Checking color_quant v1.1.0
+    Checking gif v0.14.2
+    Checking hashbrown v0.16.1
+    Checking byteorder-lite v0.1.0
+    Checking crc-catalog v2.5.0
+    Checking parking v2.2.1
+    Checking quick-error v2.0.1
+    Checking zune-core v0.5.4
+    Checking pxfm v0.1.30
+    Checking karb-base v0.1.0 (/root/karb-queue/tree/crates/base)
+    Checking karb-tree v0.1.0 (/root/karb-queue/tree/crates/tree)
+    Checking moxcms v0.8.1
+    Checking bytemuck v1.25.2
+    Checking zune-jpeg v0.5.15
+    Checking image-webp v0.2.5
+    Checking event-listener v5.4.2
+    Checking crc v3.4.0
+    Checking hashlink v0.11.1
+   Compiling karb-countries v0.1.0 (/root/karb-queue/tree/crates/countries)
+    Checking futures-intrusive v0.5.0
+    Checking crossbeam-queue v0.3.14
+    Checking spin v0.9.9
+    Checking tokio-stream v0.1.19
+    Checking base64ct v1.8.3
+    Checking phc v0.6.1
+    Checking sqlx-core v0.9.1
+    Checking flume v0.12.0
+    Checking image v0.25.10
+    Checking phf_shared v0.12.1
+    Checking futures-executor v0.3.34
+    Checking atoi v2.0.0
+    Checking phf v0.12.1
+    Checking password-hash v0.6.1
+    Checking blake2 v0.11.0
+    Checking chrono-tz v0.10.4
+    Checking argon2 v0.6.0
+    Checking karb-media v0.1.0 (/root/karb-queue/tree/crates/media)
+    Checking icu_locale_fallback_data v2.4.0
+    Checking icu_locale_fallback v2.4.0
+    Checking hmac v0.13.0
+    Checking same-file v1.0.6
+    Checking walkdir v2.5.1
+    Checking rust-embed-utils v8.14.0
+    Checking rust-embed v8.14.0
+    Checking zeroize v1.9.2
+    Checking http v1.6.0
+   Compiling ring v0.17.14
+    Checking getrandom v0.2.17
+    Checking untrusted v0.9.0
+    Checking tinyvec v1.13.3
+    Checking unicode-normalization v0.1.26
+    Checking http-body v1.1.0
+    Checking tower-service v0.3.3
+    Checking try-lock v0.2.5
+    Checking want v0.3.2
+    Checking httparse v1.10.1
+    Checking sync_wrapper v1.0.3
+    Checking httpdate v1.0.3
+    Checking atomic-waker v1.1.2
+    Checking tower-layer v0.3.3
+    Checking hyper v1.13.0
+    Checking rustls-pki-types v1.16.0
+    Checking ipnet v2.12.3
+    Checking hyper-util v0.1.21
+    Checking tower v0.5.3
+    Checking http-body-util v0.1.5
+   Compiling rustls v0.23.48
+    Checking unicode-bidi v0.3.18
+    Checking subtle v2.6.1
+    Checking webpki-roots v1.0.12
+    Checking tower-http v0.6.11
+    Checking generic-array v0.14.7
+    Checking rustls-webpki v0.103.17
+    Checking crypto-common v0.1.7
+    Checking mime v0.3.18
+    Checking block-padding v0.3.3
+    Checking inout v0.1.4
+    Checking axum-core v0.5.6
+    Checking serde_path_to_error v0.1.20
+    Checking core_detect v1.0.0
+    Checking matchit v0.8.4
+    Checking simdutf8 v0.1.5
+    Checking encoding_rs v0.8.44
+    Checking axum v0.8.9
+    Checking tokio-rustls v0.26.6
+    Checking hyper-rustls v0.27.10
+    Checking reqwest v0.12.28
+    Checking cipher v0.4.4
+    Checking crossbeam-epoch v0.9.21
+    Checking block-buffer v0.10.4
+    Checking digest v0.10.7
+    Checking crossbeam-deque v0.8.8
+    Checking cpufeatures v0.2.17
+    Checking rayon-core v1.13.0
+    Checking powerfmt v0.2.1
+    Checking bumpalo v3.20.4
+    Checking num-conv v0.2.2
+    Checking pom v1.1.0
+    Checking unicode-properties v0.1.5
+    Checking jiff-core v0.1.8
+    Checking time-core v0.1.9
+    Checking deranged v0.5.9
+    Checking jiff v0.2.46
+    Checking time v0.3.55
+    Checking stringprep v0.1.5
+    Checking zopfli v0.8.4
+    Checking rayon v1.12.0
+    Checking constant_time_eq v0.6.2
+    Checking sha2 v0.10.9
+    Checking aes v0.8.4
+    Checking md-5 v0.10.6
+    Checking cbc v0.1.2
+    Checking ecb v0.1.2
+    Checking nom v8.0.0
+    Checking fnv v1.0.7
+    Checking rangemap v1.10.0
+    Checking ttf-parser v0.25.1
+    Checking debug_unsafe v0.1.4
+    Checking typed-path v0.13.0
+    Checking web-time v1.1.0
+    Checking cfb v0.17.0
+    Checking zip v9.10.1
+    Checking lopdf v0.42.0
+    Checking atoi_simd v0.18.1
+    Checking type1-encoding-parser v0.1.1
+    Checking adobe-cmap-parser v0.4.1
+    Checking codepage v0.1.3
+    Checking quick-xml v0.42.0
+    Checking euclid v0.20.14
+    Checking fast-float2 v0.2.4
+    Checking cff-parser v0.2.0
+    Checking postscript v0.14.1
+    Checking byteorder v1.5.1
+    Checking calamine v0.40.0
+    Checking pdf-extract v0.12.1
+   Compiling phf_shared v0.14.0
+    Checking karb-fleet-proto v0.1.0 (/root/karb-queue/tree/crates/fleet-proto)
+    Checking karb-docs v0.1.0 (/root/karb-queue/tree/crates/docs)
+    Checking font-types v0.12.7
+   Compiling phf_generator v0.14.0
+    Checking dtoa v1.0.11
+   Compiling phf_macros v0.14.0
+    Checking dtoa-short v0.3.5
+    Checking read-fonts v0.45.1
+   Compiling sqlx-sqlite v0.9.1
+   Compiling sqlx-macros-core v0.9.1
+    Checking phf v0.14.0
+   Compiling derive_more-impl v2.1.1
+   Compiling cssparser-macros v0.7.1
+    Checking alloc-no-stdlib v3.0.0
+   Compiling glob v0.3.4
+   Compiling libwebp-sys v0.14.5
+    Checking alloc-stdlib v0.3.0
+    Checking cssparser v0.38.0
+    Checking icu_casemap_data v2.4.0
+    Checking icu_segmenter_data v2.4.0
+    Checking servo_arc v0.6.0
+   Compiling typed-builder-macro v0.23.2
+    Checking precomputed-hash v0.1.1
+    Checking new_debug_unreachable v1.0.6
+    Checking rustc-hash v2.1.4
+    Checking icu_segmenter v2.4.0
+    Checking icu_casemap v2.4.0
+    Checking brotli-decompressor v6.4.2
+    Checking derive_more v2.1.1
+    Checking selectors v0.43.0
+    Checking skrifa v0.48.0
+    Checking harfrust v0.14.0
+    Checking libz-rs-sys v0.6.10
+    Checking quick_cache v0.7.0
+    Checking serde_bytes v0.11.19
+    Checking imagesize v0.15.0
+    Checking data-url v0.3.2
+   Compiling sqlx-macros v0.9.1
+   Compiling pastey v0.2.3
+    Checking xxhash-rust v0.8.21
+    Checking thin-vec v0.2.21
+    Checking jpeg-encoder v0.7.1
+    Checking anstyle v1.0.15
+    Checking utf8parse v0.2.2
+    Checking anstyle-parse v1.0.1
+    Checking colorchoice v1.0.6
+    Checking is_terminal_polyfill v1.70.2
+    Checking anstyle-query v1.1.6
+    Checking anstream v1.0.1
+    Checking strsim v0.11.1
+    Checking clap_lex v1.1.2
+    Checking lazy_static v1.5.1
+    Checking sharded-slab v0.1.7
+    Checking clap_builder v4.6.10
+    Checking matchers v0.2.0
+    Checking tracing-serde v0.2.0
+    Checking tracing-log v0.2.0
+    Checking thread_local v1.1.10
+    Checking nu-ansi-term v0.50.3
+    Checking tracing-subscriber v0.3.24
+    Checking typed-builder v0.23.2
+    Checking takumi-core v0.40.1
+    Checking clap v4.6.10
+    Checking unicase v2.10.0
+    Checking pulldown-cmark-escape v0.11.0
+    Checking pulldown-cmark v0.13.6
+    Checking sqlx v0.9.1
+    Checking karb-core v0.1.0 (/root/karb-queue/tree/crates/core)
+    Checking karb-sheet v0.1.0 (/root/karb-queue/tree/crates/sheet)
+   Compiling karb-server v0.1.0 (/root/karb-queue/tree/crates/server)
+    Checking karb-markdown v0.1.0 (/root/karb-queue/tree/crates/markdown)
+    Checking mime_guess v2.0.5
+    Checking arc-swap v1.9.5
+    Checking karb-brand v0.1.0 (/root/karb-queue/tree/crates/brand)
+    Checking minijinja v3.1.0
+   Compiling karb-agent v0.1.0 (/root/karb-queue/tree/crates/agent)
+    Checking predicates-core v1.0.10
+    Checking difflib v0.4.0
+    Checking termtree v0.5.1
+    Checking predicates-tree v1.0.13
+    Checking predicates v3.1.4
+    Checking karb-contract v0.1.0 (/root/karb-queue/tree/crates/contract)
+    Checking bstr v1.14.0
+    Checking wait-timeout v0.2.1
+    Checking assert_cmd v2.2.2
+    Checking libm v0.2.16
+    Checking icu_calendar_data v2.4.0
+    Checking ixdtf v0.6.7
+   Compiling karb-hub v0.1.0 (/root/karb-queue/tree/crates/hub)
+    Checking core_maths v0.1.1
+    Checking calendrical_calculations v0.2.4
+    Checking icu_calendar v2.4.0
+    Checking takumi-raster v0.10.1
+    Checking takumi v2.23.2
+    Checking karb-module-blocks v0.1.0 (/root/karb-queue/tree/crates/modules/blocks)
+    Checking karb-pages v0.1.0 (/root/karb-queue/tree/crates/pages)
+    Checking karb-public v0.1.0 (/root/karb-queue/tree/crates/public)
+    Checking karb-module-crm v0.1.0 (/root/karb-queue/tree/crates/modules/crm)
+    Checking karb-files v0.1.0 (/root/karb-queue/tree/crates/files)
+    Checking karb-words v0.1.0 (/root/karb-queue/tree/crates/words)
+    Checking karb-module-shop v0.1.0 (/root/karb-queue/tree/crates/modules/shop)
+    Checking karb-engine v0.1.0 (/root/karb-queue/tree/crates/engine)
+    Checking karb-module-licenses v0.1.0 (/root/karb-queue/tree/crates/modules/licenses)
+    Checking karb-module-studio v0.1.0 (/root/karb-queue/tree/crates/modules/studio)
+    Checking karb-module-journeys v0.1.0 (/root/karb-queue/tree/crates/modules/journeys)
+    Checking karb-module-knowledge v0.1.0 (/root/karb-queue/tree/crates/modules/knowledge)
+    Checking karb-module-work v0.1.0 (/root/karb-queue/tree/crates/modules/work)
+    Checking karb-module-redirects v0.1.0 (/root/karb-queue/tree/crates/modules/redirects)
+    Checking karb-module-fleet v0.1.0 (/root/karb-queue/tree/crates/modules/fleet)
+    Checking karb-module-seo v0.1.0 (/root/karb-queue/tree/crates/modules/seo)
+    Checking karb-module-aliases v0.1.0 (/root/karb-queue/tree/crates/modules/aliases)
+    Checking karb-module-faq v0.1.0 (/root/karb-queue/tree/crates/modules/faq)
+    Checking karb-provider-openai-compat v0.1.0 (/root/karb-queue/tree/crates/providers/openai_compat)
+    Checking karb-provider-bale v0.1.0 (/root/karb-queue/tree/crates/providers/bale)
+    Checking karb-provider-kavenegar v0.1.0 (/root/karb-queue/tree/crates/providers/kavenegar)
+    Checking karb-provider-zibal v0.1.0 (/root/karb-queue/tree/crates/providers/zibal)
+    Checking karb-provider-disk v0.1.0 (/root/karb-queue/tree/crates/providers/disk)
+    Checking karb-fleet-net v0.1.0 (/root/karb-queue/tree/crates/fleet-net)
+    Checking karb-provider-zarinpal v0.1.0 (/root/karb-queue/tree/crates/providers/zarinpal)
+    Checking karb-provider-smsgate v0.1.0 (/root/karb-queue/tree/crates/providers/smsgate)
+    Checking karb-provider-ifthenpay v0.1.0 (/root/karb-queue/tree/crates/providers/ifthenpay)
+    Checking karb-provider-stripe v0.1.0 (/root/karb-queue/tree/crates/providers/stripe)
+    Checking karb-provider-s3 v0.1.0 (/root/karb-queue/tree/crates/providers/s3)
+    Checking karb-provider-mellipayamak v0.1.0 (/root/karb-queue/tree/crates/providers/mellipayamak)
+    Checking karb-provider-fleet-http v0.1.0 (/root/karb-queue/tree/crates/providers/fleet_http)
+    Checking karb-packs v0.1.0 (/root/karb-queue/tree/crates/packs)
+    Checking karb-daftar v0.1.0 (/root/karb-queue/tree/crates/daftar)
+    Checking karb-notices v0.1.0 (/root/karb-queue/tree/crates/notices)
+    Checking karb-views v0.1.0 (/root/karb-queue/tree/crates/views)
+    Checking karb-visits v0.1.0 (/root/karb-queue/tree/crates/visits)
+    Checking karb-module-charges v0.1.0 (/root/karb-queue/tree/crates/modules/charges)
+    Checking karb-module-appointments v0.1.0 (/root/karb-queue/tree/crates/modules/appointments)
+    Checking karb-module-leads v0.1.0 (/root/karb-queue/tree/crates/modules/leads)
+    Checking karb-module-channels v0.1.0 (/root/karb-queue/tree/crates/modules/channels)
+    Checking karb-modules v0.1.0 (/root/karb-queue/tree/crates/modules/all)
+    Checking karb-module-cad v0.1.0 (/root/karb-queue/tree/crates/modules/cad)
+    Checking karb-module-mcp v0.1.0 (/root/karb-queue/tree/crates/modules/mcp)
+    Checking karb-module-content v0.1.0 (/root/karb-queue/tree/crates/modules/content)
+    Finished `dev` profile [unoptimized] target(s) in 2m 53s
