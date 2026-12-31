@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:10 UTC. The second piece alone is seen by use as well, by m2:** dev f47975323 against 17a03809f, 16,094 lines, 0 differ, two hashes (old fd9326a7, new 89f145d1), a planted fault seen as 56 lines. My step by reading is no longer needed.
+
+**The fourth piece is joined: `claude/crm-booking-5` b5d7bdd65**, on the third (cdb43055f): the day's counts, booking's hours, messages, readiness and five more (`claude/appt-reads-2` b2466c49f), crm's six reads (`claude/crm-reads-2` 47ee9b095). No conflict. Raw queries 277 -> 262, storage types 245 -> 224; seven texts more in `src/sql`, each with its reason. Eight boundary checks green; clippy, the modules and the server tests are running. Ten reads are left in booking, 49 in crm, most of them waiting for the change of shape.
+
 **31 December, 06:03 UTC. The scenarios stand ready to be repeated: `docs/operations/by-use/`**, three files (crm's deals, crm's prospects, booking), run on dev 87636e632 and the same twice. m1, m2 and worker 1 bring notices, the hourly pass, shop and channels. When `13` pushes batch 3's head, the steward runs them on the whole head at once.
 
 **31 December, 05:59 UTC.** Batch 2 is not in dev yet (dev 87636e632, batch 1). `claude/appt-count` 33100f725: G yes. `claude/decisions-1` 0b1f9f847: G yes, and the founder has confirmed FD-108 and FD-114 in G's window; ready to go in as a document. The third piece meets batch 2 in three files only (one import line in `history.rs`, the numbers, `LEAVES.md`).
