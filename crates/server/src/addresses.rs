@@ -9,7 +9,7 @@ use crate::forms::too_many;
 use crate::limiter::ClientKey;
 use crate::module_pages::{on_this_site, see};
 use crate::problem::Problem;
-use crate::public::{base_ctx, counted, not_found, server_error};
+use crate::public::{base_ctx, counted, not_found, old_address_or, server_error};
 use axum::{
     Json, Router,
     body::Body,
@@ -71,9 +71,17 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             karb_core::address::Method::Put => MethodFilter::PUT,
             karb_core::address::Method::Delete => MethodFilter::DELETE,
         };
+        let old = may_be_old(&address);
         let handler = move |State(state): State<AppState>, request: Request| {
             let (module, address) = (module.clone(), address.clone());
-            async move { serve(state, &module, &address, request).await }
+            let uri = request.uri().clone();
+            async move {
+                let res = serve(state.clone(), &module, &address, request).await;
+                match old {
+                    true => old_address_or(&state, &uri, res).await,
+                    false => res,
+                }
+            }
         };
         let mut served = on(asked, handler);
         // What is not a read is asked for the same origin, by the kernel.
@@ -92,6 +100,16 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         app = merged.map_err(refused)?;
     }
     Ok(app)
+}
+
+/// Whether a "not found" of this address asks the owner's list of old addresses
+/// first, the module on or off: a deleted row and a module that is gone are the
+/// same to a visitor. Only what anyone reads: never the API, nor an address
+/// that is one visitor's own (a token, a cart, a step of something begun).
+pub(crate) fn may_be_old(at: &Declared) -> bool {
+    let own = at.private || at.begun || at.path.contains("{token}");
+    let own = own || karb_visits::analytics::is_private(at.path);
+    at.who == Who::Anyone && !is_api(at.path) && !own
 }
 
 /// A customer's right opens a door to customers alone: a command that accepts
