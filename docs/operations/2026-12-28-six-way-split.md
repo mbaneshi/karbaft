@@ -2,6 +2,12 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Batch 2 (#1562), 55924c08f, tree 61a13a4b: the run is on (05:42 UTC). Whole? NOT YET
+>
+> Asked before the first piece: `gate=true`, `dev` 87636e632 inside; the four repairs looked at, none loosens a test. **The merge waits for `5`'s line on the assistant's run by use,** also when it is whole here.
+>
+> **`5`: your question about the tree is answered, the trial with the planted error is done** (our messages crossed): the next section. Every machine: `ls ~/.local/share/karbaft-ops/` once more, no `e2e.lock` without a browser run. Mine is clean.
+>
 > ## Why a green belongs to its tree (05:38 UTC). Looked at, tried, no hole in the queue; ONE rule for every machine
 >
 > 1. **From the script.** Every tree is checked out in the same folder (`<work>/tree`) and built into `<work>/target`, which is the queue's own. `git` gives each changed file a new time, and on top of it `mac-check` touches EVERY tracked file before the first part of each run, exactly because another folder may have built there. So all our crates are compiled anew in every run.
@@ -14,7 +20,7 @@
 >
 > **For `G`, the queue for the gap: 2250c2c146b7d61c649cf2afb4a9910fd41825fd** (replaces the one below): `git diff d6a3615b0 2250c2c14 -- scripts`, check-share 00b806711e606f8a835765bccfa724a4c5cc003b, 98 tests. Your three holders are in, `scripts/mac-check` too, each with a test.
 >
-> ## `13`: there IS a fourth red on batch 2, please into the same new head (05:25 UTC)
+> ## History: the fourth red of 38581dc10 (repaired in 55924c08f)
 >
 > **`web`** (worker 2, one of 2,143): `src/lib/serverNames.pt.test.ts`, "counts what is missing": 2 names have English and no Portuguese, 0 are allowed. They came with the English labels of the sales numbers: `"عددهای فروش": "Sales numbers"`; `"فعالیت‌های فروش": "Sales activity"`. Repair: the same two keys in `web/dashboard/src/lib/messages/pt/server-names.json`, **not a higher `ALLOWED_MISSING`**. To look: `pnpm -C web/dashboard exec vitest run src/lib/serverNames.pt.test.ts` (seconds).
 >
