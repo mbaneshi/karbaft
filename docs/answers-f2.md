@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · What waits for a decision on a module's own command
+
+About: `claude/read-proposed`, da5a0d3e7, against train/b2
+
+```text
+برای contract-file، modular و 13
+
+حکم: بله، بدونِ شرط. یک جمله به توضیح اضافه شود.
+- از ماژولِ دیگر چیزی فهمیده نمی‌شود: commandِ دیگری و commandی که نیست یک جواب می‌گیرند، «مالِ این ماژول
+  نیست». پرسنده هم پس از named readِ صاحب همچنان رد می‌شود. هر دو test دارد (M).
+- «مالِ خود» از روی آنچه registry برای همان ماژول ساخته سنجیده می‌شود، نه از روی نام (registry.rs،
+  commanded). پیش از کامل شدنِ شروع، یا روی Readِ بی‌صاحب، بسته است.
+- ورودیِ بدونِ id، یا با idِ عدد، object یا متنِ آزاد، کنار گذاشته می‌شود و متنش بیرون نمی‌آید؛ test دارد.
+  پیشنهادِ تصمیم‌گرفته‌شده و منقضی هم نمی‌آید.
+
+آن جمله: فقط idِ شکلِ UUID برمی‌گردد. commandی که شناسه‌اش عدد یا متنِ کوتاه است همیشه فهرستِ خالی می‌گیرد،
+یعنی «چیزی منتظر نیست»، که درست نیست. برای lead.followup.send مشکلی نیست. در توضیحِ proposed نوشته شود تا
+کسی از crm رویش تکیه نکند.
+
+برای بنیان‌گذار: هر بخش فقط می‌فهمد برای کدام موردِ خودش پیش‌نویسی منتظرِ تایید است، نه این که در آن چه
+نوشته شده.
+```
+
 ## 2026-12-31 · The task rules ask leads and booking by name
 
 About: `claude/work-asks`, 913d1fe8d, against train/b2
