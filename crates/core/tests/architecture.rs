@@ -460,9 +460,14 @@ fn the_release_image_copies_every_embedded_file() {
 /// tie is turned round, lower its number here (the test says so).
 const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
     (
-        "module.rs",
-        11,
+        "module/mod.rs",
+        5,
         "the builder's block and source types are sdk names; the seven boot calls would only move behind a hook the page builder installs, and the kernel would still run the page builder's checks",
+    ),
+    (
+        "module/registry.rs",
+        6,
+        "the same ties as module/mod.rs: the registry's side of them",
     ),
     (
         "sdk.rs",
@@ -568,7 +573,7 @@ fn the_page_builder_is_named_only_where_listed() {
 /// What is left is four knots that each mean something, not a tangle:
 /// 1. `entitlement`, `module`, `site`, `view`: a feature is sold by the price
 ///    list, switched by the module registry, and shown by the page builder and
-///    the dashboard views; `module.rs` registers page-builder things (the ties
+///    the dashboard views; `module/` registers page-builder things (the ties
 ///    above) and `SiteModule` is itself a module.
 /// 2. `document`, `entity`, `settings`: a document version is kept beside its
 ///    owner's row and a revert writes through the owner's save path, so each
@@ -579,7 +584,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 18_035;
+const LINES_IN_A_CIRCLE: usize = 18_037;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;
@@ -772,7 +777,7 @@ fn only_the_public_read_opens_the_registry() {
     let mut found = Vec::new();
     for file in core_sources() {
         let name = file.file_name().unwrap().to_string_lossy().into_owned();
-        if name == "module.rs" {
+        if file.ends_with("module/registry.rs") {
             continue;
         }
         let code = std::fs::read_to_string(&file).unwrap();
