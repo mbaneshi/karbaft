@@ -20,6 +20,8 @@ pub const SOURCE_TABLE: &str = "knowledge_kb_source";
 /// under [`normalise`], which already strips harakat. The index is
 /// contentless: the normalised copy lives only in it, so a chunk's text is
 /// stored once (verbatim, in `knowledge_chunk`).
+// Why direct (`knowledge_chunk_ad`): the delete in it is SQLite's own, in a trigger; the kernel
+// declares no full-text table it could write instead.
 pub const SETUP: &str = "
 CREATE TABLE IF NOT EXISTS knowledge_chunk (
     id INTEGER PRIMARY KEY,
@@ -66,6 +68,9 @@ pub async fn reindex(
     let chunks = chunk(content);
     for (ord, c) in chunks.iter().enumerate() {
         let text = c.text(content);
+        // Why direct (`knowledge_chunk`): the database numbers the row, and a kernel table takes
+        // its key from the caller, and that number is the index row's id below; `text` is also a
+        // person's words.
         let row = sqlx::query(
             "INSERT INTO knowledge_chunk (source_id, ord, start_byte, end_byte, text, tags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -78,6 +83,8 @@ pub async fn reindex(
         .bind(&tags)
         .execute(&mut *conn)
         .await?;
+        // Why direct (`knowledge_chunk_fts`): a full-text index; the kernel declares no virtual
+        // table.
         sqlx::query("INSERT INTO knowledge_chunk_fts (rowid, norm) VALUES (?1, ?2)")
             .bind(row.last_insert_rowid())
             .bind(index_form(text))
@@ -89,6 +96,8 @@ pub async fn reindex(
 
 /// Removes every chunk of `source_id` (the trigger drops its FTS rows).
 pub async fn remove(conn: &mut SqliteConnection, source_id: &str) -> anyhow::Result<u64> {
+    // Why direct (`knowledge_chunk`): `text` is a person's words, which a kernel table may not
+    // hold, so this table is declared nowhere and no kernel call reaches it.
     let r = sqlx::query("DELETE FROM knowledge_chunk WHERE source_id = ?1")
         .bind(source_id)
         .execute(&mut *conn)

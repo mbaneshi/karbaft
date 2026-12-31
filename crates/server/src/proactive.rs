@@ -267,6 +267,8 @@ impl Scan {
         {
             return Ok(());
         }
+        // Why direct (`proactive_case`): the server's own table, written on its pool; a kernel
+        // table is reached only from a module.
         sqlx::query("INSERT INTO proactive_case (rule, subject, who, day) VALUES (?, ?, ?, ?)")
             .bind(card.rule)
             .bind(&card.subject)
@@ -292,6 +294,7 @@ impl Scan {
             )
             .await;
         if let Err(e) = filed {
+            // Why direct (`proactive_case`, taken back): the server's table, as above.
             sqlx::query("DELETE FROM proactive_case WHERE rule = ? AND subject = ?")
                 .bind(card.rule)
                 .bind(&card.subject)

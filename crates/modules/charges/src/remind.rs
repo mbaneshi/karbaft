@@ -100,6 +100,8 @@ impl Command for Remind {
             toman_number(owed)
         );
         outbox::enqueue(tx.conn(), ctx, "sms", &phone, body.trim_end()).await?;
+        // Why direct (`charges_reminder`): the database numbers the row (nothing reads the
+        // number), and a kernel table takes its key from the caller.
         sqlx::query(
             "INSERT INTO charges_reminder (tenant_id, lease_id, by_user, at) VALUES (?, ?, ?, ?)",
         )

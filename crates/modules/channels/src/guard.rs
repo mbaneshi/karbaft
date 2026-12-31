@@ -8,6 +8,8 @@
 
 use karb_core::sdk::{ActorKind, CommandError, Ctx, SqliteConnection, anyhow, sqlx};
 
+// Why direct (`channels_seal`, emptied at boot): the table has no key, so it is no kernel table;
+// and this is setup text, run before any command.
 pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS channels_seal (kind TEXT NOT NULL);
     DELETE FROM channels_seal;";
@@ -15,6 +17,7 @@ pub(crate) const SETUP: &str = "
 /// Writes a seal for the one entity write that follows; `kind` is the
 /// entity type being written.
 pub(crate) async fn sealed(tx: &mut SqliteConnection, kind: &str) -> Result<(), CommandError> {
+    // Why direct: `channels_seal` has no key, so it is no kernel table.
     sqlx::query("INSERT INTO channels_seal (kind) VALUES (?)")
         .bind(kind)
         .execute(tx)
@@ -57,6 +60,8 @@ pub(crate) async fn consume_delete(
 
 /// The entity hooks' side: takes the seal of `kind`, or refuses the write.
 pub(crate) async fn consume(tx: &mut SqliteConnection, kind: &str) -> anyhow::Result<()> {
+    // Why direct: takes exactly one of the rows of a kind, by `rowid`; `channels_seal` has no key,
+    // and a kernel drop takes every row it finds.
     let n = sqlx::query(
         "DELETE FROM channels_seal WHERE rowid =
              (SELECT rowid FROM channels_seal WHERE kind = ? LIMIT 1)",
