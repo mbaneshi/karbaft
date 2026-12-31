@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { Earlier, NotKnown, tellEarlier } from '$lib/once';
 	import { Button, DatePicker, Dialog, Select, TextField, ToggleGroup, toasts } from '$lib/components';
 	import { CHARGES } from './messages';
 	import { siteToday } from '$lib/siteDay';
-	import { Earlier, message, money, NotKnown, rials, run } from './logic';
+	import { message, money, rials, run } from './logic';
 	import { runOnce } from './once';
 	import MoneyField from './MoneyField.svelte';
 
@@ -96,8 +97,8 @@
 			done();
 		} catch (e) {
 			if (e instanceof Earlier) {
+				tellEarlier(e, CHARGES.unit(target?.unit ?? ''));
 				open = false;
-				toasts.show(message(e), 'info', 0);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) reread();
 		} finally {

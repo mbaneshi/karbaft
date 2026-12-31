@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Earlier, NotKnown, tellEarlier } from '$lib/once';
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
 	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
@@ -7,7 +8,7 @@
 	import { siteToday } from '$lib/siteDay';
 	import { CHARGES } from '../../messages';
 	import { listUpTo } from '../../../shop/data';
-	import { day, Earlier, message, money, monthLabel, monthOptions, NotKnown, rials, run, thisMonth } from '../../logic';
+	import { day, message, money, monthLabel, monthOptions, rials, run, thisMonth } from '../../logic';
 	import { runOnce } from '../../once';
 	import MoneyField from '../../MoneyField.svelte';
 
@@ -72,17 +73,18 @@
 		void load();
 	});
 
-	async function act(write: () => Promise<unknown>, close: () => void) {
+	async function act(write: () => Promise<unknown>, close: () => void, said = '', what = '') {
 		busy = true;
 		error = '';
 		try {
 			await write();
 			close();
+			if (said) toasts.show(said, 'success');
 			await load();
 		} catch (e) {
 			if (e instanceof Earlier) {
 				close();
-				toasts.show(message(e), 'info', 0);
+				tellEarlier(e, `${CHARGES.unit(faDigits(label))} · ${what}`);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
@@ -108,7 +110,7 @@
 			error = CHARGES.errors.date;
 			return;
 		}
-		void act(() => runOnce('charges.charge.add', lease, { lease, month, amount_rial: amount, title }), () => (adding = false));
+		void act(() => runOnce('charges.charge.add', lease, { lease, month, amount_rial: amount, title }, true), () => (adding = false), CHARGES.amountRecorded(money(amount)), `${title} · ${money(amount)}`);
 	}
 </script>
 
