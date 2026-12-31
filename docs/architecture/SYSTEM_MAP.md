@@ -135,7 +135,7 @@
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
-| `fleet.demo.record` | `fleet_demo:write` | never | Record what the control room's check found on a demo. |
+| `fleet.demo.check` | `fleet_demo:write` | never | Check the listed demos that are due. |
 | `fleet.report.keep` | `fleet_report:write` | never | System only: keep what a host's agent answered. |
 | `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
 | `fleet.site.check_certificate` | `fleet:lifecycle` | ask | Check a connected domain's certificate again after the checks stopped. |
