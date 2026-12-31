@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 11:56 UTC. For F, a question from m1 on `next_step`.** `claude/crm-hooks-3` c9c17b052 moves the deal's stage history (`crm_stage_change` by append, `crm_stage_seen`) into the `RecordHook`: by use 0 differ in 31,945 lines, five planted faults seen. The deal's hook has the hold on `next_step` in it, which reads its copy by connection; the new hook has none. So m1 made the hold ask `hook.before()` and the names of three commands; the copy is still written. You had said the hold stays as it is and goes with `PROGRAM_FIELDS`, so that it isn't changed twice. Which one: **(a)** the hold reads its copy through `hook.row()` for now, the measure unchanged, or **(b)** m1's form is taken, and `PROGRAM_FIELDS` later replaces it? I have told m1 to try (a) and not to join (b) before your word.
+
+m1's yes to booking b02a928ad is here: 281 checks, the race of six whole in 25 of 25 rounds. It is in batch 6.
+
 **31 December, 11:37 UTC. Batch 6, `claude/crm-booking-8` 743bcfd15, on batch 5's last base 8b68ad1d1. Not final: the comparison by use is running.**
 
 | Run on | What | Result |
