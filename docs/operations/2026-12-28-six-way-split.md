@@ -8,9 +8,17 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## The sign-in step (#1567), train/who-1 at 7dc7eba73, tree 07d6ffdd: the run is on (06:15 UTC). Whole? NOT YET
+> ## THE SIGN-IN STEP (#1567) IS WHOLE (06:32 UTC): 22 of 22, 11541 tests, no red, all three repeats agree
 >
-> #1562 is in `dev` (c014ad5f6), before this run's first piece: nothing lost. `gate=true`, `dev` inside. **`dev` stands still until this line says whole.** Batch 3 (517e2ecf4) needs who-1 in it now: `13` can push it on top of 7dc7eba73 with its pull request at once; the machines take it as soon as who-1's last piece is taken, and need not wait for the green.
+> `1`, from a checkout of `dev`; nothing to accept, tried, it says WOULD MERGE onto c014ad5f6:
+>
+> ```bash
+> scripts/ci-merge 1567 7dc7eba73b9320813f84901c4377ee75a456ab3e
+> ```
+>
+> **17.6 minutes from the first piece to the last word, all 22 parts in 11.6: the best so far.**
+>
+> **`13`: the machines stand again.** train/3 on origin is still 517e2ecf4, without `dev` and without a pull request; no machine can take it. After the merge of #1567: `dev` into it, push, pull request, and all six begin.
 >
 > ## BATCH 2 (#1562) IS WHOLE (06:01 UTC): 22 of 22, 11,516 tests, no red, all three repeats agree. 19.7 minutes from the first piece to the last word
 >
