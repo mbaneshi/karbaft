@@ -405,6 +405,9 @@ pub(crate) fn timestamp(ctx: &Ctx) -> String {
     to_db(ctx.clock.now())
 }
 
+// Why direct (`shop_order_move`, the two writes below): the table has the shape of a side table,
+// but the claim's creation hook moves an order too and holds a connection, no kernel handle. Both
+// go when that hook goes.
 /// Lets the order's state and payment change until [`moved`], in the same
 /// transaction.
 pub(crate) async fn moving(tx: &mut SqliteConnection, id: &str) -> sqlx::Result<()> {
@@ -431,6 +434,10 @@ async fn save<T: Serialize>(
     record: &T,
     search: &str,
 ) -> anyhow::Result<()> {
+    // Why direct (the two records below): a record finishing itself inside its creation hook. How
+    // it could go: `Entity::fill` sets the program's fields before the one write. The claim's are
+    // read from its order, so that is near; the order's number also needs the counter, and its
+    // lines the cart's reads, which a `RecordHook` does not have.
     let data = serde_json::to_string(&serde_json::to_value(record)?)?;
     let sql = match table {
         "shop_shop_order" => "UPDATE shop_shop_order SET data = ?, search_key = ? WHERE id = ?",
@@ -643,6 +650,9 @@ impl Entity for Order {
             }
         }
 
+        // Why direct (`shop_order_counter`): one statement adds to the stored number and reads it,
+        // and the number is used at once; `append` gives no number back and a kernel set cannot
+        // add.
         order.number = sqlx::query_scalar(
             "INSERT INTO shop_order_counter (id, last) VALUES (1, ?)
              ON CONFLICT(id) DO UPDATE SET last = last + 1 RETURNING last",
@@ -692,6 +702,9 @@ impl Entity for Order {
 
     /// Erasing an order erases its claims.
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        // Why direct (claims leaving with their order): the kernel takes side rows and a
+        // customer's records with a record, not one record type of a module with another. It goes
+        // when a record can be declared to go with another.
         sqlx::query("DELETE FROM shop_shop_payment_claim WHERE json_extract(data, '$.order') = ?")
             .bind(id)
             .execute(&mut *tx)
@@ -972,6 +985,10 @@ impl Entity for PaymentClaim {
         if order.payment_state == PaymentState::Unpaid {
             // Covered by this claim's own event. The version is left alone:
             // the order's history counts versions from its own events.
+            // Why direct (the claim marks its order claimed): a hook may read records, not write
+            // another one, and `Tx::update` would raise the version that is left alone here. It
+            // goes with a kernel way for a hook to set a field of its module's record without a
+            // new version, or with the claim filed by a command that the public form can call.
             moving(tx, &order_id).await?;
             sqlx::query(
                 "UPDATE shop_shop_order
