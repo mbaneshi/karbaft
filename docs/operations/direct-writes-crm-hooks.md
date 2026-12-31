@@ -23,7 +23,7 @@ For F, accounts and steward. By m1, 31 December 2026. crm as in `claude/crm-read
 | `crm-generic` | 49,005 | 0 | `4a732d24e43e` | `d9596ec1ff67` |
 | `crm-side-tables` | 52,978 | 0 | `4120ac7170c0` | `ce71e4c99215` |
 | `crm-approve` | 27,850 | 0 | `d9f43b7b5839` | `44257c21818e` |
-| `crm-prospects` | 12,441 | 0 | `555548d0c415` | PROSPECTS |
+| `crm-prospects` | 12,441 | 0 | `555548d0c415` | `1c3bb0bf881b` |
 
 Planted faults, all seen: the guard's row gone before the refusal reads it; the generic update in the list; a changed reason; a moved draft; a pin left behind;
 a command missing in each of the two lists; a wrong `from`; every write noted as a move; the last stage not written; the deal's reason left free.
@@ -32,7 +32,21 @@ a command missing in each of the two lists; a wrong `from`; every write noted as
 (`docs/operations/by-use/crm-old-site.py` on `claude/by-use-m1`). Whichever program made it: a follow-up's text is edited, its reason, deal, state and life are kept; a decided draft stays
 decided; a deal whose step was chosen is edited and moved, its step kept, the move noted once. No start changes a row.
 
-**Times:** TIMES
+**Times**, 5,000 deals and drafts, old and new in turn, the first one changing each round, 8 rounds; milliseconds, medians (`5daebce69968`, `7a224395ced7`). `before()` is asked in the edit of a draft
+through the form and in every edit of a deal, not in an approval or for the settings:
+
+| | Old | New | Difference per round | Slower in |
+|---|---|---|---|---|
+| form: create | 1.34 | 1.35 | +0.02 | 4 of 8 |
+| form: edit | 1.24 | 1.17 | -0.09 | 2 of 8 |
+| form: delete | 1.21 | 1.19 | -0.05 | 2 of 8 |
+| reject | 1.46 | 1.25 | -0.19 | 0 of 8 |
+| erase | 1.96 | 1.74 | -0.16 | 0 of 8 |
+| settings | 1.47 | 1.25 | -0.21 | 0 of 8 |
+| deal: edit | 1.26 | 1.26 | +0.00 | 4 of 8 |
+| deal: move | 1.22 | 1.23 | +0.00 | 4 of 8 |
+| deal: step | 1.44 | 1.39 | -0.06 | 1 of 8 |
+| approve | 92.36 | 92.54 | -0.62 | 3 of 8 |
 
 **Two things behave otherwise, both wanted.** A deal whose step and copy had come apart could not be saved at all; it can be now, its step unchanged. A draft's old copy of its reason goes with
 the draft at once.
