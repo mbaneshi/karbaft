@@ -20,7 +20,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::country_in;
 use crate::types::phone::local_mobile;
-use crate::{auth::ActorKind, auth::AuthError, auth::PasswordGate, hash::Secret};
+use crate::{auth::Actor, auth::ActorKind, auth::AuthError, auth::PasswordGate, hash::Secret};
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -42,6 +42,49 @@ const MAX_USERNAME: usize = 40;
 pub struct Staff {
     pool: SqlitePool,
     passwords: PasswordGate,
+}
+
+/// Whether a role, by name and its permissions, carries management rights:
+/// the owner's, or the right to manage colleagues.
+fn manages(name: &str, perms: &str) -> bool {
+    let perms = serde_json::from_str(perms).unwrap_or_default();
+    let holder = Actor {
+        perms,
+        ..Actor::system()
+    };
+    name == OWNER_ROLE || holder.can(PERMISSION)
+}
+
+/// Whether the dashboard user `id` has management rights, switched on or off.
+pub async fn holds_management(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+    let roles: Vec<(String, String)> = sqlx::query_as(
+        "SELECT r.name, r.perms FROM user_roles ur
+         JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    Ok(roles.iter().any(|(name, perms)| manages(name, perms)))
+}
+
+/// Whether giving `role` gives management rights to someone who has none:
+/// a new colleague (`to` is `None`) or the user `to`.
+pub async fn gives_management(
+    pool: &SqlitePool,
+    role: &str,
+    to: Option<&str>,
+) -> anyhow::Result<bool> {
+    let perms: Option<String> = sqlx::query_scalar("SELECT perms FROM roles WHERE name = ?")
+        .bind(role)
+        .fetch_optional(pool)
+        .await?;
+    if !perms.is_some_and(|p| manages(role, &p)) {
+        return Ok(false);
+    }
+    match to {
+        Some(id) => Ok(!holds_management(pool, id).await?),
+        None => Ok(true),
+    }
 }
 
 /// Creates or updates a ready role. The owner's role is not one of them, and

@@ -1,3 +1,4 @@
+import type { Proof } from './proof';
 import { request } from './core';
 import { runCommand } from './commands';
 
@@ -35,9 +36,10 @@ export interface AlertChange {
 }
 
 export const colleagues = () => runCommand<Colleague[]>('users.list', {});
-export const addColleague = (input: { username: string; phone: string; role: string }) =>
+export const addColleague = (input: { username: string; phone: string; role: string } & Proof) =>
 	runCommand<SignInLink>('users.add', input);
-export const setRole = (id: string, role: string) => runCommand('users.set_role', { id, role });
+export const setRole = (id: string, role: string, proof: Proof = {}) =>
+	runCommand('users.set_role', { id, role, ...proof });
 export const switchOn = (id: string) => runCommand('users.set_active', { id, active: true });
 export const newSignInLink = (id: string) => runCommand<SignInLink>('users.sign_in_link', { id });
 

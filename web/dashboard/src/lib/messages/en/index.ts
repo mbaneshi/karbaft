@@ -4,6 +4,7 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'auth.wrong_password': 'The current password is not right.',
 	'auth.too_many_attempts': 'Too many failed attempts; try again in a few minutes.',
 	'auth.weak_password': 'The new password must be at least 8 characters and differ from the current one.',
+	'auth.proof_required': 'Type your password, or the code sent to your number.',
 	'auth.forbidden': 'You are not allowed to do this.',
 	'command.not_found': 'This command does not exist.',
 	'command.needs_approval': 'This action needs approval.',

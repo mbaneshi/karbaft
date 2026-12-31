@@ -149,13 +149,11 @@ async fn me(t: &T, cookie: &str) -> StatusCode {
 
 /// Adds a colleague as the owner and redeems their link: `(id, cookie)`.
 async fn colleague(t: &T, username: &str, phone: &str, role: &str) -> (String, String) {
-    let added = run(
-        t,
-        &t.owner,
-        "users.add",
-        json!({"username": username, "phone": phone, "role": role}),
-    )
-    .await;
+    let mut input = json!({"username": username, "phone": phone, "role": role});
+    if role == "admin" {
+        input["password"] = json!(test_password());
+    }
+    let added = run(t, &t.owner, "users.add", input).await;
     assert_eq!(added.status, StatusCode::OK, "{}", added.body);
     let body = json!({"token": added.body["token"], "password": test_password()});
     let redeemed = send(t, "POST", "/v1/auth/setup", None, body).await;

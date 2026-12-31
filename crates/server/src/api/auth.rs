@@ -457,12 +457,35 @@ async fn verify_code(
 #[derive(Deserialize)]
 struct NewPhoneBody {
     phone: String,
+    #[serde(flatten)]
+    proof: Proof,
+}
+
+/// What a signed-in user shows before a door that outlives the session: a
+/// new sign-in phone, a chat that gets codes, management rights.
+#[derive(Default, Deserialize)]
+pub(crate) struct Proof {
     /// The account's password, or [`Self::current_code`].
     #[serde(default)]
-    password: Option<String>,
+    pub(crate) password: Option<String>,
     /// The code sent to the phone the account has now.
     #[serde(default)]
-    current_code: Option<String>,
+    pub(crate) current_code: Option<String>,
+}
+
+/// The one place that asks: judges the proof and uses up its code.
+pub(crate) async fn proven(
+    state: &AppState,
+    client: &str,
+    user: &Actor,
+    proof: &Proof,
+) -> Result<(), Problem> {
+    let Some((_, code)) = prove(state, client, user, proof).await? else {
+        return Ok(());
+    };
+    phone_signin::spend_current(&state.pool, &user.sub, code, state.clock.now())
+        .await
+        .map_err(|e| code_problem(e, state.config.country))
 }
 
 fn can_text(state: &AppState) -> Result<(), Problem> {
@@ -509,7 +532,7 @@ async fn prove<'a>(
     state: &AppState,
     client: &str,
     user: &Actor,
-    body: &'a NewPhoneBody,
+    body: &'a Proof,
 ) -> Result<Option<(String, &'a str)>, Problem> {
     let now = state.clock.now();
     let pc = &state.phone_codes;
@@ -572,7 +595,7 @@ async fn ask_phone_code(
     if local_mobile(&body.phone, state.config.country).is_none() {
         return Err(invalid_phone(state.config.country));
     }
-    let spend = prove(&state, &client, &user, &body).await?;
+    let spend = prove(&state, &client, &user, &body.proof).await?;
     let phone = match admit(&state, &client, &body.phone) {
         Ok(p) => p,
         Err(res) => return Ok(res),

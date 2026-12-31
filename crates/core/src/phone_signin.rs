@@ -203,6 +203,27 @@ pub async fn check_current(
     Ok(phone)
 }
 
+/// [`check_current`] that uses the code up: it proves one act.
+pub async fn spend_current(
+    pool: &SqlitePool,
+    user_id: &str,
+    code: &str,
+    now: DateTime<Utc>,
+) -> Result<(), CodeError> {
+    let phone = check_current(pool, user_id, code, now).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
+    let spent = sqlx::query("DELETE FROM user_code WHERE purpose = ? AND phone = ?")
+        .bind(Purpose::Verify.db())
+        .bind(&phone)
+        .execute(&mut *tx)
+        .await?;
+    if spent.rows_affected() != 1 {
+        return Err(CodeError::NoCode);
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// [`request_verify`] that also uses up `spend`, a checked code of the
 /// current phone, in the same write: a refused number leaves it usable.
 pub async fn request_verify_spending(

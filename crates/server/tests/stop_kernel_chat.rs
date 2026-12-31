@@ -103,7 +103,13 @@ async fn chat(s: &Site) -> (StatusCode, Value) {
 
 /// A bearer token for the owner's linked Bale chat.
 async fn bot_token(s: &Site) -> String {
-    let (status, body) = post(s, "/v1/bot/link-codes", true, json!({})).await;
+    let (status, body) = post(
+        s,
+        "/v1/bot/link-codes",
+        true,
+        json!({"password": format!("p{}-stop", std::process::id())}),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let redeem = json!({"code": body["code"], "external_ref": "chat-1"});
     let (status, body) = post(s, "/v1/bot/links/redeem", false, redeem).await;

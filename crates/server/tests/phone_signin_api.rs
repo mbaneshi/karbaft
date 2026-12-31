@@ -831,3 +831,164 @@ async fn of_two_changes_at_once_every_number_left_is_told() {
     assert!(set >= 1);
     assert!(set == 1 || told(&t).await[1] != OLD, "{:?}", told(&t).await);
 }
+
+// ------------------------------------- the same proof at two more doors
+
+async fn owner_cookie(t: &T) -> String {
+    let body = json!({"username": "owner", "password": "owner-pass-1"});
+    let r = call(t, "POST", "/v1/auth/login", "10.0.0.9", None, body).await;
+    r.cookie().expect("a session")
+}
+
+async fn roles(t: &T) {
+    karb_core::staff::ensure_role(&t.state.pool, "desk", &["content:read".to_owned()])
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-lead', 'lead', '[\"staff:manage\"]')",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+}
+
+async fn command(t: &T, cookie: &str, name: &str, input: Value) -> Res {
+    let uri = format!("/v1/commands/{name}");
+    call(t, "POST", &uri, "10.0.0.9", Some(cookie), input).await
+}
+
+async fn role_of(t: &T, username: &str) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT r.name FROM users u JOIN user_roles ur ON ur.user_id = u.id
+           JOIN roles r ON r.id = ur.role_id WHERE u.username = ?",
+    )
+    .bind(username)
+    .fetch_optional(&t.state.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn linking_a_chat_asks_for_proof() {
+    let t = setup().await;
+    let owner = owner_cookie(&t).await;
+    let link = |body: Value| {
+        call(
+            &t,
+            "POST",
+            "/v1/bot/link-codes",
+            "10.0.0.9",
+            Some(&owner),
+            body,
+        )
+    };
+    let r = link(json!({})).await;
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::FORBIDDEN, "auth.proof_required"),
+        "{}",
+        r.body
+    );
+    let r = link(json!({"password": "not-it-at-all"})).await;
+    assert!(r.status.is_client_error(), "{}", r.body);
+    let r = link(json!({"password": "owner-pass-1"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    call(
+        &t,
+        "POST",
+        "/v1/auth/phone/current",
+        "10.0.0.9",
+        Some(&owner),
+        json!({}),
+    )
+    .await;
+    settle().await;
+    let code = last_code(&t);
+    let r = link(json!({"current_code": code})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = link(json!({"current_code": code})).await;
+    assert!(r.status.is_client_error(), "a code works once: {}", r.body);
+}
+
+#[tokio::test]
+async fn giving_management_asks_for_proof() {
+    let t = setup().await;
+    roles(&t).await;
+    let owner = owner_cookie(&t).await;
+    for (name, phone, role) in [
+        ("boss", "09121110001", "admin"),
+        ("chief", "09121110002", "lead"),
+    ] {
+        let input = json!({"username": name, "phone": phone, "role": role});
+        let r = command(&t, &owner, "users.add", input).await;
+        assert_eq!(r.code(), "auth.proof_required", "{}", r.body);
+        assert_eq!(role_of(&t, name).await, None);
+        let input =
+            json!({"username": name, "phone": phone, "role": role, "password": "owner-pass-1"});
+        let r = command(&t, &owner, "users.add", input).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+    // An ordinary colleague is added as before.
+    let input = json!({"username": "sara", "phone": "09121110003", "role": "desk"});
+    let r = command(&t, &owner, "users.add", input).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let id = r.body["id"].as_str().unwrap().to_owned();
+    for role in ["admin", "lead"] {
+        let r = command(
+            &t,
+            &owner,
+            "users.set_role",
+            json!({"id": id, "role": role}),
+        )
+        .await;
+        assert_eq!(r.code(), "auth.proof_required", "{}", r.body);
+        assert_eq!(role_of(&t, "sara").await.as_deref(), Some("desk"));
+    }
+    let input = json!({"id": id, "role": "admin", "password": "owner-pass-1"});
+    let r = command(&t, &owner, "users.set_role", input).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Who has the right already gains nothing: no question.
+    for role in ["lead", "desk"] {
+        let r = command(
+            &t,
+            &owner,
+            "users.set_role",
+            json!({"id": id, "role": role}),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{role}: {}", r.body);
+    }
+}
+
+#[tokio::test]
+async fn an_agent_and_a_key_do_neither() {
+    let t = setup().await;
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor: karb_core::auth::Actor::agent_for(&karb_core::auth::Actor {
+            perms: vec!["*:*".to_owned()],
+            ..karb_core::auth::Actor::system()
+        }),
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
+    let input = json!({"username": "boss", "phone": "09121110001", "role": "admin"});
+    assert!(
+        t.state
+            .commands
+            .run(&ctx, "users.add", input)
+            .await
+            .is_err()
+    );
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/bot/link-codes")
+        .extension(ConnectInfo("10.0.0.9:40000".parse::<SocketAddr>().unwrap()))
+        .header(header::AUTHORIZATION, "Bearer anything")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({"password": "owner-pass-1"}).to_string()))
+        .unwrap();
+    let r = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+}

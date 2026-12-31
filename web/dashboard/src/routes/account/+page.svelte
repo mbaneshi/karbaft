@@ -14,6 +14,8 @@
 	import { jalali } from '$lib/jalali';
 	import { may } from '$lib/session.svelte';
 	import { ACCOUNT } from '$lib/messages/account';
+	import { proofOf } from '$lib/api/proof';
+	import ProofFields from '$lib/components/ProofFields.svelte';
 	import { problemMessage } from '$lib/messages';
 	import { codeDigits, phoneToSend } from '$lib/phone';
 
@@ -175,15 +177,23 @@
 		void loadLinks();
 	});
 
+	/** Shown once the server has asked. */
+	let chatAsks = $state(false);
+	let chatPassword = $state('');
+	let chatProofCode = $state('');
+
 	async function issue() {
 		chatBusy = true;
 		chatError = '';
 		chatNote = '';
 		try {
-			code = await issueLinkCode();
+			code = await issueLinkCode(proofOf(chatPassword, chatProofCode));
 			now = Date.now();
+			chatAsks = false;
+			chatPassword = chatProofCode = '';
 		} catch (err) {
-			chatError = message(err);
+			if (err instanceof Problem && err.code === 'auth.proof_required') chatAsks = true;
+			else chatError = message(err);
 		} finally {
 			chatBusy = false;
 		}
@@ -280,6 +290,9 @@
 				<Button onclick={copyCode}>{ACCOUNT.chatCopy}</Button>
 				{#if chatNote}<p class="ok" role="status">{chatNote}</p>{/if}
 			</div>
+		{/if}
+		{#if chatAsks}
+			<ProofFields id="chat-proof" bind:password={chatPassword} bind:code={chatProofCode} />
 		{/if}
 		<div class="actions">
 			<Button variant="primary" onclick={issue} loading={chatBusy}>{ACCOUNT.chatIssue}</Button>
