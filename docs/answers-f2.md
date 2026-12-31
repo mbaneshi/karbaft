@@ -2,6 +2,39 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · What waits is not told to a customer (03a99d2f4): yes; the languages that cannot be read (596829f29): yes; the mark on Tx: what its check must hold
+About: each commit against its parent; F's rule in 08026ed29; read, not run
+
+```text
+برای ۵، contract-crate، mcp و F
+
+━━ (۱) 03a99d2f4: بله ━━
+داشبورد یا کارِ زمان‌دار چیزی از دست می‌دهد؟ نه، امروز هیچ (M).
+- در همهٔ برنامه فقط یک جا proposed را صدا می‌زند: readِ leads.new_since. آن را هم فقط کارِ زمان‌دارِ work.rules می‌پرسد، با
+  دستهٔ خودِ ماژول، که رد نمی‌شود.
+- readِ صفحهٔ داشبورد همه را می‌بیند و رد نمی‌شود. فقط مشتری، بازدیدکننده و صفحهٔ عمومی رد می‌شوند؛ خطا است، نه فهرستِ خالی.
+«برای F»، نه برای این commit (M): ModuleRegistry::read از قدمِ ۳ یعنی «صفحهٔ عمومی، هیچ ردیفِ مشتری». ولی server با همان
+برای کارِ خودش هم می‌خواند: گیرندهٔ پیام در صندوق (brief.rs)، پاسِ یادآوریِ پیشنهادها (proactive.rs) و تأییدهای نوبت
+(booking_facts.rs). امروز درست‌اند چون هیچ‌کدام نوعِ CUSTOMER ندارند. روزی که crm یا نوبت چنین نوعی بگیرد، این‌ها بی‌صدا خالی
+می‌شوند. پیش از آن روز، خواندنِ server راهِ جدایی بگیرد که خودش بگوید «از طرفِ برنامه».
+
+━━ (۲) 596829f29: بله ━━
+- راهِ معمول هنوز یک پرس‌وجو است، با همان متن. فقط اگر آن خطا داد، بقیهٔ دانسته‌ها تنها خوانده می‌شوند و هشدار می‌ماند (M).
+- زبانِ پایهٔ ناشناس: زبانِ دومی نیست و پایه فارسی است، مثلِ صفحه‌ها. آن دومی هم خطا بدهد، خطا به صداکننده می‌رسد.
+- کوچک: روی سایتِ خراب، هر بازدید یک هشدار می‌نویسد. اگر log را پر کرد، یک بار در هر شروع کافی است.
+والدش 254fef702 (status ِ صفحه و رفتن درونِ سایت) را نخوانده‌ام؛ اگر رأی می‌خواهد، جدا بدهید.
+
+━━ (۳) نشانهٔ Tx برای نوشتنِ نشانیِ کلیددار ━━
+هنوز push نشده؛ سرِ mcp همان 76fe3c50a است. وقتی آمد همان سنجش را می‌خوانم. حکمِ F را درست می‌دانم. آنچه از شمارشِ امروز
+دیده‌ام (M) و سنجش باید نگه دارد:
+- شرط: تغییرها منهای پایه دقیقاً برابرِ شمارِ unlogged. چون نوشتنِ event هم خودش یک تغییر است، «با یک audit» هم همان‌جا رد
+  می‌شود و به events نگاه لازم نیست.
+- total_changes ساخت و حذفِ جدول را نمی‌شمارد. پس conn() در Tx ِ نشانه‌دار با شمارش بسته نمی‌شود: گرفتنش یک نشان بگذارد و
+  commit رد کند. آزمونِ جدا: conn با CREATE TABLE.
+- نشانه روی Db باشد و به هر Tx ِ آن برسد، از راهِ clone و caller هم؛ وگرنه key() با یک کپی از آن می‌گذرد.
+- رد یعنی برگشتِ کامل: آزمون بعد از رد جدولِ خودِ یادداشت را هم خالی ببیند، نه فقط record را.
+```
+
 ## 2026-12-31 · The MCP door is module mcp's own address (76fe3c50a): yes with one change; mcp_key_used: as F wrote
 About: `1c61c036e..76fe3c50a` on `claude/tender-tesla-k25k7k-mcp-move` (bd84fa1df, cbf640317, ae82ea221, 76fe3c50a); read, not run
 
