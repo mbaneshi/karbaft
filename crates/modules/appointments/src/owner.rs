@@ -34,7 +34,7 @@ impl WaitingCounts for Bookings {
 impl Readiness for Bookings {
     async fn missing(&self) -> anyhow::Result<Missing> {
         let mut read = self.db.read().await?;
-        Ok(crate::readiness::first_missing_step(read.conn())
+        Ok(crate::readiness::first_missing_step(&mut read)
             .await?
             .map_or(Missing::Nothing, Missing::Step))
     }

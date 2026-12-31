@@ -40,9 +40,10 @@ pub use counts::{
 };
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
-pub use readiness::{first_missing_step, hours_as_seeded};
+pub use readiness::first_missing_step;
 pub use rows::{BookingNames, booking_names};
 pub use sql::counts::{day_screen_bookings, unconfirmed_bookings};
+pub use sql::readiness::hours_as_seeded;
 use std::time::Duration;
 
 /// The id in the manifest: what the server reads this module's records by.
