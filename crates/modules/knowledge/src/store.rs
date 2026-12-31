@@ -68,9 +68,8 @@ pub async fn reindex(
     let chunks = chunk(content);
     for (ord, c) in chunks.iter().enumerate() {
         let text = c.text(content);
-        // Why direct (`knowledge_chunk`): the database numbers the row, and a kernel table takes
-        // its key from the caller, and that number is the index row's id below; `text` is also a
-        // person's words.
+        // Why direct (`knowledge_chunk`): the number is taken back and used, and `append` does not
+        // give it back (it is the index row's id below); and `text` is a person's words.
         let row = sqlx::query(
             "INSERT INTO knowledge_chunk (source_id, ord, start_byte, end_byte, text, tags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
