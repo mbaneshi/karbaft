@@ -359,3 +359,19 @@ fn the_dashboard_copy_of_the_views_is_current() {
         "web/dashboard/e2e/fixtures/views.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
 }
+
+#[test]
+fn the_grid_is_offered_as_it_was_before_the_new_widths() {
+    karb_server::views::install().unwrap();
+    let offers = karb_core::view::offers();
+    let (grid, _) = offers.iter().find(|(d, _)| d.type_ == "view-grid").unwrap();
+    let was = |prop: &str| {
+        let p = &grid.schema["properties"][prop];
+        json!([p["enum"], p["x-labels"]])
+    };
+    assert_eq!(was("min"), json!([["card", "wide"], ["کارت", "پهن"]]));
+    assert_eq!(
+        was("gap"),
+        json!([["s", "m", "l"], ["کم", "میانه", "زیاد"]])
+    );
+}
