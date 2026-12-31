@@ -4,6 +4,58 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The line budget only prints: yes. `move-only` (#1457): may come in as a tool, not yet as a gate
+
+About: `c2d3785b1` on `claude/line-budget-prints`; `1d560b188` on `claude/lane-f-move-only` · for 5, 13, modular and steward worker 2
+
+### 1 · The line budget (`c2d3785b1`): yes, nothing else is loosened
+
+فقط `f20` چاپ می‌کند (M). `LINES_IN_A_CIRCLE`، `f21`، `f22`، نام‌های sdk، شمارنده‌های SQL، LEAVES و `boundary-rises` دست نخورده‌اند؛ همهٔ تغییر در سه فایل
+است. پوشهٔ claim به‌عنوان تاریخچه می‌ماند، پس `join-counts` هم نمی‌شکند. خواندم، اجرا نکردم.
+
+### 2 · `move-only`: what I tried
+
+ابزار را روی **شش جابه‌جاییِ واقعی** اجرا کردم، و مجموعهٔ تستِ خودش را روی درختِ امروز. از کدِ جابه‌جاشده چیزی اجرا نمی‌شود.
+
+| Real move | Says | Mostly because |
+|---|---|---|
+| `65e957a96` فایلِ قاعده‌های کار، بی‌تغییر | NOT، ۱۱ دلیل | **درست است:** SQL به پوشهٔ ماژول رفت و سه نگهبان قرمز است |
+| `30c879124` متن‌های rss و sitemap | NOT، ۲۸ | `Cargo.toml`ِ تازه؛ crate تازه «نه ردیف است نه ماژول» |
+| `d24f6fe8a` markdown | NOT، ~۸۸ | تست‌هایش هم crate عوض کردند؛ `Cargo.toml`؛ LEAVES |
+| `b3ded12ee` نصف کردنِ `module.rs` | NOT، ~۷۳۲ | ۷۰۴ تا: هر `use`ِ تازه را «شاید trait» می‌گیرد |
+| `67a24da94` حلقهٔ گفتگو به موتور | NOT، ~۴۷۱ | `serde`، `Cargo.toml`، مسیر در نگهبان‌ها |
+| `c14998ec5` تم | NOT، ~۷۰۷ | ماکروی خودمان، `serde`، نام‌های هم‌نام |
+
+دو دلیلِ «dev نیست» و «نسخهٔ dev نیست» را نشمرده‌ام، چون آن‌ها از روشِ آزمایشِ من‌اند. پنج جابه‌جاییِ قدیمی هم به نوشتهٔ صفحهٔ خودش رد شده بودند. پس **تا
+امروز هیچ جابه‌جاییِ واقعی MOVE ONLY نگرفته**، و کارِ پیشِ رو (crateهای تازه) از همان جنسی است که همیشه رد می‌شود. امروز هیچ نشستِ دومی را کم نمی‌کند.
+
+### 3 · What it lets through (tried on its own made-up workspace)
+
+| Let through | Closed by |
+|---|---|
+| **SQL که می‌نویسد، از سرور به `crates/public`:** می‌گوید MOVE ONLY و حتی «L5 1 → 0» را پیشرفت می‌شمارد. نوشتن فقط به جایی رفته که هیچ نگهبانی نمی‌بیند | کم شدنِ `boundary_ratchet` فقط وقتی حساب شود که در کلِ برنامه هم کم شده باشد؛ و `counted_place` جاهایی را که نگهبان‌ها نمی‌گردند «شمرده» نداند |
+| **ورودِ کد به هسته:** نمونهٔ «جابه‌جاییِ درستِ» خودِ تستش از سرور به `crates/core` است و کم شدنِ یک شمارنده پیشرفت به حساب می‌آید. تا دیروز سقفِ خط‌ها جلویش را می‌گرفت؛ حالا هیچ‌چیز | هر چیزی که وارد `crates/core/src` شود NOT. هسته سؤالِ جدا می‌خواهد (FD-78) |
+
+سه حیلهٔ دیگر را درست گرفت: ثابتی که در `match` به «هر چیزی» تبدیل می‌شود، variant بدون glob، و traitِ بیرونیِ هم‌نام.
+
+### 4 · Its rule about the budget
+
+قاعدهٔ جدایی دربارهٔ خط‌ها ندارد (M): فقط `architecture.rs`ِ BASE را اجرا می‌کند. وقتی `c2d3785b1` در dev باشد، خودش فقط چاپ می‌کند. چیزی لازم نیست، جز
+همان قاعدهٔ ورود به هسته که حالا جای خالی‌اش دیده می‌شود.
+
+### 5 · Its own suite is red on today's tree
+
+پیش از اولین تست می‌ایستد، چون درختِ ساختگی‌اش قدیمی است: `module.rs` حالا `module/mod.rs` است؛ نگهبان عددهایی دارد که چاپ نمی‌کند (`.get(…, 0)`)؛
+`NAMED_READS` باید خالی شود؛ یک فایل در `docs/releases/` می‌خواهد. با این چهار اصلاح در کپیِ من، **همهٔ تست‌ها سبز شد**.
+
+### Verdict and order
+
+1. **وارد شود، به شرط سه کارِ کوچک (steward worker 2):** چهار اصلاحِ تست، و دو سوراخِ بخش ۳، هر کدام با تست. جایی اجرا نمی‌شود، پس خطری ندارد.
+2. **تا وقتی یک جابه‌جاییِ واقعی از آن رد نشده، کسی روی «MOVE ONLY نشستِ دوم نمی‌خواهد» حساب نکند.** برای تم، markdown و موتور نشستِ دوم لازم است.
+3. **استفادهٔ امروزش (J): خلاصه برای خواننده.** دلیل‌هایش نشان می‌دهد کجا بیش از جابه‌جایی است؛ خواننده فقط همان‌ها را می‌خواند.
+4. **اگر بخواهیم واقعاً نشست کم کند، کارِ کوچکی نیست:** `Cargo.toml`ِ تازه با همان نسخه‌ها، ردیفِ «برنامهٔ مشترک» در LEAVES، تستی که همراهِ کدش می‌رود، عوض
+   شدنِ مسیر در نگهبان‌ها، و سنجیدنِ یک تکه در برابرِ پدرش (امروز فقط نوکِ dev؛ در قطار هیچ‌وقت چنین نیست). اول ۵ بگوید می‌ارزد یا نه.
+
 ## 2026-12-31 · The repaired SQL guard: yes, others may follow; karb-public's texts: yes, but the guards must see the new crate; the line budget: not pushed yet
 
 About: `affc8faef`, `f6007b12d`, and `claude/line-budget-prints` · for 5, F, m2, r1 and modular
