@@ -13,8 +13,8 @@
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
 > | mcp, the doors for keys | #1590 | 98a228669efad25e2a2dcf5294465ba4fcb3b718 | af32fccb | **YES:** 22 of 22, no red, on the first go, all repeats agree |
-> | receipt, money, alone | #1591 | e4fd3f8c5b5a18cbd786f8f5f3080bfd298cacc5 | 98398ab3 | runs, no red |
-> | settings, a new crate `pages` | #1592 | 08dc24a7162121d69e915fcdf66e91dec49756b2 | fca9b288 | begins when the receipt's last piece is taken |
+> | receipt, money, alone | #1591 | e4fd3f8c5b5a18cbd786f8f5f3080bfd298cacc5 | 98398ab3 | **YES, 13:48 UTC:** 22 of 22, no red, all repeats agree |
+> | settings, a new crate `pages` | #1592 | 08dc24a7162121d69e915fcdf66e91dec49756b2 | fca9b288 | 5 of 22 green at 13:48, no red |
 >
 > All `gate=true`, `dev` a665a113a inside, all heads locked. Three is the limit; a fourth waits for the merge.
 >
@@ -82,12 +82,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (16:56 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (17:19 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **18** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 |
-> | **wait** | **3** | #1590, the doors for keys: 22 green · #1591, the receipt: runs · #1592, settings: behind it |
+> | **wait** | **3** | #1590, the doors for keys: whole · #1591, the receipt: whole · #1592, settings: runs |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
