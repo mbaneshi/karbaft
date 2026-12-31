@@ -52,7 +52,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
 | Dashboard shell | a shared program | 2,561 | 60 | 15 |
 | Stays: server | the program that starts, listens and hands out | 9,182 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 24,768 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 24,925 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
