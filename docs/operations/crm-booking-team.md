@@ -71,11 +71,32 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:14 UTC. For 5, the two lines for the founder tonight:**
+
+1. *One booking that can't be saved any more stops the hourly pass today as well, but the other customers still get their reminder: each booking has had a job of its own since v0.18.19. Only the odd one goes without, and bookings that have no job of their own.*
+2. *It is rare: a row from before the checks or put in from outside, or a number from abroad after the site's second language was switched off again. The owner sees nothing of it, only the server's log does; that is what we change.*
+
+**Tried with the whole program of dev c0b45714b** (`by-use/odd-row.py`; three bookings for tomorrow, the middle one odd):
+
+| The middle booking | The pass | Reminded |
+|---|---|---|
+| good | ok | 3 of 3 |
+| a number that is none, no jobs | validation.failed | 0 of 3 |
+| an empty name, no jobs | validation.failed | 0 of 3 |
+| a number from abroad, no second language, no jobs | validation.failed | 0 of 3 |
+| **a number that is none, each with its own job, as on a site today** | validation.failed | **2 of 3**, all but the odd one |
+
+I had written this morning that no reminder at all would go out: that was true of the pass alone, not of a site. Corrected below. Booking's hook still waits for m2's repair: the odd unit would have made one more such row. Not looked at: how many such rows a real site has; that is a question to a real site and needs the founder.
+
+G's question on the cancel (0.5 ms) is with m2. m1 has `claude/hook-three` e25140ee5 and begins.
+
+**The studio's planted fault was seen:** an export that fails and doesn't take its pages back: the stored files stay "ready" on both sites asked, and the site with a cap fills up.
+
 **31 December, 09:56 UTC. For 5, on "one row must not stop the hourly pass": it could before the change as well.** Reading `due.rs` in dev: the pass goes through its bookings in shared writes, and an error in one goes up through `?` and takes the write with it; a remark in `remind_one` says so itself ("would be refused and stop the whole pass"), and skips the one case it knew, a booking without a number. So m2 makes it a commit of its own, after the repair of the column: a booking that can't be written is taken back alone and named in the log, the others go on; a test for each odd kind of old row; the pass and the longest wait of others measured again. Order: the repair (m1 and F2 look), this, `schedule::forget`.
 
 **31 December, 09:50 UTC. The studio by use (k1's fb7270dce against dev c0b45714b): the same,** 725 answers and rows, 0 differ, every picture byte by byte (`docs/operations/by-use/2026-12-31-studio.md`). A planted fault is running.
 
-**31 December, 09:46 UTC. STOP for booking's hook at e76ff61ac: one line must change before it goes into batch 5.** m1's second session (`claude/by-use-booking-hook` cee2b8f1a): the grid is sound, over 250 checks with many at once, and a write broken at any of eight later steps leaves nothing. **But `calendar_id` is declared as an Id, while a booking's `unit_ids` is free text.** An empty one, one with a space or a very long one now fails the write, and one booking stored so makes the evening's hourly pass fail for everybody: no reminder goes out. The program's own commands write only real ids; a hand in the generic form or an old import could have left one. m2 repairs it now; m1 looks again. **F, G and F2: please read the new head, not e76ff61ac.** 152,463 equal lines had not shown it: no scenario held such a value; `booking-grid` (m1) does now.
+**31 December, 09:46 UTC. STOP for booking's hook at e76ff61ac: one line must change before it goes into batch 5.** m1's second session (`claude/by-use-booking-hook` cee2b8f1a): the grid is sound, over 250 checks with many at once, and a write broken at any of eight later steps leaves nothing. **But `calendar_id` is declared as an Id, while a booking's `unit_ids` is free text.** An empty one, one with a space or a very long one now fails the write, and one booking stored so makes the evening's hourly pass fail for everybody. (Corrected later: this said "no reminder goes out". Too much: every booking also has a reminder job of its own, and those go on, see the report above.) The program's own commands write only real ids; a hand in the generic form or an old import could have left one. m2 repairs it now; m1 looks again. **F, G and F2: please read the new head, not e76ff61ac.** 152,463 equal lines had not shown it: no scenario held such a value; `booking-grid` (m1) does now.
 
 Accounts: m1 waits for the head with `before()`, `command()` and `append`.
 
