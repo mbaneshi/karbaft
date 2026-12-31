@@ -72,6 +72,9 @@ The fourth line is a change to reading: today every door gives the stored JSON. 
 
 - Top level only. A new key inside a list item or a nested object is still dropped: a change there renames the list,
   or waits one release as today.
+- So the writer's rule: a new field stands at the first level, or is a page's block with its own way. A record's
+  field gets no serde alias: the old name would be kept beside the new one.
+- Erasing keeps no unknown key: a write that empties personal fields and leaves the row drops them.
 - A new value of a closed set is not a key: the old version cannot read it. Rule 3 of `STORED_SHAPES.md` stays for it.
 - It helps a way back only to releases that have this rule. It does nothing for v0.18.35 until sites have moved past.
 - Side tables are outside: their columns are next.
