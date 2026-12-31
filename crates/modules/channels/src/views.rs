@@ -95,13 +95,19 @@ fn stored_text(data: &Value, field: &str) -> Result<Option<String>, CommandError
     }
 }
 
-/// The contact as the CRM answers it: `None` when it is gone, its name
-/// inside. No contact either while the CRM is off or not in this build.
-async fn contact(read: &mut Read, id: &str) -> Result<Option<Option<String>>, CommandError> {
+/// The contact as the CRM answers it: `None` when nobody answers (the CRM is
+/// off or not in this build), inside it `None` when the contact is gone, and
+/// inside that its name.
+async fn contact(
+    read: &mut Read,
+    id: &str,
+) -> Result<Option<Option<Option<String>>>, CommandError> {
     let found = read.ask("crm.contact", json!({"id": id})).await?;
-    let contact = found.map_or(Value::Null, |mut f| f["contact"].take());
-    let name = contact["contact_name"].as_str().map(str::to_owned);
-    Ok((!contact.is_null()).then_some(name))
+    Ok(found.map(|f| {
+        let contact = &f["contact"];
+        let name = contact["contact_name"].as_str().map(str::to_owned);
+        (!contact.is_null()).then_some(name)
+    }))
 }
 
 // ---- channels.threads ------------------------------------------------
@@ -161,7 +167,7 @@ impl Command for Threads {
                 .and_then(|t| t.contact_id)
                 && !names.contains_key(&c)
             {
-                let n = contact(&mut read, &c).await?.flatten();
+                let n = contact(&mut read, &c).await?.flatten().flatten();
                 names.insert(c, n);
             }
         }
@@ -253,7 +259,10 @@ pub struct ThreadDetail {
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct ThreadOutput {
     pub thread: ThreadDetail,
+    /// Null when the contact is gone, and while the CRM is off.
     pub contact: Option<ContactRef>,
+    /// Whether the CRM answers for contacts: off, nothing is said of one.
+    pub contacts_on: bool,
     pub messages: Vec<MessageItem>,
 }
 
@@ -278,14 +287,14 @@ impl Command for ThreadView {
             return Err(CommandError::EntityNotFound);
         };
         let t = row.map_err(anyhow::Error::from)?;
-        let contact = match t.contact_id.as_deref() {
-            None => None,
-            // A contact that is gone is null, not a dangling id.
-            Some(c) => contact(&mut read, c).await?.map(|name| ContactRef {
-                id: c.to_owned(),
-                name,
-            }),
-        };
+        let id = t.contact_id.as_deref();
+        let answer = contact(&mut read, id.unwrap_or_default()).await?;
+        let contacts_on = answer.is_some();
+        // A contact that is gone is null, not a dangling id.
+        let contact = answer.flatten().zip(id).map(|(name, id)| ContactRef {
+            id: id.to_owned(),
+            name,
+        });
         let newest = newest_messages(&i.thread_id, MESSAGE_LIMIT);
         let rows = read.records().find(Message::TYPE, &newest).await?;
         let mut parsed = Vec::with_capacity(rows.len());
@@ -336,6 +345,7 @@ impl Command for ThreadView {
                 last_out_at: t.last_out_at,
             },
             contact,
+            contacts_on,
             messages,
         })
     }

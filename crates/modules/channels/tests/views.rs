@@ -284,17 +284,34 @@ async fn a_name_no_name_and_a_gone_contact_are_told_apart() {
     assert_eq!(said().await, (Value::Null, Value::Null));
 }
 
-/// Its owner is off: the conversations stay, without a name.
+/// The CRM off by hand: the conversations stay, with the number and without a
+/// name, and none says that its contact was removed. On again, the name is back.
 #[tokio::test]
-async fn while_the_crm_is_off_a_conversation_has_no_name() {
+async fn while_the_crm_is_off_a_conversation_shows_the_number_and_on_again_the_name() {
     let s = site().await;
     let c = contact(&s, PHONE).await;
     let id = send(&s, &c, "sms", "سلام").await["thread_id"].clone();
-    s.set_enabled("crm", false).await;
-    let list = s.run("channels.threads", json!({})).await.unwrap();
-    assert_eq!(list["items"][0]["contact_name"], Value::Null);
-    assert_eq!(list["items"][0]["address_masked"], "+989…67");
-    let one = thread(&s, id.as_str().unwrap()).await;
-    assert_eq!(one["contact"], Value::Null);
-    assert_eq!(one["messages"][0]["body"], "سلام");
+    let id = id.as_str().unwrap();
+    for (on, name) in [
+        (true, json!("مخاطب نمونه")),
+        (false, Value::Null),
+        (true, json!("مخاطب نمونه")),
+    ] {
+        s.set_enabled("crm", on).await;
+        let list = s.run("channels.threads", json!({})).await.unwrap();
+        assert_eq!(list["items"][0]["contact_name"], name, "{on}");
+        assert_eq!(list["items"][0]["address_masked"], "+989…67");
+        let one = thread(&s, id).await;
+        assert_eq!(one["contact"]["name"], name, "{on}");
+        assert_eq!(one["contacts_on"], on);
+        assert_eq!(one["thread"]["address_masked"], "+989…67");
+        assert_eq!(one["messages"][0]["body"], "سلام");
+    }
+    let gone = sqlx::query("DELETE FROM crm_crm_contact");
+    gone.execute(s.pool()).await.unwrap();
+    let one = thread(&s, id).await;
+    assert_eq!(
+        (&one["contact"], &one["contacts_on"]),
+        (&Value::Null, &json!(true))
+    );
 }

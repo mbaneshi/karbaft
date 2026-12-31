@@ -62,10 +62,9 @@ show nothing. No such build exists. Blocks, sources and sitemaps begin a read th
 unchanged, `channels:read`. `channels` does not `read` the crm in its manifest, so while the crm is off by hand a conversation shows no name.
 Before, it still did. `channels` keeps its dependency on the crm's code, because it also sends through it.
 
-**Open, for session 5** (the founder, 31 December: "ask 5"): with the crm off by hand, may a conversation go without the contact's name?
-
-- (a) Yes, as the code is now: off is `None` for who has no `reads`. Recommended by the maker.
-- (b) No, show it as before: `reads = ["crm"]` in the manifest of `channels`. Then `channels` also closes while the crm is locked.
+**Decided** (session 5, 31 December, asked by the founder): it stays so. A module that is off gives nothing to others, one rule for all, and `channels` does not
+close because of the crm. Where the name was, the conversation shows the number or handle, masked as before, never an empty place; on again, the name is back.
+`channels.thread` says `contacts_on`, so that a contact nobody answers for is not called a removed one.
 
 ## The next users (a list, nothing begun)
 
