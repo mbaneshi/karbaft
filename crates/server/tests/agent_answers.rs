@@ -456,6 +456,44 @@ async fn a_view_shows_a_person_only_what_the_read_s_route_allows() {
     assert_eq!(status, StatusCode::OK);
 }
 
+/// `entities.*` give a value as stored, a phone among them: the assistant is
+/// not told of them, and an answer that names one is refused, in each of the
+/// three blocks that draw rows.
+#[tokio::test]
+async fn the_assistant_is_never_given_a_record_as_stored() {
+    let t = setup().await;
+    let blocks = [
+        ("data-table", "entities.list", "bind.source"),
+        ("list-detail", "entities.list", "view.not_offered"),
+        ("entity-form", "entities.row", "view.not_offered"),
+    ];
+    let mut script_ = vec![tool("read__views", json!({}))];
+    for (type_, from, _) in blocks {
+        let label = json!({"label": "نوشته‌ها"});
+        let props = if type_ == "data-table" {
+            label
+        } else {
+            json!({})
+        };
+        let node = json!({"id": "a", "type": type_, "props": props,
+            "bind": {"from": from, "where": {"type": "post"}}});
+        script_.push(show(&json!({ "children": [node] })));
+    }
+    script_.push(text("نشد."));
+    script(&t, script_);
+    let said = json!({"text": "نوشته‌ها را نشان بده", "views": true});
+    let reply = chat(&t, &t.owner, said).await;
+    assert!(reply["view"].is_null(), "{reply}");
+    let results = tool_results(&t.ai);
+    let catalogue = results[0].to_string();
+    assert!(catalogue.contains("daftar.browse"), "{catalogue}");
+    assert!(!catalogue.contains("entities."), "{catalogue}");
+    for ((type_, _, why), result) in blocks.iter().zip(&results[1..]) {
+        assert_ne!(result["shown"], true, "{type_}: {result}");
+        assert!(result.to_string().contains(why), "{type_}: {result}");
+    }
+}
+
 #[tokio::test]
 async fn a_view_s_values_reach_neither_the_model_nor_the_reply() {
     let t = setup().await;

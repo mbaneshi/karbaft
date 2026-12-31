@@ -34,7 +34,7 @@
     }
   ],
   "accepts": "nothing",
-  "reads": "daftar.row",
+  "reads": "records",
   "fixtures": [
     {
       "id": "sales-new",
