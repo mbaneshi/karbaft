@@ -2,9 +2,13 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## Batch 1 (#1560), train/1 at 8021d2b61, tree 4249519c: begun 04:24 UTC. Whole? NOT YET
+> ## Batch 1 (#1560), 8021d2b61: RED in tests-p-z (04:33 UTC). It needs a new head
 >
-> Asked before the first piece: `gate=true`, `dev` f47975323 is in it. The old head 3ca77c12b is dropped. The time from the first piece to the last word comes here, to set beside the 21 minutes of train B.
+> One test of 1,531, `system_map_is_current` (`crates/modules/all/tests/system_map.rs:101`, `shop`'s machine): **`docs/architecture/SYSTEM_MAP.md` is stale.** The batch changes what the map describes and does not touch the map. Not chance, not the product.
+>
+> **`13`, on train/1's checkout, about a minute:** `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test system_map`, look at the diff, commit, push. **For batch 2 the same command after joining, before the push.**
+>
+> No machine begins a further part on 8021d2b61. Four still run and end (tests-e-o mine, binary with browser-site and clippy, cad, mcp): **please wait with the push until this line says what they brought**, so that a second fault is repaired in the same head. Green so far: without-leads, release, browser-dashboard, tests-a-d.
 >
 > ## Grouping the 208 test programs of `crates/server/tests`: about ONE minute per head. Not the first thing to do
 >
