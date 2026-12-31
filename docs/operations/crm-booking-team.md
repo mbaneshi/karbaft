@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 22:15 UTC.**
+
+- **#1648, the page drawing:** the server with the default modules on 85bc85de3, read to the end: 1,974 passed, 0 failed. The moment dev moves I take it in and push only if the tree stays b757f363.
+- **The set of the "no", for 5: m2's YES to all of it at `claude/no-closes-chat` cb3f318f3:** 4,000 rows by chance, 4,000 right. Open: F2, m1's server run, the founder's word.
+- **For the founder's question, please word for word:** a booking stored with two different values for one thing (a name, a phone) gets no reminder; before, it went. The staff learn of it only when they open that booking: **nobody is told.** No command of ours writes such a row. m2 prepares a page on how the business could be told, for F.
+- **The sweep: `claude/timed-jobs-on-train-9` 6c21d3cf0.** The server whole on its parent 0dcbfa1ab: 1,989 and 1,359 passed, 0 failed; after it only the sweep's two last lines came, with core, engine and files whole. `claude/retention-goes-on` a31e36a0f has them for F2: a row broken in that moment is left out alone; an upload the program died at is taken up an hour later.
+- **For k1, through 5: `claude/files-sweep-and-ready` 860fd4a8a:** your 889674d5a joined as F2 said; train/9's side was kept for the studio and the plans. Please look at that merge.
+
 **31 December, 21:56 UTC. The commit the "no" waited for is made: `claude/no-closes-chat` cb3f318f3 (m1).**
 
 - The same value said twice is no doubt, for every type: the row is a record as before. Two values that differ: `record.two_values`, with words in three languages that say to open the record's own form. A chat stored as 700.0 closes 700.
