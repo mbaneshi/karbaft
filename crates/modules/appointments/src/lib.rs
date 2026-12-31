@@ -12,6 +12,7 @@ mod booking_words;
 pub mod browse;
 mod cancel;
 mod cancel_page;
+mod code_page;
 mod confirm;
 pub mod counts;
 mod due;
@@ -45,7 +46,6 @@ pub use counts::{
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 pub use readiness::first_missing_step;
-pub use result_pages::when;
 pub use rows::{BookingNames, booking_names};
 pub use sql::counts::{day_screen_bookings, unconfirmed_bookings};
 pub use sql::readiness::hours_as_seeded;
@@ -131,5 +131,6 @@ impl Module for Appointments {
         ]);
         cancel_page::register(m);
         result_pages::register(m);
+        code_page::register(m);
     }
 }

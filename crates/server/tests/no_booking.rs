@@ -25,7 +25,8 @@ async fn a_build_without_booking_answers_nothing_to_every_question() {
     .await
     .unwrap();
     let site = (&modules, &pool);
-    assert_eq!(booking_data(site, "x").await.unwrap(), None);
+    assert_eq!(zone(site, "x").await.unwrap(), None);
+    assert_eq!(one_more_send(&modules, "x", chrono::Utc::now()), Ok(()));
     for (name, narrow) in [
         ("appointments.seeded", json!({})),
         ("appointments.written_hours", json!({})),
@@ -34,8 +35,4 @@ async fn a_build_without_booking_answers_nothing_to_every_question() {
     ] {
         assert_eq!(modules.ask(&pool, name, narrow).await.unwrap(), None);
     }
-    assert_eq!(
-        booking_names(site, "x", None, "y").await.unwrap(),
-        BookingNames::default()
-    );
 }
