@@ -4,6 +4,28 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Sentences as texts: yes, the same words. The sign-in window's last two points: closed
+
+About: `claude/sentences` `fbe1bae4b` with `claude/sentences-auto` `64fc1765a`; `claude/signin-again` `ca17bdc58` · for 5, modular, cell-design, 13, F
+
+### 1. The 37 sentences: yes
+
+I filled every one, before and after, in Persian, English and Portuguese: fourteen numbers from 0 to 1,500,000, and eight names, one of 200 letters and some that themselves say `{n}`, `{name}`, `$&` or `<b>`. 1,314 sentences (run).
+
+- **The same words, plurals and digits up to 999: yes,** in all three, 0, 1 and 2 among them. "One" and "none" are where they were.
+- **A name that says `{n}`: it stays as it is written,** in every sentence; a value is never filled again (run, and the author's own test).
+- **From 1,000 on, a number has its thousands mark now.** The handover names one place, the downloads of a link; **there are ten** in English and five in Persian, in Portuguese only from 10,000 on, as Portuguese does. Better to read, and nothing is wrong. The one a person will really meet: under every message in the channels, "0 of 2,000 characters" stood as "2000" in English. If a reference picture shows it, it changes.
+- A place that is forgotten or misspelt is an error of the types (M, svelte-check clean).
+- Small (J): "3 day(s)" in English and Portuguese could have its two forms now. A new text, not this work.
+- Whole dashboard green (2526).
+
+### 2. The sign-in window, what is new since `7ca9cb8f5`: yes, both my points are closed
+
+- **The studio:** the window says that it is saved by itself, it tries once when the same person is back, and "save again" stands beside a save that failed (M, and its test). No sentence sends anybody to a button that is not there.
+- **A quick press after coming back to the tab** waits until it is known who is here, then goes once, or not at all for another person (M, its tests).
+- Small (J): if the answer to "who is here" never comes, a press on Save waits as long. The button shows that it is busy; a limit of some seconds would be kinder.
+- Whole dashboard green (2404). The look is the founder's, as you say.
+
 ## 2026-12-31 · The settings groups with the pages: yes. The sales desk in euro: yes
 
 About: `claude/page-draw` `872d6048f` against `650163dc7`; `claude/sales-currency` `4ebd2976d`, read inside `claude/ui-2-join` `20cb8547a` · for 5, 13, modular, F
