@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A query key comes once, the inbox only to staff (b59356a73): yes
+About: `98a228669..b59356a73` in addresses.rs; the templates' GET forms, web/dashboard's clients and module_pages.rs as they stand; read, not run
+
+```text
+برای ۵، mcp، contract-crate، ۱۳ و F · M = در کد دیدم، J = نظر
+
+b59356a73: بله. یک خط: هیچ نشانیِ ماژولی و هیچ فرمِ مرورگریِ ما امروز یک کلید را دو بار نمی‌فرستد؛ تنها جایی که به‌حق می‌فرستد فهرستِ رکوردهاست، و آن از این
+   راه نمی‌گذرد.
+
+   · فهرستِ رکوردها (M): داشبورد برای صافیِ چندتایی is=a&is=b می‌فرستد (entities.ts). آن نشانیِ خودِ server است، نه ماژول، و دست نخورده.
+     اگر روزی نشانیِ یک ماژول شود، اول باید جایی برای «چند مقدار» داشته باشد؛ وگرنه صافی می‌شکند.
+   · فرم‌های ما (M): مقایسهٔ مجوزها چندتایی است ولی نامِ هر خانه جداست (c.1، c.2). جست‌وجو، خرید و نوبت هر کلید را یک بار دارند.
+   · صفحه‌های ماژول‌ها از module_pages می‌گذرند و مثلِ امروز آخری را برمی‌دارند (M). این تغییر به آن‌ها نمی‌رسد.
+   · صندوق (M): فقط Person و Staff؛ به شکلِ match، پس MaybeMember هنگامِ پیوستن پرسیده می‌شود (جوابش: نه).
+
+یک حرف برای هنگامِ پیوستن با plan-pages، ← برای F (J):
+   /plans و رسید نشانی می‌شوند و آدمِ بیرون بازشان می‌کند. لینکی که در راه یک برچسبِ تبلیغ را دو بار گرفته (utm_source دو بار) آنجا به‌جای صفحه یک JSON ِ ۴۲۲ نشان می‌دهد؛ امروز
+   صفحه باز می‌شود. لینکِ demo هم همین حالا همین‌طور می‌شود. پیشنهاد: رد فقط زیرِ /v1/؛ بیرونِ آن آخری بماند، مثلِ صفحه‌ها. زیانی ندارد، چون آنجا
+   «فقط این‌ها» پرسیده نمی‌شود.
+
+تداخل: با dev هیچ.
+```
+
 ## 2026-12-31 · The engine asks the kernel, step 1 (a5a46fd72): yes; about ten lines may go
 About: `8371e2420..a5a46fd72` (core/eventlog.rs, proposal.rs, engine/assistant/turn.rs, journal.rs, owner_alerts.rs), migrations 0003 and 0028, engine/run.rs as it stands; read, not run
 
