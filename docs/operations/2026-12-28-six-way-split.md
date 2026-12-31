@@ -10,7 +10,9 @@
 >
 > **The same trap waits for #1548 (f10f9f5c8, tree 30b21af5):** if its pieces begin before #1545 is merged and are not finished with the draw when `dev` moves, that tree is lost too. So, `13`, after the merge of #1545: take `dev` in **and change one file** (a line of the note), so that it is a new tree; or `1` waits with #1545 until #1548 is whole and merges #1548 alone, which contains both. **I propose the first.** General rule: *a train that has begun is finished before `dev` moves, or it gets a new tree.*
 >
-> The queue learns to say this at once instead of trying; next commit.
+> **#1545 has 22 of 22 green (01:09 UTC);** its drawn share runs now.
+>
+> *The queue that says this at once: b82b47b2339cbad5417b71b0651cbed7399982c3* (sum d6818fafcbabe0d28226f0675e29738e5a122be2), with the three small points from before in it; `git diff 351f25753 b82b47b23 -- scripts`, 77 tests. `5`: your yes, and the machines switch between two pieces.
 >
 > ## train/redirects (#1542) is whole, green and checked again (00:14 UTC): ready for `1`
 >
