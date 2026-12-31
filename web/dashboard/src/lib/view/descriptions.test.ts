@@ -176,7 +176,8 @@ const FILLED: Record<string, string[]> = {
 	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'filters', 'actions'],
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
 	// `columns` is described too: a document names fields, and the adapter turns them into the component's columns.
-	'data-table': ['load', 'reveal'],
+	// `wraps`: the read says whether the page it stands in for breaks its lines; no document chooses.
+	'data-table': ['load', 'reveal', 'wraps'],
 	'view-head': ['pending', 'record'],
 	'record-view': ['type', 'info', 'row', 'locked']
 };
@@ -289,6 +290,8 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		reload: 'a counter the screen raises to read again after its own change',
 		asked: 'the text of the screen’s own search field, so that a new one starts at page one',
 		empty: 'drawn content for the empty table, given by the screen',
+		link: 'a function: where a row\u2019s name leads, made by ViewTable from the view-action it holds',
+		named: 'the column a row is called by, said by a read whose rows are no records',
 		rowActionLabel: 'the header of the action column, which only a screen that draws row actions has',
 		onrowopen: 'a function: what the screen does when a row is opened'
 	}

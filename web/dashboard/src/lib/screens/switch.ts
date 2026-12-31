@@ -32,7 +32,9 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'crm-queue': false,
 	'modules-list': false,
 	'shop-orders': false,
-	'shop-product': false
+	'shop-product': false,
+	'appointments-all': false,
+	'appointments-past': false
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */

@@ -1700,7 +1700,7 @@ appointments.slots services: id name duration_min
 appointments.slots slots: start label
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
-appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
+appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at
 channels asks crm.contact
 charges.expenses expenses: id category title amount_rial spent_on reverses reversed
 charges.expenses sum: total_rial
@@ -1771,7 +1771,7 @@ const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
     "appointments.hours providers: id name dated_rules",
     "appointments.slots providers: id name title",
     "appointments.slots services: id name duration_min",
-    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
+    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",

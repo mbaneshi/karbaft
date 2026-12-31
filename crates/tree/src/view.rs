@@ -115,6 +115,9 @@ pub enum Shape {
     Scalar,
     /// Rows, consumed whole by the view.
     Records,
+    /// One item and one list of rows: a path names the item's fields, and a
+    /// view of rows takes the list.
+    Listed,
 }
 
 /// A dashboard read: a name for a route that exists, read by the dashboard
@@ -607,7 +610,8 @@ fn bind_check(
         return one("/bind", "bind.shape");
     };
     let own = || l.offer.as_ref().filter(|_| strict)?.read.as_ref();
-    let of = |s: Shape| move |n: &&String| read(n).is_some_and(|r| r.shape == s);
+    let fits = |r: &ReadDecl, s: Shape| r.shape == s || r.shape == Shape::Listed;
+    let of = |s: Shape| move |n: &&String| read(n).is_some_and(|r| fits(r, s));
     let named = d.reads.as_ref().and_then(|r| match whichever(r) {
         Some(s) => own().or(Some(&bind.from).filter(of(s))),
         None => Some(r),
@@ -630,7 +634,9 @@ fn bind_check(
         out.push(("/bind/limit".to_owned(), "bind.limit".to_owned()));
     }
     if !layout {
-        let scalar = read(&bind.from).is_some_and(|r| r.shape == Shape::Scalar);
+        // A view of rows names no field of the item beside them.
+        let rows = d.reads.as_deref() == Some(RECORDS);
+        let scalar = !rows && read(&bind.from).is_some_and(|r| fits(r, Shape::Scalar));
         return (out, scalar.then_some(fields), None);
     }
     if n.children.len() != 1 {

@@ -26,6 +26,7 @@ import {
 	valueLoader
 } from '../../routes/daftar/describe';
 import { hostsItem, inboxItem, requestsItem, walletItem } from './operatorItems';
+import { moduleReads } from './moduleReads';
 import { refusalOf } from './screenState.svelte';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
 import { RECORD_READS, recordsOf } from './recordReads';
@@ -101,6 +102,7 @@ export function apiReads(context?: { range?: { from: string; to: string } } & Se
 	// Two blocks draw the site requests; one drawing asks for them once.
 	let listed: ReturnType<typeof listSiteRequests> | undefined;
 	const siteRequests: Requests = () => (listed ??= listSiteRequests());
+	const ofModule = moduleReads();
 	return {
 		item(bind: ViewBind): Promise<Item> {
 			if (Object.hasOwn(HOME_READS, bind.from)) {
@@ -108,12 +110,13 @@ export function apiReads(context?: { range?: { from: string; to: string } } & Se
 					throw refusalOf(e);
 				});
 			}
-			if (bind.from !== 'bazdid.overview') return Promise.reject(new Error(`no read ${bind.from}`));
+			if (bind.from !== 'bazdid.overview') return ofModule.item(bind);
 			const w = bind.where ?? {};
 			return overview({ ...range(w.days, context), compare: w.compare === true }).then(bazdidItem);
 		},
 		async records(bind: ViewBind): Promise<RecordsSource> {
 			if (RECORD_READS.includes(bind.from)) return recordsOf(bind);
+			if (!bind.from.startsWith('daftar.')) return ofModule.records(bind);
 			const w = bind.where ?? {};
 			const name = String(w.table ?? '');
 			if (bind.from === 'daftar.browse') {

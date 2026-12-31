@@ -33,6 +33,8 @@ import bazdidSources from './bazdid-sources.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
+import appointmentsAll from './appointments-all.json';
+import appointmentsPast from './appointments-past.json';
 import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
@@ -60,9 +62,10 @@ import modulesList from './modules-list.json';
 import shopOrders from './shop-orders.json';
 import { MODULES } from '$lib/messages/modules';
 import { guideFor } from '$lib/messages/guides';
+import { APPT } from '../../routes/appointments/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'shop-category' | 'shop-delivery-method' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'shop-product';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'shop-category' | 'shop-delivery-method' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'shop-product' | 'appointments-all' | 'appointments-past';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -133,6 +136,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'shop-delivery': document(worded(shopDelivery, { ORDERS, SHOP, why: guideFor('/shop/delivery')?.why, edit: ORDERS.editMethod('{name}') })),
 	'shop-requests': document(worded(shopRequests, { SHOP, why: guideFor('/shop/requests')?.why, open: SHOP.openRequest('{name}') })),
 	'shop-request': document(worded(shopRequest, { SHOP, back: SHOP.back(SHOP.requests) })),
+	'appointments-all': document(worded(appointmentsAll, { APPT })),
+	'appointments-past': document(worded(appointmentsPast, { APPT })),
 	'guide': document(worded(guide, { GUIDE })),
 	'outbox': document(worded(outbox, { OUTBOX })),
 	translations: document(worded(translations, { T: TRANSLATIONS })),
