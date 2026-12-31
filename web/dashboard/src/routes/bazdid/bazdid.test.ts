@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ url: new URL('http://x/bazdid?from=2026-12-02&to=2026-12-08') }));
 vi.mock('$app/state', () => ({ page: nav }));
@@ -37,6 +37,10 @@ import Paths from './paths/+page.svelte';
 import Live, { ago } from './live/+page.svelte';
 import { rangeText } from './range';
 import { SCREENS } from '$lib/screens';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 globalThis.ResizeObserver ??= class {
 	observe() {}

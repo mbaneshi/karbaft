@@ -1857,6 +1857,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-brand"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "karb-theme",
+ "serde",
+ "tempfile",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "karb-contract"
 version = "0.1.0"
 dependencies = [
@@ -1951,9 +1963,12 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "karb-core",
+ "karb-docs",
+ "karb-files",
  "karb-module-blocks",
  "karb-pages",
  "karb-theme",
+ "karb-words",
  "schemars",
  "serde",
  "serde_json",
@@ -1964,6 +1979,7 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2586,6 +2602,7 @@ dependencies = [
  "http-body-util",
  "image",
  "karb-agent",
+ "karb-brand",
  "karb-contract",
  "karb-core",
  "karb-daftar",
@@ -2619,6 +2636,7 @@ dependencies = [
  "karb-provider-zarinpal",
  "karb-provider-zibal",
  "karb-public",
+ "karb-sheet",
  "karb-theme",
  "karb-views",
  "karb-visits",
@@ -2643,6 +2661,19 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "zip",
+]
+
+[[package]]
+name = "karb-sheet"
+version = "0.1.0"
+dependencies = [
+ "karb-look",
+ "karb-theme",
+ "karb-tree",
+ "schemars",
+ "serde_json",
+ "sha2 0.11.3",
+ "tracing",
 ]
 
 [[package]]

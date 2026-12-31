@@ -33,8 +33,13 @@ export const requestCode = (phone: string) => request<CodeSent>('POST', '/v1/aut
 /** #192: signs in with the code; an operator also sends the password. */
 export const verifyCode = (phone: string, code: string, password?: string) =>
 	request<void>('POST', '/v1/auth/code/verify', password === undefined ? { phone, code } : { phone, code, password });
+/** What shows that the account is the user's own: the password, or a code from the current phone. */
+export type PhoneProof = { password: string } | { current_code: string };
+/** #192: a code to the phone the account has now. */
+export const requestCurrentPhoneCode = () => request<CodeSent>('POST', '/v1/auth/phone/current');
 /** #192: a code to a phone the signed-in user wants to add. */
-export const requestPhoneCode = (phone: string) => request<CodeSent>('POST', '/v1/auth/phone', { phone });
+export const requestPhoneCode = (phone: string, proof: PhoneProof) =>
+	request<CodeSent>('POST', '/v1/auth/phone', { phone, ...proof });
 /** #192: the code makes the phone the user's. */
 export const verifyPhone = (phone: string, code: string) =>
 	request<void>('POST', '/v1/auth/phone/verify', { phone, code });

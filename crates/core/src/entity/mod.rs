@@ -800,11 +800,7 @@ impl EntityStore {
         )))
         .execute(&self.pool)
         .await?;
-        sqlx::query(AssertSqlSafe(format!(
-            "CREATE INDEX IF NOT EXISTS {t}_updated_at ON {t} (updated_at)"
-        )))
-        .execute(&self.pool)
-        .await?;
+        crate::by_creation::indexes(&self.pool, t).await?;
         // Reference lookups (delete guard, titles, a customer's records) go
         // through an expression index.
         let own = def.customer.map(|Customer::GoesWith { field, .. }| field);

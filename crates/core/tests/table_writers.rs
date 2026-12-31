@@ -46,8 +46,10 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "outbox",
-        &["core:outbox", "core:retention", "server"],
-        "retention deletes sent rows; server/src/brief.rs queues the owner's brief",
+        &["core:outbox", "core:retention", "engine"],
+        "retention deletes sent rows; engine/src/store/brief.rs takes back the owner's brief \
+         of an earlier day (a waiting one deleted, a failed one loses its text): the outbox is the \
+         kernel's and one user is not enough for a core function",
     ),
     (
         "proposal",
@@ -66,7 +68,7 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "user_code",
-        &["core:phone_signin", "core:staff"],
+        &["core:phone_signin", "core:staff", "core:user_code"],
         "switching a colleague off ends their sign-in codes in the same transaction",
     ),
     (
