@@ -2,22 +2,14 @@
 //! file under `web/dashboard/src/lib/screens/` is `{screen, arguments, root}`
 //! whose `root` is a view tree the kernel accepts, as written and with its
 //! arguments' examples filled in. The files are read from disk at test time:
-//! nothing is embedded and no feature is needed. One test boots a site, to know
-//! every record type.
+//! nothing is embedded. One test boots a site with the shop in it, to know every
+//! record type; the others need no feature.
 
-use axum::body::Body;
-use axum::http::{Request, header};
-use http_body_util::BodyExt;
-use karb_core::auth::create_user;
-use karb_core::config::Config;
 use karb_core::site::node::Node;
 use karb_core::view::{self, Writer, check_view};
-use karb_server::app::build_app;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
-use tower::ServiceExt;
 
 /// Props that hold words a person reads; a twin may differ only in these.
 const WORDS: [&str; 9] = [
@@ -382,11 +374,17 @@ fn no_server_source_names_the_documents() {
     assert!(found.is_empty(), "{found:?} names a screen document");
 }
 
-/// The columns a document names are fields of its record type: a list passes
-/// over a name it does not know, so only this says the document is wrong.
 /// Every record type the program serves: name -> (schema, title field).
 #[cfg(feature = "shop")]
-async fn record_types() -> BTreeMap<String, (Value, String)> {
+async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use karb_core::auth::create_user;
+    use karb_core::config::Config;
+    use karb_server::app::build_app;
+    use tower::ServiceExt;
+
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")
@@ -423,6 +421,7 @@ async fn record_types() -> BTreeMap<String, (Value, String)> {
         .collect()
 }
 
+#[cfg(feature = "shop")]
 fn nodes<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
     out.push(node);
     for child in node["children"].as_array().into_iter().flatten() {
@@ -431,7 +430,9 @@ fn nodes<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
 }
 
 /// A list's columns, a record page's title and its badge: a name that is no
-/// field is found here, not on a person's screen.
+/// field is found here, not on a person's screen: a list passes over a name it
+/// does not know. The documents name the shop's records, so it needs the shop.
+#[cfg(feature = "shop")]
 #[tokio::test]
 async fn the_fields_a_document_names_are_fields_of_its_record_type() {
     let types = record_types().await;
