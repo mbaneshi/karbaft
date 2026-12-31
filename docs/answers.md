@@ -2,6 +2,34 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 20:02 UTC · The views' two doors: yes with two repairs; the data dashboard without a new door
+
+About: claude/shell-views 857c09d20, server/api/daftar.rs
+
+```text
+برای ۵ و mcp · claude/shell-views 857c09d20 و server/api/daftar.rs · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+━━ ۱. /v1/views و /v1/reads/{name}: بله، با دو اصلاح ━━
+   ترتیبِ سنجش همان است: نام، روشن یا باز برای خواندن، حق، فیلترها (M). رأیِ هر چهار درونِ kernel است.
+   · استخر: امروز از read_pool می‌خواند، شاخه از house.pool که استخرِ اصلی است (M). از همان reads ِ خودِ Request بخواند. وگرنه هر صفحهٔ
+     داشبورد جای نوشتن‌ها را می‌گیرد و فقط‌خواندنی بودن از دست می‌رود.
+   · صداکننده: req.screen دستِ هر ماژولی است و از فهرستِ asks رد نمی‌شود، پس هر ماژول می‌تواند با حقِ آدم readِ ماژولِ دیگر را بخواند.
+     یک test با نام: فقط karb-views.
+   no-store: بله. ۴۲۲ برای کلیدِ دوبار: بله؛ داشبورد هیچ کلیدی را دوبار به این دو نشانی نمی‌فرستد. تنها جای تکرار is ِ
+     /v1/entities است که نشانیِ ماژول نیست (M).
+
+━━ ۲. daftar: هیچ‌کدام از سه درِ تازه لازم نیست ━━
+   · req.may(right): نه. req.person() همان Actor را می‌دهد (در فهرستِ بسته هست و با ردیفِ Agent می‌آید؛ اگر هنوز در dev نبود، منتظرش بمانید) و Actor::can همان قاعدهٔ RolePolicy است (M). برای reveal،
+     export و query حق ثابت است: Who::Person(&[..])؛ رد شدنِ agent با owner_only بماند، پیش از حق، مثلِ امروز.
+   · req.records() و req.withheld(): نه. karb-daftar برنامهٔ مشترک است و core را می‌شناسد، مثلِ karb-views: میزبان هنگامِ ساختن یک Host
+     به آن بدهد: Daftar::new(Host { modules, pool, data_dir }). فهرستِ ماژول‌ها دیرتر ساخته می‌شود، پس همان OnceLock که Scan دارد.
+     entities() و withheld_tables() از همان خوانده شود، هنگامِ هر درخواست نه هنگامِ شروع: قفل و اشتراک عوض می‌شود.
+   · CSV: Answer::File هست. سرآیندها پیش و پس سنجیده شود.
+   نامِ جدول‌های پول (wallet_price_list و ledger_entry) با قاعده‌شان در همان تابعِ خالص بیاید؛ حقِ خرید به‌صورتِ متن از میزبان.
+   ترتیب: بله، اول «چه کسی چه جدولی را باز می‌کند» به‌صورتِ تابعِ خالص در karb-daftar، فقط جابه‌جایی؛ readable_tables برای دستیار
+   همان تابع را صدا بزند تا دو قاعده نشود. F2 قدمِ دوم را بخواند: این صفحه دادهٔ همهٔ جدول‌ها را نشان می‌دهد.
+```
+
 ## 2026-12-31 19:58 UTC · The period's start: yes; the files' row without a new name
 
 About: claude/files-step-gate-time 5a76efb28, claude/files-step-row-plan e3960a86e
