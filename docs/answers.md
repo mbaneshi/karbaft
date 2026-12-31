@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:21 UTC · set_active_in: yes
+
+About: docs/handover/fix-b3-b4.md 71122696e
+
+```text
+برای ۵ و r1 · 71122696e · کد را خواندم، چیزی اجرا نکردم
+
+set_active_in: بله. همان کارِ command است روی transaction ِ صدازننده، خودِ command هم از آن می‌گذرد، بررسیِ
+«فقط صاحب» درونِ همان قفل است، و نامِ sdk نیست. صدازننده authorize را خودش می‌پرسد و توضیحش همین را می‌گوید.
+to_the_end: شکلش از طرفِ F بله؛ لایه مالِ F2 است.
+```
+
 ## 2026-12-31 15:21 UTC · runs() and the cancel link: yes to five, two repairs
 
 About: docs/handover/row-page-answers.md 04ce2b6e3
