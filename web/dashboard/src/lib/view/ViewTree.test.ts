@@ -32,7 +32,10 @@ vi.mock('../../routes/shop/waiting.svelte', (orig) => sampled(orig as () => Prom
 vi.mock('$lib/api/crm', (orig) => sampled(orig as () => Promise<object>, 'checkOutreach', 'reconcileOutreach', 'closedBusinesses'));
 vi.mock('$lib/api/modules', (orig) => sampled(orig as () => Promise<object>, 'modules'));
 vi.mock('$lib/api/outbox', (orig) => sampled(orig as () => Promise<object>, 'outboxFailures'));
-vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'getSettings'));
+vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'getSettings', 'putSettings'));
+vi.mock('$lib/api/wallet', (orig) => sampled(orig as () => Promise<object>, 'wallet', 'walletLedger'));
+vi.mock('$lib/api/aiUsage', (orig) => sampled(orig as () => Promise<object>, 'aiInvocations'));
+vi.mock('$lib/api/endUsers', (orig) => sampled(orig as () => Promise<object>, 'endUsers', 'eraseEndUser'));
 vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities'));
 vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
 vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
@@ -80,7 +83,7 @@ beforeAll(async () => void (await warmViews()));
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(38);
+		expect(VIEW_DEFS.length).toBe(41);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

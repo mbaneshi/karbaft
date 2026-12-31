@@ -1,0 +1,32 @@
+{
+  "type": "usage-figures",
+  "label": "مصرف و دفتر کیف پول",
+  "hint": "",
+  "description": "The wallet's figures, spend, prices and ledger. A whole piece: it reads by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "مصرف و دفتر کیف پول",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "usage-figures",
+        "props": {}
+      }
+    }
+  ]
+}

@@ -39,7 +39,10 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'charges-expenses': false,
 	'charges-leases': false,
 	'appointments-closed': false,
-	'mcp-keys': false
+	'mcp-keys': false,
+	languages: false,
+	usage: false,
+	'end-users': false
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */
@@ -85,7 +88,10 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'charges-expenses': /\/charges\/expenses$/,
 	'charges-leases': /\/charges\/leases$/,
 	'appointments-closed': /\/appointments\/closed$/,
-	'mcp-keys': /\/mcp$/
+	'mcp-keys': /\/mcp$/,
+	languages: /\/languages$/,
+	usage: /\/usage$/,
+	'end-users': /\/end-users$/
 };
 
 /** Does the page at this address draw from its document? */
