@@ -312,6 +312,7 @@ const READS_ANY: [&str; 5] = [
     "line-chart",
     "report-panel",
     "stat-card",
+    "view-map",
 ];
 
 #[tokio::test]

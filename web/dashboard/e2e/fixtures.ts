@@ -17,7 +17,7 @@ const API: Record<string, unknown> = {
 			entities: [{ type: 'post', label: 'نوشته', label_plural: 'وبلاگ' }]
 		}
 	],
-	'GET /v1/site/info': { site_name: 'کافه نمونه', currency: 'IRR', timezone: 'Asia/Tehran', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true, assistant: true },
+	'GET /v1/site/info': { site_name: 'کافه نمونه', currency: 'IRR', timezone: 'Asia/Tehran', country: 'IR', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true, assistant: true },
 	'GET /v1/version': { version: '0.9.0', build: 'abc123def456' },
 	// The saved versions of a page or the theme (the history panel).
 	'POST /v1/commands/document.history': {
