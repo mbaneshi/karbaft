@@ -41,7 +41,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 3,667 | 46 | 21 |
-| Page builder and look | a shared program | 6,787 | 68 | 111 |
+| Page builder and look | a shared program | 6,296 | 68 | 111 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 3,331 | 44 | 17 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 45 |
@@ -95,7 +95,8 @@ to "Agent and brief".
 
 **`karb-public` is not in this page's count on this branch.** `claude/batch-8-w3` `e58b1210e` adds it ("Stays: public side",
 `public/`); it is not added twice here. Until the two are joined, what moves there from "Page builder and look" makes
-that row fall and stands in no row: it is not gone. Moved by `claude/page-draw`: `render.rs`, 608 lines.
+that row fall and stands in no row: it is not gone. Moved by `claude/page-draw`: `render.rs`, 608 lines, and the drawing of the nodes,
+501 lines.
 
 ## Order of the moves
 
