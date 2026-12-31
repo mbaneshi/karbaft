@@ -1,6 +1,6 @@
 # `db.files()`: the site's files for a module's command
 
-One commit on `claude/files-step-addresses-b` `f59457e38` (batch 4 inside). The name is on `F`'s closed list ("only when Studio's turn has come"); 5 asked for it now. **For `F` to read: this is a new door of the kernel.**
+Take the head, not `ea29304a4`: that one does not build (an import was missing). On `claude/files-step-addresses-b` `f59457e38` (batch 4 inside). The name is on `F`'s closed list ("only when Studio's turn has come"); 5 asked for it now. **For `F` to read: this is a new door of the kernel.**
 
 | In a command | Meaning |
 |---|---|
@@ -15,7 +15,7 @@ One commit on `claude/files-step-addresses-b` `f59457e38` (batch 4 inside). The 
 - **108 lines in the kernel, not the 40 guessed:** 87 are the new file, half of them words and signatures.
 - **It can't be used inside a `Tx`:** keeping a file writes, and would wait for the lock the `Tx` has. The comment says so; nothing refuses it.
 
-**In the server:** the words of a refusal go to `karb-files` as well, one list for both ways: the row Files 1,631 -> 1,590 lines. The store is built a little earlier at start, before the modules. No address answers otherwise.
+**In the server:** the words of a refusal go to `karb-files` as well, one list for both ways: the row Files 1,631 -> 1,591 lines. The store is built a little earlier at start, before the modules. No address answers otherwise.
 
 **Checked** (debug): `site_files` is new (three tests: the second right and the room; taking back; only a public picture). `karb-files` and nine test files of the server around it: all passed but `boundary_ratchet` L4, which batch 4 itself has red (`k1-files.md`). Clippy on the workspace, the source guards. Not run: the 22 parts.
 
