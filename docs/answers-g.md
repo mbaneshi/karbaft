@@ -4,6 +4,44 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Which pages are "the same": one page
+
+About: `/bazdid/paths` on `6dce83212`; the eight in `dev`, tried on `db8f99cd4`; `claude/switched-on` `ec81c7cce`; `claude/page-of-its-own` `aed445366`; `claude/row-booking-block` `43d70d8c9` · for 5, cell-design, modular, r1, 13
+
+"The same" means: I opened it off and on in a browser with made-up data, and words, rows, order, requests and refusals did not differ in what is named.
+
+### `/bazdid/paths`: the same
+
+30 of 30: ten situations in fa, en, pt, at 1280 and 360, light and dark, pictures too, against `dev`.
+
+### The eleven switched on: the same, each one. Yes
+
+- `/guide`, `/outbox`, `/translations`, `/daftar`, `/daftar/query`: all rights and refused writes in three languages; only reading, no right, empty, module off, period ended, phone, dark in fa: 13 of 13 each. Buttons pressed, typed, sent.
+- `/languages`, `/usage`, `/end-users`, `/sales`, `/colleagues`, `/appointments/settings`: my earlier trials, and now phone and dark: the same.
+- **The changed expectations:** they name the eleven and no other; a twelfth would be red. In the browser's list four are named, for only those four stand in it. One test of the members now waits for the search field, for the page comes a moment later. Right (M). I did not run its whole dashboard.
+
+### The eight in `dev`: finished
+
+| Page | |
+|---|---|
+| `/daftar/t/[table]` | **the same**, everywhere |
+| `/shop/categories` | **not:** "۲ ویژگی" becomes "۲", "بدون ویژگی" becomes "۰": to the founder, or the counting words first |
+| `/shop/delivery` | in fa the same; in en and pt "Price" becomes "Cost" ("Preço", "Custo"), in pt "Desativado" becomes "Desligado": put the two words right, then the same |
+| `/shop/requests` | the same |
+| `/shop/categories/[id]`, `/shop/delivery/[id]`, `/shop/products/[id]`, `/shop/requests/[id]` | the same |
+
+**One thing on all seven of the shop** (the "same" above leaves it out): when the server refuses the reading, "Something went wrong. You are not allowed to do this" becomes "No access. This page is only for people who have permission"; and a record that is missing or fails has a way back to the list. Clearer, but other words: the founder says once whether that is "the same".
+
+Only reading, period ended, phone and dark were tried now, in fa: nothing new.
+
+### `page-of-its-own`: yes
+
+Only the query changes: a question that is open, words half typed in a record and in the settings stay, and the page asks nothing again; the visit reports keep their frame and their days from tab to tab (run). Another record or table begins anew. A Daftar table loses its search when the query changes, by its own effect (M), not by this key.
+
+### `row-booking-block`: yes, by reading alone
+
+The steps, links and form are the same in the template, and the read says nothing of a person booked (M). Its 1,980 answers are r1's, not mine. **One thing to try by hand (J):** the page is kept by nobody now, so a visitor who goes Back from the code page may find the name and number they typed gone. Worth one look on a phone.
+
 ## 2026-12-31 · The eight pages in dev, off and on: one is the same, seven differ in small things. Stopped here for the night
 
 About: `dev` `7d869ee3d`, the eight switched-off pages; `claude/page-of-its-own` `aed445366`, begun · for 5, cell-design, modular, 13. In a browser, made-up shop data with the shop's own schemas.
