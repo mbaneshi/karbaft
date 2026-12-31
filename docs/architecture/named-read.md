@@ -62,6 +62,11 @@ show nothing. No such build exists. Blocks, sources and sitemaps begin a read th
 unchanged, `channels:read`. `channels` does not `read` the crm in its manifest, so while the crm is off by hand a conversation shows no name.
 Before, it still did. `channels` keeps its dependency on the crm's code, because it also sends through it.
 
+**Open, for session 5** (the founder, 31 December: "ask 5"): with the crm off by hand, may a conversation go without the contact's name?
+
+- (a) Yes, as the code is now: off is `None` for who has no `reads`. Recommended by the maker.
+- (b) No, show it as before: `reads = ["crm"]` in the manifest of `channels`. Then `channels` also closes while the crm is locked.
+
 ## The next users (a list, nothing begun)
 
 1. `proactive` asks `leads` for the unanswered requests, once it is a module or gets its `Db` from the builder: only a module can ask.
