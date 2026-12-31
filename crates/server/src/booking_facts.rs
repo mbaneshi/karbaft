@@ -41,6 +41,14 @@ pub struct BookingNames {
 mod with {
     use super::*;
 
+    /// A read of the booking module's own records.
+    async fn own(
+        modules: &ModuleRegistry,
+        pool: &SqlitePool,
+    ) -> Result<karb_core::module_db::Read, CommandError> {
+        modules.read(karb_module_appointments::ID, pool).await
+    }
+
     pub async fn hours_as_seeded(pool: &SqlitePool) -> sqlx::Result<HoursState> {
         let mut conn = pool.acquire().await?;
         karb_module_appointments::hours_as_seeded(&mut conn).await
@@ -54,7 +62,7 @@ mod with {
         pool: &SqlitePool,
         day: &str,
     ) -> Result<i64, CommandError> {
-        let mut read = modules.read("appointments", pool).await?;
+        let mut read = own(modules, pool).await?;
         karb_module_appointments::unconfirmed_bookings(&mut read.records(), day).await
     }
 
@@ -63,7 +71,7 @@ mod with {
         pool: &SqlitePool,
         id: Option<&str>,
     ) -> Result<Option<BookingContact>, CommandError> {
-        let mut read = modules.read("appointments", pool).await?;
+        let mut read = own(modules, pool).await?;
         karb_module_appointments::booking_contact(&mut read.records(), id).await
     }
 
@@ -72,7 +80,7 @@ mod with {
         pool: &SqlitePool,
         id: &str,
     ) -> Result<Option<Value>, CommandError> {
-        let mut read = modules.read("appointments", pool).await?;
+        let mut read = own(modules, pool).await?;
         karb_module_appointments::booking_data(&mut read.records(), id).await
     }
 
@@ -81,7 +89,7 @@ mod with {
         pool: &SqlitePool,
         day: &str,
     ) -> Result<Vec<PendingBooking>, CommandError> {
-        let mut read = modules.read("appointments", pool).await?;
+        let mut read = own(modules, pool).await?;
         karb_module_appointments::pending_approvals(&mut read.records(), day).await
     }
 
@@ -89,7 +97,7 @@ mod with {
         modules: &ModuleRegistry,
         pool: &SqlitePool,
     ) -> Result<Vec<HoursRow>, CommandError> {
-        let mut read = modules.read("appointments", pool).await?;
+        let mut read = own(modules, pool).await?;
         karb_module_appointments::provider_hours(&mut read.records()).await
     }
 
@@ -97,7 +105,7 @@ mod with {
         modules: &ModuleRegistry,
         pool: &SqlitePool,
     ) -> Result<bool, CommandError> {
-        let mut read = modules.read("appointments", pool).await?;
+        let mut read = own(modules, pool).await?;
         karb_module_appointments::has_any_hours(&mut read.records()).await
     }
 
@@ -110,28 +118,17 @@ mod with {
         location: Option<&str>,
         provider: &str,
     ) -> Result<BookingNames, CommandError> {
-        let mut read = modules.read("appointments", pool).await?;
-        let karb_module_appointments::BookingNames {
-            service,
-            timezone,
-            place,
-            address,
-            provider,
-            provider_title,
-        } = karb_module_appointments::booking_names(
-            &mut read.records(),
-            service,
-            location,
-            provider,
-        )
-        .await?;
+        let mut read = own(modules, pool).await?;
+        let mut records = read.records();
+        let n = karb_module_appointments::booking_names(&mut records, service, location, provider)
+            .await?;
         Ok(BookingNames {
-            service,
-            timezone,
-            place,
-            address,
-            provider,
-            provider_title,
+            service: n.service,
+            timezone: n.timezone,
+            place: n.place,
+            address: n.address,
+            provider: n.provider,
+            provider_title: n.provider_title,
         })
     }
 }
