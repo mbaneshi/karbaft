@@ -14,7 +14,7 @@ The founder chose (a) for the block styles `span`, `span_rows` and `stay`: the n
 
 ## `span`, `span_rows`, `stay`: read, not written
 
-The one switch is `WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`. It is off.
+The one switch is `WRITES_PLACE_KEYS` in `crates/tree/src/stored_shapes.rs`. It is off.
 
 Saving again: a page or a saved piece keeps each key it already holds, on the same block id with the same value, and may remove it. Adding one, changing its value, or putting it on a block with another id is refused with `style.not_yet`. A new version of a saved piece may carry what earlier versions of that piece hold.
 

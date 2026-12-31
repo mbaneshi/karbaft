@@ -9,9 +9,7 @@
 
 pub mod agent;
 pub mod ai_usage;
-pub mod analytics;
 pub mod auth;
-pub mod bazdid;
 pub mod bot;
 pub mod brief;
 pub mod changesets;
@@ -23,17 +21,13 @@ pub mod end_users;
 pub mod entities;
 pub mod fleet;
 pub mod inbound;
-pub mod inbox;
 #[cfg(feature = "mcp")]
 pub mod keyed;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod modules;
 pub mod onboarding;
-pub mod outbox;
 pub mod overview;
-#[cfg(feature = "mcp")]
-pub mod partial;
 pub mod plans;
 pub mod settings;
 pub mod site;
@@ -61,7 +55,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     entities::routes,
     crate::pay::api_routes,
     wallet::routes,
-    outbox::routes,
     site::routes,
     visits::routes,
     daftar::routes,
@@ -78,7 +71,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     onboarding::routes,
     fleet::routes,
     translations::routes,
-    inbox::routes,
     inbound::routes,
     views::routes,
     colleagues::routes,

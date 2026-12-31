@@ -166,3 +166,35 @@ async fn name_address_sample_and_ready_languages() {
     }
     assert_eq!(site(&pool).await.languages, [Lang::En]);
 }
+
+/// A base language nobody knows, or translations that cannot be read: the site
+/// has no second language then, and the other facts are still told.
+#[tokio::test]
+async fn what_cannot_be_read_of_the_languages_leaves_none() {
+    let (pool, _dir) = fresh().await;
+    written(&pool, "languages", r#"{"base":"fa","enabled":["en"]}"#).await;
+    written(&pool, "currency", r#"{"code":"EUR"}"#).await;
+    sqlx::query(
+        r#"INSERT INTO site_page (id, version, data, search_key, created_at, updated_at)
+           VALUES ('h1', 1, '{"slug":"home","published":true}', '', '', '')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (target_type, id) in [("page", "h1"), ("settings", "site"), ("settings", "chrome")] {
+        publish(&pool, target_type, id, "en", true).await;
+    }
+    assert_eq!(site(&pool).await.languages, [Lang::En]);
+
+    written(&pool, "languages", r#"{"base":"xx","enabled":["en"]}"#).await;
+    let s = site(&pool).await;
+    assert_eq!((s.lang, s.languages), (Lang::Fa, vec![]));
+
+    written(&pool, "languages", r#"{"base":"fa","enabled":["en"]}"#).await;
+    sqlx::query("ALTER TABLE translation RENAME TO gone")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let s = site(&pool).await;
+    assert_eq!((s.currency, s.languages), (Currency::EUR, vec![]));
+}

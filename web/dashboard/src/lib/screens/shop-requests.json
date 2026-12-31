@@ -1,0 +1,39 @@
+{
+  "shape": 1,
+  "screen": "shop-requests",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": { "title": "text:SHOP.requests", "description": "text:why" }
+      },
+      {
+        "id": "rows",
+        "type": "data-table",
+        "props": {
+          "label": "text:SHOP.requests",
+          "pageSize": 25,
+          "tools": false,
+          "columns": ["name", "product", "message", "status", "updated_at"],
+          "emptyTitle": "text:SHOP.requestsEmptyTitle",
+          "emptyText": "text:SHOP.requestsEmptyText",
+          "emptyIcon": "envelope",
+          "offText": "text:SHOP.off"
+        },
+        "bind": { "from": "entities.list", "where": { "type": "shop_request" } },
+        "children": [
+          {
+            "id": "open",
+            "type": "view-action",
+            "props": { "label": "text:open", "href": "/shop/requests/{{item.id}}", "icon": "pencil" }
+          }
+        ]
+      }
+    ]
+  }
+}

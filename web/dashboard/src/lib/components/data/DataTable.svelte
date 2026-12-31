@@ -19,7 +19,8 @@
 		parseFilterValue,
 		type Loader,
 		type TableColumn,
-		type TableQuery
+		type TableQuery,
+		startsWith
 	} from './table';
 
 	/**
@@ -42,7 +43,7 @@
 		columns,
 		load,
 		pageSize = 50,
-		visible = $bindable(columns.filter((c) => c.mask !== 'hidden').map((c) => c.key)),
+		visible = $bindable(startsWith(columns)),
 		sort = $bindable(undefined),
 		desc = $bindable(false),
 		filters = $bindable([]),
@@ -50,8 +51,12 @@
 		selected = $bindable([]),
 		reveal,
 		empty,
+		emptyTitle,
+		emptyText,
+		emptyIcon = 'table',
 		tools = true,
 		reload = 0,
+		asked = '',
 		rowAction,
 		rowActionLabel = '',
 		onrowopen
@@ -73,10 +78,16 @@
 		reveal?: Snippet<[{ row: Row; column: TableColumn }]>;
 		/** Shown instead of the default empty state when there are no rows and no filters. */
 		empty?: Snippet;
+		/** The empty list's own words, where no snippet is given. */
+		emptyTitle?: string;
+		emptyText?: string;
+		emptyIcon?: string;
 		/** The filter and column controls; off when the loader cannot filter (e.g. the entity list API). */
 		tools?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
+		/** What the loader is asked besides: a new one starts again at page one. */
+		asked?: string;
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
@@ -94,7 +105,7 @@
 	let seq = 0;
 
 	const shown = $derived(columns.filter((c) => visible.includes(c.key)));
-	const queryKey = $derived(JSON.stringify([sort, desc, filters, visible]));
+	const queryKey = $derived(JSON.stringify([sort, desc, filters, visible, asked]));
 
 	/**
 	 * Keyset paging state, tied to the query it belongs to: `afters[p]` is the
@@ -187,7 +198,7 @@
 	let fDay = $state<string | null>(null);
 	let fBool = $state('true');
 	let fError = $state('');
-	const filterable = $derived(columns.filter((c) => opsFor(c).length > 0));
+	const filterable = $derived(columns.filter((c) => c.filterable !== false && opsFor(c).length > 0));
 	const fCol = $derived(columns.find((c) => c.key === fColumn));
 	const fOps = $derived(fCol ? opsFor(fCol) : []);
 	function pickColumn(key: string) {
@@ -343,9 +354,11 @@
 			{#if filters.length}
 				<Button variant="quiet" onclick={() => (filters = [])}>{KIT_DATA.clearFilters}</Button>
 			{/if}
-			<Button icon="plus" aria-expanded={editing} aria-controls="{uid}-filter" onclick={() => (editing ? (editing = false) : openEditor())}
-				>{KIT_DATA.addFilter}</Button
-			>
+			{#if filterable.length}
+				<Button icon="plus" aria-expanded={editing} aria-controls="{uid}-filter" onclick={() => (editing ? (editing = false) : openEditor())}
+					>{KIT_DATA.addFilter}</Button
+				>
+			{/if}
 			<Button icon="table" aria-expanded={picking} aria-controls="{uid}-cols" onclick={() => (picking = !picking)}>{KIT_DATA.columns}</Button>
 		</div>
 	</div>
@@ -417,6 +430,8 @@
 		<ErrorPanel title={KIT_DATA.loadFailed} message={failure} onretry={retry} />
 	{:else if status === 'ready' && rows.length === 0 && empty && !filters.length}
 		{@render empty()}
+	{:else if status === 'ready' && rows.length === 0 && emptyTitle && !filters.length}
+		<EmptyState title={emptyTitle} text={emptyText} icon={emptyIcon} />
 	{:else if status === 'ready' && rows.length === 0}
 		<EmptyState title={KIT_DATA.noRows} text={filters.length ? KIT_DATA.noRowsText : undefined} icon="table" />
 	{:else}

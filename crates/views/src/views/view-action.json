@@ -1,0 +1,89 @@
+{
+  "type": "view-action",
+  "label": "دکمه",
+  "hint": "",
+  "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "label",
+      "href",
+      "may",
+      "icon",
+      "look"
+    ],
+    "required": [
+      "label",
+      "href"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "label": {
+        "type": "string",
+        "x-label": "نوشته"
+      },
+      "href": {
+        "type": "string",
+        "x-label": "نشانی",
+        "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$"
+      },
+      "may": {
+        "type": "string",
+        "x-label": "دسترسی لازم",
+        "pattern": "^[a-z_]+:[a-z_]+$"
+      },
+      "icon": {
+        "type": "string",
+        "x-label": "نشانه",
+        "enum": [
+          "plus",
+          "pencil",
+          "chevron-end"
+        ],
+        "x-labels": [
+          "افزودن",
+          "ویرایش",
+          "باز کردن"
+        ]
+      },
+      "look": {
+        "type": "string",
+        "x-label": "شکل",
+        "enum": [
+          "button",
+          "link"
+        ],
+        "x-labels": [
+          "دکمه",
+          "پیوند"
+        ]
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "action",
+      "label": "دکمه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "new",
+      "label": "دکمهٔ تازه",
+      "node": {
+        "id": "new",
+        "type": "view-action",
+        "props": {
+          "label": "دستهٔ تازه",
+          "href": "/shop/categories/new",
+          "may": "shop_category:write",
+          "icon": "plus"
+        }
+      }
+    }
+  ]
+}
