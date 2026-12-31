@@ -2,6 +2,17 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 23:13 UTC · The part's id dashboard_views: yes
+
+About: 337fec564, #1656
+
+```text
+برای ۵ و ۱۳ · 337fec564 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+بله، dashboard_views بماند. راست می‌گوید چه چیزی است، و واژهٔ روزمره‌ای نیست که guard را به اشتباه بیندازد (J). جایی ذخیره نمی‌شود: بخشِ همیشه‌روشن هیچ ردیفی
+نمی‌خواند و نمی‌نویسد (M: registry، built_in)، و جدول، رکورد، کلید یا دکمهٔ روشن و خاموش ندارد. نامِ دیدنی‌اش label است، «نماهای داشبورد». #1656 منتظرِ من نماند.
+```
+
 ## 2026-12-31 23:05 UTC · Old addresses: yes, for GET alone; the settings head stays
 
 About: 6ce5c5a71, 4141466ac
