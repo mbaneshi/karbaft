@@ -22,7 +22,7 @@
 mod code_only;
 
 use code_only::code_only as lex;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 // --- the numbers ---------------------------------------------------------
@@ -60,6 +60,21 @@ const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 188;
 /// stand in `src/store/` only, and are left out of the number above because
 /// they were never in it. `docs/architecture/files-writes.md` names each.
 const FILES_WRITES_IN_STORE: usize = 16;
+const FILES_TABLES: [&str; 4] = [
+    "storage_object",
+    "storage_quota",
+    "storage_share",
+    "storage_variant",
+];
+/// Who else asks those tables, lines by file; all of them only read. The
+/// kernel's own stays: the sweep of empty accounts must know who has files.
+/// The server's three become functions of `karb-files` with its addresses.
+const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
+    ("crates/core/src/end_user.rs", 1),
+    ("crates/server/src/api/storage.rs", 1),
+    ("crates/server/src/end_users.rs", 1),
+    ("crates/server/src/storage.rs", 1),
+];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
@@ -1014,7 +1029,7 @@ fn the_files_service_writes_its_own_tables_from_one_folder() {
                 unexplained.push(item.to_owned());
             }
             for name in written_or_read(&lex(item, true)) {
-                assert!(name.starts_with("storage_"), "not its own table: {name}");
+                assert!(FILES_TABLES.contains(&name), "not its own table: {name}");
             }
         }
     }
@@ -1025,6 +1040,29 @@ fn the_files_service_writes_its_own_tables_from_one_folder() {
         FILES_WRITES_IN_STORE,
         "a new write goes through the kernel: a record, or a side table",
     );
+}
+
+#[test]
+fn who_else_asks_the_files_tables_is_listed() {
+    let mut found = BTreeMap::new();
+    let kernel = root().join("crates/core");
+    let service = root().join("crates/files");
+    let others = crates_outside_the_kernel();
+    for dir in others.iter().chain([&kernel]).filter(|d| **d != service) {
+        for file in src_files(dir) {
+            let code = lex(&read(&file), true);
+            let asks = |l: &str| written_or_read(l).iter().any(|n| FILES_TABLES.contains(n));
+            let n = lines_with(&code, asks);
+            if n > 0 {
+                let writing = lines_with(&code, |l| asks(l) && writes(l));
+                assert_eq!(writing, 0, "{} writes a files table", file.display());
+                let name = file.strip_prefix(root()).unwrap_or(&file);
+                found.insert(name.to_string_lossy().into_owned(), n);
+            }
+        }
+    }
+    let listed = ASKS_THE_FILES_TABLES.map(|(file, n)| (file.to_owned(), n));
+    assert_eq!(found, BTreeMap::from(listed), "ask karb-files instead");
 }
 
 /// The names after FROM, INTO, UPDATE and JOIN; `SET` after a conflict is none.
