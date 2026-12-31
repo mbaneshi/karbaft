@@ -42,3 +42,21 @@ caller that goes away, two calls at once, a restart, no money):
 
 The old side of the limit runs used a copy of the old server's alert sink, made
 for the test. The scenario tests are not committed.
+
+## Again on the whole batch: dev against train/2
+
+**Holds.** Old `dev` `87636e632` (before batch 2), new `train/2` `55924c08f`.
+The same scenarios; each side its own checkout and target, the files touched
+before the build.
+
+| Program | old | new |
+|---|---|---|
+| chat scenarios | `a9eeccb6f4a336e11ca1ae4d97e97bb49d065f6d8e850a40731be36579716a8a` | `3b912b6c41c21e33ecbf035018afecfd350ae03453ac06d7d114cbc7f45fac9b` |
+| limit runs | `d196a9ac0656144211b46d00552de3e3af14f955ae21049dd1b8f2497bc8a3e9` | `81ea18e8c88af8f3fa86204b4cc9740b523acfc11d9721a751cd9d3657594e18` |
+
+The four limits are reached and answer the same. Engine switched on: no line
+differs. Switched off: two lines, the same `seq` number as above. No token
+limit was tried: the budget settings have none.
+
+Planted fault on the new side (an alert allowed to go twice, program
+`d331fbe3f12b99dd01a44fe28e14ca9fec7fed9cfbf67778b5ff926a17527a1b`): it shows.
