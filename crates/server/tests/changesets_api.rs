@@ -303,7 +303,7 @@ async fn a_page_change_previews_the_moved_block() {
     assert_eq!(headers["x-robots-tag"], "noindex");
 }
 
-/// A page that says a key twice is one nobody can read: a change of one piece
+/// A page that says two things of one key is one nobody can read: a change of one piece
 /// would write over the whole of it, so all three refuse and it stays as it
 /// was. A person writes the whole page anew.
 #[tokio::test]
@@ -343,11 +343,8 @@ async fn a_change_of_one_piece_never_writes_over_a_page_nobody_can_read() {
     ] {
         let uri = format!("/v1/commands/{command}");
         let (status, _, body) = call(&t.app, "POST", &uri, Some(&t.admin), Some(input)).await;
-        assert_eq!(
-            status,
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "{command} {body}"
-        );
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{command} {body}");
+        assert!(body.contains("record.two_values"), "{command} {body}");
         assert_eq!(stored().await, twice, "{command}");
     }
     let whole: Value = serde_json::from_str(&sound).unwrap();

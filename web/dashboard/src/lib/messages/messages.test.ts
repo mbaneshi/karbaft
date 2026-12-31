@@ -81,6 +81,14 @@ describe('fieldMessage', () => {
 	});
 });
 
+describe('a record with two values for one field', () => {
+	it('says on any screen what to do, not that something is wrong with the input', () => {
+		const p = new Problem({ status: 422, title: '', detail: '', code: 'validation.failed', error_codes: { '': 'record.two_values' } });
+		expect(problemMessage(p)).toBe(fieldMessage('record.two_values'));
+		expect(problemMessage(p)).toContain('فرمِ خودِ پرونده');
+	});
+});
+
 describe('the one table of visitor field messages', () => {
 	it('the visitor codes come from the shared table', () => {
 		expect(fieldMessage('phone')).toBe(codes.phone.fa);
