@@ -1953,6 +1953,7 @@ dependencies = [
  "karb-files",
  "karb-module-blocks",
  "karb-theme",
+ "karb-words",
  "schemars",
  "serde",
  "serde_json",
@@ -1963,6 +1964,7 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+ "url",
 ]
 
 [[package]]

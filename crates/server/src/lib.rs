@@ -7,7 +7,7 @@ pub mod app_mounts;
 pub mod booking;
 pub mod booking_facts;
 pub mod brand;
-pub mod brief;
+pub use karb_engine::brief;
 pub mod colleagues;
 pub mod contract;
 use karb_words::dates;
