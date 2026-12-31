@@ -86,7 +86,9 @@ impl crate::module::ModuleRegistry {
 impl<'a> crate::record_hook::RecordHook<'a> {
     /// The record as it was before this update, in today's shape of the type;
     /// `None` on a create and on a delete. Without it, "only this work changes
-    /// this field" needs a copy of the field somewhere else.
+    /// this field" needs a copy of the field somewhere else. A row the type
+    /// itself cannot read comes as it is stored, so a rule takes a missing
+    /// field and its default as the same.
     pub fn before(&self) -> Option<&'a Value> {
         self.before
     }
