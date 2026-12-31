@@ -247,7 +247,7 @@ pub(super) async fn base_ctx_of(
             language::localize(&pl.prefix, href)
         }
     });
-    let bar = crate::phone_ui::bar(&phone, book, state.renderer.host, pl.lang);
+    let bar = karb_public::phone_bar::bar(&phone, book, state.renderer.host, pl.lang);
     let site = context! {
         bar => bar,
         fold => phone.fold_menu,
@@ -407,4 +407,23 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
     Ok(Page::lenient(&v))
+}
+
+#[cfg(test)]
+mod tests {
+    use karb_core::sdk::Lang;
+    use karb_public::{Phone, phone_bar::bar};
+
+    #[test]
+    fn a_second_language_gets_its_own_booking_address_and_words() {
+        let phone = Phone {
+            action_bar: true,
+            bar_book_href: Some("/nobat".into()),
+            ..Default::default()
+        };
+        let book = crate::language::localize("/en", "/nobat");
+        let bar = bar(&phone, Some(book), crate::render::HOST, Lang::En);
+        assert_eq!(bar.get_attr("book").unwrap().as_str(), Some("/en/nobat"));
+        assert_eq!(bar.get_attr("book_label").unwrap().as_str(), Some("Book"));
+    }
 }

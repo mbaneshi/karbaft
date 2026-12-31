@@ -10,6 +10,7 @@ mod head;
 mod hidden;
 mod look;
 mod page_head;
+pub mod phone_bar;
 pub mod render;
 mod robots;
 mod rss;
