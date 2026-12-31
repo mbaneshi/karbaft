@@ -60,6 +60,7 @@ karb-theme = { path = "../theme" }
 karb-core = { path = "../core" }
 karb-words = { path = "../words" }
 karb-daftar = { path = "../daftar" }
+karb-notices = { path = "../notices" }
 karb-docs = { path = "../docs" }
 karb-engine = { path = "../engine" }
 karb-fleet-net = { path = "../fleet-net" }

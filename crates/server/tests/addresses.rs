@@ -149,10 +149,16 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Visitor(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Anyone => None,
+            Who::Person(_) | Who::Staff | Who::Anyone => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
+    // Open to any person signed in, with no right asked.
+    let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
+    assert_eq!(
+        staff.map(|(_, a)| a.path).collect::<Vec<_>>(),
+        ["/v1/inbox"]
+    );
     // Anyone's addresses are the pages, which `h0_safety` lists one by one.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
     assert!(anyone.clone().all(|(_, a)| a.page.is_some()));

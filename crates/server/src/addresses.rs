@@ -9,6 +9,7 @@ use crate::public::{base_ctx, not_found, server_error};
 use axum::{
     Json, Router,
     body::Body,
+    extract::Query,
     extract::{FromRequestParts, RawPathParams, Request, State},
     http::{HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{from_fn, map_response},
@@ -19,6 +20,7 @@ use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
 use karb_core::{auth::Actor, command::CommandError, policy::Decision};
 use minijinja::{Value, context};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::RwLock;
@@ -148,7 +150,7 @@ async fn caller(
     parts: &mut Parts,
 ) -> Result<(Actor, RawPathParams), Response> {
     let person = match who {
-        Who::Person(_) => {
+        Who::Person(_) | Who::Staff => {
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
@@ -177,7 +179,8 @@ async fn caller(
         (Who::Visitor(right), _) => Ok((Actor::visitor(vec![right.to_owned()]), params)),
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
-        (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
+        (Who::Staff, Some(user)) => Ok((user, params)),
+        (Who::Person(_) | Who::Staff, None) => Err(Problem::unauthorized().into_response()),
     }
 }
 
@@ -195,6 +198,9 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
+    let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
+    request.query = query.map(|q| q.0).unwrap_or_default();
+    request.holds_inbox(state.inbox.clone());
     // Only now: who may not call has no body read.
     match received(at.takes, &parts, body).await {
         Ok(body) => request.receive(body),
@@ -236,7 +242,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
                     StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
                     _ => (code, Json(body)).into_response(),
                 };
-                if matches!(at.who, Who::Person(_)) {
+                if matches!(at.who, Who::Person(_) | Who::Staff) {
                     let none = HeaderValue::from_static("no-store");
                     res.headers_mut().insert(header::CACHE_CONTROL, none);
                 }
