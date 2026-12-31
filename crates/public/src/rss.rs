@@ -4,7 +4,7 @@ use crate::address_of;
 use crate::hidden::{hidden, marked};
 use crate::xml::escape;
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Utc};
-use karb_core::sdk::{Address, Answer, Refuse, Request, Who, async_trait, json};
+use karb_core::sdk::{Address, Answer, CommandError, Refuse, Request, Who, async_trait, json};
 use std::fmt::Write;
 
 /// How long a reader keeps the feed, in seconds.
@@ -29,11 +29,11 @@ impl Address for Rss {
         if site.sample {
             return Err(Refuse::NotFound);
         }
-        let (today, tomorrow) = day_bounds(req.now(), site.zone);
+        let (today, tomorrow) = day_bounds(req.now(), site.zone().map_err(CommandError::from)?);
         // Room for every hidden post, so the feed still fills up.
         let limit = RSS_ITEMS as i64 + marked(&mut read).await?;
         let narrow = json!({"today": today, "tomorrow": tomorrow, "limit": limit});
-        let rows = read.ask("site.posts", narrow).await?.unwrap_or_default();
+        let rows = read.ask("site.feed", narrow).await?.unwrap_or_default();
         let text = |v: &karb_core::sdk::Value| v.as_str().map(str::to_owned);
         let rows = rows["posts"].as_array().into_iter().flatten();
         let mut posts: Vec<FeedItem> = rows

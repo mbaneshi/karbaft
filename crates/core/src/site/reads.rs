@@ -35,7 +35,7 @@ pub(super) fn register(m: &mut ModuleBuilder) {
             .load(|read, _| Box::pin(addresses(read))),
     );
     m.named_read(
-        NamedRead::new("site.posts")
+        NamedRead::new("site.feed")
             .rows("posts")
             .gives(&["slug", "title", "published_at", "first_line"])
             .narrow_by(&["today", "tomorrow", "limit"])

@@ -20,6 +20,16 @@ Together about 23 lines in core. For F2: is "no `nosniff` for anyone" right? The
 
 `begin_write_in` and `came_from` are public names of the kernel, so they only keep the crate from being a clean one. `counted_as` **does** stop it: it stands in the server (`addresses.rs:258`), which no crate can call, so first one small change: the server gives the path it has already cleaned, by value (`analytics.rs:203`). The other direction, `addresses.rs:251` calling `is_language`, may stay.
 
+## Joined on train/2
+
+On `206476e48` (batches 1 and 2), for batch 3. In `addresses.rs` `serve` has train/2's form with a body and this branch's files, texts and kept texts; `site_facts.rs` is resolved as `claude/settings-and-facts` resolved it. The feed's read is `site.feed` (F: `site.posts` is a source of blocks). After this join nobody but engine-spec touches `core/site` until the tree has moved.
+
+Run on the joined tree: `public_same_bytes` 6, `addresses` 22, `site_public_facts`, `seo_head`, `rss_feed`, `feed_addresses`, `public_site`, `language_public`, `sample_site`, `module_pages`, `command_list`, `boundary_ratchet`, `kernel_invariants`, `entitlement`, `api_contract`, `views`, `proof_sources`, `binding_snapshots`, `catalogue_snapshots`, `bazdid`, `daftar`, the server's unit tests; every test file of the kernel; those of `karb-modules`, the system map with them (current, unchanged); `boundary-check`; clippy.
+
+**Red, and not from this join:** `role_reads`, two tests: the route `/reads/{name}` of train/2 has no row there. Neither the route nor the test is touched here.
+
+**Still open:** what the head costs at each visit, with `seo` off and on, old and new (G's number 3).
+
 ## Done
 
 | Step | State |
@@ -31,7 +41,7 @@ Together about 23 lines in core. For F2: is "no `nosniff` for anyone" right? The
 
 **"Search engines" in `LEAVES.md`: 397 -> 0 lines, 0 doors, 0 calls. The row is done.**
 
-**How the data comes.** `site.addresses` and `site.posts`: the server's queries, word for word, now in `core/site/reads.rs`. `seo.hidden` takes the paths, one a line, and gives back the hidden ones as they were written; the comparison stays in `seo` alone, so the third copy of the path helper is not needed. `kernel.sitemap`: what the modules list.
+**How the data comes.** `site.addresses` and `site.feed`: the server's queries, word for word, now in `core/site/reads.rs`. `seo.hidden` takes the paths, one a line, and gives back the hidden ones as they were written; the comparison stays in `seo` alone, so the third copy of the path helper is not needed. `kernel.sitemap`: what the modules list.
 
 **For modular:** `core/kernel_reads.rs` is the home of the kernel's own named reads: a closed list `NAMES` and one `match`. The next one is a name and an arm there. A manifest that asks a `kernel.` name which is not in the list stops the start.
 

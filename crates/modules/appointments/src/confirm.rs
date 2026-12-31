@@ -122,7 +122,7 @@ pub(crate) async fn finalize(
     } else {
         to_jalali(day.year(), day.month(), day.day()).0
     };
-    let tracking_code = unused_tracking_code(tx.conn(), year).await?;
+    let tracking_code = unused_tracking_code(&mut tx.records(), year).await?;
 
     let cancel_url = match cancel {
         CancelLink::New(base) if eff.self_cancel => {
