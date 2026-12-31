@@ -12,6 +12,7 @@ use crate::public::{base_ctx, not_found, server_error};
 use axum::{
     Json, Router,
     body::Body,
+    extract::Query,
     extract::{FromRequestParts, RawPathParams, Request, State},
     http::{HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{from_fn, map_response},
@@ -19,9 +20,16 @@ use axum::{
     routing::{MethodFilter, on},
 };
 use karb_core::address::{Answer, Declared, Refuse, Takes, Who, text_type};
-use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
+use karb_core::{
+    auth::Actor,
+    command::{CommandError, FieldErrors},
+    end_user,
+    policy::Decision,
+    storage::content,
+};
 use minijinja::{Value, context};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::RwLock;
@@ -187,7 +195,7 @@ async fn caller(
 ) -> Result<(Actor, RawPathParams), Response> {
     let mut member = None;
     let person = match who {
-        Who::Person(_) => {
+        Who::Person(_) | Who::Staff => {
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
@@ -229,13 +237,14 @@ async fn caller(
         }
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
-        (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
+        (Who::Staff, Some(user)) => Ok((user, params)),
+        (Who::Person(_) | Who::Staff, None) => Err(Problem::unauthorized().into_response()),
     }
 }
 
 /// A person's data is never kept by anyone on the way.
 fn kept_by_nobody(at: &Declared, mut res: Response) -> Response {
-    if matches!(at.who, Who::Person(_) | Who::Member(_)) {
+    if matches!(at.who, Who::Person(_) | Who::Staff | Who::Member(_)) {
         let none = HeaderValue::from_static("no-store");
         res.headers_mut().insert(header::CACHE_CONTROL, none);
     }
@@ -282,6 +291,17 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
+    let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
+    // A query that cannot be read is refused: taken as none, "only these"
+    // would be answered with all.
+    request.query = match query {
+        Ok(Query(query)) => query,
+        Err(_) => {
+            let why = FieldErrors::root("invalid", "the query cannot be read".to_owned());
+            return Problem::from(CommandError::Invalid(why)).into_response();
+        }
+    };
+    request.holds_inbox(state.inbox.clone());
     // Only now: who may not call has no body read.
     match received(at.takes, &parts, body).await {
         Ok(body) => request.receive(body),
@@ -347,7 +367,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             res
         }
         Ok(Answer::Text { keep: Some(_), .. })
-            if matches!(at.who, Who::Person(_) | Who::Member(_)) =>
+            if matches!(at.who, Who::Person(_) | Who::Staff | Who::Member(_)) =>
         {
             server_error(&state, what, &"a person's text is kept by nobody")
         }

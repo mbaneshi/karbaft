@@ -1,5 +1,7 @@
+use crate::asked::Asked;
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::inbox_item::Waits;
 use crate::limits::{Limits, Refused, Used, opaque};
 use crate::module_db::{Hand, Read};
 use crate::public_page::PublicPage;
@@ -145,6 +147,7 @@ impl Declared {
             own: self.own.clone(),
             limits: self.limits.clone(),
             caller: String::new(),
+            inbox: None,
         }
     }
 }
@@ -173,6 +176,7 @@ pub struct Request {
     own: Hand,
     limits: Arc<Limits>,
     caller: String,
+    inbox: Option<Arc<dyn Waits>>,
     /// This site's forms note nothing (a public sample). Not filled for a
     /// public page: its view writes nothing and its send is closed on its
     /// own path.
@@ -184,6 +188,11 @@ impl Request {
     /// a module never stores it.
     pub fn caller(&self) -> &str {
         &self.caller
+    }
+
+    /// The server hands over the inbox, for [`Read::inbox`].
+    pub fn holds_inbox(&mut self, inbox: Arc<dyn Waits>) {
+        self.inbox = Some(inbox);
     }
 
     /// The server says where the call came from; only a hash of it is kept.
@@ -233,6 +242,7 @@ impl Request {
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.reads).await?;
         read.hand.clone_from(&self.own);
+        read.inbox.clone_from(&self.inbox);
         read.sees = crate::module_db::sees(&self.ctx);
         Ok(read)
     }
@@ -250,6 +260,12 @@ impl Request {
             return Err(CommandError::Forbidden { reason });
         }
         self.commands.run(&self.ctx, name, input).await
+    }
+}
+
+impl Asked for Request {
+    fn asked(&self) -> &Ctx {
+        &self.ctx
     }
 }
 
