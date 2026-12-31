@@ -154,16 +154,18 @@ async fn a_changeset_refuses_it() {
 
 #[tokio::test]
 async fn a_pack_refuses_it() {
-    let state = site().await.state;
+    // The whole site is kept: its folder holds the database.
+    let t = site().await;
+    let state = &t.state;
     let mut p = pack::by_name("professional").unwrap().unwrap();
     p.posts.clear();
     p.plans.clear();
     p.modules = None;
     p.pages = vec![serde_json::from_value(page(TAKEN)).unwrap()];
-    let e = pack::apply(&state, &p, &PackVars::default(), false)
+    let e = pack::apply(state, &p, &PackVars::default(), false)
         .await
         .unwrap_err();
     let e = format!("{e:#}");
     assert!(e.contains("/slug"), "{e}");
-    assert!(slugs(&state).await.is_empty());
+    assert!(slugs(state).await.is_empty());
 }

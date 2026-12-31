@@ -1206,5 +1206,11 @@
 	"نام خانه": "Nome do campo",
 	"عنوان ستون": "Cabeçalho da coluna",
 	"شکل": "Aspeto",
-	"نشان وضعیت": "Etiqueta de estado"
+	"نشان وضعیت": "Etiqueta de estado",
+	"آخرین استفاده": "Última utilização",
+	"ساخته‌شده": "Criada",
+	"منتشرنشده‌ها را می‌بیند": "Vê o que não está publicado",
+	"نوع‌ها": "Tipos",
+	"کارهای مجاز برنامه": "Chamadas que o programa pode fazer",
+	"کلیدهای من": "As minhas chaves"
 }

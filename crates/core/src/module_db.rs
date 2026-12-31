@@ -261,12 +261,24 @@ pub(crate) fn commanded(own: &Own, clock: &Arc<dyn Clock>, built: &[Box<dyn Eras
     own.2.get_or_init(|| (clock.clone(), names));
 }
 
+/// Who a read of one's own is for: from their session, never from what was
+/// sent.
+#[derive(Clone)]
+pub struct Me {
+    /// The person's id.
+    pub id: String,
+    pub now: chrono::DateTime<chrono::Utc>,
+}
+
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
     pub(crate) sees: Sees,
     pub(crate) hand: Hand,
     pub(crate) inbox: Option<Arc<dyn Waits>>,
+    /// Set for a read of one's own, and whether its load asked for it.
+    pub(crate) me: Option<Me>,
+    pub(crate) asked_me: bool,
 }
 
 impl Read {
@@ -279,7 +291,20 @@ impl Read {
             sees: Sees::default(),
             hand: Hand::default(),
             inbox: None,
+            me: None,
+            asked_me: false,
         })
+    }
+
+    /// Who reads their own, in the load of a `NamedRead::mine`: an error
+    /// anywhere else.
+    pub fn me(&mut self) -> Result<Me, CommandError> {
+        let Some(me) = self.me.clone() else {
+            let reason = "read.me() is for a read of one's own".to_owned();
+            return Err(CommandError::Forbidden { reason });
+        };
+        self.asked_me = true;
+        Ok(me)
     }
 
     /// Everything that waits for who asks (`Inbox::waiting`); only a read an
@@ -432,7 +457,7 @@ impl Tx {
                 inner.module
             )
         })?;
-        Ok(def.hook(&mut self.tx, ctx))
+        Ok(def.hook(&mut self.tx, ctx, &self.command))
     }
 
     /// The module's own records, as this transaction sees them.
@@ -486,6 +511,18 @@ impl Tx {
             .await?;
         self.count(t, added.into());
         Ok(added)
+    }
+
+    /// A new row in a table whose key the database counts; no number back.
+    /// Not an event.
+    pub async fn append(
+        &mut self,
+        t: &SideTable,
+        values: &[(&str, Value)],
+    ) -> Result<(), CommandError> {
+        t.append(&mut self.tx, &self.db.inner.own.1, values).await?;
+        self.count(t, 1);
+        Ok(())
     }
 
     /// Sets columns of a side row; `false` when there is none. Not an event.

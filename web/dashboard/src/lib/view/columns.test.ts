@@ -17,6 +17,10 @@ import * as mods from '$lib/api/modules';
 import { session } from '$lib/session.svelte';
 import { apiReads } from './apiReads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const toy = {
 	type: 'toy',

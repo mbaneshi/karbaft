@@ -37,9 +37,10 @@ async fn the_database_holds_the_same_tables_to_the_byte() {
     assert_eq!(got, TABLES, "{got:#?}");
 }
 
-const TABLES: [&str; 8] = [
+const TABLES: [&str; 9] = [
     "table leads_follow_up: CREATE TABLE leads_follow_up (\n        lead TEXT PRIMARY KEY,\n        asked_at TEXT NOT NULL,\n        sent_at TEXT\n    )",
     "table leads_lead: CREATE TABLE leads_lead (\n                id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL,\n                search_key TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,\n                created_by TEXT, updated_by TEXT)",
+    "index leads_lead_created_at: CREATE INDEX leads_lead_created_at ON leads_lead (created_at, id)",
     "trigger leads_lead_shape_delete_1: CREATE TRIGGER leads_lead_shape_delete_1 AFTER DELETE ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id); END",
     "trigger leads_lead_shape_insert_1: CREATE TRIGGER leads_lead_shape_insert_1 AFTER INSERT ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (NEW.id); END",
     "trigger leads_lead_shape_update_1: CREATE TRIGGER leads_lead_shape_update_1 AFTER UPDATE OF data, id ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id, NEW.id); END",

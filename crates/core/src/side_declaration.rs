@@ -89,6 +89,7 @@ pub struct SideTable {
     pub(crate) unique: Vec<&'static [&'static str]>,
     pub(crate) kept: Kept,
     pub(crate) unlogged: Option<&'static str>,
+    pub(crate) counted: bool,
 }
 
 impl SideTable {
@@ -101,6 +102,7 @@ impl SideTable {
             unique: Vec::new(),
             kept: Kept::With(""),
             unlogged: None,
+            counted: false,
         }
     }
 
@@ -112,6 +114,14 @@ impl SideTable {
     /// A column of the table's key; up to three.
     pub fn key(mut self, column: &'static str, kind: Column) -> SideTable {
         self.key.push((column, kind));
+        self
+    }
+
+    /// The whole key, a number the database counts: rows come by `append`
+    /// alone.
+    pub fn counted(mut self, column: &'static str) -> SideTable {
+        self.key.push((column, Column::Number));
+        self.counted = true;
         self
     }
 
