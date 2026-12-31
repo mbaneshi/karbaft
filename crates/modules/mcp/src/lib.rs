@@ -17,11 +17,13 @@ use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::sqlx::SqlitePool;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane,
-    Module, ModuleBuilder, Read, Secret, SideTable, SubscriptionDecl, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, FieldErrors, Find, JobDecl,
+    Lane, Module, ModuleBuilder, Read, Secret, SideTable, SubscriptionDecl, Value, anyhow,
+    async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[cfg(test)]
 mod tests;
@@ -55,11 +57,6 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
-CREATE TABLE IF NOT EXISTS mcp_api_grant (
-    key_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    PRIMARY KEY (key_id, name)
-);
 CREATE TABLE IF NOT EXISTS mcp_api_request (
     proposal_id TEXT PRIMARY KEY,
     key_id TEXT NOT NULL,
@@ -80,6 +77,14 @@ CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
 fn unpublished_table() -> SideTable {
     SideTable::new("mcp_key_unpublished")
         .key("key_id", Column::Id)
+        .kept_for_ever("a key is revoked, never deleted")
+}
+
+/// The commands a key for programs may call.
+fn grant_table() -> SideTable {
+    SideTable::new("mcp_api_grant")
+        .key("key_id", Column::Id)
+        .key("name", Column::Id)
         .kept_for_ever("a key is revoked, never deleted")
 }
 
@@ -123,11 +128,12 @@ pub struct KeyOwner {
     pub api: Vec<String>,
 }
 
-async fn grants(pool: &SqlitePool, key_id: &str) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT name FROM mcp_api_grant WHERE key_id = ? ORDER BY name")
-        .bind(key_id)
-        .fetch_all(pool)
-        .await
+/// The key's commands, by name.
+async fn grants(read: &mut Read, key_id: &str) -> Result<Vec<String>, CommandError> {
+    let of = Find::all().eq("key_id", key_id);
+    let rows = read.rows(&grant_table(), &of).await?;
+    let name = |row: &Value| row["name"].as_str().map(str::to_owned);
+    Ok(rows.iter().filter_map(name).collect())
 }
 
 /// The stored list of record types: `Ok(None)` when the key has no limit,
@@ -174,7 +180,7 @@ pub async fn resolve(
     // Asked for only now: the connection is not held beside the ones above.
     let mut read = read.await?;
     let unpublished = read.row(&unpublished_table(), &key_id).await?.is_some();
-    let api = grants(pool, &key_id).await?;
+    let api = grants(&mut read, &key_id).await?;
     Ok(Some(KeyOwner {
         api,
         key_id,
@@ -352,12 +358,8 @@ impl Command for CreateKey {
             tx.add_row(&unpublished_table(), &id, &[]).await?;
         }
         for name in api.iter().flatten() {
-            sqlx::query("INSERT INTO mcp_api_grant (key_id, name) VALUES (?, ?)")
-                .bind(&id)
-                .bind(name)
-                .execute(tx.conn())
-                .await
-                .map_err(other)?;
+            let name = [("name", json!(name))];
+            tx.add_row(&grant_table(), &id, &name).await?;
         }
         tx.audit(
             ctx,
@@ -429,33 +431,22 @@ impl Command for ListKeys {
         .fetch_all(read.conn())
         .await
         .map_err(other)?;
-        let granted: Vec<(String, String)> = sqlx::query_as(
-            "SELECT g.key_id, g.name FROM mcp_api_grant g JOIN mcp_key k ON k.id = g.key_id \
-             WHERE k.user_id = ? ORDER BY g.name",
-        )
-        .bind(&ctx.actor.sub)
-        .fetch_all(read.conn())
-        .await
-        .map_err(other)?;
-        let api_of = |id: &str| {
-            let names: Vec<String> = granted
-                .iter()
-                .filter(|(k, _)| k == id)
-                .map(|(_, n)| n.clone())
-                .collect();
-            (!names.is_empty()).then_some(names)
-        };
         let mut unpublished = Vec::new();
+        let mut api_of = HashMap::new();
         for row in &rows {
             if read.row(&unpublished_table(), &row.0).await?.is_some() {
                 unpublished.push(row.0.clone());
+            }
+            let names = grants(&mut read, &row.0).await?;
+            if !names.is_empty() {
+                api_of.insert(row.0.clone(), names);
             }
         }
         let keys = rows
             .into_iter()
             .map(
                 |(id, label, created_at, expires_at, last_used_at, types)| KeyInfo {
-                    api: api_of(&id),
+                    api: api_of.remove(&id),
                     unpublished: unpublished.contains(&id),
                     id,
                     label,
@@ -651,6 +642,7 @@ impl Module for Mcp {
     fn register(&self, m: &mut ModuleBuilder) {
         m.setup(SETUP);
         m.setup(unpublished_table());
+        m.setup(grant_table());
         m.command_with(|db| CreateKey { db });
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });
