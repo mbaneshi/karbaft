@@ -28,6 +28,20 @@ Run on the joined tree: `public_same_bytes` 6, `addresses` 22, `site_public_fact
 
 **Then on train/3 (`517e2ecf4`):** the lists of both sides held; `fleet-net`, `media` and `views` stand among the crates with a place of their own (none holds a query). `public_same_bytes` 6, `addresses` 22, `site_public_facts`, `seo_head`, `rss_feed`, `feed_addresses`, `sample_site`, `module_pages`, `command_list`, `boundary_ratchet`, `boundary-check`, clippy and `scripts/join-current` are green, but for one line of the last: the dashboard's names were not checked, its packages are not installed here. This branch touches no file of the dashboard. `role_reads`, red on the first join by train/2's own route, is green.
 
+**The same against `dev`, for batch 3** (`scripts/by-use` of `5a1ae5a6d`; a checkout and a target for each; no dashboard; the dev profile with optimisation 3 and without its checks, both alike). Old `c014ad5f6`, sha256 `fdf0b060cc5b…`; new `9000bce6c`, sha256 `3c38f870ebaa…`. Three rounds of 4,000 requests to each of five programs in a random order; the pages are the same to the byte.
+
+| us | median, rounds 1 / 2 / 3 | p95, rounds 1 / 2 / 3 |
+|---|---|---|
+| `seo` off, old | 4,287 / 4,629 / 5,433 | 5,579 / 5,968 / 6,993 |
+| `seo` off, new | 4,389 / 4,746 / 5,552 | 5,698 / 6,163 / 7,209 |
+| `seo` off, new, a second copy | 4,362 / 4,695 / 5,532 | 5,670 / 5,961 / 7,118 |
+| `seo` on, old | 4,788 / 5,199 / 6,098 | 6,256 / 6,605 / 7,770 |
+| `seo` on, new | 4,837 / 5,209 / 6,108 | 6,201 / 6,686 / 7,824 |
+
+Off: 1.4 to 2.5 % more in the median, the read each page opens. On: 0.2 to 1 %. The machine slows from round to round, all five alike, so compare inside a round.
+
+**F's condition is half met:** the cost is measured; the page's own snapshot is not used yet. The server asks for the head after the page is drawn, on a snapshot of its own, as the old code did. It can share the page's only when the page is drawn in the crate.
+
 **What the head costs at each visit** (G's number 3). The home page of the pack `professional` (46 KB), release builds of `206476e48` (old) and `16ca6fa42` (new), five programs at once, each request going to all five in a random order, 4,000 each, two rounds; the pages are the same to the byte.
 
 | | median, round 1 / 2 | p95, round 1 / 2 |
