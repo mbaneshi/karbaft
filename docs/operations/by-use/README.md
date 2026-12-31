@@ -27,6 +27,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `crm-offers.rs.txt` | crm | every command of an offer, by a person, an agent, a visitor and the clock, at random and through one whole life; every refusal by its name (the last part of the file lists which came up); its deal and its business edited, lost, saying no, deleted; nine kinds of rows an old version or a hand may have left |
 | `crm-offers-page.py OLD NEW FOLDER` | crm | whole programs: what a client gets at an offer's address, word for word, in 20 situations, with the offer's rows and its log |
 | `crm-reply-key.py OLD NEW FOLDER` | crm | whole programs: the reply's key follows its data; presses, counts and deletions as before, by OLD, NEW, OLD, NEW, NEW, OLD |
+| `crm-unreadable.py KARB FOLDER` | crm | the whole program: a business nobody can read holds every notice; the job, the inbox, the deletion, and the rest go |
 | shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
