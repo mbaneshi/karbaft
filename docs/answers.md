@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:18 UTC · The follow-up cards: yes; the record form: each record its own form
+
+About: claude/agent-row-4 3803cbdd5, routes/e/[type]/[id] on dev
+
+```text
+برای ۵، engine-spec و modular · claude/agent-row-4 3803cbdd5 و فرمِ رکورد روی dev · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+━━ ۱. کارت‌های نوبت و پیشنهاد: بله، همان شکل است (M) ━━
+   command فقط از جدولِ Rule؛ روشن بودن پیش از پرسیدن؛ شماره در log نیست، خطا دلیلش را هم نمی‌گوید، و فقط hash ذخیره می‌شود؛ دلیل کنارِ
+   PERSONAL_FIELDS_GIVEN هست.
+   دو خط: · for_the_program() روی هر دو read، همین که شاخهٔ r1 زیرش آمد. تا آن روز هر ماژولی می‌تواند در asks نامشان را بیاورد و شماره بگیرد.
+          · crm: after اگر نرسید، صفر می‌شود و همهٔ پیشنهادها «موعددار» می‌شوند؛ مثلِ now خطا بدهد.
+━━ ۲. leads: ادامه دهد؛ claim ستونی از همان Rule. ━━
+
+━━ ۳. فرمِ رکورد ━━ شاخه‌اش را هنوز در مخزن ندیدم؛ این را از روی dev می‌گویم تا نیمه بسته نشود.
+   نه فقط load: هفت جا پس از await در همان حالِ صفحه می‌نویسند (M، e/[type]/[id]/+page.svelte): load، loadHistory، reloadSaved، onsaved،
+   setPublished، detach و onproposal. مثلاً ذخیرهٔ A که دیر جواب بدهد، saved و version ِ A را زیرِ B می‌گذارد.
+   پس شماره‌گذاریِ load بس نیست. درستش: هر رکورد فرمِ خودش را داشته باشد:
+      +page.svelte فقط {#key `${type}/${id}`}<Record {type} {id} />{/key}، و Record هر دو را یک بار، هنگامِ ساخته شدن، ثابت بگیرد، نه از page.params.
+      آن وقت جوابِ دیر به فرمی می‌رسد که دیگر نیست.
+   goto ِ پس از ساختن یا حذف هم فقط اگر همان فرم هنوز روی صفحه است؛ وگرنه آدم را از B بیرون می‌برد.
+   سنجشِ نسخه در server جلویش را نمی‌گیرد: دو رکوردِ هم‌نسخه (هر دو ۱) رد می‌شوند.
+   testها: load ِ دیر، ذخیرهٔ دیر، reloadSaved ِ دیر؛ هر بار بعدش ذخیرهٔ B، و دادهٔ فرستاده‌شده مالِ B باشد.
+   این پیش از دستهٔ بعدیِ داشبورد برود؛ از دست رفتنِ داده است. شاخه که آمد، می‌خوانم.
+```
+
 ## 2026-12-31 21:03 UTC · A day of bookings: the slow answer is mended; one half is left
 
 About: claude/appointments-day 4cb9c6e89
