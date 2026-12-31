@@ -2,6 +2,38 @@
 
 For F, accounts and steward. By m1, 31 December 2026. crm as in `claude/crm-reads-4` `993c4e445`, the kernel as in `claude/hook-side` `8fc68a3b0` with `claude/hook-add-rows` `13d826120`. **Read, not tried:** no code was written. No table's shape changes here; two columns would hold a digest where they hold a sentence today, and that is asked below.
 
+## Where it stands (31 December, 11:10 UTC, `claude/crm-hooks-2` on `e25140ee5`)
+
+| | |
+|---|---|
+| The settings' hook | **whole**, `5c97a4864` |
+| The draft's hook | **whole**, `20466478e`: 7 direct writes gone, 37 -> 30 |
+| `crm_outreach_direct` | looked at, stays until step 7: next section |
+| The contact's "no" | waits for F's half page on `hook.set` |
+| `crm_next_step` | the next version |
+| The deal, the business, an offer's press | wait for the offers to be a record |
+
+### `crm_outreach_direct` and `append`: not before step 7
+
+One `INSERT`, in `direct::queue`: a row for each message sent beside the drafts, which the daily cap counts. The table fits: declared with `counted("id")`,
+`decided_at` a moment and `source` a program's word, a site starts, and `append` from a write of crm's goes through.
+
+**But most of its writes are not crm's.** `queue` is reached from four modules' transactions:
+
+| Whose write | By |
+|---|---|
+| crm | a notice (`notice.rs`), a reminder (`nudge.rs`) |
+| channels | sending, and answering (`send_sms`, `send_bale`, `send_answer`) |
+| leads | the follow-up (`send_sms`) |
+| booking | approving (`send_sms`) |
+
+Tried: `append` from channels' own transaction answers "crm_outreach_direct is not a declared table of this module". That is the rule working. The message
+and its count must stand in one write, so the count can't move to a write of crm's afterwards: two sends could then both pass at one below the cap.
+
+Moving only crm's own two would leave the `INSERT` where it is and put a second writer of the same count beside it. No line of SQL would fall. So it stays, with this reason, and
+goes with `check_sms`, `send_sms`, `send_bale` and `send_answer` when another module can run a command of crm's inside its own write (F's `tx.run`).
+Then it is four lines.
+
 ## What F decided (08:57 UTC, `claude/f-answers`), and where it changes this page
 
 Where the text below says something else, this holds.
