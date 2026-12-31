@@ -10,7 +10,7 @@ It is not designed upfront. It is extracted from real use.
 
 ## What the kernel is made of
 
-Eleven things, each with the one line the entry rule asks for: which guarantee is lost if it lives outside. F's proposal, approved as text by the founder on 2026-12-28 with five corrections by session 5; the table says where each stands today (checked against `9ca369a13`).
+Thirteen things, each with the one line the entry rule asks for: which guarantee is lost if it lives outside. F's proposal, approved as text by the founder on 2026-12-28 with five corrections by session 5; the table says where each stands today (checked against `9ca369a13`). Rows 12 and 13: approved by the founder on 2026-12-31.
 
 | # | Part | Guarantee lost outside | Today |
 |---|---|---|---|
@@ -25,8 +25,10 @@ Eleven things, each with the one line the entry rule asks for: which guarantee i
 | 9 | Catalogue of abilities | control of authority: no list of what can act | works |
 | 10 | Change of shape (versions of stored shapes, the way back) | an update that never costs a customer anything (FD-72) and complete export | missing |
 | 11 | Claim on a resource: hold, capture, release, expiry | the transaction: money cannot be spent twice and a slot cannot be sold twice | exists twice (wallet: a quantity; appointments: one exclusive slot), joined nowhere |
+| 12 | Versions of a saved document (`core/document`) | the way back: the version is written in the save's own transaction, so no save stands without the one before it | works; pages, the theme, studio's compositions |
+| 13 | Inbox and owner's notices (`inbox.rs`, `notify.rs`) | the transaction: a notice is queued in the save's own transaction, so it is never sent for a save that failed nor lost after one that stood; and what waits for a person has one state, read where it is decided | works; about 550 lines, no address and no screen of its own |
 
-Outside the kernel: shared programs (page builder and look, sign-in and users, notices, files, translation, price list, top-up and statement of the wallet, dashboard shell, inbox), workflow shapes, data (trade packs, language, country, currency, roles), heavy services behind a port, and the consumers of the kernel (agent loop, control room).
+Outside the kernel: shared programs (page builder and look, sign-in and users, files, translation, price list, top-up and statement of the wallet, dashboard shell, the screens and addresses of the inbox and the notices), workflow shapes, data (trade packs, language, country, currency, roles), heavy services behind a port, and the consumers of the kernel (agent loop, control room).
 
 Three rules for the boundary:
 1. A business rule has three places: a one-record expression as data; a cross-record guarantee only as a ready constraint that someone has chosen; the rest as a named function in code.
@@ -42,6 +44,7 @@ Open: approval by several people, an immutable money ledger, where the live chan
 ## Rules
 
 - **Two tests to enter, one line each.** A capability is kernel only if (1) the product's destination cannot be built without it, and (2) a guarantee is lost when it lives outside: a transaction, the ledger, control of authority, or complete export and deletion. Every entry carries one line saying which guarantee is lost outside. Replaces "two consumers to enter, three to freeze" (founder, 2026-12-28). A consumer count is still evidence, no longer the rule. It enters as `proposed` (with its review date) and is `admitted` (frozen) only after its shape was tried on a real case. The rows below entered under the old rule (two consumers to enter, three to freeze) and get their "guarantee lost" line when they are next touched. Catalog and build order: [`docs/PRIMITIVES.md`](docs/PRIMITIVES.md).
+- **The ways to register are a closed list.** Twenty-one since `m.step` (founder, 2026-12-31), counted by `WAYS_TO_REGISTER`; the list is closed again after it, and another way is asked of the founder.
 - **A text is no leave to move.** Nothing moves into or out of the kernel or the server because this page says so; every move is asked separately (founder, 2026-12-28).
 - **Review date.** Every `proposed` primitive carries a review date 60 days after it entered. If its shape has not been tried on a real case by then, decide again whether it belongs in the kernel.
 - **One line of justification.** Each admitted primitive states what it does and why it belongs in the kernel rather than in a plugin. If that line can't be written, it isn't kernel.
