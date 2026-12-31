@@ -7,9 +7,11 @@
 //! matched.
 
 use crate::outreach::other;
+use crate::{Business, Contact, rows};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    CommandError, Ctx, Db, Read, SqliteConnection, Value, anyhow, async_trait, jalali, json, sqlx,
+    CommandError, Ctx, Db, Entity, Find, Read, Records, SqliteConnection, Value, anyhow,
+    async_trait, jalali, json, sqlx,
 };
 use std::collections::HashSet;
 
@@ -77,8 +79,12 @@ impl Closed {
     }
 }
 
+/// One business or one contact: the business's id, whether this one said no
+/// (1) and the phone field.
+type Said = (Option<String>, Option<i64>, Option<String>);
+
 pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, CommandError> {
-    let rows: Vec<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<Said> = sqlx::query_as(
         // Compared and cast in SQL, so a row with an odd value in it is still
         // read: the callers report such a row themselves.
         "SELECT id, json_extract(data, '$.do_not_contact') = 1,
@@ -93,6 +99,11 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
     .fetch_all(conn)
     .await
     .map_err(other)?;
+    Ok(close(&rows))
+}
+
+/// The rule itself, on every business and every contact.
+fn close(rows: &[Said]) -> Closed {
     let mut businesses: HashSet<String> = rows
         .iter()
         .filter(|r| r.1 == Some(1))
@@ -106,7 +117,7 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
             .collect()
     };
     let said = numbers_of(&businesses);
-    for (business, _, phone) in &rows {
+    for (business, _, phone) in rows {
         let phone = phone.as_deref().unwrap_or_default();
         if number_keys(phone).iter().any(|k| said.contains(k)) {
             businesses.extend(business.clone());
@@ -114,10 +125,88 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
     }
     // The twins' own numbers too, without closing anyone further.
     let numbers = numbers_of(&businesses);
-    Ok(Closed {
+    Closed {
         businesses,
         numbers,
-    })
+    }
+}
+
+/// A stored value as text, as `CAST(json_extract(..) AS TEXT)` gives it: an
+/// odd value in a row is read, not refused.
+fn as_text(v: &Value) -> Option<String> {
+    match v {
+        Value::Null => None,
+        Value::String(s) => Some(s.clone()),
+        Value::Bool(b) => Some(i32::from(*b).to_string()),
+        other => Some(other.to_string()),
+    }
+}
+
+/// `true`, and the `1` of an old row.
+fn is_no(v: &Value) -> Option<i64> {
+    Some(i64::from(*v == true || v.as_f64() == Some(1.0)))
+}
+
+/// [`closed`] by the module's own records, for a read and for a write, which
+/// then sees what it wrote itself. A row that is not JSON is an error, never
+/// a yes. While nobody has said no, nothing more is read. By `id`: the order
+/// says nothing here, and the table's own key saves the sort.
+///
+/// No caller yet, and it can't be the only form: `check_sms`, `send_sms`,
+/// `send_bale`, `send_answer` and `contact_stopped` run in the transaction of
+/// `leads`, `channels` and `appointments`, whose records these are not.
+pub(crate) async fn closed_by_records(records: &mut Records<'_>) -> Result<Closed, CommandError> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Line {
+        business: Value,
+        do_not_contact: Value,
+        phone: Value,
+    }
+    let by_id = Find::all().order_by("id");
+    let no = by_id.clone().eq("do_not_contact", true).limit(1);
+    if records.find(Business::TYPE, &no).await?.is_empty()
+        && records.find(Contact::TYPE, &no).await?.is_empty()
+    {
+        return Ok(close(&[]));
+    }
+    let mut rows: Vec<Said> = Vec::new();
+    for mut row in records.find(Business::TYPE, &by_id).await? {
+        let b = rows::data(&mut row)?;
+        let id = as_text(&row["id"]);
+        rows.push((id, is_no(&b["do_not_contact"]), as_text(&b["phone"])));
+    }
+    for c in rows::typed::<Line>(records, Contact::TYPE, &by_id).await? {
+        let business = as_text(&c.business);
+        rows.push((business, is_no(&c.do_not_contact), as_text(&c.phone)));
+    }
+    Ok(close(&rows))
+}
+
+/// Both forms, for the test that holds them equal: the businesses and the
+/// numbers that are closed, sorted.
+#[doc(hidden)]
+pub mod both {
+    use super::{Closed, CommandError, Records, SqliteConnection};
+
+    type Sorted = (Vec<String>, Vec<String>);
+
+    fn sorted(c: Closed) -> Sorted {
+        let sort = |set: std::collections::HashSet<String>| {
+            let mut all: Vec<String> = set.into_iter().collect();
+            all.sort();
+            all
+        };
+        (sort(c.businesses), sort(c.numbers))
+    }
+
+    pub async fn by_sql(conn: &mut SqliteConnection) -> Result<Sorted, CommandError> {
+        Ok(sorted(super::closed(conn).await?))
+    }
+
+    pub async fn by_records(records: &mut Records<'_>) -> Result<Sorted, CommandError> {
+        Ok(sorted(super::closed_by_records(records).await?))
+    }
 }
 
 /// Whether the business with this id is closed to contact.

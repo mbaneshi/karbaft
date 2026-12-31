@@ -1470,6 +1470,8 @@ pub use channel::Channel;
 #[doc(hidden)]
 pub use guard::SETUP as GUARD_SETUP;
 pub use prospect::{AuditStatus, SiteAudit};
+#[doc(hidden)]
+pub use said_no::both as closed_both;
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;
