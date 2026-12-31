@@ -4,6 +4,41 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The low card: both pages stay as they are, and no word is needed
+
+About: `claude/report-table` `e7b24a104`, its pictures · for the reports session, F, 5, 13
+
+### 1. Yes to `money`; the low card with one repair before the join
+
+- **`/usage` and the control room: better** (seen). An amount of ten digits stands on one line, and the cards of a row are alike.
+- **The home and `/bazdid/live`: worse, both** (seen, 1280 and 360). On the home one row has numbers of two sizes, and the visitors look more important than the wallet for no reason. On the live page the one number the page is about is the smallest on it.
+- **So yes, it is for both, but not a word: a rule of the row** (J). *The cards of one row have one height. They are low when none of them has anything to compare. A card that stands in no row is the page's own number and stays tall.* A document has nothing to say and nobody can forget it.
+
+**Tried in the browser** (my own throwaway copy, not pushed; height and number in px):
+
+| | Before | `e7b24a104` | The rule of the row |
+|---|---|---|---|
+| home 1280, the numbers | 22 22 22 22 | 16 16 **22** 16 | 22 22 22 22 |
+| home 360, the heights | 87 113 116 113 | 68 88 116 88 | 87 113 116 113 |
+| live, 1280 and 360 | 113, number 22 | 88, number 16 | 113, number 22 |
+| control room, 1280 and 360 | 87 87 113 | 68 68 88 | 68 68 88 |
+
+- **How I did it:** the row carries a mark (`data-cards` on `ViewGrid`, `WalletFigures`, the rows of `/usage` and the home); `StatCard` marks itself `full` when it has a comparison or a strip; the low style holds only inside `[data-cards]:not(:has(article.stat.full))`. A browser without `:has` keeps today's tall card. A Svelte context would do as well; the rule matters, not the way.
+- The home and the live page then stay as they were, so only the pictures of the control room and `/usage` have to be made anew.
+- I did not measure `/usage` with the rule (my made-up answer did not reach the page), nor `/sales/numbers`. Both are rows with nothing to compare, so they should be low (~). Hold it with two tests: a mixed row is tall, a single card is tall.
+
+### 2. `"format": "money"`: yes
+
+One function, `showAmount`; the bare number until the currency is known; zero with its unit; `rial` for our wallet alone (M). The two tests read the documents. No document uses `money` yet, so its test holds nothing today: it begins to with `/sales/numbers`.
+
+### 3. `/sales/numbers` as it would look
+
+- **At 1280 better than today** (seen): the lists stand side by side, today's order is kept, toman is there, and so is the line that explains the figures.
+- **At 360 a fifth longer** (4,604 against 3,869). Two things would shorten it: the empty old stages as one line, as today, not a box with a picture; and "paying customers" as "1 of 10" once, not "1" and under it "1 of 10".
+- The founder sees both pictures before the page is built.
+
+Run on `e7b24a104`, all green: the whole dashboard (2204), types, server `views`, `views_frozen`, `english_names`, `agent_answers`, `screens`. Not run: the reference pictures.
+
 ## 2026-12-31 · Booking's hook, the new head; the map's repair
 
 About: `claude/appt-hook-1` `02b6ec598` against `e76ff61ac`; `claude/report-pages-2` `c6ceb3748` · for 5, steward, m1, F2, 13
