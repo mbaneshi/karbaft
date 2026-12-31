@@ -14,6 +14,7 @@ import ViewGrid from './ViewGrid.svelte';
 import ViewHead from './ViewHead.svelte';
 import ViewAction from './ViewAction.svelte';
 import { bring, type Later } from './LazyView.svelte';
+import ViewRange from './ViewRange.svelte';
 import ViewSection from './ViewSection.svelte';
 import ViewStack from './ViewStack.svelte';
 import ViewTabs from './ViewTabs.svelte';
@@ -27,6 +28,8 @@ export interface ViewRenderer {
 	takes: 'item' | 'records' | 'none';
 	/** Holds other views; with a `bind`, repeats its one child per item. */
 	container?: boolean;
+	/** A container given no place for children when its node has none: an empty one would be drawn. */
+	slotless?: boolean;
 	/** Loaded and drawn instead when the node holds actions (`view-action`). */
 	acting?: Later;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
@@ -49,14 +52,37 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'request-list': { component: StatusList, takes: 'item', adapt: plain },
 	'wallet-figures': { load: () => import('./WalletFigures.svelte'), takes: 'item', adapt: plain },
 	'view-section': { component: ViewSection, takes: 'none', container: true, adapt: layout },
-	// The frame of an area's pages: the row of links over them, the note under them.
+	// The frame of an area's pages: the row of links over them, their date range, the note under them.
 	'view-tabs': { component: ViewTabs, takes: 'none', adapt: plain },
+	'view-range': { component: ViewRange, takes: 'none', adapt: plain },
+	'view-map': { load: () => import('./ViewMap.svelte'), takes: 'item', adapt: report },
 	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain },
 	// The head of a page and its buttons; a table's rows hold `view-action` too.
-	'view-head': { component: ViewHead, takes: 'records', container: true, adapt: viewHead },
+	'view-head': { component: ViewHead, takes: 'records', container: true, slotless: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
-	'record-view': { load: () => import('./ViewRecord.svelte'), takes: 'records', adapt: recordView }
+	'record-view': { load: () => import('./ViewRecord.svelte'), takes: 'records', adapt: recordView },
+	'shop-orders': { load: () => import('./ShopOrders.svelte'), takes: 'none', adapt: () => ({}) },
+	'modules-list': { load: () => import('./ModulesList.svelte'), takes: 'none', adapt: () => ({}) },
+	'crm-queue': { load: () => import('./CrmQueue.svelte'), takes: 'none', adapt: () => ({}) },
+	'content-week': { load: () => import('./ContentWeek.svelte'), takes: 'none', adapt: () => ({}) },
+	'appointments-day': { load: () => import('./AppointmentsDay.svelte'), takes: 'none', adapt: () => ({}) },
+	'crm-pipeline': { load: () => import('./CrmPipeline.svelte'), takes: 'none', adapt: () => ({}) },
+	'charges-setup': { load: () => import('./ChargesSetup.svelte'), takes: 'none', adapt: () => ({}) },
+	'crm-import': { load: () => import('./CrmImport.svelte'), takes: 'none', adapt: () => ({}) },
+	'daftar-query': { load: () => import('./DaftarQuery.svelte'), takes: 'none', adapt: () => ({}) },
+	'daftar-tables': { load: () => import('./DaftarTables.svelte'), takes: 'none', adapt: () => ({}) },
+	'translation-editor': { load: () => import('./TranslationEditor.svelte'), takes: 'none', adapt: () => ({}) },
+	'outbox-cards': { load: () => import('./OutboxCards.svelte'), takes: 'none', adapt: () => ({}) },
+	'guide-lessons': { load: () => import('./GuideLessons.svelte'), takes: 'none', adapt: () => ({}) },
+	'closing-form': { load: () => import('./ClosingForm.svelte'), takes: 'none', adapt: () => ({}) },
+	'access-key-form': { load: () => import('./AccessKeyForm.svelte'), takes: 'none', adapt: () => ({}) },
+	'language-switches': { load: () => import('./LanguageSwitches.svelte'), takes: 'none', adapt: () => ({}) },
+	'usage-figures': { load: () => import('./UsageFigures.svelte'), takes: 'none', adapt: () => ({}) },
+	'end-users-list': { load: () => import('./EndUsersList.svelte'), takes: 'none', adapt: () => ({}) },
+	'sales-board': { load: () => import('./SalesBoard.svelte'), takes: 'none', adapt: () => ({}) },
+	'colleague-list': { load: () => import('./ColleagueList.svelte'), takes: 'none', adapt: () => ({}) },
+	'booking-switches': { load: () => import('./BookingSwitches.svelte'), takes: 'none', adapt: () => ({}) }
 };
 
 /** Every view's code at once: for a test that looks right after drawing. A page asks only for what it names. */

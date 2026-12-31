@@ -1,0 +1,109 @@
+{
+  "shape": 1,
+  "screen": "charges-expenses",
+  "arguments": {
+    "query": {
+      "node": "tabs",
+      "prop": "query",
+      "example": "?building=b1&month=1405-10"
+    }
+  },
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:CHARGES.title"
+        }
+      },
+      {
+        "id": "tabs",
+        "type": "view-tabs",
+        "props": {
+          "label": "text:CHARGES.tabs",
+          "links": [
+            {
+              "label": "text:CHARGES.monthTab",
+              "to": "charges-overview"
+            },
+            {
+              "label": "text:CHARGES.expensesTab",
+              "to": "charges-expenses"
+            },
+            {
+              "label": "text:CHARGES.allLeases",
+              "to": "charges-leases"
+            }
+          ],
+          "current": "charges-expenses"
+        }
+      },
+      {
+        "id": "all",
+        "type": "view-stack",
+        "props": {
+          "gap": "m"
+        },
+        "children": [
+          {
+            "id": "total",
+            "type": "stat-card",
+            "props": {
+              "label": "text:CHARGES.total",
+              "value": "{{item.total_rial}}",
+              "format": "money",
+              "compare": false
+            },
+            "bind": {
+              "from": "charges.expenses",
+              "where": {
+                "month": ""
+              }
+            }
+          },
+          {
+            "id": "rows",
+            "type": "data-table",
+            "props": {
+              "label": "text:CHARGES.expensesTab",
+              "pageSize": 200,
+              "tools": false,
+              "columns": [
+                {
+                  "field": "title",
+                  "label": "text:CHARGES.expenseTitle"
+                },
+                {
+                  "field": "category",
+                  "label": "text:CHARGES.category"
+                },
+                {
+                  "field": "spent_on",
+                  "label": "text:CHARGES.spentOn"
+                },
+                "amount_rial",
+                {
+                  "field": "reversed",
+                  "label": "text:CHARGES.reversed"
+                }
+              ],
+              "emptyTitle": "text:CHARGES.noExpenses",
+              "offText": "text:CHARGES.off",
+              "look": "plain"
+            },
+            "bind": {
+              "from": "charges.expenses",
+              "where": {
+                "month": ""
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

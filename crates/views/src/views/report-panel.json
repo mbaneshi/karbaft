@@ -2,7 +2,7 @@
   "type": "report-panel",
   "label": "پنل گزارش",
   "hint": "",
-  "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
+  "description": "Title, range caption and the view the data shape calls for (scalar, series, ranking, or a table whose rows have an order of their own), with its loading, error and empty states.",
   "group": "patterns",
   "schema": {
     "type": "object",
@@ -136,6 +136,33 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "shape",
+              "keyLabel",
+              "measures",
+              "rows"
+            ],
+            "properties": {
+              "shape": {
+                "const": "table"
+              },
+              "keyLabel": {
+                "type": "string"
+              },
+              "measures": {
+                "type": "array"
+              },
+              "dimensions": {
+                "type": "array"
+              },
+              "rows": {
+                "type": "array",
+                "maxItems": 50
+              }
+            }
           }
         ]
       },
@@ -202,6 +229,12 @@
     {
       "id": "ranking",
       "label": "رتبه‌بندی",
+      "hint": "",
+      "description": ""
+    },
+    {
+      "id": "table",
+      "label": "جدول",
       "hint": "",
       "description": ""
     }
@@ -511,6 +544,57 @@
                 "label": "تبلت",
                 "values": {
                   "views": 240
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "table",
+      "label": "جدول با ترتیب خودش",
+      "node": {
+        "id": "table",
+        "type": "report-panel",
+        "props": {
+          "title": "روزها",
+          "data": {
+            "shape": "table",
+            "keyLabel": "روز",
+            "measures": [
+              {
+                "key": "calls",
+                "label": "تماس"
+              },
+              {
+                "key": "messages",
+                "label": "پیام"
+              }
+            ],
+            "rows": [
+              {
+                "key": "2026-12-08",
+                "label": "۱۷ آذر",
+                "values": {
+                  "calls": 0,
+                  "messages": 2
+                }
+              },
+              {
+                "key": "2026-12-07",
+                "label": "۱۶ آذر",
+                "values": {
+                  "calls": 3,
+                  "messages": null
+                }
+              },
+              {
+                "key": "2026-12-06",
+                "label": "۱۵ آذر",
+                "values": {
+                  "calls": 1,
+                  "messages": 0
                 }
               }
             ]

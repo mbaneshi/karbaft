@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetModules } from '$lib/api/modules';
 import { NETWORK_ERROR } from '$lib/api';
 import { KIT_DATA } from '$lib/messages/kit-data';
+import { MONEY } from '$lib/messages/money';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import DataTable from '$lib/components/data/DataTable.svelte';
 import { cellText } from '$lib/components/data/format';
 import { startsWith, type TableQuery } from '$lib/components/data/table';
@@ -85,6 +88,28 @@ describe('a document that names a record type', () => {
 		expect(got.rows[0]).toMatchObject({ key: 'a', version: 3 });
 		expect(JSON.stringify(got.rows)).not.toContain('secret');
 		expect(got.next).toBe('n1');
+	});
+
+	it('keeps an amount as it is stored, in the list and in the history: it is written where it is drawn', async () => {
+		const price = TOY.schema.properties.price as Record<string, unknown>;
+		price['x-money'] = true;
+		try {
+			// The site's currency is not known when the rows come.
+			session.currency = '';
+			const src = await read('entities.list', { type: 'toy' });
+			const { kind } = src.entity.columns.find((c) => c.key === 'price')!;
+			const cell = (await src.load(page, '')).rows[0].cells.price;
+			const then = (await src.loadHistory!('a'))[0].cells.price;
+			for (const c of [cell, then]) {
+				session.currency = '';
+				expect(cellText(c, kind)).toBe(MONEY.unknown);
+				session.currency = 'IRR';
+				expect(cellText(c, kind)).toBe(showAmount(1200, 'IRR', 'rial'));
+			}
+		} finally {
+			delete price['x-money'];
+			session.currency = '';
+		}
 	});
 
 	it('asks the record route, its search, its pages and its one order, and nothing else', async () => {

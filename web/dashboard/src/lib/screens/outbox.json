@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "outbox",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:OUTBOX.title",
+          "description": "text:OUTBOX.intro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "outbox-cards",
+        "props": {}
+      }
+    ]
+  }
+}

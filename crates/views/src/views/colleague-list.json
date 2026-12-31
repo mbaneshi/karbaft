@@ -1,0 +1,32 @@
+{
+  "type": "colleague-list",
+  "label": "همکاران",
+  "hint": "",
+  "description": "The dashboard's users: add, role, link, off and on. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "همکاران",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "colleague-list",
+        "props": {}
+      }
+    }
+  ]
+}

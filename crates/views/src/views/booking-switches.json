@@ -1,0 +1,32 @@
+{
+  "type": "booking-switches",
+  "label": "تنظیمات نوبت‌دهی",
+  "hint": "",
+  "description": "The site's booking hours and switches. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "تنظیمات نوبت‌دهی",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "booking-switches",
+        "props": {}
+      }
+    }
+  ]
+}

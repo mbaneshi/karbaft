@@ -30,6 +30,11 @@ impl SideTable {
              (the kernel cannot add a later column yet)",
             self.name
         );
+        ensure!(
+            !self.counted || (self.key.len() == 1 && matches!(self.kept, Kept::Ever(_))),
+            "side table {}: a counted key stands alone, and its rows stay",
+            self.name
+        );
         for (column, kind) in self.all() {
             let said = !matches!(kind, Column::Machine { made_by: "", .. });
             ensure!(said, "side table {}: who makes {column}?", self.name);
@@ -232,6 +237,11 @@ impl SideTable {
         key: &str,
         values: &'v [(&str, Value)],
     ) -> anyhow::Result<Vec<(&'static str, &'v Value)>> {
+        ensure!(
+            !self.counted,
+            "side table {}: its key is counted",
+            self.name
+        );
         let (column, kind) = self.key[0];
         kind.check(column, &Value::from(key))?;
         let values = self.checked(values)?;
@@ -264,6 +274,36 @@ impl SideTable {
         let query = bind!(query, values.iter().map(|v| v.1));
         let done = query.execute(conn).await.map_err(anyhow::Error::from)?;
         Ok(done.rows_affected() == 1)
+    }
+
+    /// A row whose key the database counts.
+    pub(crate) async fn append(
+        &self,
+        conn: &mut SqliteConnection,
+        own: &[SideTable],
+        values: &[(&str, Value)],
+    ) -> Result<(), CommandError> {
+        let t = self.declared(own)?;
+        if !t.counted {
+            return Err(anyhow!("side table {}: its key is not counted", t.name).into());
+        }
+        let values = t.checked(values)?;
+        for needed in t.columns.iter().filter(|c| c.2).map(|c| c.0) {
+            if !values.iter().any(|v| v.0 == needed) {
+                return Err(anyhow!("side table {}: {needed} is required", t.name).into());
+            }
+        }
+        let columns: Vec<&str> = values.iter().map(|v| v.0).collect();
+        let row = if columns.is_empty() {
+            "DEFAULT VALUES".to_owned()
+        } else {
+            let marks = vec!["?"; columns.len()].join(", ");
+            format!("({}) VALUES ({marks})", columns.join(", "))
+        };
+        let sql = format!("INSERT INTO {} {row}", t.name);
+        let query = bind!(sqlx::query(AssertSqlSafe(sql)), values.iter().map(|v| v.1));
+        query.execute(conn).await.map_err(anyhow::Error::from)?;
+        Ok(())
     }
 
     /// How many of `rows` were added; see [`crate::record_hook::RecordHook`]'s

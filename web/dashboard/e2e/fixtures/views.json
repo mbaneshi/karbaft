@@ -2,6 +2,38 @@
   "reads": [
     {
       "fields": [
+        "rows",
+        "more"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "کلیک‌های ثبت‌شده",
+      "name": "bazdid.clicks",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/clicks",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "classes",
+        "os",
+        "browsers",
+        "screens"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "دستگاه‌های بازدید",
+      "name": "bazdid.devices",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/devices",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
         "visitors",
         "last_seen",
         "at",
@@ -10,7 +42,7 @@
       "filters": [],
       "label": "بازدیدکنندگان هم‌اکنون",
       "name": "bazdid.live",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/live",
       "shape": "scalar"
     },
@@ -36,8 +68,58 @@
       ],
       "label": "نمای کلی بازدید",
       "name": "bazdid.overview",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/overview",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "rows",
+        "more",
+        "entries",
+        "exits"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "صفحه‌های پربازدید",
+      "name": "bazdid.pages",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/pages",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "sessions",
+        "avg_session_seconds",
+        "flows"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "مسیرهای بازدید",
+      "name": "bazdid.paths",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/paths",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "rows",
+        "more",
+        "countries",
+        "provinces"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "مکان‌های بازدید",
+      "name": "bazdid.places",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/places",
       "shape": "scalar"
     },
     {
@@ -160,6 +242,78 @@
     }
   ],
   "views": [
+    {
+      "description": "The form of a new access key for an outside assistant or a program, and the key just made, shown once. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "access-key-form"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کلید تازه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "access-key-form",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "form",
+          "label": "کلید تازه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One day's bookings, a column per provider, with its own head, the day picker, each booking's moves and the new-booking window. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "appointments-day"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "برد نوبت‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "appointments-day",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "day",
+          "label": "برد نوبت‌ها"
+        }
+      ],
+      "version": 1
+    },
     {
       "description": "A ranking (horizontal) or ordered categories (vertical), with a data-table fallback.",
       "fixtures": [
@@ -323,7 +477,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -332,7 +487,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "height": {
@@ -388,6 +544,366 @@
           "hint": "",
           "id": "vertical",
           "label": "ستونی"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The site's booking hours and switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "booking-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "تنظیمات نوبت‌دهی",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "booking-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "تنظیمات نوبت‌دهی"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A building's units made from one number to another, then tenants and leases from a pasted table. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "charges-setup"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "راه‌اندازی شارژ",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "charges-setup",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "setup",
+          "label": "راه‌اندازی شارژ"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Closing a day, or specially opening it, for everybody or one calendar. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "closing-form"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بستنِ روز",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "closing-form",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "form",
+          "label": "بستنِ روز"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The dashboard's users: add, role, link, off and on. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "colleague-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "همکاران",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "colleague-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "همکاران"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One week of the content plan, Saturday first, with its own head, the planned posts and the windows that plan, move and publish them. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "content-week"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "برد هفتهٔ محتوا",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "content-week",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "week",
+          "label": "برد هفتهٔ محتوا"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A file of businesses read in the browser, each line with its verdict, then created through the ordinary commands. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "crm-import"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "ورود کسب‌وکارها از فایل",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "crm-import",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "import",
+          "label": "ورود کسب‌وکارها از فایل"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The sales pipeline: its own head, one column per stage, each opportunity with its moves and windows. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "crm-pipeline"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "برد فروش",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "crm-pipeline",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "pipeline",
+          "label": "برد فروش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The outreach approval queue: each draft with its check and its buttons, and the outreach settings. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "crm-queue"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "صف تماس",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "crm-queue",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "queue",
+          "label": "صف تماس"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The read-only query box of Daftar, for a person who holds the right: one question, its table and the number of the event that records it. A whole piece, its title included: it takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "daftar-query"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پرس‌وجوی دفتر",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "daftar-query",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "query",
+          "label": "پرس‌وجوی دفتر"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Daftar's front page: the business tables first, each with its line and row count, the system tables closed under technical details, with a search and the way to the query box. A whole piece, its title included: it takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "daftar-tables"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "دفتر",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "daftar-tables",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "tables",
+          "label": "دفتر"
         }
       ],
       "version": 1
@@ -516,7 +1032,8 @@
               "table",
               "folder",
               "map-pin",
-              "envelope"
+              "envelope",
+              "calendar"
             ],
             "type": "string",
             "x-description": "The sign over the empty words.",
@@ -525,7 +1042,8 @@
               "جدول",
               "پوشه",
               "نشانی",
-              "نامه"
+              "نامه",
+              "تقویم"
             ]
           },
           "emptyText": {
@@ -546,6 +1064,20 @@
           "label": {
             "type": "string",
             "x-label": "نام جدول"
+          },
+          "look": {
+            "default": "framed",
+            "enum": [
+              "framed",
+              "plain"
+            ],
+            "type": "string",
+            "x-description": "plain: rows on the page itself, with no frame and no grey head; on a phone each value stands at the card's edge.",
+            "x-label": "شکل",
+            "x-labels": [
+              "با قاب",
+              "ساده"
+            ]
           },
           "offText": {
             "type": "string",
@@ -591,7 +1123,8 @@
           "emptyIcon",
           "offText",
           "search",
-          "filter"
+          "filter",
+          "look"
         ]
       },
       "slots": [],
@@ -749,7 +1282,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -758,7 +1292,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "size": {
@@ -794,6 +1329,42 @@
           "hint": "",
           "id": "donut",
           "label": "حلقه‌ای"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The site's members: search, masked phones, erase on request. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "end-users-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "اعضای سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "end-users-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "اعضای سایت"
         }
       ],
       "version": 1
@@ -989,6 +1560,42 @@
           "hint": "",
           "id": "follow",
           "label": "وضعیت دنبال کردن"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Every lesson of the guide that this site can use, each a link to it. A whole piece: it reads what it shows by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "guide-lessons"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فهرست راهنماها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "guide-lessons",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "lessons",
+          "label": "فهرست راهنماها"
         }
       ],
       "version": 1
@@ -1410,6 +2017,42 @@
       "version": 1
     },
     {
+      "description": "The site's languages as switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "language-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "زبان‌های سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "language-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "زبان‌های سایت"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "Values over days for up to six series; Jalali day labels, Persian digits, a data-table fallback.",
       "fixtures": [
         {
@@ -1656,7 +2299,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -1665,7 +2309,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "height": {
@@ -1860,6 +2505,78 @@
       "version": 1
     },
     {
+      "description": "The site's parts as switches, with what a locked one costs. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "modules-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بخش‌های سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "modules-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "بخش‌های سایت"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The messages that failed or did not arrive, one card each, with sending again while the text is kept. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "outbox-cards"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پیام‌های نرسیده",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "outbox-cards",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "cards",
+          "label": "پیام‌های نرسیده"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One record of the type and key its bind names: the record's form with save and delete, and its version history. What is drawn follows the viewer's rights: without the right to change it the form cannot be saved, and only its text is shown where its module may only be read. Without a key in the bind it creates a new record. keep: a record that must stay, like a site's one settings record, has no delete button. offText: what to say instead when the record type's module is switched off.",
       "fixtures": [
         {
@@ -1919,7 +2636,7 @@
       "version": 1
     },
     {
-      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
+      "description": "Title, range caption and the view the data shape calls for (scalar, series, ranking, or a table whose rows have an order of their own), with its loading, error and empty states.",
       "fixtures": [
         {
           "id": "scalar",
@@ -2231,6 +2948,57 @@
           }
         },
         {
+          "id": "table",
+          "label": "جدول با ترتیب خودش",
+          "node": {
+            "id": "table",
+            "props": {
+              "data": {
+                "keyLabel": "روز",
+                "measures": [
+                  {
+                    "key": "calls",
+                    "label": "تماس"
+                  },
+                  {
+                    "key": "messages",
+                    "label": "پیام"
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "2026-12-08",
+                    "label": "۱۷ آذر",
+                    "values": {
+                      "calls": 0,
+                      "messages": 2
+                    }
+                  },
+                  {
+                    "key": "2026-12-07",
+                    "label": "۱۶ آذر",
+                    "values": {
+                      "calls": 3,
+                      "messages": null
+                    }
+                  },
+                  {
+                    "key": "2026-12-06",
+                    "label": "۱۵ آذر",
+                    "values": {
+                      "calls": 1,
+                      "messages": 0
+                    }
+                  }
+                ],
+                "shape": "table"
+              },
+              "title": "روزها"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
           "id": "empty",
           "label": "خالی با دلیل",
           "node": {
@@ -2396,6 +3164,33 @@
                   "rows"
                 ],
                 "type": "object"
+              },
+              {
+                "properties": {
+                  "dimensions": {
+                    "type": "array"
+                  },
+                  "keyLabel": {
+                    "type": "string"
+                  },
+                  "measures": {
+                    "type": "array"
+                  },
+                  "rows": {
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "shape": {
+                    "const": "table"
+                  }
+                },
+                "required": [
+                  "shape",
+                  "keyLabel",
+                  "measures",
+                  "rows"
+                ],
+                "type": "object"
               }
             ],
             "x-fact": true,
@@ -2489,6 +3284,12 @@
           "hint": "",
           "id": "ranking",
           "label": "رتبه‌بندی"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "table",
+          "label": "جدول"
         }
       ],
       "version": 1
@@ -2678,6 +3479,78 @@
       "version": 1
     },
     {
+      "description": "The sales desk: today's list, stages, filters and every deal. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "sales-board"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "میز فروش",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "sales-board",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "میز فروش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The shop's orders, newest first, with the day's three questions as counted buttons, a search and the table. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "shop-orders"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "سفارش‌های فروشگاه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "shop-orders",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "orders",
+          "label": "سفارش‌های فروشگاه"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One headline number with its change against the previous period, in words and an arrow; optional trend strip.",
       "fixtures": [
         {
@@ -2790,7 +3663,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -2799,7 +3673,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "hint": {
@@ -2828,7 +3703,10 @@
             "x-label": "روند روزانه"
           },
           "value": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "x-fact": true,
             "x-label": "مقدار"
           }
@@ -2869,7 +3747,79 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from.",
+      "description": "The site's pages, posts and names in a second language: the base text beside its translation, saved by language. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "translation-editor"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "ترجمه‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "translation-editor",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "editor",
+          "label": "ترجمه‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The wallet's figures, spend, prices and ledger. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "usage-figures"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "مصرف و دفتر کیف پول",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "usage-figures",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "مصرف و دفتر کیف پول"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -2904,14 +3854,20 @@
             "enum": [
               "plus",
               "pencil",
-              "chevron-end"
+              "chevron-end",
+              "phone",
+              "calendar",
+              "trash"
             ],
             "type": "string",
             "x-label": "نشانه",
             "x-labels": [
               "افزودن",
               "ویرایش",
-              "باز کردن"
+              "باز کردن",
+              "تلفن",
+              "تقویم",
+              "برداشتن"
             ]
           },
           "label": {
@@ -2921,13 +3877,15 @@
           "look": {
             "enum": [
               "button",
-              "link"
+              "link",
+              "secondary"
             ],
             "type": "string",
             "x-label": "شکل",
             "x-labels": [
               "دکمه",
-              "پیوند"
+              "پیوند",
+              "دکمهٔ دوم"
             ]
           },
           "may": {
@@ -2937,8 +3895,7 @@
           }
         },
         "required": [
-          "label",
-          "href"
+          "label"
         ],
         "type": "object",
         "x-order": [
@@ -3082,14 +4039,16 @@
             "enum": [
               "s",
               "m",
-              "l"
+              "l",
+              "xl"
             ],
             "type": "string",
             "x-label": "فاصله",
             "x-labels": [
               "کم",
               "میانه",
-              "زیاد"
+              "زیاد",
+              "خیلی زیاد"
             ]
           },
           "label": {
@@ -3100,13 +4059,17 @@
             "default": "card",
             "enum": [
               "card",
-              "wide"
+              "figure",
+              "wide",
+              "chart"
             ],
             "type": "string",
             "x-label": "کمینهٔ پهنا",
             "x-labels": [
               "کارت",
-              "پهن"
+              "رقم",
+              "پهن",
+              "نمودار"
             ]
           }
         },
@@ -3203,6 +4166,273 @@
           "hint": "",
           "id": "head",
           "label": "سرصفحه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Numbers by country on a map of the world and, where the program has a map of the site's own country, by province in a second tab. The country is the site's, never the document's. Stands above a list of the same rows: colour is never the only way to read a number.",
+      "fixtures": [
+        {
+          "id": "world",
+          "label": "جهان و کشورِ سایت",
+          "node": {
+            "id": "world",
+            "props": {
+              "data": [
+                {
+                  "key": "IR",
+                  "value": 4300
+                },
+                {
+                  "key": "US",
+                  "value": 490
+                },
+                {
+                  "key": "DE",
+                  "value": 120
+                }
+              ],
+              "inside": [
+                {
+                  "key": "IR-23",
+                  "value": 3200
+                },
+                {
+                  "key": "IR-10",
+                  "value": 1100
+                }
+              ],
+              "measure": "بازدید",
+              "title": "روی نقشه"
+            },
+            "type": "view-map"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "خالی با دلیل",
+          "node": {
+            "id": "empty",
+            "props": {
+              "data": [],
+              "emptyTitle": "در این بازه داده‌ای نیست",
+              "measure": "بازدید",
+              "title": "نقشهٔ بی‌داده"
+            },
+            "type": "view-map"
+          }
+        },
+        {
+          "id": "error",
+          "label": "خطا",
+          "node": {
+            "id": "error",
+            "props": {
+              "data": null,
+              "error": "ارتباط با سرور برقرار نشد.",
+              "measure": "بازدید",
+              "status": "error",
+              "title": "نقشه با خطا"
+            },
+            "type": "view-map"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نقشه",
+      "reads": {
+        "source": "bazdid.places"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "کشورها"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن حالت خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان حالت خالی"
+          },
+          "error": {
+            "default": "",
+            "type": "string",
+            "x-label": "پیام خطا"
+          },
+          "inside": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "استان‌ها"
+          },
+          "measure": {
+            "type": "string",
+            "x-label": "نام عدد"
+          },
+          "note": {
+            "type": "string",
+            "x-label": "یادداشت"
+          },
+          "status": {
+            "default": "ready",
+            "enum": [
+              "loading",
+              "ready",
+              "error"
+            ],
+            "type": "string",
+            "x-label": "وضعیت",
+            "x-labels": [
+              "در حال بارگذاری",
+              "آماده",
+              "خطا"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title",
+          "measure",
+          "data"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "measure",
+          "data",
+          "inside",
+          "status",
+          "error",
+          "emptyTitle",
+          "emptyText",
+          "note"
+        ]
+      },
+      "slots": [],
+      "type": "view-map",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "map",
+          "label": "نقشه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One date range for a screen: a preset or a range of days, kept in the address; with compare, a switch for the previous period.",
+      "fixtures": [
+        {
+          "id": "compare",
+          "label": "با مقایسه",
+          "node": {
+            "id": "range",
+            "props": {
+              "compare": true,
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "بدون مقایسه",
+          "node": {
+            "id": "plain",
+            "props": {
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بازهٔ تاریخ",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "default": false,
+            "type": "boolean",
+            "x-label": "مقایسه با دورهٔ قبل"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام بازه"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "compare"
+        ]
+      },
+      "slots": [],
+      "type": "view-range",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "range",
+          "label": "بازهٔ تاریخ"
         }
       ],
       "version": 1
@@ -3475,6 +4705,20 @@
             "type": "array",
             "x-label": "صفحه‌ها"
           },
+          "look": {
+            "default": "tabs",
+            "enum": [
+              "tabs",
+              "buttons"
+            ],
+            "type": "string",
+            "x-description": "Drawn as tabs over a line, or as buttons with the open one filled: for two or three sides of one list. Links either way.",
+            "x-label": "شکل",
+            "x-labels": [
+              "زبانه",
+              "دکمه"
+            ]
+          },
           "query": {
             "default": "",
             "type": "string",
@@ -3490,7 +4734,8 @@
           "label",
           "links",
           "current",
-          "query"
+          "query",
+          "look"
         ]
       },
       "slots": [],

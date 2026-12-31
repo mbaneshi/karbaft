@@ -1,0 +1,433 @@
+{
+	"shape": 1,
+	"screen": "sales-numbers",
+	"arguments": {
+		"goal": {
+			"node": "paying",
+			"prop": "hint",
+			"example": "از ۱۰"
+		},
+		"noMessages": {
+			"node": "reply-rate",
+			"prop": "hint",
+			"example": "پیامی فرستاده نشده"
+		},
+		"since": {
+			"node": "conversion",
+			"prop": "note",
+			"example": "ثبت تغییر مرحله از ۱۶ آذر شروع شده است."
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "head",
+				"type": "view-head",
+				"props": {
+					"title": "text:SALES.numbersTitle",
+					"description": "text:SALES.numbersIntro"
+				},
+				"children": [
+					{
+						"id": "desk",
+						"type": "view-action",
+						"props": {
+							"label": "text:SALES.backToDesk",
+							"href": "/sales",
+							"icon": "phone",
+							"look": "secondary"
+						}
+					}
+				]
+			},
+			{
+				"id": "parts",
+				"type": "view-stack",
+				"props": {
+					"gap": "l"
+				},
+				"children": [
+					{
+						"id": "commercial",
+						"type": "view-section",
+						"props": {
+							"title": "text:SALES.commercialTitle"
+						},
+						"children": [
+							{
+								"id": "commercial-cards",
+								"type": "view-grid",
+								"props": {
+									"min": "figure",
+									"gap": "m"
+								},
+								"children": [
+									{
+										"id": "paying",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cPaying",
+											"value": "{{item.paying}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "collected",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.collected",
+											"value": "{{item.collected_rial}}",
+											"format": "money",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "unverified",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.paymentUnverified",
+											"value": "{{item.unverified}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "qualified",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cQualified",
+											"value": "{{item.qualified}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "conversations",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cConversations",
+											"value": "{{item.conversations}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "demos-prepared",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cDemosPrepared",
+											"value": "{{item.demos_prepared}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "demos-presented",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cDemosPresented",
+											"value": "{{item.demos_presented}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_activity"
+										}
+									},
+									{
+										"id": "proposals",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cProposals",
+											"value": "{{item.proposals}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "negotiations",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cNegotiations",
+											"value": "{{item.negotiations}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "lost-count",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.cLost",
+											"value": "{{item.lost}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									}
+								]
+							}
+						]
+					},
+					{
+						"id": "lost-and-old",
+						"type": "view-grid",
+						"props": {
+							"min": "chart",
+							"gap": "l"
+						},
+						"children": [
+							{
+								"id": "lost-reasons",
+								"type": "report-panel",
+								"props": {
+									"title": "text:SALES.lostReasonsTitle",
+									"data": "{{item.lost_reasons}}",
+									"level": 3,
+									"emptyTitle": "text:SALES.noLost"
+								},
+								"bind": {
+									"from": "crm.sales_numbers"
+								}
+							},
+							{
+								"id": "legacy",
+								"type": "report-panel",
+								"props": {
+									"title": "text:SALES.legacyTitle",
+									"data": "{{item.legacy}}",
+									"level": 3,
+									"emptyTitle": "text:SALES.legacyNone",
+									"note": "text:SALES.legacyBasis"
+								},
+								"bind": {
+									"from": "crm.sales_numbers"
+								}
+							}
+						]
+					},
+					{
+						"id": "basis",
+						"type": "view-footnote",
+						"props": {
+							"text": "text:SALES.commercialBasis"
+						}
+					},
+					{
+						"id": "stages-and-sources",
+						"type": "view-grid",
+						"props": {
+							"min": "chart",
+							"gap": "l"
+						},
+						"children": [
+							{
+								"id": "now",
+								"type": "report-panel",
+								"props": {
+									"title": "text:SALES.nowTitle",
+									"data": "{{item.stages}}"
+								},
+								"bind": {
+									"from": "crm.sales_numbers"
+								}
+							},
+							{
+								"id": "conversion",
+								"type": "report-panel",
+								"props": {
+									"title": "text:SALES.conversionTitle",
+									"data": "{{item.conversion}}"
+								},
+								"bind": {
+									"from": "crm.sales_numbers"
+								}
+							},
+							{
+								"id": "sources",
+								"type": "report-panel",
+								"props": {
+									"title": "text:SALES.sourceTitle",
+									"data": "{{item.sources}}"
+								},
+								"bind": {
+									"from": "crm.sales_numbers"
+								}
+							},
+							{
+								"id": "won-weeks",
+								"type": "report-panel",
+								"props": {
+									"title": "text:SALES.colWon",
+									"data": "{{item.weeks}}",
+									"level": 3
+								},
+								"bind": {
+									"from": "crm.sales_numbers"
+								}
+							}
+						]
+					},
+					{
+						"id": "activity",
+						"type": "view-section",
+						"props": {
+							"title": "text:SALES.activityTitle"
+						},
+						"children": [
+							{
+								"id": "activity-cards",
+								"type": "view-grid",
+								"props": {
+									"min": "figure",
+									"gap": "m"
+								},
+								"children": [
+									{
+										"id": "won",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.tileWon",
+											"value": "{{item.won}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "won-value",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.tileWonValue",
+											"value": "{{item.won_value_rial}}",
+											"format": "money",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "open",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.tileOpen",
+											"value": "{{item.open}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "with-demo",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.tileDemo",
+											"value": "{{item.with_demo}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "lost",
+										"type": "stat-card",
+										"props": {
+											"label": "text:SALES.tileLost",
+											"value": "{{item.lost}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_numbers"
+										}
+									},
+									{
+										"id": "contacts",
+										"type": "stat-card",
+										"props": {
+											"label": "text:contacts",
+											"value": "{{item.contacts}}",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_activity"
+										}
+									},
+									{
+										"id": "reply-rate",
+										"type": "stat-card",
+										"props": {
+											"label": "text:replyRate",
+											"value": "{{item.reply_rate}}",
+											"format": "percent",
+											"compare": false
+										},
+										"bind": {
+											"from": "crm.sales_activity"
+										}
+									}
+								]
+							}
+						]
+					},
+					{
+						"id": "days-and-weeks",
+						"type": "view-grid",
+						"props": {
+							"min": "chart",
+							"gap": "l"
+						},
+						"children": [
+							{
+								"id": "daily",
+								"type": "report-panel",
+								"props": {
+									"title": "text:daily",
+									"data": "{{item.days}}"
+								},
+								"bind": {
+									"from": "crm.sales_activity"
+								}
+							},
+							{
+								"id": "weekly",
+								"type": "report-panel",
+								"props": {
+									"title": "text:weekly",
+									"data": "{{item.weeks}}"
+								},
+								"bind": {
+									"from": "crm.sales_activity"
+								}
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

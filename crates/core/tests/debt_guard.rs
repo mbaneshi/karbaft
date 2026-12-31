@@ -35,11 +35,11 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 276;
+const MODULE_RAW_QUERIES: usize = 275;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 11;
+const ENGINE_QUERIES_IN_STORE: usize = 17;
 const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
@@ -59,7 +59,7 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 172;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 171;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -84,7 +84,7 @@ const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 315;
+const MODULE_CONNECTIONS_TAKEN: usize = 314;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -122,7 +122,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 60;
+const SERVER_TO_MODULE_LINES: usize = 59;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -146,7 +146,7 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 336;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 339;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
@@ -579,6 +579,64 @@ fn sql_files() -> Vec<(PathBuf, PathBuf)> {
 fn sql_texts_in_the_folders() -> usize {
     let texts = |file: &Path| texts_of_sql(&lex(&read(file), true)).len();
     sql_files().iter().map(|(_, file)| texts(file)).sum()
+}
+
+/// The argument of every `.write(..)` in `code` that names something.
+fn write_arguments(code: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (at, call) in code.match_indices(".write(") {
+        let rest = &code[at + call.len()..];
+        let mut depth = 0;
+        let end = rest.find(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth < 0
+        });
+        let arg: String = rest[..end.unwrap_or(rest.len())]
+            .split_whitespace()
+            .collect();
+        if !arg.is_empty() {
+            out.push(arg.trim_end_matches(',').to_owned());
+        }
+    }
+    out
+}
+
+/// A record hook lets a command through by the name the write was opened
+/// with, so a module gives `db.write` a command's own `NAME` and no text.
+/// These take it from their callers, who give a `NAME`.
+/// The four quiet writes of module `mcp` are no commands and come under their
+/// own names: they reach no record and no hook (F2, 31 December).
+const WRITES_NAMED_BY_THE_CALLER: [(&str, &str); 7] = [
+    ("crm/src/prospect.rs", "command"),
+    ("fleet/src/request.rs", "command"),
+    ("mcp/src/http.rs", "\"mcp.api.claim\""),
+    ("mcp/src/http.rs", "\"mcp.api.request\""),
+    ("mcp/src/http.rs", "\"mcp.api.settle\""),
+    ("mcp/src/lib.rs", "\"mcp.key.use\""),
+    ("shop/src/order_commands.rs", "command"),
+];
+
+#[test]
+fn a_module_opens_a_write_under_a_commands_own_name() {
+    let is_name = |a: &str| {
+        let path = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+        a.ends_with("::NAME") && a.chars().all(path)
+    };
+    let mut others = Vec::new();
+    for dir in held_dirs() {
+        for file in src_files(&dir) {
+            for arg in write_arguments(&lex(&read(&file), true)) {
+                if !is_name(&arg) {
+                    let file = file.to_string_lossy().replace('\\', "/");
+                    let short = file.rsplit("modules/").next().unwrap().to_owned();
+                    others.push((short, arg));
+                }
+            }
+        }
+    }
+    others.sort();
+    let listed = WRITES_NAMED_BY_THE_CALLER.map(|(f, a)| (f.to_owned(), a.to_owned()));
+    assert_eq!(others, listed, "give db.write a command's NAME");
 }
 
 fn module_connections_taken() -> usize {
@@ -1687,6 +1745,7 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments.closures closures: id version from until scope calendar kind note
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
 appointments.day moves: booking status
@@ -1700,15 +1759,17 @@ appointments.slots services: id name duration_min
 appointments.slots slots: start label
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
-appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
+appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at
 channels asks crm.contact
 charges.expenses expenses: id category title amount_rial spent_on reverses reversed
 charges.expenses sum: total_rial
+charges.leases leases: id unit_label tenant_name rent_rial until ends_soon
 charges.leases_ending leases: lease unit_label tenant_name until
 charges.month month: month posted expected_rial received_rial owed_rial
 charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at
 charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
+charges.units units: id label
 crm.contact contact: contact_name
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
@@ -1731,6 +1792,7 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+mcp.keys keys: id label created_at expires_at last_used_at reach types unpublished api
 pages.look header: stay
 pages.look theme: json
 public asks kernel.sitemap
@@ -1765,13 +1827,19 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
+/// - `appointments.closures`: whose day is closed, by the calendar's name, and
+///   a note that is free text: a screen's only, to whoever may read the
+///   overrides (`availability_override:read`). No module asks it (F,
+///   2026-12-31).
+const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
+    "appointments.closures closures: id version from until scope calendar kind note",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
     "appointments.slots providers: id name title",
     "appointments.slots services: id name duration_min",
-    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
+    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
+    "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",

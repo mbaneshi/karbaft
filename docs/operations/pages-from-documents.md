@@ -10,10 +10,11 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 | switched on | 4 | drawn from its document and by nothing else, in `dev` |
 | in dev, switch off | 1 | its document is in `dev`; the page's own drawing is what people see |
 | read by G | 0 | G has said yes to the document; not in `dev` yet |
-| document | 6 | its document is on the named branch |
-| pinned | 5 | today's behaviour is held by a test of its own, on the named branch |
+| document | 7 | its document is on the named branch |
+| pinned | 4 | today's behaviour is held by a test of its own, on the named branch |
 | stays by hand | 1 | `/bazdid/paths` |
-| – | 46 | nothing yet |
+| begun | 1 | a part of the page is drawn from its document, on the named branch; the page is not whole |
+| – | 45 | nothing yet |
 
 The states follow in this order: pinned, document, read by G, in dev, switched on.
 
@@ -41,11 +42,11 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 |---|---|---|---|---|
 | 2 | `/charges/unit/[id]` | *view-head*, dialog-form, *record-view*, row-actions | unit | – |
 | 2 | `/usage` | notice, *record-view* | e2e/content, e2e/operator-home, usage | – |
-| 3 | `/appointments/all` | *view-head*, *view-tabs* | all | pinned (`appointments-pages`) |
+| 3 | `/appointments/all` | *view-head*, *view-tabs* | all, document | document (`appointments-all`) |
 | 4 | `/appointments/closed` | command-form, notice, row-actions | closed, readonly | – |
 | 4 | `/appointments/settings` | *view-head*, command-form, notice, settings-form | readonly, settings | – |
 | 4 | `/wallet` | command-form, *view-head*, notice | e2e/content, e2e/frame, e2e/money, wallet | – |
-| 5 | `/charges` | *view-action*, dialog-form, filter-bar, *view-head*, notice, *record-view*, row-actions, *view-tabs*, wizard | charges, e2e/rent | – |
+| 5 | `/charges` | *view-action*, dialog-form, filter-bar, *view-head*, notice, *record-view*, row-actions, *view-tabs*, wizard | charges, e2e/rent, lists | begun: lists and sums (`charges-lists`) |
 | 5 | `/appointments` | board, dialog-form, filter-bar, *view-head*, notice, row-actions, slot-picker | appointments, readonly | – |
 | 5 | `/charges/setup` | *view-head*, command-form, filter-bar, paste-import | e2e/rent | pinned (`charges-pages`) |
 
@@ -121,6 +122,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 Notes:
 - `/shop/categories`, `/shop/delivery`: G said "not yet" to 2826294b7 (`docs/answers-g.md` on `claude/g-answers`, five repairs; a test of the assistant was red). The branch has a newer head, 36278a1e0, that G has not answered. Two branches also made the empty and
   switched-off list in two ways; one is to be chosen.
+- `/appointments/all` is two documents, ahead and past, and so has a neighbour, `/appointments/past`; with the switch off that address opens today's page on the past ones.
 - **Hold each column of the page against the read.** `appointments.upcoming` lacked the last change, which `/appointments/all` shows; it was found by pinning the page, and is given now (fb9a0a4b8).
 - `/bazdid/paths` stays by hand (`report-frame` 9b92ea2dc, a listed exception).
 - `/charges/setup`: its pasted table needs a piece of its own, or the page stays by hand (`docs/handover/charges-pages.md` on `claude/charges-pages`).

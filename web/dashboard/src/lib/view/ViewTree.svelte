@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { ViewNode as Node } from '$lib/api/views';
 	import { onceRows, type ReadProvider } from './reads';
 	import { provideScreen } from './screenState.svelte';
@@ -14,12 +15,15 @@
 	let {
 		root,
 		reads,
-		refusals
+		refusals,
+		choices
 	}: {
 		root: Node;
 		reads: ReadProvider;
 		/** A screen that says a refusal in the refused part's own place, as it did before the screen said it once. */
 		refusals?: 'in-place';
+		/** What the person chooses for the whole screen, drawn by its route under the head. */
+		choices?: Snippet;
 	} = $props();
 	const screen = provideScreen();
 	$effect.pre(() => {
@@ -31,7 +35,7 @@
 	const rest = $derived((root.children ?? []).filter((c) => c !== head));
 </script>
 
-{#if head}<ViewNode node={head} reads={shared} />{/if}{#if screen.denied}<!-- The way to the neighbouring screens stays. -->{#each rest.filter((c) => c.type === 'view-tabs') as c (c.id)}<ViewNode node={c} reads={shared} />{/each}<EmptyState title={KIT.noAccess} text={KIT.noAccessText} icon="user" />{:else}{#if screen.refused.size}<p class="hidden-parts" role="status">{KIT.partsHidden}</p>{/if}{#each rest as c (c.id)}<ViewNode node={c} reads={shared} />{/each}{/if}
+{#if head}<ViewNode node={head} reads={shared} />{/if}{@render choices?.()}{#if screen.denied}<!-- The way to the neighbouring screens stays. -->{#each rest.filter((c) => c.type === 'view-tabs') as c (c.id)}<ViewNode node={c} reads={shared} />{/each}<EmptyState title={KIT.noAccess} text={KIT.noAccessText} icon="user" />{:else}{#if screen.refused.size}<p class="hidden-parts" role="status">{KIT.partsHidden}</p>{/if}{#each rest as c (c.id)}<ViewNode node={c} reads={shared} />{/each}{/if}
 
 <style>
 	.hidden-parts {

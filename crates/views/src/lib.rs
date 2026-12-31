@@ -1,5 +1,5 @@
 //! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
-//! 0047; the operator home's views, #804): eighteen view Definitions as data
+//! 0047; the operator home's views, #804): the view Definitions as data
 //! under `views/`, and the dashboard reads they name, each a name for a
 //! route that already exists with its own permission checks. Installed at
 //! boot, served at `GET /v1/views`.
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 21] = [
+pub const DEFINITIONS: [(&str, &str); 44] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -33,6 +33,44 @@ pub const DEFINITIONS: [(&str, &str); 21] = [
     ("view-action", include_str!("views/view-action.json")),
     ("view-head", include_str!("views/view-head.json")),
     ("record-view", include_str!("views/record-view.json")),
+    ("view-range", include_str!("views/view-range.json")),
+    ("view-map", include_str!("views/view-map.json")),
+    ("shop-orders", include_str!("views/shop-orders.json")),
+    ("modules-list", include_str!("views/modules-list.json")),
+    (
+        "booking-switches",
+        include_str!("views/booking-switches.json"),
+    ),
+    ("colleague-list", include_str!("views/colleague-list.json")),
+    ("sales-board", include_str!("views/sales-board.json")),
+    ("end-users-list", include_str!("views/end-users-list.json")),
+    ("usage-figures", include_str!("views/usage-figures.json")),
+    (
+        "language-switches",
+        include_str!("views/language-switches.json"),
+    ),
+    ("crm-queue", include_str!("views/crm-queue.json")),
+    ("content-week", include_str!("views/content-week.json")),
+    (
+        "appointments-day",
+        include_str!("views/appointments-day.json"),
+    ),
+    ("crm-pipeline", include_str!("views/crm-pipeline.json")),
+    ("charges-setup", include_str!("views/charges-setup.json")),
+    ("crm-import", include_str!("views/crm-import.json")),
+    ("daftar-query", include_str!("views/daftar-query.json")),
+    ("daftar-tables", include_str!("views/daftar-tables.json")),
+    (
+        "translation-editor",
+        include_str!("views/translation-editor.json"),
+    ),
+    ("outbox-cards", include_str!("views/outbox-cards.json")),
+    ("guide-lessons", include_str!("views/guide-lessons.json")),
+    ("closing-form", include_str!("views/closing-form.json")),
+    (
+        "access-key-form",
+        include_str!("views/access-key-form.json"),
+    ),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view
@@ -40,7 +78,7 @@ pub const DEFINITIONS: [(&str, &str); 21] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 11] {
+pub fn reads() -> [(&'static str, ReadDecl); 16] {
     [
         (
             "bazdid",
@@ -65,7 +103,67 @@ pub fn reads() -> [(&'static str, ReadDecl); 11] {
                     "trend",
                 ],
                 route: "GET /v1/bazdid/overview",
-                permission: "signed in",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.pages",
+                label: "صفحه‌های پربازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["rows", "more", "entries", "exits"],
+                route: "GET /v1/bazdid/pages",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.paths",
+                label: "مسیرهای بازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["sessions", "avg_session_seconds", "flows"],
+                route: "GET /v1/bazdid/paths",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.clicks",
+                label: "کلیک‌های ثبت‌شده",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["rows", "more"],
+                route: "GET /v1/bazdid/clicks",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.devices",
+                label: "دستگاه‌های بازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["classes", "os", "browsers", "screens"],
+                route: "GET /v1/bazdid/devices",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.places",
+                label: "مکان‌های بازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["rows", "more", "countries", "provinces"],
+                route: "GET /v1/bazdid/places",
+                permission: "analytics:read",
             },
         ),
         (
@@ -89,7 +187,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 11] {
                 filters: &[],
                 fields: &["visitors", "last_seen", "at", "pages"],
                 route: "GET /v1/bazdid/live",
-                permission: "signed in",
+                permission: "analytics:read",
             },
         ),
         (
