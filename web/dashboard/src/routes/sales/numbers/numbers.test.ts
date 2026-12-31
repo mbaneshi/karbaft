@@ -18,6 +18,8 @@ import * as reads from '$lib/api/reads';
 import { Problem } from '$lib/api';
 import { answer, served } from './answer';
 import { jalaliDay } from '$lib/jalali';
+import { KIT_DATA } from '$lib/messages/kit-data';
+import { showAmount } from '$lib/money';
 import { session } from '$lib/session.svelte';
 import { SALES } from '../messages';
 import type { EntityRow, ModuleInfo } from '$lib/types';
@@ -232,6 +234,9 @@ describe('conversion and sources', () => {
 });
 
 describe('sales numbers screen', () => {
+	/** As the page's text is compared: every space alike. */
+	const plain = (s: string) => s.replace(/\s+/g, ' ').trim();
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		vi.useFakeTimers({ toFake: ['Date'] });
@@ -263,6 +268,17 @@ describe('sales numbers screen', () => {
 		const today = rows(SALES.dailyTitle(DAYS))[0];
 		expect(within(today).getByRole('rowheader')).toHaveTextContent(jalaliDay('2026-12-22'));
 		expect([...today.querySelectorAll('td')].map((c) => c.textContent?.trim())).toEqual(['۲', '۱', '۰', '۰']);
+	});
+
+	it.each(['EUR', 'IRR'])("writes what was won and collected in the site's currency (%s), and as unknown until it is known", async (currency) => {
+		setup();
+		session.currency = '';
+		render(Numbers);
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		for (const label of [SALES.tileWonValue, SALES.collected]) expect(card(label)).toHaveTextContent(KIT_DATA.unknown);
+		session.currency = currency;
+		await vi.waitFor(() => expect(card(SALES.tileWonValue)).toHaveTextContent(plain(showAmount(150_000_000, currency))));
+		expect(card(SALES.collected)).toHaveTextContent(plain(showAmount(20_000_000, currency)));
 	});
 
 	it('still shows deal numbers when activities cannot be read, and says so', async () => {

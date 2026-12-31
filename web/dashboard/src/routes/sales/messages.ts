@@ -88,7 +88,6 @@ export const SALES = bilingual({
 	stale: 'بی‌حرکت',
 	noContact: 'تماس نگیرید',
 	none: '—',
-	toman: (n: string) => `${n} تومان`,
 	colOwner: 'مسئول و کار بعدی',
 	why: 'چرا و بعد چه',
 	foundOn: 'پیدا شد',

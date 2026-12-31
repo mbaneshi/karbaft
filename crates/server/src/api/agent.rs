@@ -15,17 +15,11 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use karb_core::{
-    auth::Actor,
-    capability::{Message, Picture},
-    command_tools::command_tools,
-    ctx::Ctx,
-    policy::Decision,
-};
-use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
-use karb_engine::agent::{self, AgentError};
-use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
-use karb_files::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError};
+use karb_core::{auth::Actor, command_tools::command_tools, ctx::Ctx, policy::Decision};
+use karb_docs::{Note, Refusal, sandbox::Sandbox};
+use karb_engine::agent;
+use karb_engine::chat::{self, AttachError};
+use karb_engine::{ChatError, TurnDocument, TurnOutcome, TurnProgress};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -94,10 +88,6 @@ enum ChatContext {
     Page { id: String },
 }
 
-/// Starts the one line the server puts before the person's text when a turn
-/// has a context. History hides it ([`shown_content`]); the model sees it.
-const CONTEXT_MARK: &str = "[context] ";
-
 /// The context line for a page the person may read: 404 `entity.not_found`
 /// when there is no such page, 403 without `page:read`.
 async fn context_line(
@@ -115,88 +105,16 @@ async fn context_line(
                 .await
                 .map_err(|e| Problem::internal(&e))?
                 .ok_or_else(Problem::entity_not_found)?;
-            let title = page.title.replace(['\n', '\r'], " ");
-            Ok(format!(
-                "{CONTEXT_MARK}The owner is editing the page with id \"{id}\" \
-                 (address /{}, title \"{title}\"). Unless they name another page, \
-                 \"this page\" means this one.",
-                page.slug
+            Ok(karb_engine::chat::page_context_line(
+                id,
+                &page.slug,
+                &page.title,
             ))
         }
     }
 }
 
-/// A stored user message without the context line the server added.
-fn shown_content(content: &str) -> &str {
-    match content.strip_prefix(CONTEXT_MARK) {
-        Some(rest) => rest.split_once('\n').map_or("", |(_, text)| text),
-        None => content,
-    }
-}
-
 const MAX_TEXT: usize = 2000;
-const MAX_ATTACHMENTS: usize = 2;
-
-/// Whether `user` may attach a file of `subject`: one of the site's own, of
-/// their own chat, or of a chat whose files they see; never a visitor's or a
-/// member's.
-fn attachable(state: &AppState, user: &Actor, subject: &str) -> bool {
-    subject == SITE_SUBJECT
-        || subject == crate::chat_files::subject(&user.sub)
-        || (subject.starts_with(CHAT_SUBJECT)
-            && matches!(state.policy.check(user, "data:read"), Decision::Allow))
-}
-
-/// The attached pictures as a model may be shown them. The switch is asked
-/// first, so a refused turn reads no file; then the person must be allowed
-/// to read files, and only what [`attachable`] allows is taken.
-async fn attached_pictures(
-    state: &AppState,
-    user: &Actor,
-    mut ids: Vec<String>,
-) -> Result<Vec<Picture>, Problem> {
-    ids.dedup();
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    if ids.len() > MAX_ATTACHMENTS {
-        return Err(Problem::invalid_field(
-            "/attachments",
-            "maxItems",
-            "at most 2 pictures",
-        ));
-    }
-    match state.policy.check(user, "storage:read") {
-        Decision::Allow => {}
-        Decision::Deny { .. } => return Err(Problem::forbidden()),
-    }
-    state
-        .agent
-        .gate
-        .check_pictures()
-        .await
-        .map_err(|e| Problem::from(AgentError::from(e)))?;
-    let mut pictures = Vec::new();
-    for id in &ids {
-        let kept = state
-            .files
-            .storage
-            .get(id, Scope::All)
-            .await
-            .map_err(storage_problem)?;
-        if !attachable(state, user, &kept.subject_id) {
-            return Err(storage_problem(StorageError::NotFound));
-        }
-        let picture = state
-            .files
-            .storage
-            .picture(id, Scope::Subject(&kept.subject_id))
-            .await
-            .map_err(storage_problem)?;
-        pictures.push(picture);
-    }
-    Ok(pictures)
-}
 
 /// Whether this person can be offered a document to attach: the engine's
 /// switch is on, and they may upload and read files.
@@ -207,72 +125,23 @@ pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
         && state.assistant.documents_on().await.unwrap_or(false)
 }
 
-/// The text of the stored file `id`, for a person with `storage:read`: one of
-/// the site's own, or of a chat whose files they see; never a visitor's or a
-/// member's file. The switch and the
-/// right are asked first, so a refused turn reads no file.
-async fn attached_document(
-    state: &AppState,
-    user: &Actor,
-    id: &str,
-) -> Result<(TurnDocument, Vec<Note>), Problem> {
-    if !state
-        .assistant
-        .documents_on()
-        .await
-        .map_err(|e| Problem::internal(&e))?
-    {
-        return Err(Problem::new(
+/// Why a file was not taken into the turn, as this door says it.
+fn not_taken(why: AttachError) -> Problem {
+    match why {
+        AttachError::Forbidden => Problem::forbidden(),
+        AttachError::TooMany => {
+            Problem::invalid_field("/attachments", "maxItems", "at most 2 pictures")
+        }
+        AttachError::DocumentsOff => Problem::new(
             StatusCode::CONFLICT,
             "agent.documents_off",
             "this site's assistant does not take documents",
-        ));
+        ),
+        AttachError::Storage(e) => storage_problem(e),
+        AttachError::Refused(why) => refused(why),
+        AttachError::Agent(e) => e.into(),
+        AttachError::Internal(e) => Problem::internal(&e),
     }
-    match state.policy.check(user, "storage:read") {
-        Decision::Allow => {}
-        Decision::Deny { .. } => return Err(Problem::forbidden()),
-    }
-    let limits = Limits {
-        max_output_chars: MAX_DOCUMENT_CHARS,
-        ..Limits::default()
-    };
-    // The reading place comes before the file: no more files are held in
-    // memory than are being read.
-    let readers = *state.readers.get_or_init(Sandbox::this_program);
-    let place = readers.place().map_err(refused)?;
-    let most = limits.max_input_bytes.min(place.max_input_bytes()) as u64;
-    let kept = state
-        .files
-        .storage
-        .get(id, Scope::All)
-        .await
-        .map_err(storage_problem)?;
-    if !attachable(state, user, &kept.subject_id) {
-        return Err(storage_problem(StorageError::NotFound));
-    }
-    if kept.size_bytes.is_some_and(|n| n > most) {
-        return Err(refused(Refusal::TooLarge));
-    }
-    let (file, bytes) = state
-        .files
-        .storage
-        .read(id, Scope::Subject(&kept.subject_id), most)
-        .await
-        .map_err(storage_problem)?;
-    let name = file.filename.clone();
-    let read = tokio::task::spawn_blocking(move || place.read(&bytes, &name, &limits))
-        .await
-        .map_err(|e| Problem::internal(&e.into()))?
-        .map_err(refused)?;
-    let document = TurnDocument::new(
-        &file.id,
-        &file.filename,
-        &read.text,
-        read.truncated,
-        read.pages.map(|p| (p.read, p.total)),
-    )
-    .with_notes(read.notes.iter().map(ToString::to_string).collect());
-    Ok((document, read.notes))
 }
 
 /// A note as the dashboard names it, which has its own words per language.
@@ -336,9 +205,22 @@ async fn chat(
     // The view tools go to a caller that can draw a view and is not editing
     // a page. A table a view may list is one this person may open: the same
     // list `GET /v1/daftar/tables` gives them, the records' tables of it.
-    let pictures = attached_pictures(&state, &user, input.attachments).await?;
+    let policy = &*state.policy;
+    let storage = &state.files.storage;
+    let pictures = chat::pictures(policy, &state.agent.gate, storage, &user, input.attachments)
+        .await
+        .map_err(not_taken)?;
     let document = match &input.document {
-        Some(id) => Some(attached_document(&state, &user, id).await?),
+        Some(id) => {
+            let on = state
+                .assistant
+                .documents_on()
+                .await
+                .map_err(|e| Problem::internal(&e))?;
+            let readers = *state.readers.get_or_init(Sandbox::this_program);
+            let taken = chat::document(on, policy, storage, readers, &user, id).await;
+            Some(taken.map_err(not_taken)?)
+        }
         None => None,
     };
     let after_document = match &input.conversation_id {
@@ -496,49 +378,16 @@ async fn engine_turn(
     }
 }
 
-const LISTED: i64 = 20;
-const MAX_TITLE: usize = 60;
-
-/// The start of the typed words of a stored user message, on one line; empty
-/// when nothing was typed. A row that cannot be read has no title either:
-/// the error would quote it into the log.
-fn title(stored: Option<&str>) -> String {
-    let message = stored.and_then(|c| serde_json::from_str::<Message>(c).ok());
-    let typed = message.as_ref().map_or("", |m| shown_content(&m.content));
-    let line = typed.split_whitespace().collect::<Vec<_>>().join(" ");
-    line.chars().take(MAX_TITLE).collect()
-}
-
-/// `{conversations: [{id, title, updated_at}]}`: the caller's own newest
-/// [`LISTED`], by the last message. A conversation is theirs as
-/// [`conversation`] has it: every message is.
+/// `{conversations: [{id, title, updated_at}]}`: the caller's own newest, by
+/// the last message.
 async fn conversations(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Value>, Problem> {
     require_chat(&state, &user)?;
-    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT m.conversation_id, MAX(m.at) AS updated_at,
-                (SELECT u.content FROM agent_message u
-                 WHERE u.conversation_id = m.conversation_id AND u.role = 'user'
-                 ORDER BY u.seq LIMIT 1)
-         FROM agent_message m
-         GROUP BY m.conversation_id
-         HAVING MIN(m.owner) = ?1 AND MAX(m.owner) = ?1
-         ORDER BY updated_at DESC, m.conversation_id DESC
-         LIMIT ?2",
-    )
-    .bind(&user.sub)
-    .bind(LISTED)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(|e| Problem::internal(&e.into()))?;
-    let conversations: Vec<Value> = rows
-        .into_iter()
-        .map(|(id, updated_at, first)| {
-            json!({"id": id, "title": title(first.as_deref()), "updated_at": updated_at})
-        })
-        .collect();
+    let conversations = chat::conversations(&state.pool, &user.sub)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
     Ok(Json(json!({ "conversations": conversations })))
 }
 
@@ -569,28 +418,9 @@ async fn conversation(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     require_chat(&state, &user)?;
-    let messages = agent::conversation_with_views(&state.pool, &user.sub, &id)
+    let messages = chat::messages(&state.pool, &user.sub, &id)
         .await
         .map_err(|e| Problem::internal(&e))?
         .ok_or_else(Problem::conversation_not_found)?;
-    let messages: Vec<Value> = messages
-        .into_iter()
-        .filter(|(m, _)| m.role != karb_core::capability::Role::Tool)
-        .map(|(m, view)| {
-            let content = if m.role == karb_core::capability::Role::User {
-                shown_content(&m.content)
-            } else {
-                &m.content
-            };
-            let mut message = json!({"role": m.role, "content": content});
-            if !m.pictures.is_empty() {
-                message["pictures"] = m.pictures.iter().map(|p| p.file.as_str()).collect();
-            }
-            if let Some(view) = view {
-                message["view"] = view;
-            }
-            message
-        })
-        .collect();
     Ok(Json(json!({ "messages": messages })))
 }

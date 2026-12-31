@@ -8,16 +8,16 @@
 //! [`karb_theme::derive`], in both colour modes plus the four band
 //! schemes, and emitted here as one `<style>` body.
 
-use karb_core::site::theme::ThemeSettings;
+use karb_theme::settings::ThemeSettings;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 /// The customer site's static roles (`:root`).
-pub const SITE_STATIC_CSS: &str = include_str!("../assets/tokens/site.css");
+pub const SITE_STATIC_CSS: &str = include_str!("../../server/assets/tokens/site.css");
 
 /// The dashboard manifest's resolved modes (the contrast gate reads it).
 #[cfg(test)]
-const DASHBOARD_JSON: &str = include_str!("../assets/tokens/dashboard.json");
+const DASHBOARD_JSON: &str = include_str!("../../server/assets/tokens/dashboard.json");
 
 /// A few recent derivations: the live theme and an open preview or two.
 const CACHE: usize = 8;

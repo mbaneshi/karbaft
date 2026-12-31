@@ -1,13 +1,15 @@
 //! The list of coming and past bookings.
 //!
 //! Why SQL: an order and a limit by the moment, and names from three other
-//! records, which `Find` can't say; about 200 ms with it, 70 so, at 20,000 bookings.
+//! records, which `Find` can't say; about 200 ms with it, under 1 so, at 20,000 bookings.
 //!
 //! A row that is not JSON: the database refuses to store such a booking,
 //! service or provider (their indexes read into them). A place can be stored
 //! broken: the list is an error when a booking it asks about names that place,
 //! and does not notice it otherwise. A service, provider or place that is gone
 //! leaves its part empty.
+//!
+//! Both lists and the count use the indexes of `crate::upcoming::SETUP`.
 
 use karb_core::sdk::{CommandError, Read, Value, anyhow, sqlx};
 
@@ -26,7 +28,9 @@ WHERE unixepoch(json_extract(b.data, '$.end_at')) >= ?1
 ORDER BY unixepoch(json_extract(b.data, '$.start_at')), b.id
 LIMIT ?3";
 
-/// Over at the second `?1`, newest first.
+/// Over at the second `?1`, newest first. The `+` leaves the index by the end
+/// out: nearly every booking is over, so the one by the start is walked. The
+/// end comes last: the status is in that index, the end only in the booking.
 const PAST: &str = "
 SELECT b.id, b.data, b.updated_at, json_extract(s.data, '$.name'),
        json_extract(p.data, '$.name'), json_extract(l.data, '$.timezone')
@@ -34,10 +38,10 @@ FROM appointments_booking b
 LEFT JOIN appointments_service s ON s.id = json_extract(b.data, '$.service')
 LEFT JOIN appointments_provider p ON p.id = json_extract(b.data, '$.provider')
 LEFT JOIN appointments_location l ON l.id = json_extract(b.data, '$.location')
-WHERE unixepoch(json_extract(b.data, '$.end_at')) < ?1
-  AND json_extract(b.data, '$.status') <> 'held'
+WHERE json_extract(b.data, '$.status') <> 'held'
   AND (NOT ?2 OR json_extract(b.data, '$.status') IN
        ('booked', 'confirmed', 'pending_approval', 'pending_payment'))
+  AND +unixepoch(json_extract(b.data, '$.end_at')) < ?1
 ORDER BY unixepoch(json_extract(b.data, '$.start_at')) DESC, b.id
 LIMIT ?3";
 
