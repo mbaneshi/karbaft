@@ -94,10 +94,11 @@ fn control_room_api(state: &AppState) -> Router {
     karb_server::api::api_router().with_state(state)
 }
 
-/// The inbox is a module's address, which the built site serves and the API
-/// routes alone do not; it asks nothing of `[control_room]`.
+/// The inbox and the dashboard reads are modules' addresses, which the built
+/// site serves and the API routes alone do not; they ask nothing of
+/// `[control_room]`.
 fn serving<'a>(t: &'a T, uri: &str) -> &'a Router {
-    if uri == ROUTES[0] {
+    if uri == ROUTES[0] || uri.starts_with("/v1/reads/") {
         &t.site
     } else {
         &t.control_room
@@ -265,7 +266,6 @@ async fn a_person_without_the_permissions_reads_none_of_the_home() {
     a_host_report(&t).await;
     a_proposal(&t).await;
     a_site_request(&t).await;
-    let app = &t.control_room;
 
     // Signed out, each of the four asks for a session first.
     for uri in ROUTES {
@@ -277,7 +277,7 @@ async fn a_person_without_the_permissions_reads_none_of_the_home() {
     // only what this person may read, which is nothing.
     let editor = Some(t.editor.as_str());
     for uri in [ROUTES[1], ROUTES[2], ROUTES[3]] {
-        let (status, body) = get(app, uri, editor).await;
+        let (status, body) = get(serving(&t, uri), uri, editor).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {body}");
         let text = body.to_string();
         for held in ["alpha", "demo-one", "کلینیک لبخند", "09121234567"] {
@@ -371,7 +371,7 @@ async fn the_operator_reads_all_four_with_the_fields_the_screen_uses() {
     assert_eq!(r["data"]["business_name"], "کلینیک لبخند", "{requests}");
     assert_eq!(r["data"]["state"], "requested", "{requests}");
 
-    let (status, wallet) = get(app, ROUTES[3], owner).await;
+    let (status, wallet) = get(serving(&t, ROUTES[3]), ROUTES[3], owner).await;
     assert_eq!(status, StatusCode::OK, "{wallet}");
     assert!(wallet["wallet"]["mode"].is_string(), "{wallet}");
     assert!(wallet["wallet"]["available_rial"].is_number(), "{wallet}");
