@@ -123,22 +123,80 @@ export BROWSER=1 CI_TEST_PROGRAMS=4 CI_BROWSER_WORKERS=${CI_BROWSER_WORKERS:-4} 
 export CARGO_TARGET_DIR=$w/target MAC_CHECK_RESULTS=$out MAC_CHECK_PUBLISH=${MAC_CHECK_PUBLISH:-share-$n}
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_TEST_STRIP=symbols
 # A browser run that was killed leaves its lock behind, and mac-check waits before it for
-# ever (45 minutes on 31 December). Taken away only when nothing can hold it: no browser
-# run in a process or a container, and not made just now. rmdir: a lock is an empty folder.
-e2e=$HOME/.local/share/karbaft-ops/e2e.lock
+# ever. So the lock is watched as long as this run lasts: who made it stands beside it
+# (number and start of the process, and which lock it was), and one whose maker is gone is
+# taken over at once. A lock that names nobody (made by hand, or by an older queue) goes when
+# nothing can hold it: no browser container, no such process but our own, two minutes old.
+e2e=$HOME/.local/share/karbaft-ops/e2e.lock owner=$HOME/.local/share/karbaft-ops/e2e.owner
 # Who may hold it with no browser running yet or any more: the site suite's script while it
 # builds, the picture check, another mac-check until its result is written.
-holders='[p]laywright|[e]2e-site-docker|[e]2e:site:docker|[p]ixel-check/proof|[s]cripts/mac-check'
-case "$parts" in *browser-*)
-	if [ -d "$e2e" ] && [ -n "$(find "$e2e" -maxdepth 0 -mmin +2)" ] && boxes=$(docker ps --format '{{.Image}}' 2>/dev/null) &&
-		! grep -q playwright <<<"$boxes" && ! pgrep -f "$holders" >/dev/null; then
-		if rmdir "$e2e"; then echo "a browser lock without an owner is taken away: $e2e"; fi
+holders='playwright|e2e-site-docker|e2e:site:docker|pixel-check/proof|scripts/mac-check'
+lock_id() { stat -c '%i.%Y' "$e2e" 2>/dev/null || stat -f '%i.%m' "$e2e" 2>/dev/null || true; }
+# others: the processes that may hold the lock and are none of this run.
+others() {
+	local p up
+	for p in $(pgrep -f "$holders" 2>/dev/null); do
+		up=$p
+		while [ "${up:-0}" -gt 1 ] && [ "$up" != "$$" ]; do up=$(ps -o ppid= -p "$up" 2>/dev/null | tr -d ' '); done
+		[ "$up" = "$$" ] || ! kill -0 "$p" 2>/dev/null || echo "$p"
+	done
+}
+free_lock() {
+	local id boxes
+	id=$(lock_id)
+	[ -n "$id" ] || return 0
+	if [ "$(sed -n 3p "$owner" 2>/dev/null)" = "$id" ]; then
+		! alive "$owner" || return 0
+		# What the dead run left in containers works in this folder, which is ours alone.
+		boxes=$(docker ps -q --filter "volume=$w/target" 2>/dev/null) || boxes=
+		# shellcheck disable=SC2086 # one word for each container
+		[ -z "$boxes" ] || docker kill $boxes >/dev/null 2>&1 || true
+		if rmdir "$e2e"; then echo "$(date -u +%H:%M:%S) the browser lock of process $(head -1 "$owner"), which is gone, is taken over"; fi
+		rm -f "$owner"
+	elif [ -n "$(find "$e2e" -maxdepth 0 -mmin +2)" ] && boxes=$(docker ps --format '{{.Image}}' 2>/dev/null) &&
+		! grep -q playwright <<<"$boxes" && [ -z "$(others)" ]; then
+		if rmdir "$e2e"; then echo "$(date -u +%H:%M:%S) a browser lock without an owner is taken away"; fi
 	fi
+}
+# watch_lock <the lock that was there at the start>: another one than that is made by this run.
+watch_lock() {
+	local id run told='' waited=0
+	while sleep "${LOCK_SECONDS:-10}" && kill -0 "$$" 2>/dev/null; do
+		id=$(lock_id)
+		if [ -z "$id" ]; then waited=0; continue; fi
+		if [ "$id" != "$1" ]; then
+			[ "$(sed -n 3p "$owner" 2>/dev/null)" = "$id" ] || printf '%s\n%s\n%s\n' "$$" "$(started $$)" "$id" >"$owner"
+			continue
+		fi
+		free_lock
+		waited=$((waited + ${LOCK_SECONDS:-10}))
+		# A machine that stands says so where everybody looks.
+		if [ "$waited" -ge "${LOCK_TELL:-300}" ] && [ -z "$told" ]; then
+			told=1 run=$(ls "$out" | sed -n 's/^run\.\(.*\)\.start$/\1/p' | tail -1)
+			echo "$(date -u +%H:%M:%S) waits for the browser lock since $waited s; held by: $(others | tr '\n' ' ')"
+			case "$MAC_CHECK_PUBLISH" in share-*) ;; *)
+				[ -z "$run" ] || (cd "$w/tree" && bash "$here/ci-verdict" reason "$MAC_CHECK_PUBLISH" "$run=waits for the browser lock since $waited s, which another process holds") >/dev/null 2>&1 || true
+				;;
+			esac
+		fi
+	done
+}
+watcher=
+case "$parts" in *browser-*)
+	free_lock
+	watch_lock "$(lock_id)" &
+	watcher=$!
+	trap 'kill "$watcher" 2>/dev/null; rm -rf "$w/busy"' EXIT
 	;;
 esac
 ready=$(date +%s) rc=0
 (cd "$w/tree" && bash "$here/mac-check" --only "$parts") 2>&1 | tee "$out/run.log" || rc=$?
 ended=$(date +%s)
+if [ -n "$watcher" ]; then
+	kill "$watcher" 2>/dev/null || true
+	# Ended by itself: the lock is given back, no name stays for the next one.
+	[ "$(sed -n 1p "$owner" 2>/dev/null)" != "$$" ] || rm -f "$owner"
+fi
 logs=$(sed -n 's/^logs in //p' "$out/run.log")
 sed -n 's/^\([a-z0-9-]*\): FAIL.*/\1/p' "$out/run.log" | while read -r p; do tail -n 300 "$logs/$p.log" >"$out/$p.failed.log"; done
 printf 'share=%s\nparts=%s\nstate=%s\nrun=%s\ntree=%s\nscripts=%s\npreparation=%s\ncheck=%s\nwall=%s\nbegan=%s\nended=%s\nexit=%s\n' \
