@@ -36,6 +36,25 @@ The four behaviour tests: two assert what they asserted (module off, time gone b
 data (a UUID id, an end far off). The test of `work` off is rewritten for `skipped`. Every task and every task event was the same, old
 (`d9f7a3ec9`) against new, on invented data, the job's own run among them.
 
+## Old against new, run again with a target folder each
+
+The first comparison built both trees into one target folder and kept no program, so it could not show that two programs ran. Run again:
+each tree into its own folder, the same throwaway dump of tasks and task events over invented data, 97 lines each.
+
+| Tree | Program's SHA-256 |
+|---|---|
+| v0.18.55, `f47975323` | `b97968399335c56c5c32cae578032ee58744dd796dced275025c153572601ac6` |
+| `dev` `87636e632` | `4c1cb58388f3e1a0830c0ae899b6db2d0391a9d08102288cf41d100c3f30f40a` |
+| `87636e632` with one planted change (a title) | `576fecfcebb91b14f9542f73ae613ba263e9515b90a08f0c61c236672ac57572` |
+| `d9f7a3ec9` | `379a031e9fec3a68447b690616ed20d2ddde8d47885c464333879652481ff2c0` |
+| `6fb669d93` | `4e9d22a330f90be2260f837686d633e4151d2b2d2f5d0b5e31b56f8450a0b3a9` |
+
+`f47975323` and `87636e632`: no difference. The planted change: 62 differing lines, so the dump sees a change. `d9f7a3ec9` and
+`6fb669d93`: no difference.
+
+Why one folder is unsafe: two worktrees get the same file name for a program (`zz_compare-768b4c8bfd9ab53a` for `87636e632` with and
+without the planted change), and cargo judges a source fresh by its time, so one tree can be handed the other's program.
+
 ## For the row "Dashboard shell"
 
 `web/dashboard/src/routes/crm/FollowUps.svelte` knows `work_task` by name. Not touched here.
