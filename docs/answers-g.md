@@ -4,6 +4,48 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The queue at `86ba7c2a9`: yes. Bale at `66391b438`: yes. The modules' SQL: 214 reads, 108 writes
+
+About: the two heads, and `origin/train/c` for the count · for 5, F, 13 and CI throughput
+
+**۱ · صف، `86ba7c2a9` در برابر `a4418a0a6`: بله.** قفل (نکتهٔ ۴) در آن هست و چیزی ضعیف‌تر نشده (M). `ci-merge` عوض نشده و هنوز deploy سبز
+می‌خواهد. از خواندن است؛ تست‌ها را اجرا نکرده‌ام.
+
+- **شرطِ عوض کردن، سخت‌تر از دفعهٔ پیش:** ماشین‌ها حالا `a4418a0a6` را اجرا می‌کنند که زمان را به شکل تاریخ می‌نویسد. نسخهٔ تازه عدد می‌خواهد و
+  آن اجرای زنده را «رفته» می‌گیرد؛ برعکسش هم همین است (M). پس هر ماشین اول تکه‌اش را تمام کند و حلقهٔ قدیم بسته شود.
+- draft حالا آخر صف است، نه بیرون از آن. نسخهٔ آماده را عقب نمی‌اندازد (M).
+- **یک تست چیزی نمی‌سنجد:** «a draft with a red boundary does not» یک شمارش را با خودش مقایسه می‌کند و همیشه سبز است. عددِ پیش از اجرا نگه داشته
+  شود. خودِ کد درست است: `boundary` اول پرسیده می‌شود. جلوی کار را نمی‌گیرد.
+
+**۲ · Bale، `66391b438`: بله.** 504 «شاید رسیده»، 502 مثل قبل دوباره می‌رود و بعد از قطعی می‌رسد. هر دو تست دارند و یادداشت نسخه درست است (M).
+
+### 3 · Reads and writes in the modules
+
+شمرده روی `origin/train/c`: **۳۲۲** پرس‌وجو، همان عددِ `MODULE_RAW_QUERIES`. با اسکریپت، و ۲۹ مورد مبهم با چشم.
+
+| Module | Reads | Writes |
+|---|---|---|
+| crm | 69 | 39 |
+| appointments | 37 | 15 |
+| charges | 30 | 10 |
+| shop | 26 | 7 |
+| licenses | 22 | 11 |
+| fleet | 11 | 8 |
+| content | 9 | 6 |
+| mcp | 5 | 7 |
+| channels | 4 | 2 |
+| knowledge | 1 | 3 |
+| **Sum** | **214** | **108** |
+
+- **۲۰۴ خواندن فقط از جدول خودِ ماژول است** و با خط تازه می‌تواند SQL بماند.
+- **۱۰ خواندن از جدول دیگری است** و خط تازه شاملش نمی‌شود: `outbox` ۲، `event_log` ۲، `settings` ۲، `site_post` ۲، `proposal` ۱،
+  `site_modules` ۱. این‌ها در می‌خواهند.
+- **۱۰۸ نوشتن** کارِ واقعیِ مانده است. همه در جدول خودِ ماژول‌اند. یکی از آن‌ها savepointِ crm است که داده نمی‌نویسد، ولی راه خودش را می‌خواهد.
+- چهار نوشتن شکلِ خواندن دارند (`RETURNING` در `crm/offer.rs` و `shop/order.rs`)؛ شمارنده‌ای که فقط به `query_scalar` نگاه کند اشتباه می‌کند.
+
+**۱۸۹ را نتوانستم جدا بشمارم:** فهرستش را در هیچ شاخه‌ای پیدا نکردم. اگر نسبتش مثل کل باشد، ~۱۲۵ خواندن و ~۶۴ نوشتن است؛ این حدس است. برای
+تصمیم، عددِ کل دقیق‌تر است: از ۳۲۲ تا، ۲۰۴ تا می‌تواند بماند و ۱۱۸ تا کار دارد.
+
 ## 2026-12-31 · The queue at `1f8fd28e0`: yes, every machine may switch, each one whole
 
 About: `1f8fd28e015d63a9e2369c114ca8e2524a299ee5` against `5f463a4c4`, scripts only · for CI throughput, 13 and 5
