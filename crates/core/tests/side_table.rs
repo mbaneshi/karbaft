@@ -634,3 +634,22 @@ async fn a_table_declared_twice_stops_the_boot() {
         "{refused:#}"
     );
 }
+
+#[tokio::test]
+async fn a_key_that_is_a_number_takes_rows() {
+    let numbered = || {
+        SideTable::new("rec_mark")
+            .key("number", Column::Number)
+            .required("at", Column::Moment)
+            .kept_for_ever("a test's")
+    };
+    let (_dir, _pool, db, _owner) = build(numbered()).await.unwrap();
+    let mut tx = db.write("rec.fill").await.unwrap();
+    let t = numbered();
+    let at = [("at", json!(AT))];
+    assert!(tx.add_row(&t, "7", &at).await.unwrap());
+    assert!(!tx.add_row(&t, "7", &at).await.unwrap());
+    assert!(tx.set_row(&t, "7", &at).await.unwrap());
+    assert_eq!(tx.row(&t, "7").await.unwrap(), Some(json!({"at": AT})));
+    assert!(tx.add_row(&t, "seven", &at).await.is_err());
+}
