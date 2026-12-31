@@ -11,7 +11,7 @@ Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here
 - **The contacts are slow in one mix of four only:** old contacts beside RECENT activities. With all old the unrepaired rule passes at 2.0, so the test asks each rule in every mix of old and recent.
 - **The same rows:** 4,000 random sites for each of the five with odd ids ("", "05", "1e3", spaces, Persian, emoji): 0 differ. They would differ where a reference is stored as a JSON number; a record's schema refuses that, and a test says so.
 - `core/src/entity/mod.rs`: the example has the `+` and why, in the lines it had. No counter raised.
-- **Green so far:** clippy on the six crates; growth; crm, charges, channels, appointments; boundary-check on both. **Running:** core whole, karb-modules. **Not run:** the server's tests, the 22 parts, a second session.
+- **Green:** clippy on the six crates; growth; crm (290), charges, channels, appointments; karb-modules; karb-core 1,343 of 1,344. The one red, `the_kernel_circle_may_only_shrink`, was the example's comment three lines too long in the version before the push; in the pushed one it has the lines it had, and boundary-check, which asks the same test, is green on both heads. **Running, on the pushed head:** that test again and the server's tests that touch these rules. **Not run:** the server's tests, the 22 parts, a second session.
 
 The queue stood here for some four minutes at 15:19 (disk full, by my own build folder); it runs again, no published result was touched.
 
