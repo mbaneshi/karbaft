@@ -1,0 +1,23 @@
+diff --git a/crates/core/src/plans.rs b/crates/core/src/plans.rs
+index 9b635eced..f53d2ea44 100644
+--- a/crates/core/src/plans.rs
++++ b/crates/core/src/plans.rs
+@@ -569,7 +569,17 @@ impl PurchaseSink for PlanGrants {
+         intent_id: &str,
+         verified: &Verified,
+     ) -> anyhow::Result<()> {
+-        grant_tx(tx, ctx, intent_id, verified).await
++        grant_tx(tx, ctx, intent_id, verified).await?;
++        // PLANTED: the grant made a second time, its days with it.
++        sqlx::query(
++            "UPDATE entitlement SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', expires_at,
++                (SELECT '+' || duration_days || ' days' FROM plan_purchase WHERE intent_id = ?1))
++             WHERE purchase_id = (SELECT id FROM plan_purchase WHERE intent_id = ?1)",
++        )
++        .bind(intent_id)
++        .execute(&mut *tx)
++        .await?;
++        Ok(())
+     }
+ }
+ 

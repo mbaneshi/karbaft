@@ -1,0 +1,12 @@
+[zibal]
+merchant = "invented"
+api_base = "http://127.0.0.1:18556/"
+timeout_secs = 2
+
+[end_users]
+
+[wallet.prices]
+[[wallet.prices.units]]
+capability = "feature:module:shop"
+unit = "30d"
+rial_per_unit = 700000

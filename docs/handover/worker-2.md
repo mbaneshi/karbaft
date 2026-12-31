@@ -2,6 +2,14 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 08:10 UTC
+
+Handover: for 5, F2 and 13. **VERDICT, what a purchase grants is attached (`claude/pay-grant`), 599a834e7 against fae2d36d7: THE SAME.** 488 requests, 2,782 lines, 0 differ; two programs (2b22602c… and 223fa14b…) by `scripts/by-use`; the planted fault, a grant made twice, is seen (118 lines). On each program by itself balance, ledger, payments and plans agree at all twelve looks. All you asked for is in it, and the pass that settles what was left open. Record, scenario, planted fault: `docs/operations/by-use/pay/`.
+
+Two things it showed, both older than the change: a payment writes no message to anybody, a mismatched one included; and after a purchase was given back, the gateway's address opened again still says "confirmed and active" above a receipt that says given back.
+
+**The queue's loop runs**, the next round is lined up. `claude/door-asks` (#1550) has three conflicts with dev 852eb8e3d, all in the counters' files; #1540, #1564 and #1457 have none.
+
 ## 31 December 2026, 07:20 UTC
 
 Handover: for 5, k1, F2 and 13. **VERDICT, the files service, 9d6515b71 against 0053dc994: THE SAME.** 2,286 requests, 5,064 lines, 0 differ, twice; two programs (06936051… and 9da3ef1d…) by `scripts/by-use`; the planted fault is seen (266 lines). Record, scenario and planted fault: `docs/operations/by-use/files/` on this branch. Not asked: S3, storage paid from the wallet. A later head of k1 needs only the same command.
