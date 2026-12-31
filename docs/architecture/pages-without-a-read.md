@@ -3,6 +3,35 @@
 31 December 2026, by modular, for cell-design and F. On `claude/dashboard-sales-numbers` (`39c318c38`). For the pages of shop, charges and appointments in
 `docs/operations/2026-12-28-dashboard-pages-from-documents.md`: what each reads today was taken from its code, and the two routes were asked in a running program.
 
+## Half a page for F: one general read, for every page that lists or shows one record type
+
+**A document may name the record type itself; who may see it is the right of its find.** `/shop/categories`:
+
+```json
+{ "type": "data-table", "bind": { "from": "entities.list", "where": { "type": "shop_category" } } }
+```
+
+| | |
+|---|---|
+| Two reads, declared once in `server/src/views.rs` | `entities.list`: records, `where` `type`, `q`, over `GET /v1/entities/{type}` · `entities.row`: `where` `type`, `key`, over `GET /v1/entities/{type}/{id}` and `/revisions` |
+| What they give | `id`, `version`, `updated_at`, the row's `data` as stored, the titles of the records it points at; 25 to 200 a page, by last change or newest |
+| Who may | `<type>:read`; without it 403. Module off: 404 `module.disabled`. Subscription ended: still read, as today. All of it by the route that is there; nothing new to guard |
+| What a document is checked for | `type` is written in the document and is a record type of the build; `{{item.x}}` is `id`, `updated_at` or a field of that type's schema |
+| Serves | 11 pages of the shop at once, `/charges/setup`, most of `/appointments/closed`, `/e/[type]`, and lists in crm and work of the same kind (those two not looked at one by one) |
+
+**Three single named reads would not do it.** `data-table`, `list-detail` and `entity-form` each take one read by name (`daftar.browse`, `daftar.row`), and `"any"` takes only a read of one
+value (`view.rs`, `bind_check`). A named read is of that kind, so a table cannot draw it, with or without pages. Something in `view.rs` has to change in either case.
+
+**Three questions:**
+
+1. **`"reads": "records"`** for those three blocks, beside `"any"`: any declared read of rows. A few lines in core's `view.rs`. The other way, a second table block that differs only in its read, needs none; I would not.
+2. **Not for the assistant.** `entities.list` gives a phone as stored, `daftar.browse` masks it. With 1 the assistant's offer for `data-table` must name `daftar.browse`, as `stat-card` names its one read under `"any"`.
+   A test: an answer that names `entities.list` is refused.
+3. **A filter by one field** (`where: { "order": … }`): later. Four pages want it; today they read up to 1,000 rows and sort them out themselves.
+
+Not begun. The first page is small: `/shop/categories` has no command and nothing masked, so **it can be drawn today with `daftar.browse` and `where: { "table": "shop_shop_category" }`**, and so can
+`/shop/delivery` (`shop_shop_delivery_method`). What differs then: with the shop off it shows the rows. `/shop/requests` cannot: who asked would be masked.
+
 ## The answer
 
 **The shop needs no named read.** The nine reads the survey names in groups 1 and 2 (`shop.categories`, `shop.delivery-methods`, `shop.requests`, the four single ones and their
@@ -34,9 +63,8 @@ Asked for all 22 record types of the three modules, by the owner and by a person
 **So `daftar.browse` is right for the data browser and for `shop_category`, `shop_delivery_method`, `shop_product` and `charges_unit`, which have nothing masked. For the others it would change
 what an owner sees:** the list of purchase requests would hide who asked, and a branch its own name.
 
-**Proposal:** two reads declared once in `crates/server/src/views.rs`, for all modules, over the routes that exist: `entities.list` (`GET /v1/entities/{type}`, `where: {type}`) and `entities.row`
-(`GET /v1/entities/{type}/{id}`, with its revisions). The right, the module's switch, search, pages and titles are then what they are today, because the route is the same. `fleet.requests` already
-names that route for one type. On the dashboard one branch in `lib/view/apiReads.ts`, beside `daftar.browse`. No line in core, none in any module. It is cell-design's to build and F's to say.
+**So: the two reads of the half page above.** The right, the module's switch, search, pages and titles are then what they are today, because the route is the same. `fleet.requests` already names that
+route for one type. On the dashboard one branch in `lib/view/apiReads.ts`, beside `daftar.browse`. No line in any module.
 
 Three small things it does not give:
 
