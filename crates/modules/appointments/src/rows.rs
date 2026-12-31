@@ -3,8 +3,8 @@
 //! (`karb-server`'s `booking_facts.rs`), not commands: they are asked while
 //! the module is switched off too. They read only this module's records.
 
-use crate::own::{Own, data_of, text};
-use karb_core::sdk::{CommandError, Value};
+use crate::own::{data_of, text};
+use karb_core::sdk::{CommandError, Records, Value};
 
 /// What a booking's pages say about its service, place and provider. A field
 /// is `None` when its row or the field is missing.
@@ -28,21 +28,25 @@ pub struct BookingNames {
 /// the place the service is given at. A failed read is an error, never an
 /// empty answer.
 pub async fn booking_names(
-    db: &mut impl Own,
+    records: &mut Records<'_>,
     service: &str,
     location: Option<&str>,
     provider: &str,
 ) -> Result<BookingNames, CommandError> {
-    let service = data_of(db, "service", service).await?.unwrap_or_default();
+    let service = data_of(records, "service", service)
+        .await?
+        .unwrap_or_default();
     let location = match location {
         Some(id) => Some(id.to_owned()),
         None => text(&service, "location")?,
     };
     let place = match location {
-        Some(id) => data_of(db, "location", &id).await?.unwrap_or_default(),
+        Some(id) => data_of(records, "location", &id).await?.unwrap_or_default(),
         None => Value::Null,
     };
-    let provider = data_of(db, "provider", provider).await?.unwrap_or_default();
+    let provider = data_of(records, "provider", provider)
+        .await?
+        .unwrap_or_default();
     Ok(BookingNames {
         service: text(&service, "name")?,
         timezone: text(&place, "timezone")?,

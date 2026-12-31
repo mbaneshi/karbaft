@@ -376,7 +376,7 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     use crate::browse::{Calendars, service_ctx_as};
     use crate::model::Service;
     use crate::switches::{OwnerAlert, resolve};
-    let site = crate::own::settings(tx).await?;
+    let site = crate::own::settings(&mut tx.records()).await?;
     if site.low_slots_alert != Some(true) {
         return Ok(0);
     }

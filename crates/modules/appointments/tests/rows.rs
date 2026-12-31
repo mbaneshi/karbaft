@@ -43,7 +43,7 @@ async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_of
         let mut c = db.read().await.unwrap();
         // The booking's own place.
         assert_eq!(
-            booking_names(&mut c, &svc, Some(&loc), &prov)
+            booking_names(&mut c.records(), &svc, Some(&loc), &prov)
                 .await
                 .unwrap(),
             BookingNames {
@@ -57,7 +57,9 @@ async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_of
         );
         // A booking's place wins over the service's; an address left out is
         // empty (as the entity stores it), a missing provider is nothing.
-        let n = booking_names(&mut c, &svc, Some(&other), "").await.unwrap();
+        let n = booking_names(&mut c.records(), &svc, Some(&other), "")
+            .await
+            .unwrap();
         assert_eq!(
             (
                 n.timezone,
@@ -68,17 +70,19 @@ async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_of
             (some("Europe/Lisbon"), some("شعبه دو"), None, None)
         );
         // No place given: the place the service is given at.
-        let n = booking_names(&mut c, &svc, None, "").await.unwrap();
+        let n = booking_names(&mut c.records(), &svc, None, "")
+            .await
+            .unwrap();
         assert_eq!(n.timezone, some("Asia/Tehran"));
         // Another kind's id, an empty id and a missing row are all nothing.
         assert_eq!(
-            booking_names(&mut c, &prov, Some(&svc), &svc)
+            booking_names(&mut c.records(), &prov, Some(&svc), &svc)
                 .await
                 .unwrap(),
             BookingNames::default()
         );
         assert_eq!(
-            booking_names(&mut c, "nope", Some(""), "nope")
+            booking_names(&mut c.records(), "nope", Some(""), "nope")
                 .await
                 .unwrap(),
             BookingNames::default()
@@ -94,7 +98,11 @@ async fn a_failed_read_is_an_error_not_an_empty_answer() {
         .await
         .unwrap();
     let mut c = db.read().await.unwrap();
-    assert!(booking_names(&mut c, "x", Some("y"), "z").await.is_err());
+    assert!(
+        booking_names(&mut c.records(), "x", Some("y"), "z")
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -113,9 +121,15 @@ async fn a_stored_row_that_is_not_json_is_an_error_only_for_whom_it_is_asked() {
         .await
         .unwrap();
     let mut c = db.read().await.unwrap();
-    assert!(booking_names(&mut c, "x", Some(&loc), "z").await.is_err());
+    assert!(
+        booking_names(&mut c.records(), "x", Some(&loc), "z")
+            .await
+            .is_err()
+    );
     assert_eq!(
-        booking_names(&mut c, "x", Some("y"), "z").await.unwrap(),
+        booking_names(&mut c.records(), "x", Some("y"), "z")
+            .await
+            .unwrap(),
         BookingNames::default()
     );
 }

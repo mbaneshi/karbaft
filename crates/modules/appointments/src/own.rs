@@ -1,5 +1,7 @@
-//! This module's own records on an open read or an open write: a function
-//! that both call takes `&mut impl Own`, and needs no SQL for them.
+//! What the module's functions share to read its own records without SQL. A
+//! function that needs only records takes `&mut Records<'_>`, which a read and
+//! a write both have; one that needs the connection too takes `&mut impl Own`,
+//! until nothing does.
 //!
 //! The forms here stand beside the older ones on a bare connection
 //! (`browse::settings`, `messages::location_tz`) until their last caller has
@@ -49,11 +51,11 @@ pub(crate) fn parts(mut row: Value) -> Result<(String, Value), CommandError> {
 
 /// The data of the record `id`, if it exists.
 pub(crate) async fn data_of(
-    db: &mut impl Own,
+    records: &mut Records<'_>,
     type_: &str,
     id: &str,
 ) -> Result<Option<Value>, CommandError> {
-    let row = db.records().get(type_, id).await?;
+    let row = records.get(type_, id).await?;
     Ok(row.map(parts).transpose()?.map(|(_, data)| data))
 }
 
@@ -68,9 +70,8 @@ pub(crate) fn text(data: &Value, field: &str) -> Result<Option<String>, CommandE
 }
 
 /// The site's booking settings; the defaults when none are stored.
-pub(crate) async fn settings(db: &mut impl Own) -> Result<BookingSettings, CommandError> {
-    let found = db
-        .records()
+pub(crate) async fn settings(records: &mut Records<'_>) -> Result<BookingSettings, CommandError> {
+    let found = records
         .find_as::<BookingSettings>("booking_settings", &Find::all().limit(1))
         .await?;
     match found.into_iter().next() {
@@ -82,7 +83,10 @@ pub(crate) async fn settings(db: &mut impl Own) -> Result<BookingSettings, Comma
 /// The booking's location timezone, else the site's; a place that cannot be
 /// read counts as one without a timezone.
 pub(crate) async fn location_tz(db: &mut impl Own, location: &str) -> Tz {
-    let place = data_of(db, "location", location).await.ok().flatten();
+    let place = data_of(&mut db.records(), "location", location)
+        .await
+        .ok()
+        .flatten();
     let own = place.and_then(|p| p["timezone"].as_str()?.parse::<Tz>().ok());
     match own {
         Some(tz) => tz,

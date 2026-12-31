@@ -16,11 +16,15 @@ async fn count_nothing_on_an_empty_site_on_or_off() {
         s.set_enabled("appointments", enabled).await;
         let mut conn = db.read().await.unwrap();
         assert_eq!(
-            day_screen_bookings(&mut conn, "2026-12-27").await.unwrap(),
+            day_screen_bookings(&mut conn.records(), "2026-12-27")
+                .await
+                .unwrap(),
             0
         );
         assert_eq!(
-            unconfirmed_bookings(&mut conn, "2026-12-27").await.unwrap(),
+            unconfirmed_bookings(&mut conn.records(), "2026-12-27")
+                .await
+                .unwrap(),
             0
         );
     }
@@ -32,12 +36,20 @@ async fn one_row_lookups_find_nothing_for_an_unknown_booking_on_or_off() {
     for enabled in [true, false] {
         s.set_enabled("appointments", enabled).await;
         let mut conn = db.read().await.unwrap();
-        assert_eq!(booking_data(&mut conn, "nope").await.unwrap(), None);
         assert_eq!(
-            booking_contact(&mut conn, Some("nope")).await.unwrap(),
+            booking_data(&mut conn.records(), "nope").await.unwrap(),
             None
         );
-        assert_eq!(booking_contact(&mut conn, None).await.unwrap(), None);
+        assert_eq!(
+            booking_contact(&mut conn.records(), Some("nope"))
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            booking_contact(&mut conn.records(), None).await.unwrap(),
+            None
+        );
     }
 }
 
@@ -47,10 +59,15 @@ async fn hours_and_pending_lists_are_empty_on_an_empty_site_on_or_off() {
     for enabled in [true, false] {
         s.set_enabled("appointments", enabled).await;
         let mut conn = db.read().await.unwrap();
-        assert!(!has_any_hours(&mut conn).await.unwrap());
-        assert!(provider_hours(&mut conn).await.unwrap().is_empty());
+        assert!(!has_any_hours(&mut conn.records()).await.unwrap());
         assert!(
-            pending_approvals(&mut conn, "2026-12-27")
+            provider_hours(&mut conn.records())
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            pending_approvals(&mut conn.records(), "2026-12-27")
                 .await
                 .unwrap()
                 .is_empty()
@@ -119,18 +136,31 @@ async fn the_figures_of_a_full_day_on_or_off() {
     for enabled in [true, false] {
         s.set_enabled("appointments", enabled).await;
         let mut c = db.read().await.unwrap();
-        assert_eq!(day_screen_bookings(&mut c, day).await.unwrap(), 7);
-        assert_eq!(unconfirmed_bookings(&mut c, day).await.unwrap(), 3);
-        assert_eq!(unconfirmed_bookings(&mut c, "2026-12-28").await.unwrap(), 1);
-        let waiting = pending_approvals(&mut c, day).await.unwrap();
+        assert_eq!(day_screen_bookings(&mut c.records(), day).await.unwrap(), 7);
+        assert_eq!(
+            unconfirmed_bookings(&mut c.records(), day).await.unwrap(),
+            3
+        );
+        assert_eq!(
+            unconfirmed_bookings(&mut c.records(), "2026-12-28")
+                .await
+                .unwrap(),
+            1
+        );
+        let waiting = pending_approvals(&mut c.records(), day).await.unwrap();
         let order: Vec<&str> = waiting.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(order, [early.as_str(), ids["pending_approval"].as_str()]);
         assert_eq!(waiting[0].1["mobile"], "09120000000");
         assert_eq!(
-            booking_contact(&mut c, Some(&early)).await.unwrap(),
+            booking_contact(&mut c.records(), Some(&early))
+                .await
+                .unwrap(),
             Some((Some("09120000000".to_owned()), Some(day.to_owned())))
         );
-        let one = booking_data(&mut c, &early).await.unwrap().unwrap();
+        let one = booking_data(&mut c.records(), &early)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(one["status"], "pending_approval");
     }
 }
@@ -161,10 +191,10 @@ async fn the_hours_are_a_providers_and_still_valid() {
         s.create("availability_rule", rule).await.unwrap();
     }
     let mut c = db.read().await.unwrap();
-    assert!(has_any_hours(&mut c).await.unwrap());
+    assert!(has_any_hours(&mut c.records()).await.unwrap());
     let row = |d: &str, a: &str, b: &str| (d.to_owned(), a.to_owned(), b.to_owned());
     assert_eq!(
-        provider_hours(&mut c).await.unwrap(),
+        provider_hours(&mut c.records()).await.unwrap(),
         [row("sun", "09:00", "12:00"), row("mon", "10:00", "13:00")]
     );
 }
