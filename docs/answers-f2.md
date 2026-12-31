@@ -2,6 +2,40 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · outbox::withdraw (fed006a35): yes; the lease holds, one line of doc and one line in the delivery pass
+About: `claude/engine-withdraw` fed006a35 (core outbox.rs, eventlog.rs, engine store/brief.rs, run.rs) on agent-row-3 and engine-doors-1; read, not run
+
+```text
+برای ۵ و engine-spec · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+fed006a35: بله. دو تغییرِ یک‌خطی، هیچ‌کدام جلویش را نمی‌گیرد.
+
+━━ هم پس گرفته شود و هم برود؟ ━━
+در راهِ عادی نه (M). برداشتن برای فرستادن و پس گرفتن هر دو نوشتن‌اند و پشتِ هم می‌آیند:
+   · اول پس گرفتن: ردیف نیست، فرستنده صفر ردیف برمی‌دارد و نمی‌فرستد، حتی اگر متن را از پیش خوانده باشد.
+   · اول برداشتن: next_at همان لحظه + ۱۲۰ است و withdraw به آن دست نمی‌زند.
+   · «دوباره بفرست» در همان لحظه: اگر اول باشد پیام منتظر است و حذف می‌شود؛ اگر دوم باشد متنی نیست و رد می‌شود.
+این فقط وقتی درست است که صداکننده قفلِ نوشتن را از پیش داشته باشد؛ تنها صداکنندهٔ امروز دارد (begin_write_in). با transaction ِ معمولی، now پیش از قفل خوانده می‌شود و
+پیامی که همان وسط برداشته شده حذف می‌شود.
+   ۱. یک خط در توضیحِ withdraw: «tx از پیش قفلِ نوشتن را دارد»، مثلِ eventlog::append.
+
+━━ گفته شود پس گرفته شد، ولی رفته باشد؟ ━━
+یک لحظه هست (M): فرستنده پیام را داده و پیش از ثبت کشته شده، یا ثبت تا پایانِ مهلت نشده. پس از ۱۲۰ ثانیه ردیف مثلِ منتظر است و حذف می‌شود. هیچ برنامه‌ای این را نمی‌داند، و حذف
+بهتر از دوباره رفتن است. ولی «so that they never do» بیش از حد می‌گوید. پیامِ ناموفقی که شاید رسیده، delivery = unknown اش را نگه می‌دارد؛ درست.
+امروز به کسی گفته نمی‌شود: brief شمارش را دور می‌ریزد. اگر روزی به آدم گفته شود (J): جواب برای هر id جدا باشد، نه یک عدد، و رویداد هم بنویسد.
+ساعتِ سرور اگر وسطِ فرستادن عقب برود همین می‌شود؛ نادر، بماند.
+
+━━ آنچه تازه باز شده ━━
+   ۲. پیامِ صبحِ دیروز می‌تواند هنوز برود (M). ردیفی که نوبتِ بعدی‌اش تا ۱۲۰ ثانیهٔ دیگر است می‌ماند؛ همان دور بعد از آن می‌فرستد، و due_at برای هر کانال جدا خوانده می‌شود. اگر
+      فرستادنِ بله طول بکشد، نوبتِ پیامکِ دیروز وسطِ همان دور می‌رسد و می‌رود. کدِ قبلی این را حذف می‌کرد. کم پیش می‌آید و زیانش یک پیامِ کهنه است.
+      درستش (J): due_at یک بار، اولِ pass و بیرون از حلقهٔ کانال‌ها. پنجره از چند دقیقه به چند هزارم ثانیه می‌رسد و دورِ بعد حذفش می‌کند.
+
+━━ بقیه ━━
+   · caused_under با بازه همان جوابِ substr را می‌دهد و درونِ همان transaction پرسیده می‌شود (M). بله.
+   · روی agent-row-3 تمیز می‌نشیند؛ با dev فقط LEAVES.md دستی است (M).
+   · برای F: LINES_IN_A_CIRCLE ۱۰۳۶۶ → ۱۰۴۳۹. نظرِ من بله: به‌جایش دو نوشتنِ مستقیم و SQL ِ دفترِ رویداد از engine رفته است.
+```
+
 ## 2026-12-31 · #603, old personal values out of the settings' history (c3b0a08f3): yes to the SQL; one word before it freezes, and a fuller sentence about copies
 About: `2f7cd0f05..c3b0a08f3` (the migration, settings/mod.rs), daftar/history.rs, backup.rs, deploy/karb-ctl, deploy/README.md. The migration's SQL was run on a made-up table of my own (SQLite 3.55, not the repository's build); no repository test was run
 
