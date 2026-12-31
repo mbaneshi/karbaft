@@ -45,7 +45,7 @@ F2's two wishes are done: `sdk_boundary` refuses `karb_files` and `karb_packs` i
 
 **Still in this row:** `server/storage.rs` and `server/api/storage.rs`, the addresses. They wait for the doors: an answer that names a stored file, a limit from the config, the customer beside a person, a stalled body cut off.
 
-## The addresses' piece, step 1 (`claude/files-step-addresses`, on `9d6515b71`)
+## The addresses' piece, step 1 (`claude/files-step-addresses-b`, on `claude/files-step-files-b`)
 
 The server's three reads of `storage_object` are functions of `karb-files`: `bytes_held`, `count_of`, `ids_of`. Same sentences, same pool. The guard's list of who else asks the four tables holds the kernel's question alone now. The row Files 1,886 -> 1,870 lines, Members and plans 3,297 -> 3,291. 120 tests passed, none failed (`karb-files`; server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `boundary_ratchet`); clippy on both, all source guards.
 
