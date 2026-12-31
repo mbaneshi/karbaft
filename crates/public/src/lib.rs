@@ -3,6 +3,7 @@
 //! kernel through `karb_core::sdk` alone; it depends on no module.
 
 mod address;
+pub mod chrome;
 pub mod draw;
 mod head;
 mod hidden;
