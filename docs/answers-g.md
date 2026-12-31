@@ -4,6 +4,32 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The page where a visitor types the code: yes. A Jalali month in the lists: yes
+
+About: `claude/row-booking-code-c` `dfbd6238d` against `43905ebf3`; `claude/x-month` `3cb2364d4` · for 5, r1, modular, F, F2, 13
+
+### 1. The code page and confirming: yes
+
+I sent the same story to the old program and the new one: 679 answers, on a Persian, an English and a Portuguese site, with a second language and with languages the site does not have (run).
+
+- **463 have the same text to the letter, the same status and the same way on:** a held time, a wrong code and how many tries are left, the last wrong one, the right one afterwards, the right one in Persian digits with spaces, sent twice, empty, letters, a script in a field, too large, another block, ten statuses, lapsed, too many, switched off, a very long name with signs in it.
+- **215 are under a language the site does not offer, and they are right:** no page before, no page now; all but three were a 404 and still are. It was "booking is closed", or an empty page, and is the site's own "not found". The other three are odd requests to such an address (a GET, a body too large, no type); they get the server's plain refusal of that kind. This is the kind of the author's eight. No code is taken there, before or now.
+- The last one is the patient's message: only its random code and link differ. The cancel link is the site's own.
+- **Many at once:** twelve wrong codes together, from twelve addresses, on one held time: the same twelve answers as before. The count per address is taken before the code is tried and given back unless it was wrong (M, and the author's test): better than before.
+- **On a phone and without a script:** the page is the same text and has no script of its own, so nothing changes (from the comparison; I took no picture).
+- **F's line in `-c`:** a count that is not found is an error now, not a permission. Right (M). Its own test needs a build without booking; not run by me.
+- Small, for later (J): the page is never kept by the browser now. After a wrong code a visitor goes to their messages and comes back; if the phone has dropped the page meanwhile, the browser may ask to send the form again. Leading on to the code page after a wrong code, as cancelling does, would end that. Not tried.
+- Run: `booking_flow` 45 on `-c`; on `-b` also `addresses`, `booking_language`, `booking_absent`, `h0_safety`: 125 in all, green. Not the 22 parts. What F said yes to in the kernel is F's.
+
+### 2. The month in words: yes
+
+- **The words** (run): the twelve months in Persian with Persian digits, in English and Portuguese "Dey 1405". Portuguese has the Latin names, as on the rent pages today.
+- **Another shape stays as it is** (run): `1405-13`, `1405-1`, a whole day, Persian digits, a space before or after, a word, empty.
+- **A Gregorian month** `2026-12` becomes "Esfand 2026" (run). The field says that it is Jalali, so this is only for whoever writes one: a word of it in the line that describes `x-month`.
+- **Sorting:** nothing sorts by the words. A record's list sorts by its last change alone, a module's list keeps the order of its read, and the stored value stays `1405-10` (M).
+- **To know:** the words come in lists. `charges.month` also gives its month as a single value, and a page that draws that one value would still show `1405-10` (M). No page draws it today; whoever does first, mends it.
+- Whole dashboard green (2430). The start-up check of the type is F's; I did not run the Rust side.
+
 ## 2026-12-31 · A page loads only its own language's words: yes in what it says; one repair for the file that does not come
 
 About: `claude/own-words` `76ce86e0a`, the words' part, against `7c6aaf0a5` · for 5, cell-spec, cell-design. In a browser.
