@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**1 January, 23:43 UTC. m2's look at `claude/no-withdraws-queued` de8961617: yes, better than without, with two limits** (read; no test run). (1) When the owner changes or clears the opt-out line, every waiting or failed approve_and_tell, lead follow-up and nudge queued with the old line is unknown again, and "send again" sends it; crm's drafts, notices and channels' messages are safe. A closed number only: a rent reminder whose typed note ends with the line is taken back too. (2) Small: a last line with a tab or a space after it. **For F:** the exact fix is one nullable column, `outbox_id`, in `crm_outreach_direct`, which already gets a row for every one of these; it is a new column, so your call.
+
 **1 January, 23:42 UTC. From m1:**
 
 - **For F2: `claude/no-withdraws-queued` de8961617:** approve_and_tell, the offer's nudge and leads' follow-up are now taken back and asked at "send again", with nothing new stored: they are known by the opt-out line. One queued before the owner changed that line isn't found. Also: an approval told the evening before stands for the reminder; taken back, that patient gets neither. Not run again in full. m2 looks.
