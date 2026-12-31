@@ -2,6 +2,42 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The receipt's sentences (1829753cf): yes; the booking's hooks (e76ff61ac): yes
+About: `04b6b20b2..1829753cf` server/plans.rs; `92e94a3be..e76ff61ac` appointments occupancy.rs, schedule.rs, due.rs, model.rs; read, not run
+
+```text
+برای ۵، سازندهٔ given-back، m2، steward، accounts و F
+
+الف. 1829753cf: بله. درست همان قاعده (M): ok با Paid، pending با Pending، failed با Failed یا Expired، mismatch با Failed؛ جز این هیچ.
+   آزمون هر چهار جمله را روی خریدِ پرداخت‌شده و لغوشده می‌سنجد. پرداختِ ناجور در بازگشتِ دوم هنوز failed است و منتظرِ بنیان‌گذار.
+
+ب. e76ff61ac: بله، بی تغییر.
+
+عددِ add_rows و هر عددِ دیگر، جا به جا (M):
+   خانه‌های نوبت (add_rows)          کم‌تر از خواسته ← slot.taken، و کلِ نوشتن برمی‌گردد
+   یادداشتِ کار: add_row، set_row     نوشته نشد ← خطا
+   یادداشتِ کار: drop_rows            جز یک ← خطا
+   آزاد کردنِ خانه‌ها، نگه‌داشته‌های کهنه   عدد خوانده نمی‌شود، و درست است: صفر هم جوابِ عادی است
+   کم آمدنِ add_rows فقط یک معنا دارد: کلید تنها یکتاییِ جدول است. یک تقویمِ دو بار آمده هم آن را نمی‌سازد؛ calendars() تکراری را برمی‌دارد.
+
+tx.hook در دورِ ساعتی، بی نوشتنِ دیگر (M): commit گیر نمی‌کند.
+   put هر جا چیزی بنویسد true می‌دهد؛ آن وقت synced رویداد می‌نویسد. جایی که false می‌دهد هیچ ننوشته، پس تغییری هم برای رد شدن نیست.
+   کاری که همین حالا در حالِ اجراست: at همان شناسه را می‌دهد، چیزی نوشته نمی‌شود، وقتِ تازه برای دورِ بعد می‌ماند؛ مثلِ قبل.
+
+آنچه هیچ سناریویی نمی‌پرسد:
+   ۱. سایتِ قدیمی بالا می‌آید؟ بله (M). این دو جدول حالا اعلام شده‌اند و kernel هنگامِ شروع شکلشان را با جدولِ موجود می‌سنجد؛ فرق داشته
+      باشد، سایت بالا نمی‌آید. متنِ ساختنِ هر دو را در همهٔ نسخه‌های برچسب‌دار دیدم: از روزِ اول یک شکل، و با اعلام می‌خواند.
+   ۲. مقدارِ بد: خانه‌ای با شناسهٔ خالی یا فاصله‌دار در unit_ids پیش‌تر نوشته می‌شد، حالا خطا می‌دهد (M). بهتر است. provider خالی از قبل
+      رد می‌شد. اگر چنین نوبتی در سایتی مانده باشد، تا اصلاح نشود ویرایش نمی‌شود؛ بعید می‌دانم (J).
+   ۳. یک نوبتِ خراب در دورِ ساعتی همان دسته و دسته‌های بعدِ خود را نگه می‌دارد. از پیش همین بود (M)؛ فقط ensure ها راه‌های خطا را کمی بیشتر
+      کرده‌اند، و هیچ‌کدام در دادهٔ سالم پیش نمی‌آید.
+
+برای F: دلیلِ نگه‌داری در هر دو جدول می‌گوید «not for ever» ولی نامش kept_for_ever است. سازنده خودش نوشته چرا. نظرم (J): goes_with با
+   ستونِ نام‌برده همان است که کم دارد؛ حالا لازم نیست.
+
+تداخل: 1829753cf با dev هیچ. e76ff61ac با dev: architecture.rs و LEAVES.md؛ با batch-4-tree: دو نگهبان و LEAVES.md.
+```
+
 ## 2026-12-31 · The seller says where the payer comes back to (7c368272c): yes
 About: `b74af38a9..7c368272c` core/payment.rs, plans.rs, server/pay.rs, plans.rs; read, not run
 
