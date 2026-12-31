@@ -54,6 +54,12 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 32;
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
 const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 188;
+/// The same, of the files service (`crates/files`), which left the kernel on
+/// 31 December with its four old tables. A shared program may write its own
+/// old tables with its own SQL, in one folder, counted (F, 31 December): these
+/// stand in `src/store/` only, and are left out of the number above because
+/// they were never in it. `docs/architecture/files-writes.md` names each.
+const FILES_WRITES_IN_STORE: usize = 16;
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
@@ -360,8 +366,12 @@ fn writes(line: &str) -> bool {
 
 fn sql_writes_outside_the_kernel() -> usize {
     let mut n = 0;
+    let counted_apart = root().join("crates/files/src/store");
     for dir in crates_outside_the_kernel() {
         for file in src_files(&dir) {
+            if file.starts_with(&counted_apart) {
+                continue;
+            }
             n += lines_with(&lex(&read(&file), true), writes);
         }
     }
@@ -984,6 +994,51 @@ fn sql_that_writes_outside_the_kernel_may_only_fall() {
         SQL_WRITES_OUTSIDE_THE_KERNEL,
         "write through the kernel: a record with Tx::create, update or delete, a side table with add_row or set_row",
     );
+}
+
+#[test]
+fn the_files_service_writes_its_own_tables_from_one_folder() {
+    let (mut writing, mut unexplained) = (0, Vec::new());
+    for file in src_files(&root().join("crates/files")) {
+        let text = read(&file);
+        let inside = file.components().any(|part| part.as_os_str() == "store");
+        assert!(
+            inside || written_or_read(&lex(&text, true)).is_empty(),
+            "{}: its SQL stands in crates/files/src/store",
+            file.display()
+        );
+        for item in text.split("\n\n").filter(|_| inside) {
+            let lines = lines_with(&lex(item, true), writes);
+            writing += lines;
+            if lines > 0 && !item.contains("/// Why here: ") {
+                unexplained.push(item.to_owned());
+            }
+            for name in written_or_read(&lex(item, true)) {
+                assert!(name.starts_with("storage_"), "not its own table: {name}");
+            }
+        }
+    }
+    assert!(unexplained.is_empty(), "no `Why here:` {unexplained:?}");
+    hold(
+        "lines in crates/files/src/store whose SQL writes",
+        writing,
+        FILES_WRITES_IN_STORE,
+        "a new write goes through the kernel: a record, or a side table",
+    );
+}
+
+/// The names after FROM, INTO, UPDATE and JOIN; `SET` after a conflict is none.
+fn written_or_read(code: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for key in ["FROM ", "INTO ", "UPDATE ", "JOIN "] {
+        for (at, _) in code.match_indices(key) {
+            let rest = &code[at + key.len()..];
+            let end = rest.find(|c: char| !(c.is_ascii_lowercase() || c == '_'));
+            out.push(&rest[..end.unwrap_or(rest.len())]);
+        }
+    }
+    out.retain(|name| !name.is_empty());
+    out
 }
 
 #[test]
