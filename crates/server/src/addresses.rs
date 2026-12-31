@@ -32,6 +32,10 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             plain,
             "module {module}: {route} takes data, which is not built yet"
         );
+        anyhow::ensure!(
+            !matches!(address.who, Who::Member(_)),
+            "module {module}: {route} is for a signed-in customer, which is not built yet"
+        );
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
@@ -72,7 +76,7 @@ async fn caller(
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
-        Who::Visitor(_) | Who::Anyone => None,
+        Who::Visitor(_) | Who::Anyone | Who::Member(_) => None,
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
@@ -94,7 +98,9 @@ async fn caller(
         (Who::Visitor(right), _) => Ok((Actor::visitor(vec![right.to_owned()]), params)),
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
-        (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
+        (Who::Person(_), None) | (Who::Member(_), _) => {
+            Err(Problem::unauthorized().into_response())
+        }
     }
 }
 

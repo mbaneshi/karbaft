@@ -104,6 +104,7 @@ impl Declared {
             head: false,
             user_agent: user_agent.to_owned(),
             forms_closed: false,
+            member: None,
             ctx,
             commands,
             writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
@@ -126,6 +127,7 @@ pub struct Request {
     /// A HEAD: answered like a GET, noted like nothing.
     pub head: bool,
     user_agent: String,
+    member: Option<String>,
     ctx: Ctx,
     commands: Arc<Commands>,
     /// `None` runs no command.
@@ -148,6 +150,13 @@ impl Request {
     /// counted as a person, and a limit refuses it.
     pub fn caller(&self) -> &str {
         ""
+    }
+
+    /// The signed-in customer's id, on a [`Who::Member`] address; `None` on
+    /// every other. An opaque id: no name, no phone. Not built yet: `None`.
+    /// It is never taken from what the caller sent.
+    pub fn member(&self) -> Option<&str> {
+        self.member.as_deref()
     }
 
     /// Whether the caller only fetches the link to show a preview.
