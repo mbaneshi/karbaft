@@ -52,10 +52,12 @@ import daftar from './daftar.json';
 import daftarQuery from './daftar-query.json';
 import { TRANSLATIONS } from '$lib/messages/translations';
 import { guideFor } from '$lib/messages/guides';
+import mcpKeys from './mcp-keys.json';
+import { MCP } from '../../routes/mcp/messages';
 import { APPT, CLOSED } from '../../routes/appointments/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'shop-category' | 'shop-delivery-method' | 'appointments-all' | 'appointments-past' | 'appointments-closed' | 'shop-product';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'shop-category' | 'shop-delivery-method' | 'appointments-all' | 'appointments-past' | 'appointments-closed' | 'mcp-keys' | 'shop-product';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -129,6 +131,7 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'appointments-all': document(worded(appointmentsAll, { APPT })),
 	'appointments-past': document(worded(appointmentsPast, { APPT })),
 	'appointments-closed': document(worded(appointmentsClosed, { APPT, CLOSED })),
+	'mcp-keys': document(worded(mcpKeys, { MCP })),
 	'guide': document(worded(guide, { GUIDE })),
 	'outbox': document(worded(outbox, { OUTBOX })),
 	translations: document(worded(translations, { T: TRANSLATIONS })),

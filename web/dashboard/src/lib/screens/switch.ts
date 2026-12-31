@@ -27,6 +27,7 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'appointments-all': false,
 	'appointments-past': false,
 	'appointments-closed': false,
+	'mcp-keys': false,
 	'shop-product': false
 };
 
@@ -61,7 +62,8 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'daftar-query': /\/daftar\/query$/,
 	'appointments-all': /\/appointments\/all$/,
 	'appointments-past': /\/appointments\/past$/,
-	'appointments-closed': /\/appointments\/closed$/
+	'appointments-closed': /\/appointments\/closed$/,
+	'mcp-keys': /\/mcp$/
 };
 
 /** Does the page at this address draw from its document? */

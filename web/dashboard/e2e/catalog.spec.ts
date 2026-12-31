@@ -11,6 +11,7 @@ import { expect, MODES, open, SIZES, test } from './fixtures';
  * table follow.
  */
 const ENTRIES = [
+	'access-key-form',
 	'answer-view',
 	'avatar',
 	'badge',

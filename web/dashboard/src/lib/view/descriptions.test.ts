@@ -203,6 +203,12 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
+	'access-key-form': {
+		typesOf: 'a function: the piece reads by itself; the gallery hands it a sample',
+		namesOf: 'a function: the piece reads by itself; the gallery hands it a sample',
+		make: 'a function: the piece writes by itself; the gallery hands it one that writes nothing',
+		makeForProgram: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
 	'closing-form': {
 		list: 'a function: the piece reads by itself; the gallery hands it a sample',
 		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing',

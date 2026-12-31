@@ -220,6 +220,7 @@ fn every_screen_document_passes_check_view() {
             "daftar-query",
             "daftar-table",
             "guide",
+            "mcp-keys",
             "operator-home",
             "outbox",
             "shop-categories",
