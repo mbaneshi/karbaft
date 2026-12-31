@@ -221,7 +221,7 @@ async fn masking_is_safe_by_default() {
     assert_eq!(column(&cat, "sessions", "token_hash")["mask"], "hidden");
     assert_eq!(column(&cat, "event_log", "after")["mask"], "masked");
     assert_eq!(column(&cat, "event_log", "before")["mask"], "masked");
-    assert_eq!(column(&cat, "outbox", "body")["mask"], "masked");
+    assert_eq!(column(&cat, "outbox", "body")["mask"], "hidden");
     assert_eq!(column(&cat, "revisions", "value")["mask"], "masked");
     assert_eq!(column(&cat, "event_log", "event")["mask"], "visible");
     assert_eq!(table(&cat, "settings")["editable"], false);
