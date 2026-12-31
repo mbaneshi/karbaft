@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
@@ -46,6 +46,10 @@
 		await goto(path, { replaceState: true });
 	});
 
+	/** Who has left while the payment was opened is somewhere else on purpose: not sent to the gateway from there. */
+	let left = false;
+	onDestroy(() => (left = true));
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
@@ -61,6 +65,7 @@
 		busy = true;
 		try {
 			const start = await topup(rial);
+			if (left) return;
 			rememberFeature(feature);
 			goToGateway(start.redirect_url);
 		} catch (err) {
