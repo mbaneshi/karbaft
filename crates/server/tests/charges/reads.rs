@@ -1,10 +1,7 @@
 //! The building charges' reads for a dashboard page: each says what its
 //! command says, to whom the command says it.
-#![cfg(feature = "charges")]
 
-mod read_site;
-
-use read_site::Site;
+use crate::read_site::Site;
 use serde_json::json;
 
 #[tokio::test]

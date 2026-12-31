@@ -16,7 +16,6 @@ use karb_core::sdk::{
 use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
-    command::CommandError,
     config::Config,
     ctx::Ctx,
     end_user,
