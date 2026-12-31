@@ -38,7 +38,11 @@ pub enum Refused<'a> {
 }
 
 /// The three checks, in this order: the owner of `read` is on, `actor` holds
-/// its right, and every name in `asked` is one of its filters.
+/// its right, and every name in `asked` is one of its filters. The order
+/// matters: a person without the right is told no filter's name.
+///
+/// In the kernel because outside it every host would write the read's right
+/// check again, and one of them would leave it out.
 pub fn may_ask<'a>(
     read: &ReadDecl,
     modules: &ModuleRegistry,

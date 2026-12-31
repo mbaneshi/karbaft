@@ -28,6 +28,9 @@ pub async fn migration_status(pool: &SqlitePool) -> anyhow::Result<(i64, i64)> {
 
 /// The newest successful migration: its number and when it ran (SQLite's
 /// `CURRENT_TIMESTAMP` text, UTC).
+///
+/// In the kernel because outside it someone would know the shape of the
+/// database's version table and give a wrong answer when it changes.
 pub async fn last_migration(pool: &SqlitePool) -> sqlx::Result<Option<(i64, String)>> {
     sqlx::query_as(
         "SELECT version, installed_on FROM _sqlx_migrations \
