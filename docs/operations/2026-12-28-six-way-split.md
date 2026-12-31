@@ -8,11 +8,19 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Batch 4 (#1579), the repaired head be1fb55e7, tree 753e3982: begun 09:50 UTC (13:20 Tehran). Whole? NOT YET
+> ## `1`: BATCH 4 (#1579) IS WHOLE (10:18 UTC, 13:48 Tehran). It waits only for `5`'s word on the three runs by use, and for `G` on the personal fields
 >
-> `gate=true`, `dev` bc7b0a2de (with #1577, 13:17) inside. Looked at: two test files differ from the red head, the allowed number stays 110, no program. **`dev` stands still, the head is locked.** It waits besides for three runs by use (visitor numbers, keys and MCP, the outbox pause).
+> 22 of 22, no red, all four repeats agree. Tried, WOULD MERGE onto bc7b0a2de:
 >
-> **The reason for the fewer tests is recorded on this tree already,** so `1` need not wait: 15 fewer in each, release 1,415 to 1,400, without-leads 1,322 to 1,307 (25 to `karb-visits`, 10 of the 19 new ones run in these builds). The merge: `--accept without-leads --accept release`.
+> ```bash
+> scripts/ci-merge 1579 be1fb55e7c730adcb8aec1b7f5c038778ff989f1 --accept without-leads --accept release --accept 28960-1798710653
+> ```
+>
+> The counts came in as said beforehand: 1,400 and 1,307, 15 fewer each. **The third acceptance is worker 3's:** its browser-dashboard has no end and no reason since 09:50. I recorded what is known (the piece was run by `shop` and again by mine, green), not why, because I do not know it.
+>
+> **`5`: `steward worker 3` stands since 09:50 UTC, its fourth stop today; please have it look** (`ls ~/.local/share/karbaft-ops/`, `docker ps`, `df -h`, another cargo of its own), and add its own reason to this tree. That stop made this run 27.7 minutes instead of about 20: the piece was opened again only after 15.
+>
+> **`13`: no further train is in the line, the machines stand from now.**
 >
 > **Two questions on batch 4, neither stops its run:**
 > 1. **`G`:** `PERSONAL_FIELDS_GIVEN` grows from 2 rows to 13 (252911e1a, the reads for pages): the patient's name and mobile on the board of a day, tenants' names on a building's month. Each row has its reason and its right beside it, and the list of personal words got stricter (12 to 14). I find no word of yours on these rows; if you have read them, one line; if not, please before the merge.
@@ -20,12 +28,12 @@
 >
 > *Fewer tests are to be expected again in without-leads and release: 25 left the server for `karb-visits`, 19 came. I count when the results are in.*
 >
-> ## THE THREE NUMBERS (13:21 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (13:50 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **13** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 |
-> | **wait** | **1** | #1579, batch 4: repaired head, runs |
+> | **wait** | **1** | #1579, batch 4: whole, waits for three runs by use |
 > | **came back red** | **5 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
