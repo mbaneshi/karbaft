@@ -42,7 +42,7 @@ flowchart RL
 | به‌روزرسانی | هیچ |
 | برگشت به نسخه‌ی قبل، روی همان داده | هیچ |
 | برگشت با `karb-ctl rollback` | هرچه بعد از به‌روزرسانی انجام شده (رفتارِ امروز؛ ربطی به شکل ندارد) |
-| برگشت به نسخه‌ای **قدیمی‌تر از نسخه‌ی اول** | ممکن است بعضی ردیف‌ها خوانده نشوند. امروز چیزی جلوی این کار را نمی‌گیرد. |
+| برگشت به نسخه‌ای **قدیمی‌تر از نسخه‌ی اول** | ممکن است بعضی ردیف‌ها خوانده نشوند. نصب‌کننده بعضی راه‌ها را می‌بندد، نه همه را (بخشِ آخر). |
 | برگرداندنِ پشتیبانِ قدیمی | هرچه بعد از آن پشتیبان انجام شده (مثلِ همیشه) |
 | قطعِ برق وسطِ کار | هیچ |
 
@@ -116,7 +116,7 @@ fn down(mut d: Value) -> Option<Value> {
 | Update (to R1, then to R2) | Nothing. No bulk rewrite; a row changes when it is next saved. A **waiting approval** holds a command's input: these functions do not convert it, so a command whose input changes must keep taking the old one, or that item is refused and typed again. |
 | Way back R2 → R1 on the same data | Nothing. |
 | Way back by `karb-ctl rollback` | Everything done since the update: it restores the copy, as today. |
-| Way back past R1 | Rows in shape 2 may not be read, and saving over one is not guaranteed to be refused. **Nothing in an old program can be made to stop this** short of a migration, which itself ends the way back. |
+| Way back past R1 | Rows in shape 2 may not be read, and saving over one is not guaranteed to be refused. Which ways lead there, and what can guard them: the last section. |
 | Restoring an older backup | What was done after the backup, as always. Shapes: nothing. |
 | Crash in the middle | Nothing: data, stamp and event are one transaction per row. |
 | Export of a site | Written in the shape this program writes, converted on the way out, with the shape number. Today `home export` reads `data` with SQL, past the door: it must be moved to it. |
@@ -178,3 +178,32 @@ person runs.
 2. Lazy rewrite only, or a sweep too? Without one, both shapes live for ever.
 3. Is the limit of point 6 acceptable for a first version? It rules out titles and anything a report reads.
 4. Way back past R1: leave it to the written rule, or is there a mark worth its cost?
+
+## The first real case
+
+**`seo_site.profiles`** (the links to a business's social pages): one text, "one per line", that the program cuts into a
+list every time it draws a page (`crates/modules/seo/src/lib.rs`). It is not the title, not a reference, not unique, not
+used by retention, not logged by value, and no SQL or `Find` names it.
+
+- Shape 2: `[{ "url": "…" }]`, checked link by link and edited as a list. A list of objects, because the generic form's
+  list editor is made for objects (read, not tried with plain texts).
+- `up` cuts at each newline and `down` joins with one: exact for every stored text, blank lines included.
+- The gain is small and nobody has asked for it. It is a good first case because a mistake is seen at once and costs
+  little. A packed site and `home export` carry this type, so both would be tried.
+
+**One that looks right and is not:** `knowledge` `tags` (a text, "separate with commas"). Both `,` and `،` separate, so a
+list cannot say which was typed; `down(up(x))` differs and such rows would be refused. A tidying change is not a change of
+shape.
+
+I looked at text fields that hold several things, not at every field.
+
+## Way back past R1, and the installer
+
+1. **A new `karb-ctl` can refuse:** it keeps one line per site, `$KARB_LIB/sites/<site>.floor`, the oldest version that
+   reads the site's data; the release that first writes a new shape brings that number compiled in (made at release time
+   from `shapes.txt`, which is not on the host), and `upgrade` refuses a program below it.
+2. **An old `karb-ctl` sees no new number,** wherever it is kept. It is already safe on two paths: `upgrade-release`
+   refuses an older version than the running one, and `rollback` puts the old database back with the old program. Open are
+   `upgrade <site> <older binary>` and a start by hand.
+3. **Not the config file:** an older program refuses a config key it does not know, which would stop it, but it would also
+   leave a site down after a safe `rollback`, since rollback does not restore the config. (Read in the code, not run.)
