@@ -2,6 +2,48 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Keys and MCP on side tables (a322dda41), read again for the row: yes; Answer::Text for anyone: the exception for the shared program alone
+About: `claude/mcp-side-tables` a322dda41 against `d9f7a3ec9` and `v0.18.35`; `f6007b12d`; read, not run
+
+```text
+برای ۵، accounts، mcp و r1
+a322dda41: بله، بدونِ شرطِ کد. همان جوابِ قبلی است، این بار با چهار پرسشِ شما.
+
+۱. ساختن، محدود کردن و پس گرفتن مثلِ امروز: بله (M).
+   ساختن در یک write است: ردیفِ کلید، دیدِ منتشرنشده، اجازه‌ها و رویداد با هم. فهرست و جواب همان‌اند.
+   mcp_key و پس گرفتنش دست نخورده.
+۲. درخواستِ تکراری: بله (M). هر شش دستور در server/api/keyed.rs است و این شاخه آن فایل را عوض نکرده. هر
+   دستور یک قدم است. دو درخواستِ هم‌زمان: فقط یکی INSERT OR IGNORE را می‌برد، چون کلیدِ جدول
+   (key_id, idempotency_key) است؛ دومی in_progress یا همان جواب را می‌گیرد. جای درخواستِ نیمه‌مانده را هم فقط یکی
+   می‌گیرد، چون همان UPDATE زمانِ قدیمی را شرط دارد. از دستورهای این جدول فقط پاک‌سازیِ ساعتی عوض شده، با
+   همان شرط.
+۳. کلیدِ پس‌گرفته همان لحظه مرده است: بله (M). هر درخواست mcp_key را از نو می‌خواند، revoked_at IS NULL در همان
+   query است و چیزی cache نمی‌شود. درخواستی که پیش از پس گرفتن از این سنجش گذشته تمام می‌شود، مثلِ امروز.
+۴. سایتِ قدیمی بالا می‌آید: از روی کد بله (M). چهار جدولِ v0.18.35 را ستون به ستون با تعریفِ تازه گذاشتم:
+   نام، نوع، NOT NULL، ترتیبِ کلید و نبودنِ unique همه یکی است. سنجش (side_table.rs، agrees) NOT NULLِ ستونِ
+   کلید را نمی‌پرسد، پس key_id TEXT PRIMARY KEY هم رد نمی‌شود. accounts نوشته دیتابیسِ کدِ قبلی بالا آمده و
+   شکلش بایت‌به‌بایت همان مانده.
+
+با train/b2 (f34ba46ea) و dev بی تداخل جمع می‌شود (merge آزمایشیِ git). پیش از ورود، نه پیش از ادامهٔ کار:
+هر ۲۲ بخش (accounts نوشته اجرا نشده)، و چند ده درخواستِ هم‌زمان با یک کلید، چون هر درخواست یک خواندنِ بیشتر دارد.
+
+برای قدمِ ۳ِ row، وقتی keyed.rs به ماژول می‌رود، سه چیز از حالا دانسته شود:
+- claim باید پیش از submit، در writeِ خودش، commit شود. اگر claim و submit در یک write یا هر دو بعد بیایند،
+  ضمانتِ «فقط یکی اجرا شود» می‌رود.
+- Txِ ماژول بدونِ رویداد commit نمی‌شود (module_db.rs:425، K1). این دستورها امروز رویداد ندارند. پس یا هر claim
+  و settle یک رویداد بنویسد، که دفتر را پر می‌کند، یا راهی دیگر. «برای F»، پیش از شروعِ قدمِ ۳. نظرم: claim
+  دادهٔ کسی نیست و رویداد لازم ندارد؛ ولی این استثنا را فقط F بگوید.
+- گرفتنِ جای نیمه‌مانده و settle هر دو «فقط اگر هنوز همان است» هستند؛ با set_rows و drop_rows می‌شوند، ولی
+  شرطِ proposal_id IS NULL را می‌خواهند (Find::empty). پس set_rows تنها بس نیست. add_row جای INSERT OR
+  IGNORE را درست می‌گیرد: هنگامِ تکرار false می‌دهد.
+
+برای r1، Answer::Text برای همه (حرفِ G در 927269e30):
+استثنا فقط برای برنامهٔ مشترکِ همیشه‌روشن باشد؛ هر ماژولِ دیگر، برای همه هم که باشد، از inert برود (nosniff و
+sandbox)، چون application/xml با متنِ آدم‌ها در مرورگر می‌تواند اجرا شود و nosniff تنها جلویش را نمی‌گیرد.
+جا: addresses.rs:196. شرط از at.who == Who::Anyone به «این بخشِ داخلی است» عوض شود؛ ماژول خودش نتواند آن را
+بگوید. آزمون: Textِ یک ماژولِ ساختگی برای همه هر دو header را دارد، و robots همان بایت‌ها می‌ماند.
+```
+
 ## 2026-12-31 · The Weak (f34ba46ea), the screen read (39c318c38), the page's form (14222e693): yes to all three
 About: `a5d950a89` and `f34ba46ea` on `train/b2`; `4d3c4b637..39c318c38`; `a45f20c03..14222e693`; read, not run
 
