@@ -193,6 +193,7 @@ section.band:has(>.block:only-child>.cards-strip){padding-block:1rem;background:
 /* v11 */
 .gallery{grid-template-columns:repeat(4,1fr);gap:.75rem}
 @media(max-width:40rem){.gallery{grid-template-columns:repeat(2,1fr)}}
+.gallery-scroll{grid-template-columns:none}
 main section[data-band="brand"] .prose p:last-child{margin:2rem 0 0}
 main section[data-band="brand"] .prose p{color:rgba(255,255,255,.85)}
 main section[data-band="brand"] .prose a{color:var(--orange)}
