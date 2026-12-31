@@ -27,14 +27,17 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Datelike};
+use karb_core::sdk::{Address, Answer, Refuse, Who};
 use karb_core::{
+    address::{Method, Takes},
     auth::Actor,
-    command::CommandError,
+    command::{CommandError, FieldErrors},
     ctx::Ctx,
     plans::{self, Plan, Purchase, PurchaseStatus, Quotas, quota},
 };
 use minijinja::{Value, context};
 use serde::Deserialize;
+use serde_json::json;
 use std::sync::{Arc, OnceLock};
 
 /// Who the end user on this request is: an opaque subject id, or `None`
@@ -410,15 +413,125 @@ async fn receipt(
     .await
 }
 
-/// Where the gateway callback sends the payer of a purchase.
-pub fn receipt_path(purchase_id: &str, status: &str) -> String {
-    format!("/plans/receipt/{purchase_id}?pay={status}")
-}
-
 /// Saving a plan, and giving a purchase back.
 pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
     m.command(karb_core::plans::SavePlan::new(pool.clone()));
     m.command(karb_core::plans::RefundPurchase::new(pool.clone()));
+    for asked in [Asked::Plans, Asked::Purchases, Asked::Held] {
+        m.address(Lists(pool.clone(), asked));
+    }
+    m.address(Writes("/v1/plans", &["plans:write"], "plans.save"));
+    let refund = "/v1/plans/purchases/{id}/refund";
+    m.address(Writes(refund, &["plans:refund"], "plans.refund"));
+}
+
+/// What the dashboard reads (#92).
+#[derive(Clone, Copy)]
+enum Asked {
+    /// `GET /v1/plans`: `{items}`, archived ones too.
+    Plans,
+    /// `GET /v1/plans/purchases?paid=1&before=<at>~<id>&limit=`: `{items,
+    /// next}`, newest first; `next` is the `before` of the next page.
+    Purchases,
+    /// `GET /v1/plans/entitlements?subject=`: what one subject holds now,
+    /// and their purchases (support lookups).
+    Held,
+}
+
+struct Lists(sqlx::SqlitePool, Asked);
+
+fn failed(e: anyhow::Error) -> Refuse {
+    Refuse::Failed(e.to_string())
+}
+
+fn invalid(pointer: &str, code: &str, message: &str) -> Refuse {
+    let mut errors = FieldErrors::default();
+    errors.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
+    Refuse::Command(CommandError::Invalid(errors))
+}
+
+#[async_trait]
+impl Address for Lists {
+    fn path(&self) -> &'static str {
+        match self.1 {
+            Asked::Plans => "/v1/plans",
+            Asked::Purchases => "/v1/plans/purchases",
+            Asked::Held => "/v1/plans/entitlements",
+        }
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["plans:read"])
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let asked = |name: &str| req.query.get(name).map(String::as_str);
+        let body = match self.1 {
+            Asked::Plans => {
+                let items = plans::list_plans(&self.0, true).await.map_err(failed)?;
+                json!({ "items": items })
+            }
+            Asked::Purchases => {
+                let limit = match asked("limit") {
+                    None => 50,
+                    Some(n) => n
+                        .parse::<i64>()
+                        .map_err(|_| invalid("/limit", "type", "a number is needed"))?
+                        .clamp(1, 200),
+                };
+                let before = asked("before").and_then(|b| b.split_once('~'));
+                let paid = matches!(asked("paid"), Some("1" | "true"));
+                let items = plans::purchases(&self.0, before, paid, limit + 1).await;
+                let mut items = items.map_err(failed)?;
+                let more = items.len() as i64 > limit;
+                items.truncate(limit as usize);
+                let last = items.last().filter(|_| more);
+                let next = last.map(|p| format!("{}~{}", p.at, p.id));
+                json!({ "items": items, "next": next })
+            }
+            Asked::Held => {
+                let subject = asked("subject").unwrap_or("").trim();
+                if subject.is_empty() {
+                    let why = "a subject id is required";
+                    return Err(invalid("/subject", "required", why));
+                }
+                let held = plans::entitlements_for(&self.0, subject, req.now()).await;
+                let held = held.map_err(failed)?;
+                let bought = plans::purchases_for(&self.0, subject).await;
+                let bought = bought.map_err(failed)?;
+                json!({ "items": held.items, "purchases": bought })
+            }
+        };
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+/// A write of the dashboard's, run through the command registry, so policy
+/// and the agent ban apply as for any command.
+struct Writes(&'static str, &'static [&'static str], &'static str);
+
+#[async_trait]
+impl Address for Writes {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Person(self.1)
+    }
+    fn method(&self) -> Method {
+        Method::Post
+    }
+    fn takes(&self) -> Takes {
+        Takes::Json(64 * 1024)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let mut input: serde_json::Value = req.body()?;
+        if let Some(o) = input.as_object_mut()
+            && !req.param("id").is_empty()
+        {
+            o.insert("purchase_id".into(), req.param("id").into());
+        }
+        let body = req.run(self.2, input).await?;
+        Ok(Answer::Data { status: 200, body })
+    }
 }
 
 #[cfg(test)]

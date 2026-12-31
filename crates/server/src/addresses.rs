@@ -13,7 +13,7 @@ use crate::public::{base_ctx, counted, not_found, server_error};
 use axum::{
     Json, Router,
     body::Body,
-    extract::{FromRequestParts, RawPathParams, Request, State},
+    extract::{FromRequestParts, Query, RawPathParams, Request, State},
     http::{HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{from_fn, map_response},
     response::{Html, IntoResponse, Response},
@@ -24,7 +24,7 @@ use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, 
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context};
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::RwLock;
 use std::time::Duration;
@@ -329,6 +329,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
+    let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
+    request.query = query.map(|q| q.0).unwrap_or_default();
     // Only now: who may not call has no body read.
     match received(at.takes, &parts, body).await {
         Ok(body) => request.receive(body),
