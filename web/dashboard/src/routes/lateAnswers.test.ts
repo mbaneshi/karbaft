@@ -17,6 +17,7 @@ import { CHARGES } from './charges/messages';
 import Week from './content/week/+page.svelte';
 import { WEEK } from './content/messages';
 import Table from './daftar/t/[table]/+page.svelte';
+import Within from '$lib/testing/Within.svelte';
 import Settings from './settings/[group]/+page.svelte';
 import Studio from './studio/[id]/+page.svelte';
 
@@ -26,6 +27,9 @@ import Studio from './studio/[id]/+page.svelte';
  * screen, for the address, the choice and every button are the newer one's.
  * The network answers when the test says so; nothing of the pages is replaced.
  */
+/** The layouts that begin a page anew for each group and each carousel. */
+const layouts = import.meta.glob(['./settings/[[]group]/+layout.svelte', './studio/[[]id]/+layout.svelte'], { eager: true, import: 'default' });
+const inLayout = (route: string, page: unknown) => ({ layout: Object.entries(layouts).find(([path]) => path.includes(route))?.[1], page }) as never;
 type Held = { url: string; answer: (body: unknown) => Promise<void> };
 let held: Held[];
 let hold: (url: string) => boolean;
@@ -103,7 +107,7 @@ describe('the first answer comes last', () => {
 		answers = (url) => (url === 'settings/schema' || url === 'schema' || url === 'settings' ? { groups: ['one', 'two'].map((group) => ({ group, label: group, schema })) } : url === 'modules' ? [] : undefined);
 		hold = (url) => /^settings\/(one|two)$/.test(url);
 		await go({ group: 'one' });
-		render(Settings);
+		render(Within, inLayout('settings', Settings));
 		const one = await waiting('settings/one');
 		await go({ group: 'two' });
 		await (await waiting('settings/two')).answer({ value: { title: 'دو' }, version: 1 });
