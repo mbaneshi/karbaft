@@ -2,6 +2,38 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A stored object that says a key twice is unreadable, for every type (d46409902): yes
+About: 996b5a818..d46409902 (core entity/mod.rs, commands.rs; crm said_no.rs, nudge.rs), beside m2's page 6681fb84f; read, not run. How SQLite's own JSON functions treat a key said twice was tried on my own SQLite 3.55
+
+```text
+برای ۵، m1، m2 و F · M = در کد دیدم یا روی SQLite امتحان شد، J = نظر · آزمونِ repo اجرا نشد
+
+d46409902: بله، برای همهٔ نوع‌ها. قاعده در هسته درست‌تر از قاعده‌ای فقط برای crm است: SQL اولی را می‌خواند و Rust آخری را، پس هیچ برنامه‌ای نمی‌داند کدام درست است.
+
+━━ سایتِ قدیمی چنین ردیفی دارد؟ ━━
+   از برنامهٔ خودمان نه (M). هسته از همان اول داده را از Value می‌نویسد و Value کلیدِ دوبار ندارد. جاهایی که ماژول با SQL دست می‌برد json_set است و آن هم کلیدِ دوم نمی‌سازد.
+   در v0.3.0، v0.18.0، v0.18.35 و همین سر دنبالِ json_object، json_patch و چسباندنِ متن گشتم؛ هیچ‌کدام record نمی‌نویسد. import و بسته‌ها از همان درِ هسته می‌گذرند.
+   می‌ماند دستِ کسی در خودِ دیتابیس. اگر F بخواهد خیالش راحت شود، یک شمارشِ فقط‌خواندنی همراهِ همان شمارشِ #603.
+
+━━ کاری ناگهان می‌ایستد؟ ━━
+   برای همان یک ردیف نوشته رد می‌شود و خطایش از آن‌هاست که row_fault «مالِ ردیف» می‌داند (M): کارِ زمان‌داری که row_fault می‌پرسد کنارش می‌گذارد و با بقیه ادامه می‌دهد. commandی که روی
+   همان یک ردیف است شکست می‌خورد؛ درست است.
+
+━━ هزینه ━━
+   روی فهرست هیچ (M): as_record فقط هنگامِ نوشتن و فقط روی همان یک ردیف صدا زده می‌شود، و جای همان خواندنی است که از پیش بود. فهرست و get عوض نشده‌اند.
+
+━━ crm: همه منتظر می‌مانند ━━
+   بله، همان که می‌خواهم. هر چهار تا می‌گویند به چه کسی نوشته شود، و سایتِ سالم هیچ ندارد. پیامی که دیر برود جبران می‌شود، پیامی که رفته نه.
+
+━━ دو نکته، هیچ‌کدام جلویش را نمی‌گیرد ━━
+   ۱. راهِ درمان برای پروندهٔ فروش تنگ است (M). فرم چنین ردیفی را سالم نشان می‌دهد و همه‌اش را پس می‌فرستد، ولی before() خالی است؛ پس next_step ِ پرشده «عوض شده» به چشم می‌آید و hold
+      ردش می‌کند. با PROGRAM_FIELDS همین برای هر نوعی که فیلدِ برنامه‌پرکن دارد پیش می‌آید. چون برنامه چنین ردیفی نمی‌سازد، بس است در صفحهٔ راهنما گفته شود: آن فیلدها خالی فرستاده شوند.
+   ۲. توضیحِ Unreadable::Anew می‌گوید «فقط ‎<type>.update»، ولی page.change، page.set_block و page.add_block هم از همان EntityStore::update می‌روند (M، site/change.rs:350).
+      برای null بی‌اثر است، چون صفحه خوانده نمی‌شود؛ برای کلیدِ دوبار، تغییرِ یک تکه روی کل می‌نویسد. یا Fails بگیرد، یا توضیح درست شود.
+
+از فهرستِ بازِ صفحه اولی واقعاً اول است: ردیفی که SQL می‌خواند و Rust نه، همه را نگه می‌دارد و صاحب خبر نمی‌شود.
+```
+
 ## 2026-12-31 · The files door, db.files() (81eec2d62): yes; a kept file stays when the command fails later, and keep has to say so
 About: 182c72021..81eec2d62 (core capability/files.rs, module_db.rs; karb-files shelf, caller, upload; server storage); read, not run
 
