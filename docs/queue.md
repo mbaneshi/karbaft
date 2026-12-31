@@ -2,26 +2,27 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 17:43 Tehran. `dev` is `28a0f374d`: v0.18.58 and, since then, the pages from documents, batch 5, the rent pages' repair, the keys' doors (#1590) and the receipt (#1591).
+Written 31 December 2026, 18:17 Tehran. `dev` is `2f7cd0f05`: v0.18.58 and, since then, the pages from documents, batch 5, the rent pages' repair, the keys' doors, the receipt and the settings (#1592).
 
 ## The stack, bottom first
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1592 `train/settings` | theme, layout and header settings in `karb-pages`; the product's page from a document, switched off; the keys' API 1.5.0 | `039dbfc39`, `ece53f39` | G, contract-file | 15, running | that run, whole run |
-| #1593 `train/6` | batch 6: booking writes through the record hook, crm reads by the kernel's records | `f0a06ed23`, `d62347cb` | F, F2, G, m1 | the steward: explained | whole run |
+| #1593 `train/6` | batch 6: booking writes through the record hook, crm reads by the kernel's records | `5a6b64908`, `096bae12` | F, F2, G, m1 | the steward: explained | whole run |
+| #1594 `train/pages-5` | five dashboard pages from documents as whole pieces, switched off | `e016f11fb`, `14f7c54b` | F, G | cell-design's browser run, its record to be named | that record, whole run |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
 ## Behind it, each a head on the one before
 
-1. **Five dashboard pages as whole pieces** (`292627b38`), without the notice; joined by 13 on batch 6 (`260194e18`, not pushed).
-2. Batch 8 with batch 7 inside, the visit reports with their pictures, brand.
+1. Batch 8 with batch 7 inside, and the brand (`claude/row-brand-6` `c20956cf1`) in the same head if they meet in nothing but `LEAVES.md`.
+2. The reports, alone: the look changes (`claude/reports-2-on-dev` `3e4ed3164`, #1589).
+3. The assistant's steps 1 to 3, crm's hooks, the plan pages alone.
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` (left out of the pieces on purpose, a file under `.github` closes the gate: theme, markdown, views, `/crates/pages/  @mbaneshi`) and a call of `scripts/test-by-use`.
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `f0a06ed23`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `e016f11fb`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
@@ -31,6 +32,22 @@ All are locked: only the repair of a red is added (the founder's rule of 31 Dece
 - Before every push of a head: `scripts/ci-test -p karb-server --locked --no-default-features`, about 8 minutes on a small machine and 17 GB of disk. It would have shown all four reds of 31 December.
 - "Take the commits, not the branch" is said of `claude/upbeat-rubin-1wsjvo` only: its program files are not kept.
 - New lines for an owner go into `docs/releases/v0.18.59.md`; v0.18.58's note is closed.
+
+## What is done to a head before it is pushed
+
+13 does it. When 13 is stuck, session 5 names one head to the steward, who does the same (the founder's yes of 31 December, about 18:00). Only one of the two at a time.
+
+1. `git fetch`; join on the head below, or on `dev` when nothing waits. A merge below that is under way is waited for.
+2. After the join: no conflict mark left, no `.orig` or `.rej` file, `cargo fmt --all --check`. Numbers by `scripts/join-counts`; a number that rises has its `Raises:` line in the join's own commit.
+3. `scripts/boundary-rises` exit 0, `scripts/boundary-check`, `scripts/test-ci-features`, `scripts/check-release-note vX.Y.Z`.
+4. The gate, in the checkout: `git diff --name-only origin/dev HEAD | MAC_GATE=true EVENT=pull_request bash scripts/ci-gate.sh` says `gate=true`. A file under `.github`, `scripts/ci*` or `scripts/check-*` makes it false.
+5. `cargo clippy --locked --all-targets -- -D warnings` three times: `--workspace`; `--workspace --features mcp,karb-server/charges,karb-server/content,karb-server/channels`; `-p karb-server --no-default-features`.
+6. `pnpm -C web/dashboard build`, then `scripts/join-current` exit 0, the dashboard's `test`, `check`, `tokens:check`, `lint:styles`.
+7. `scripts/ci-test --locked -p karb-server --no-default-features`; for a record's schema or labels also with the four features of 5; the tests of `-p karb-modules` and of every module the head touches (batch 6 was red there).
+8. `docs/tools/light-checks.py` on this branch: every step of `deploy` and `boundary`.
+9. Push forward only, never with force. The request: title in plain words, what and why, what a person sees, box, migrations, numbers up and down, who read it, who ran it by use and at which commit, what was not run. Head and tree to CI throughput and to 5.
+
+Two targets fill a small disk: `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0` makes the files a third as large. When the machines stand empty, 7 and 8 may run beside them, and the request says so.
 
 ## Always, for the makers
 
