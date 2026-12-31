@@ -887,3 +887,28 @@ async fn a_row_written_while_the_sweep_is_at_work_stays() {
         }
     }
 }
+
+/// A row that can't be read any more when its turn comes, though it could when
+/// the sweep asked: it alone is left out, and named; the others go.
+#[tokio::test]
+async fn a_row_broken_while_the_sweep_is_at_work_keeps_only_itself() {
+    let t = setup().await;
+    let defs = talks(&t).await;
+    for (id, day) in [("a", 0), ("b", 1), ("c", 2)] {
+        stored(&t, "test_talk", id, &until(2), day).await;
+    }
+    stored(&t, "test_person", "due", "{}", 0).await;
+    sqlx::query(
+        "CREATE TRIGGER hand AFTER DELETE ON test_talk WHEN OLD.id = 'a'
+         BEGIN UPDATE test_talk SET data = '{cut off' WHERE id = 'b'; END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let swept = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+    let swept = swept.unwrap();
+    assert_eq!((swept.purged, swept.left_out), (3, 1));
+    assert!(swept.failed.is_empty());
+    assert_eq!(left(&t, "test_talk").await, ["b"]);
+    assert_eq!(left(&t, "test_person").await, Vec::<String>::new());
+}

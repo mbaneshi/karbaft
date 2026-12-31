@@ -196,7 +196,12 @@ pub async fn sweep(
                     report.purged += u64::from(gone);
                 }
                 Err(e) => {
-                    let Some(reason) = e.row_fault() else {
+                    // Asked again of one row, the rule may meet what it could
+                    // read a moment ago: that is the row's too.
+                    let unread = matches!(&e, CommandError::Other(e)
+                        if e.downcast_ref().is_some_and(is_the_rules));
+                    let of_the_rule = || unread.then(|| "its rule fails".to_owned());
+                    let Some(reason) = e.row_fault().or_else(of_the_rule) else {
                         return Err(e.into());
                     };
                     tracing::warn!(entity = %def.type_, %id, %reason, "left out of the retention sweep");
