@@ -283,3 +283,116 @@ async fn two_rules_for_one_address_the_older_one_answers() {
         assert_eq!(location.as_deref(), Some("/about"), "{uri}");
     }
 }
+
+async fn row(app: &Router, cookie: &str, id: &str) -> Value {
+    let req = Request::get(format!("/v1/entities/redirects_rule/{id}"))
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+async fn change(
+    app: &Router,
+    cookie: &str,
+    id: &str,
+    from: &str,
+    to: &str,
+) -> (StatusCode, String) {
+    let version = row(app, cookie, id).await["version"].clone();
+    let input = json!({"id": id, "version": version,
+                       "data": {"from": from, "to": to, "kind": "moved"}});
+    post(app, cookie, "/v1/commands/redirects_rule.update", input).await
+}
+
+fn id_of(body: &str) -> String {
+    let v: Value = serde_json::from_str(body).unwrap();
+    v["id"].as_str().unwrap().to_owned()
+}
+
+/// A saved rule is checked again when it is changed, not only when it is made.
+#[tokio::test]
+async fn a_change_that_closes_a_circle_is_refused_and_changes_nothing() {
+    let (app, cookie, _dir) = site().await;
+    assert!(
+        rule(&app, &cookie, "/a", "/b", "moved")
+            .await
+            .0
+            .is_success()
+    );
+    let (status, body) = rule(&app, &cookie, "/b", "/c", "moved").await;
+    assert!(status.is_success(), "{body}");
+    let (status, _) = change(&app, &cookie, &id_of(&body), "/b", "/a").await;
+    assert!(!status.is_success(), "a circle must be refused");
+    let (_, location, _) = get(&app, "GET", "/a").await;
+    assert_eq!(location.as_deref(), Some("/c"));
+}
+
+/// Editing a rule does not hand its address to a younger one.
+#[tokio::test]
+async fn the_older_rule_still_answers_after_it_was_changed() {
+    let (app, cookie, _dir) = site().await;
+    let (_, first) = rule(&app, &cookie, "/twice", "/one", "moved").await;
+    assert!(
+        rule(&app, &cookie, "/Twice", "/two", "moved")
+            .await
+            .0
+            .is_success()
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let (status, body) = change(&app, &cookie, &id_of(&first), "/twice", "/three").await;
+    assert!(status.is_success(), "{body}");
+    let (_, location, _) = get(&app, "GET", "/twice").await;
+    assert_eq!(location.as_deref(), Some("/three"));
+}
+
+/// The last of many rules answers too.
+#[tokio::test]
+async fn every_rule_is_read_however_many_there_are() {
+    let (app, cookie, dir) = site().await;
+    assert!(
+        rule(&app, &cookie, "/old-0", "/new-0", "moved")
+            .await
+            .0
+            .is_success()
+    );
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500)
+         INSERT INTO redirects_redirects_rule (id, data, version, search_key, created_at, updated_at)
+         SELECT 'r' || i, json_object('from', '/old-' || i, 'to', '/new-' || i, 'kind', 'moved'),
+                1, '', '2999-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z' FROM n",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for i in [0, 1, 100, 1000, 1500] {
+        let (_, location, _) = get(&app, "GET", &format!("/old-{i}")).await;
+        assert_eq!(location, Some(format!("/new-{i}")));
+    }
+}
+
+/// One stored rule that cannot be read is passed over; the others answer.
+#[tokio::test]
+async fn an_unreadable_rule_silences_only_itself() {
+    let (app, cookie, dir) = site().await;
+    let (_, bad) = rule(&app, &cookie, "/broken", "/x", "moved").await;
+    assert!(
+        rule(&app, &cookie, "/old", "/new", "moved")
+            .await
+            .0
+            .is_success()
+    );
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    sqlx::query("UPDATE redirects_redirects_rule SET data = '{\"from\":5}' WHERE id = ?")
+        .bind(id_of(&bad))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, location, _) = get(&app, "GET", "/old").await;
+    assert_eq!(status, StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(location.as_deref(), Some("/new"));
+    assert_eq!(get(&app, "GET", "/broken").await.0, StatusCode::NOT_FOUND);
+}
