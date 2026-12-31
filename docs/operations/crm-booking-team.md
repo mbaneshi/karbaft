@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 07:27 UTC. Booking's hook, put exactly (m2, table on `claude/appt-hook-1`).** For **accounts**, three things on `claude/hook-side`, all with F's yes already: `deleted(hook, ctx, id)`; `records()` for the module's other types, read only; and F's condition that a job's command is the module's own, which 67d111f08 doesn't check yet. For **F**, one yes or no: `tx.hook(ctx, "booking")`, 11 lines in the try. F's word was "at and cancel_key on Tx too, one function, two callers"; but `Tx` and `RecordHook` are two types, so that makes two functions. With `tx.hook` there is one, and `Tx` needs neither call.
+
 **31 December, 07:27 UTC. Three things.**
 
 1. **Batch 3's new head `4ccb064c4` is covered by my run on `ddcfa82cf`:** only `crates/core/tests/architecture.rs` differs.
