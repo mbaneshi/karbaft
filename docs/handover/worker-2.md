@@ -2,6 +2,12 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 16:22 UTC
+
+**FD-137 to FD-143 are pushed, with the founder's word: `docs/fd-137-143`, `1cc7e5dae`, draft #1613.** F's sentences are in it. It goes in with `m.step` or after it (`WAYS_TO_REGISTER` is 20 on dev).
+
+**The door, `claude/door-asks` (#1550): the founder said yes to bringing dev in.** dev 63894ae23 is merged here, the eleven conflicts are settled, both sides' additions kept; the whole workspace compiles, boundary-check is green. Running: clippy, the server's tests around the door, views and keys, core, modules, the dashboard. Pushed when they are green.
+
 ## 31 December 2026, 16:13 UTC
 
 **The seven decisions of 19:40 are written, FD-137 to FD-143, `872df770d` on dev, here only.** They wait for the founder's word in my window: for the branch `docs/fd-137-143`, and that the seven are as they said them, since the register has them in your wording. F's sentences of 16:13 UTC are in, as worded: `KERNEL.md`, `LEAVES.md`, `deploy/README.md` (above the table with `upgrade`); head now `76dea5938`. One thing for the order: `WAYS_TO_REGISTER` on dev is still 20, so this goes in with `m.step` or after it, or the page says more than the code. #1608 and #1609: F says yes to both (15:42 UTC).
