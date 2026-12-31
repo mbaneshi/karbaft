@@ -349,6 +349,8 @@ Layout:
   another `karb@` instance on the host has no symlink yet (it would lose
   its binary at its next restart): adopt that site with `provision` first.
 
+**Before a customer's site is upgraded:** one real backup, files included, has been restored once; then a copy of THAT site goes from ITS own version up and back. Only then the site itself, on the founder's word.
+
 | Command | What it does |
 |---|---|
 | `status [site]` | unit state, pinned version, `/readyz` code, newest backup, per site |
