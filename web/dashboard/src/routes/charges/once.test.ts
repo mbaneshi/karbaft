@@ -37,6 +37,8 @@ function write(name: string, input: Input) {
 	if (next === 'refused') throw refusal('paid_on', 'date');
 	const held = rows.find((r) => r.input.request_id === input.request_id);
 	if (held && held.input.amount_rial !== input.amount_rial) throw refusal('request_id', 'reused');
+	// A month is posted once whatever its id: a new id is refused, and never two rows.
+	if (!held && name === 'charges.month.post' && rows.some((r) => r.name === name)) throw refusal('month', 'posted');
 	if (!held) rows.push({ name, input });
 	if (next === 'answer lost') throw new TypeError('Failed to fetch');
 	if (next === 'gateway') throw new Problem({ status: 504, title: 't', detail: 'd' });
@@ -134,7 +136,7 @@ describe('money is written once, whatever the line does', () => {
 			await waitFor(() => expect(reads(d.reread)).toBeGreaterThan(before));
 		});
 
-		it(`${d.what}: once it is recorded the next one has an id of its own`, async () => {
+		if (d.name !== 'charges.month.post') it(`${d.what}: once it is recorded the next one has an id of its own`, async () => {
 			render(d.page);
 			await d.open(); await d.fill(); await save(d.name, d.label);
 			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
