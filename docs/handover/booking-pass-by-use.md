@@ -2,6 +2,20 @@
 
 31 December 2026, by m1, the second session. New: `claude/appt-pass-1` `a303de5f4` (`043dcbdfcc18`). Old: `b02a928ad` (`a5533c533354`). A folder and a target for each.
 
+## Second look, on `f4236153e` (`c8037246e34e`)
+
+**Verdict: yes.** Forgetting and scheduling in groups of 25, a failure for each step.
+
+- The three rounds of the first look once more, word for word the same: two passes at once while everybody moves (20 rounds), 90 dropped passes, 10 that the database breaks at the nth.
+- **An odd booking in a group of 25** (24 rounds): 31 bookings without their jobs, one of them with an id that is no id, so no job can be written for it; it stands first, last or in the middle. Two passes at
+  once, and in two of three rounds three bookings of the same group are moved and three cancelled meanwhile. Every pass goes through and says "1 left out"; every other booking has its job and its record, with no
+  further pass; grid and jobs whole.
+- That this can go wrong, and is seen: after a broken group only its first one tried again: in all 24 rounds bookings lack their job.
+
+Read: the error's words in the log come from `row_fault` now, in the kernel; that is not my look. Not asked: thousands at once, the server's tests.
+
+## First look, on `a303de5f4`
+
 **Verdict: yes, it may go in. Nobody is reminded twice and nobody is forgotten, with everybody moving at once and with a pass cut short anywhere.**
 
 What must hold was worked out from the bookings and the messages alone, not with booking's code: every stamp has its message, every message its stamp, one number
