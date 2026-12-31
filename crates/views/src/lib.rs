@@ -177,12 +177,12 @@ pub fn install() -> anyhow::Result<()> {
         view::register_read(owner, r)?;
     }
     for (type_, json) in DEFINITIONS {
-        let file = format!("crates/server/src/views/{type_}.json");
+        let file = format!("crates/views/src/views/{type_}.json");
         let v: ViewDecl = serde_json::from_str(json).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
         anyhow::ensure!(v.type_ == type_, "{file}: its type is {}", v.type_);
         view::register("server", v).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
     }
-    let file = "crates/server/src/views_assistant.json";
+    let file = "crates/views/src/views_assistant.json";
     let offers: BTreeMap<String, Offer> =
         serde_json::from_str(ASSISTANT).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
     for (type_, offer) in offers {
