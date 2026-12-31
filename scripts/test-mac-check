@@ -48,7 +48,7 @@ export REPO=$t/repo
 git init -q --bare "$t/origin.git"
 git init -q "$REPO"
 mkdir -p "$REPO/scripts" "$REPO/.github/workflows" "$REPO/web/dashboard" "$REPO/docs"
-cp "$here/mac-check" "$here/holds.sh" "$here/mac-turn" "$here/ci-verdict" "$REPO/scripts/" || exit 1
+cp "$here/mac-check" "$here/mac-turn" "$here/ci-verdict" "$REPO/scripts/" || exit 1
 cp "$here/../.github/workflows/ci.yml" "$REPO/.github/workflows/ci.yml" || exit 1
 printf '#!/bin/sh\nexec cargo test "$@"\n' >"$REPO/scripts/ci-test"
 chmod +x "$REPO/scripts/ci-test"
@@ -207,5 +207,21 @@ tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
 check "a head that merging dev in would not change" 0 "MAC CHECK PASS tree $tree"
 git -C "$REPO" push -q origin "$(git -C "$REPO" commit-tree "$(printf '100644 blob %s\tonly\n' "$(echo x | git -C "$REPO" hash-object -w --stdin)" | git -C "$REPO" mktree)" -p origin/dev -m more):refs/heads/dev" && git -C "$REPO" fetch -q origin dev
 check "a head that lacks a file of dev" fail "does not contain the dev tip"
+
+# One function for all: what check-holds.sh gives the queue is the one of this mac-check.
+own=$(eval "$(sed -n '/^holds() {$/,/^}$/p' "$here/mac-check")" && declare -f holds)
+given=$(bash -c '. "$1/check-holds.sh" && declare -f holds' sh "$here")
+if [ -n "$own" ] && [ "$own" = "$given" ] && [ "$(cat "$here"/check-queue "$here"/check-share "$here"/mac-check | grep -c '^holds() {$')" = 1 ]; then
+	echo "ok   check-holds.sh gives the function of mac-check, and there is no other"
+else
+	echo "FAIL check-holds.sh gives another function than mac-check has" && exit 1
+fi
+# Without that function nothing runs, instead of everything being let through.
+mkdir -p "$t/none" && cp "$here/check-holds.sh" "$t/none/" && : >"$t/none/mac-check"
+if [ -n "$(bash -c '. "$1/check-holds.sh"; echo went on' sh "$t/none" 2>/dev/null)" ]; then
+	echo "FAIL check-holds.sh lets a mac-check without the function through" && exit 1
+else
+	echo "ok   a mac-check without the function stops the queue"
+fi
 
 echo "test-mac-check: all ok"

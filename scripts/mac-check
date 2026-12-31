@@ -54,8 +54,16 @@
 set -uo pipefail
 
 me=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)/$(basename "$0")
-# shellcheck source=holds.sh
-. "$(dirname "$me")/holds.sh" || exit 2
+# holds <commit> <other>: the commit's tree is what it and <other> make together. Either it
+# contains <other>, or merging <other> in would change no file (in a stack, dev after the
+# lower head is merged): the same tree, so its results stand. ci-merge is the judge and
+# asks for dev's tip inside the commit. A git older than 2.38 answers by containment alone.
+# It stands here, under the mark of this file; scripts/check-holds.sh gives it to the others.
+holds() {
+	! git merge-base --is-ancestor "$2" "$1" 2>/dev/null || return 0
+	local made
+	made=$(git merge-tree --write-tree "$1" "$2" 2>/dev/null) && [ "$made" = "$(git rev-parse "$1^{tree}")" ]
+}
 cd "$(git rev-parse --show-toplevel)" || exit 2
 shared=$HOME/.cargo-target/svelte-rust-stack
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$shared}
