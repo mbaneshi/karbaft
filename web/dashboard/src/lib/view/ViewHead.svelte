@@ -39,4 +39,4 @@
 	});
 </script>
 
-<PageHeader title={name ?? title} {pending} description={screen.off ? undefined : description} actions={screen.off ? undefined : children} />
+<PageHeader title={name ?? title} {pending} description={screen.off || screen.denied ? undefined : description} actions={screen.off || screen.denied ? undefined : children} />

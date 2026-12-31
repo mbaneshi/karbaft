@@ -1,0 +1,89 @@
+/** A part the person has no right to is not drawn: the screen says so once, by the 403 itself. */
+import { render, screen } from '@testing-library/svelte';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ViewNode } from '$lib/api/views';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
+vi.mock('$lib/api/modules', async (orig) => ({ ...(await orig<object>()), modules: vi.fn() }));
+vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<object>()), listEntities: vi.fn() }));
+
+import { Problem } from '$lib/api';
+import * as auth from '$lib/api/auth';
+import * as entities from '$lib/api/entities';
+import * as mods from '$lib/api/modules';
+import { KIT } from '$lib/messages/kit';
+import { apiReads } from './apiReads';
+import ViewTree from './ViewTree.svelte';
+
+const type = (name: string) => ({ type: name, label: name, label_plural: name, title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string', 'x-label': 'نام' } } } });
+const table = (id: string): ViewNode => ({ id, type: 'data-table', props: { label: id }, bind: { from: 'entities.list', where: { type: id } } });
+const root: ViewNode = {
+	id: '',
+	type: 'view',
+	children: [{ id: 'head', type: 'view-head', props: { title: 'دو فهرست', description: 'هر دو.' }, children: [{ id: 'new', type: 'view-action', props: { label: 'تازه', href: '/x/new' } }] }, table('apples'), table('pears')]
+};
+
+beforeAll(() => {
+	globalThis.ResizeObserver ??= class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	} as unknown as typeof ResizeObserver;
+});
+
+/** What the routes answer a person who holds `rights`, with the connection sound or cut. */
+function as(rights: string[], cut: boolean) {
+	vi.mocked(entities.listEntities).mockImplementation(async (t: string) => {
+		if (cut) throw new TypeError('offline');
+		if (!rights.includes(t)) throw new Problem({ status: 403, code: 'auth.forbidden', title: '', detail: '' });
+		return { items: [{ id: t, version: 1, data: { name: `یک ${t}` }, updated_at: '2026-12-01T00:00:00Z' }], next: null };
+	});
+	render(ViewTree, { props: { root, reads: apiReads() } });
+}
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	vi.mocked(auth.me).mockResolvedValue({ perms: ['*:*'] } as never);
+	vi.mocked(mods.modules).mockResolvedValue([{ id: 'x', enabled: true, entities: [type('apples'), type('pears')] }] as never);
+});
+
+const line = () => screen.queryByText(KIT.partsHidden);
+
+describe('a refused part', () => {
+	it('both rights: both lists, no line', async () => {
+		as(['apples', 'pears'], false);
+		await screen.findByText('یک apples');
+		await screen.findByText('یک pears');
+		expect(line()).toBeNull();
+	});
+
+	it.each([
+		['apples', 'pears'],
+		['pears', 'apples']
+	])('only %s: its list, one line, nothing of %s', async (has, lacks) => {
+		as([has], false);
+		await screen.findByText(`یک ${has}`);
+		await screen.findByText(KIT.partsHidden);
+		expect(screen.getAllByRole('grid')).toHaveLength(1);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(document.body.textContent).not.toContain(lacks);
+	});
+
+	it('neither: the «no access» page, the title and no action', async () => {
+		as([], false);
+		await screen.findByText(KIT.noAccess);
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('دو فهرست');
+		expect(screen.queryByText('هر دو.')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'تازه' })).toBeNull();
+		expect(screen.queryByRole('grid')).toBeNull();
+		expect(line()).toBeNull();
+	});
+
+	it.each([[['apples', 'pears']], [['apples']], [['pears']], [[] as string[]]])('cut, with rights %j: an error with «again» in each place, never «no right»', async (rights) => {
+		as(rights, true);
+		await vi.waitFor(() => expect(screen.getAllByRole('button', { name: KIT.retry })).toHaveLength(2));
+		expect(line()).toBeNull();
+		expect(screen.queryByText(KIT.noAccess)).toBeNull();
+	});
+});

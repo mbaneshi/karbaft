@@ -23,7 +23,7 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import Self from './ViewNode.svelte';
-	import { useScreen } from './screenState.svelte';
+	import { statusOf, useScreen } from './screenState.svelte';
 
 	/** One node of a view tree: its renderer, its read's answer, its children (UI primitives stage 6b-1). */
 	interface Props {
@@ -56,16 +56,42 @@
 	});
 
 	let late = $state<ReadAnswer>({ state: 'pending' });
+	/** The route said 403: this part is not drawn, and the screen says so. */
+	let forbidden = $state(false);
 
 	$effect(() => {
 		const a = asked;
 		if (!(a instanceof Promise)) return;
 		let live = true;
 		late = { state: 'pending' };
+		forbidden = false;
+		if (node.bind) screen.reading.add(node.id);
+		/** The 403 itself, at the read or at a list's page. */
+		const refuse = (e: unknown) => {
+			if (!live || statusOf(e) !== 403) return;
+			forbidden = true;
+			screen.refused.add(node.id);
+		};
+		const watched = (v: ReadAnswer): ReadAnswer => {
+			if (v.state !== 'records') return v;
+			const { source } = v;
+			const load = (...args: Parameters<typeof source.load>) =>
+				source.load(...args).catch((e: unknown) => {
+					refuse(e);
+					throw e;
+				});
+			return { ...v, source: { ...source, load } };
+		};
 		a.then(
-			(v) => live && (late = v),
+			(v) => {
+				if (!live) return;
+				screen.refused.delete(node.id);
+				late = watched(v);
+			},
 			(e: unknown) => {
 				if (!live) return;
+				screen.refused.delete(node.id);
+				refuse(e);
 				const off = !!(e as { off?: boolean })?.off;
 				if (off) screen.off = true;
 				late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR, off };
@@ -79,9 +105,17 @@
 	const answer = $derived(asked instanceof Promise ? late : asked);
 	const shown = $derived(r ? r.adapt(node, answer) : null);
 	const kids = $derived(node.children ?? []);
+	// A frame whose every reading part was refused goes with them: its title would name the part.
+	const boundBelow = (n: Node): string[] => (n.children ?? []).flatMap((c) => (c.bind ? [c.id] : boundBelow(c)));
+	const emptied = $derived.by(() => {
+		const ids = node.bind ? [] : boundBelow(node);
+		return ids.length > 0 && ids.every((id) => screen.refused.has(id));
+	});
 </script>
 
-{#if r && answer.state === 'error' && answer.off && !shown}
+{#if (forbidden && node.type !== 'view-head') || emptied}
+	<!-- Said once by the screen; a head keeps its words. -->
+{:else if r && answer.state === 'error' && answer.off && !shown}
 	<EmptyState title={String(node.props?.offText ?? answer.message)} icon="power" />
 {:else if r && answer.state === 'error' && !shown}
 	<!-- Records only: a container's and an item's reads may be kept by their provider. -->

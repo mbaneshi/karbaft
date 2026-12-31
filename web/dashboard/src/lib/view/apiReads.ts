@@ -27,6 +27,7 @@ import {
 	valueLoader
 } from '../../routes/daftar/describe';
 import { hostsItem, inboxItem, requestsItem, walletItem } from './operatorItems';
+import { statusOf } from './screenState.svelte';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
 import { RECORD_READS, recordsOf } from './recordReads';
 
@@ -69,7 +70,7 @@ const HOME_READS: Record<string, (seen: Seen, siteRequests: Requests) => Promise
 };
 
 /** A route's refusal in its own Persian words; anything else is the connection. */
-const refusal = (e: unknown) => new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+const refusal = (e: unknown) => Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { status: statusOf(e) });
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 

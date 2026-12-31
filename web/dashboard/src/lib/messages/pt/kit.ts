@@ -46,5 +46,9 @@ export const KIT = {
 	screenNewer: 'Esta página foi criada com uma versão mais recente',
 	screenReload: 'Carregar de novo',
 	unknownColumns: (names: string) => `Esta lista pede uma coluna que este tipo de registo não tem: ${names}`,
+	/** Some parts of a page were refused (403); no part is named. */
+	partsHidden: 'Algumas partes não são mostradas com o seu acesso.',
+	noAccess: 'Sem acesso',
+	noAccessText: 'Esta página é só para pessoas com permissão.',
 	screenNotShown: (name: string) => `Não foi possível mostrar esta página (${name})`
 };

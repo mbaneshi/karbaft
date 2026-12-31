@@ -52,5 +52,9 @@ export const KIT = bilingual({
 	screenNewer: 'این صفحه با نسخهٔ تازه‌تری ساخته شده',
 	screenReload: 'بارگذاریِ دوباره',
 	unknownColumns: (names: string) => `این فهرست ستونی خواسته که این نوع ندارد: ${names}`,
+	/** Some parts of a page were refused (403); no part is named. */
+	partsHidden: 'بعضی بخش‌ها با دسترسیِ شما نشان داده نمی‌شود.',
+	noAccess: 'دسترسی ندارید',
+	noAccessText: 'این صفحه فقط برای کسی است که اجازه‌اش را دارد.',
 	screenNotShown: (name: string) => `این صفحه نشان داده نشد (${name})`
 } as const, EN_KIT, PT_KIT);

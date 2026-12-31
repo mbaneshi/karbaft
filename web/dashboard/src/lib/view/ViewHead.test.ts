@@ -2,6 +2,7 @@ import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as entities from '$lib/api/entities';
 import type { ViewNode } from '$lib/api/views';
+import { KIT } from '$lib/messages/kit';
 import { PATTERNS } from '$lib/messages/patterns';
 import { givenReads, onceRows, type ReadProvider, type RecordsSource } from './reads';
 import { screenTitle } from './screenState.svelte';
@@ -77,6 +78,12 @@ describe("a record page's head", () => {
 		await expect(once.records(bind)).rejects.toThrow('نشد');
 		await expect(once.records(bind)).resolves.toMatchObject(source('خریدار'));
 		expect(records).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps its words above «no access»', async () => {
+		const { container } = draw(vi.fn(async () => Promise.reject(Object.assign(new Error('نه'), { status: 403 }))));
+		await vi.waitFor(() => expect(container.textContent).toContain(KIT.noAccess));
+		expect(h1(container)).toEqual(['درخواست‌ها']);
 	});
 
 	it('has the words at once for a new record', () => {

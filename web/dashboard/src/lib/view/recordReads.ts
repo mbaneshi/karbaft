@@ -23,13 +23,14 @@ import { enumOptions, orderedFields } from '$lib/schemaFields';
 import { session } from '$lib/session.svelte';
 import type { EntityInfo, EntityRow, FieldSchema } from '$lib/types';
 import { commandRunner } from '../../routes/daftar/describe';
+import { excerpt } from '../../routes/shop/logic';
 import type { RecordsSource } from './reads';
 
 export const RECORD_READS = ['entities.list', 'entities.row'];
 
 /** A route's refusal in its own words; anything else is the connection. */
 const refusal = (e: unknown) =>
-	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { off: e instanceof Problem && e.code === 'module.disabled' });
+	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { off: e instanceof Problem && e.code === 'module.disabled', status: e instanceof Problem ? e.status : undefined });
 const refused = <T>(p: Promise<T>): Promise<T> =>
 	p.catch((e: unknown) => {
 		throw refusal(e);
@@ -93,8 +94,10 @@ function cellsOf(info: EntityInfo, data: Record<string, unknown>, titles?: Recor
 	const cells: Row['cells'] = {};
 	for (const [key, f] of orderedFields(info.schema)) {
 		const stored = data[key] ?? (then ? null : (f.default ?? null));
+		// A list shows the start of a long text; its history keeps the whole.
+		const long = !then && f['x-widget'] === 'textarea' && typeof stored === 'string' && stored !== '';
 		// History says a list in full: a count would hide that an entry changed.
-		const value = then && Array.isArray(stored) ? inFull(f, stored, info.schema) : shownOf(f, stored === '' ? null : stored, titles);
+		const value = long ? excerpt(stored as string) : then && Array.isArray(stored) ? inFull(f, stored, info.schema) : shownOf(f, stored === '' ? null : stored, titles);
 		cells[key] = { state: 'value', value };
 	}
 	return cells;
