@@ -1,6 +1,7 @@
 # Settings of a module and facts of the site: the names (step 3)
 
-On `dev` 97fed9c54. Names only, for F. Nothing is written yet.
+On `dev` 97fed9c54. Names only. F said yes (`a7a99ca45`, `claude/f-answers`, 31 December); this page holds the answer.
+Nothing is written yet.
 
 ## Settings groups today
 
@@ -20,25 +21,39 @@ Country, currency and zone are not groups: rows the program writes itself. Three
 **record** (`shop_settings`, `booking_settings`, `crm_outreach_settings`). Step 3 leaves them: moving one changes what a
 live site stores.
 
-## The names
+## Merge 1: the facts of the site
 
-- `m.settings::<G>()` in `register`. `G::GROUP` is the module's id, or begins with it and `_`, so it cannot take `site`.
-- `read.settings::<G>()`, `tx.settings::<G>()`: the module's own group only; its default when there is no row. A group of
-  a module that is off is neither listed, read nor written through the settings API.
-- `read.site()`, `tx.site()`, `hook.site()` give a `Site`:
+`read.site()`, `tx.site()`, `hook.site()` give a `Site`, all five read by **one query on four rows**:
 
 | field | today a module asks with | when there is no row |
 |---|---|---|
 | `country: Country` | `country_in` (crm, leads, shop) | Iran; an unknown one is an error |
-| `currency: Currency` | `currency_in` (crm, shop), `ensure_rial` (charges) | rial |
+| `currency: Currency` | `currency_in` (crm, shop) | rial |
 | `zone: Tz` | `zone_in` (appointments, charges, content, crm) | Tehran |
 | `lang: Lang` (base) | `base_lang_in` (appointments, shop), `hook.base_lang` (leads) | Persian |
 | `messages: bool` | `messages_go_out` (appointments) | yes (Iran) |
 
-`mobile_in` and `ensure_rial` stay as they are: they act on the answer and are not facts.
+And two calls on what was read, with no query:
 
-## For F to say
+- `site.mobile("0912…") -> Option<String>` (today `mobile_in`)
+- `site.ensure_rial()?` (today `ensure_rial`)
 
-1. `control_room` is the server's group and fleet reads one value of it. Not a fact of the site: it waits, or fleet takes
-   the group. My proposal: it waits.
-2. `site()` once per call, all five at once (four short reads), or a field each. My proposal: all at once.
+`Site` is the one new name in `core::sdk`. The old seven stay until their last user, and are counted.
+
+One change of behaviour, accepted: an unknown stored country now also fails a read that only wanted the zone.
+An unknown stored currency is still counted as rial; that is its own step, later.
+
+## Merge 2: settings of a module, with the first part that brings a group
+
+Not before there is a user (the smaller of `brief` and `task_rules`).
+
+- `m.settings::<G>()` in `register`. `G::GROUP` is the module's id, or begins with it and `_`. A built-in part may keep
+  its old stored name (`brief`, `proactive`, `task_rules`, `header`, `phone`), from a short list that is read. Two groups
+  of one name are refused at start.
+- `read.settings::<G>()`, `tx.settings::<G>()`: the module's own group only; its default when there is no row. A module
+  only reads; writing stays `settings.update`, with its version and history.
+- A group of a module that is off is not listed, read or written through the settings API. The backup (`home`) still
+  carries it, held by a test.
+- No key or password in a group: whoever has `settings:read` sees it.
+
+`control_room` waits for the row Control room to leave the server.
