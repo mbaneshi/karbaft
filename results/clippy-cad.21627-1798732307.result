@@ -1,0 +1,16 @@
+part=clippy-cad
+tree=13797d099612b60308077770f4776d1f4a9ba93f
+commit=bdf8bfd8ba3765e55aa27aa49bba74a8ba734595
+dev=7dda0aa75a6aa22f1dadfae30c78e27340c43887
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=90
+build_seconds=88
+test_seconds=2
+log=ff93d72f82b6c1b93266bdcfa7e5d0e526637fc3
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
