@@ -329,7 +329,12 @@ impl Command for SendNudge {
         }
         let this = Find::all().eq("offer", input.id);
         let sent = [("nudged_at", json!(to_db(now)))];
-        tx.set_rows(&seen_table(), &this, &sent).await?;
+        if tx.set_rows(&seen_table(), &this, &sent).await? != 1 {
+            return Err(other(anyhow::anyhow!(
+                "offer {}: no opening to mark",
+                input.id
+            )));
+        }
         activity(
             &mut tx,
             ctx,
