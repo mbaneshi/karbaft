@@ -1007,6 +1007,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
     m.entity::<OfferReply>();
     m.setup(SETUP);
     m.setup(crate::nudge::SETUP);
+    m.setup(crate::nudge::seen_table());
     m.command_with(|db| crate::nudge::Opened { db });
     m.command_with(|db| crate::nudge::SendNudge { db });
     m.command_with(|db| Save { db });

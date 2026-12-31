@@ -300,6 +300,21 @@ async fn rows_under_several_key_columns_are_listed_set_and_dropped() {
     let top = tx.rows(&t, &top.limit(1)).await.unwrap();
     assert_eq!(hits(top), [json!(9)]);
 
+    let done = [("state", json!("done"))];
+    let of_a = Find::all().eq("host", "a").eq("up", true);
+    assert_eq!(tx.set_rows(&t, &of_a, &done).await.unwrap(), 0, "none yet");
+    let of_a = Find::all().eq("host", "a");
+    assert_eq!(tx.set_rows(&t, &of_a, &done).await.unwrap(), 2);
+    let found = Find::all().eq("state", "done");
+    assert_eq!(tx.rows(&t, &found).await.unwrap().len(), 2);
+    for refused in [Find::all(), Find::all().eq("host", "a").limit(1)] {
+        assert!(
+            tx.set_rows(&t, &refused, &done).await.is_err(),
+            "{refused:?}"
+        );
+    }
+    let moved = [("host", json!("c"))];
+    assert!(tx.set_rows(&t, &of_a, &moved).await.is_err(), "a key stays");
     let one = Find::all().eq("host", "b");
     for (column, bad) in [
         ("hits", json!(1.5)),
