@@ -1,0 +1,64 @@
+{
+  "type": "view-head",
+  "label": "سرصفحه",
+  "hint": "",
+  "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "title",
+      "description"
+    ],
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-label": "عنوان"
+      },
+      "description": {
+        "type": "string",
+        "x-label": "توضیح"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "head",
+      "label": "سرصفحه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "actions",
+  "reads": "entities.row",
+  "fixtures": [
+    {
+      "id": "with-action",
+      "label": "عنوان و دکمه",
+      "node": {
+        "id": "with-action",
+        "type": "view-head",
+        "props": {
+          "title": "دسته‌های کالا",
+          "description": "کالاها را دسته‌بندی کنید."
+        },
+        "children": [
+          {
+            "id": "new",
+            "type": "view-action",
+            "props": {
+              "label": "دستهٔ تازه",
+              "href": "/shop/categories/new",
+              "may": "shop_category:write",
+              "icon": "plus"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -51,7 +51,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-widget", Field, String, "which form widget, one of WIDGETS";
     "x-hint", Field, String, "one plain line under the field";
     "x-order", Object, Strings, "the visible fields, in form order";
-    "x-labels", Enum, Strings, "Persian label per enum value, same order";
+    "x-labels", Enum, Strings, "Persian label per enum value, same order; on a yes/no, its two words, yes first";
     "x-ref", Field, String, "the id of a row of another record type";
     "x-icon", Object, String, "the menu icon of a record's list";
     "x-description", Object, String, "one plain Persian line on what a record holds";
