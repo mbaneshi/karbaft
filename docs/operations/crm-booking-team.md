@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:57 UTC. The founder has said yes to `claude/crm-reads-3` 74f3000ce** (in the steward's session: «بله پذیرفته شود», to the question whether the 1 to 2 ms on a check and an approval of a customer's message are accepted). Its reads stay with the kernel. The steward joins it onto batch 5's tree and hands over one head; checks are running.
+
 **31 December, 10:56 UTC. crm's times in alternating order (m1), and crm's two big hooks are written.**
 
 Old and new in turn, 5,000 deals, medians:
