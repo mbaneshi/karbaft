@@ -2,11 +2,11 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:52 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A, C and B are in; they are v0.18.55. The founder has agreed to batches, one whole run for each.
+Written 31 December 2026, 07:53 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A, C and B are in; they are v0.18.55. The founder has agreed to batches, one whole run for each.
 
 ## On the machines: batch 1
 
-#1560, `train/1`, head `3ca77c12b`, tree `b8c6f160`: the other methods (`6ca9b6ebb`), the row Tasks (`6fb669d93`), D (`69621b8cd`), booking switched off (`5a2542cb4`). Missing: whole run with the image build, G on booking switched off and on the last commit of the row Tasks, the result of the small check.
+#1560, `train/1`, head `8021d2b61`, tree `4249519c`: the other methods (`6ca9b6ebb`), the row Tasks (`6fb669d93`), D (`69621b8cd`). Booking switched off was in it for ten minutes and is out again: whoever holds an appointment must see their ticket; a narrower one comes. Missing: whole run, the image build (session 1, after v0.18.55 is tagged), G on the last commit of the row Tasks, the result of the small check.
 
 ## Next: batch 2, being joined on batch 1 by 13
 
