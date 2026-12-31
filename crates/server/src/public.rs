@@ -3,7 +3,6 @@
 use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
-    analytics::Visit,
     app::AppState,
     booking::{self, BookingQuery},
     forms,
@@ -23,6 +22,7 @@ use karb_core::site::{
     theme::ThemeSettings,
 };
 use karb_theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_visits::analytics::Visit;
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};

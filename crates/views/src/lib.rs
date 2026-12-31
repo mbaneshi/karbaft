@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 18] = [
+pub const DEFINITIONS: [(&str, &str); 21] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -30,6 +30,9 @@ pub const DEFINITIONS: [(&str, &str); 18] = [
     ("view-tabs", include_str!("views/view-tabs.json")),
     ("follow-status", include_str!("views/follow-status.json")),
     ("view-footnote", include_str!("views/view-footnote.json")),
+    ("view-action", include_str!("views/view-action.json")),
+    ("view-head", include_str!("views/view-head.json")),
+    ("record-view", include_str!("views/record-view.json")),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view
@@ -37,7 +40,7 @@ pub const DEFINITIONS: [(&str, &str); 18] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 9] {
+pub fn reads() -> [(&'static str, ReadDecl); 11] {
     [
         (
             "bazdid",
@@ -111,6 +114,35 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                 fields: &[],
                 route: "GET /v1/daftar/tables/{table}/rows/{key}",
                 permission: "signed in; <type>:read on an entity table, data:read on any other",
+            },
+        ),
+        // One record type, its list and one row, for a document that names the
+        // type: the right, the module's switch, the search and the pages are
+        // the route's. Values as stored, so never offered to the assistant,
+        // which has `daftar.browse`; a page on that one stays with it. `q` is
+        // the search a list starts with: what a person types replaces it.
+        (
+            "entities",
+            ReadDecl {
+                name: "entities.list",
+                label: "رکوردهای یک نوع",
+                shape: Shape::Records,
+                filters: &["type", "q"],
+                fields: &["id", "version", "updated_at"],
+                route: "GET /v1/entities/{type}",
+                permission: "<type>:read",
+            },
+        ),
+        (
+            "entities",
+            ReadDecl {
+                name: "entities.row",
+                label: "یک رکورد",
+                shape: Shape::Records,
+                filters: &["type", "key"],
+                fields: &["id", "version", "updated_at"],
+                route: "GET /v1/entities/{type}/{id}",
+                permission: "<type>:read",
             },
         ),
         // The operator home's reads (#804): each one item whose fields the

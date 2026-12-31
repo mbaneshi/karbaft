@@ -816,8 +816,8 @@ impl Media<'_> {
                     .storage
                     .put_small(
                         ctx,
-                        karb_core::storage::SITE_SUBJECT,
-                        karb_core::storage::Kind::Media,
+                        karb_files::SITE_SUBJECT,
+                        karb_files::Kind::Media,
                         &name,
                         content_type(&name),
                         bytes,

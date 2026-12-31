@@ -1,0 +1,51 @@
+{
+  "shape": 1,
+  "screen": "shop-delivery",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": { "title": "text:ORDERS.delivery", "description": "text:why" },
+        "children": [
+          {
+            "id": "new",
+            "type": "view-action",
+            "props": { "label": "text:ORDERS.newMethod", "href": "/shop/delivery/new", "may": "shop_delivery_method:write", "icon": "plus" }
+          }
+        ]
+      },
+      {
+        "id": "rows",
+        "type": "data-table",
+        "props": {
+          "label": "text:ORDERS.delivery",
+          "pageSize": 25,
+          "tools": false,
+          "columns": [{ "field": "name", "label": "text:ORDERS.colMethod" }, "price_rial", "position", { "field": "active", "label": "text:ORDERS.colActive" }],
+          "emptyTitle": "text:ORDERS.methodsEmptyTitle",
+          "emptyText": "text:ORDERS.methodsEmptyText",
+          "emptyIcon": "map-pin",
+          "offText": "text:SHOP.off"
+        },
+        "bind": { "from": "entities.list", "where": { "type": "shop_delivery_method" } },
+        "children": [
+          {
+            "id": "edit",
+            "type": "view-action",
+            "props": { "label": "text:edit", "href": "/shop/delivery/{{item.id}}", "icon": "pencil" }
+          },
+          {
+            "id": "first",
+            "type": "view-action",
+            "props": { "label": "text:ORDERS.firstMethod", "href": "/shop/delivery/new", "may": "shop_delivery_method:write", "icon": "plus" }
+          }
+        ]
+      }
+    ]
+  }
+}

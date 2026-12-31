@@ -16,13 +16,17 @@ use std::sync::{Arc, RwLock};
 
 /// The type of a view tree's root.
 pub const VIEW_ROOT: &str = "view";
+/// A button that goes somewhere: all that a head or a table's rows hold.
+const ACTION: &str = "view-action";
 
-/// What a view holds: nothing (a leaf) or other views (a layout view).
+/// What a view holds: nothing (a leaf), other views (a layout view) or only
+/// [`ACTION`]s (a head, a table's rows).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewAccepts {
     Nothing,
     Views,
+    Actions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,7 +65,7 @@ pub struct ViewDecl {
     /// At least one; the first is the default.
     pub variants: Vec<ViewVariant>,
     pub accepts: ViewAccepts,
-    /// A declared read, or [`ANY`]; `None`: literal props only.
+    /// A declared read, [`ANY`] or [`RECORDS`]; `None`: literal props only.
     #[serde(default)]
     pub reads: Option<String>,
     /// At least one; each passes [`check_view`] as a person.
@@ -98,7 +102,7 @@ impl ViewDecl {
             fixtures: fixtures.collect(),
             reads: self.reads.as_ref().map(|r| json!({ "source": r })),
             acts: None,
-            accepts: (self.accepts == ViewAccepts::Views).then(|| json!("views")),
+            accepts: (self.accepts != ViewAccepts::Nothing).then(|| json!(self.accepts)),
             style: None,
         }
     }
@@ -138,13 +142,25 @@ pub struct Offer {
     /// For each `x-fact` prop, the fields of the view's read that fit it.
     #[serde(default)]
     pub facts: BTreeMap<String, Vec<String>>,
-    /// The one read the assistant may bind where the view reads `"any"`.
+    /// The one read the assistant may bind where the view reads `"any"` or
+    /// `"records"`; an offer of such a view without it stops the start.
     #[serde(default)]
     pub read: Option<String>,
 }
 
 /// A view that takes whichever one-answer read a node binds.
 const ANY: &str = "any";
+/// A view that takes whichever read of rows a node binds.
+const RECORDS: &str = "records";
+
+/// The shape a view takes when it names no one read.
+fn whichever(reads: &str) -> Option<Shape> {
+    match reads {
+        ANY => Some(Shape::Scalar),
+        RECORDS => Some(Shape::Records),
+        _ => None,
+    }
+}
 
 #[derive(Clone)]
 struct Loaded {
@@ -214,7 +230,7 @@ pub fn register(owner: &str, v: ViewDecl) -> anyhow::Result<()> {
     );
     let validator = jsonschema::validator_for(&v.schema)
         .map_err(|e| anyhow::anyhow!("view {t}: the schema does not compile: {e}"))?;
-    if let Some(r) = v.reads.as_ref().filter(|r| *r != ANY) {
+    if let Some(r) = v.reads.as_ref().filter(|r| whichever(r).is_none()) {
         anyhow::ensure!(read(r).is_some(), "view {t}: read {r} is not declared");
     }
     anyhow::ensure!(!v.fixtures.is_empty(), "view {t}: no fixture");
@@ -284,7 +300,8 @@ pub fn offer(owner: &str, type_: &str, o: Offer) -> anyhow::Result<()> {
         return Ok(());
     }
     let name = e.decl.reads.as_deref();
-    let fit = (name == Some(ANY)) == o.read.is_some();
+    let shape = o.read.as_deref().and_then(read).map(|r| r.shape);
+    let fit = name.and_then(whichever) == shape && o.read.is_some() == shape.is_some();
     anyhow::ensure!(fit, "view {type_}: offer.read");
     let fields = o.read.as_deref().or(name).and_then(read).map(|r| r.fields);
     for (prop, fits) in &o.facts {
@@ -312,7 +329,7 @@ pub fn offered(type_: &str) -> Option<Arc<Offer>> {
 /// Every offered view with its offer, by type.
 pub fn offers() -> Vec<(Arc<ViewDecl>, Arc<Offer>)> {
     let table = VIEWS.read().expect("view lock");
-    // The assistant sees the offer's read, never "any".
+    // The assistant sees the offer's read, never "any" or "records".
     let pair = |e: &Loaded| {
         let (mut d, o) = (e.decl.clone(), e.offer.clone()?);
         o.read
@@ -488,14 +505,23 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         }
         let d = &l.decl;
         let holds = |t: &str| {
-            t == VIEW_ROOT || lookup(t).is_some_and(|x| x.decl.accepts == ViewAccepts::Views)
+            t == VIEW_ROOT || lookup(t).is_some_and(|x| holds_child(x.decl.accepts, &n.type_))
         };
+        let lost_head = n.type_ == "view-head" && p.at != "/view/children/0";
+        let href = n.props["href"].as_str().filter(|_| n.type_ == ACTION);
+        // A row stands only under what holds buttons, the head apart.
+        let no_row = p.parent == "view-head"
+            || !lookup(&p.parent).is_some_and(|x| x.decl.accepts == ViewAccepts::Actions);
         let structural = if !crate::change::id_ok(&n.id) {
             Some(("/id", "node.id"))
         } else if !fresh {
             Some(("/id", "node.taken"))
-        } else if !holds(&p.parent) {
+        } else if !holds(&p.parent) || lost_head {
             Some(("", "node.parent"))
+        } else if href.is_some_and(|h| no_row && h.contains("{{")) {
+            Some(("/props/href", "view.path"))
+        } else if href.is_some_and(|h| h.ends_with("/new")) && n.props["may"].is_null() {
+            Some(("/props/may", "required"))
         } else if n.style.is_some() {
             Some(("/style", "style.not_allowed"))
         } else if n.version.is_some() {
@@ -581,12 +607,11 @@ fn bind_check(
         return one("/bind", "bind.shape");
     };
     let own = || l.offer.as_ref().filter(|_| strict)?.read.as_ref();
-    let scalar = |n: &&String| read(n).is_some_and(|r| r.shape == Shape::Scalar);
-    let any = || own().or(Some(&bind.from).filter(scalar));
-    let named = d
-        .reads
-        .as_ref()
-        .and_then(|r| if r == ANY { any() } else { Some(r) });
+    let of = |s: Shape| move |n: &&String| read(n).is_some_and(|r| r.shape == s);
+    let named = d.reads.as_ref().and_then(|r| match whichever(r) {
+        Some(s) => own().or(Some(&bind.from).filter(of(s))),
+        None => Some(r),
+    });
     let (filters, max, fields) = match (named, source(&bind.from)) {
         (Some(r), _) => match read(r).filter(|_| *r == bind.from) {
             Some(x) => (x.filters, crate::source::MAX_ITEMS, x.fields),
@@ -729,9 +754,12 @@ fn schema_check(props: &Value, l: &Loaded, paths: &[&str]) -> Vec<(String, Strin
         .collect()
 }
 
+fn holds_child(a: ViewAccepts, child: &str) -> bool {
+    a == ViewAccepts::Views || (a == ViewAccepts::Actions && child == ACTION)
+}
+
 fn view_accepts(parent: &str, child: &str) -> bool {
-    let holds =
-        parent == VIEW_ROOT || view(parent).is_some_and(|v| v.accepts == ViewAccepts::Views);
+    let holds = parent == VIEW_ROOT || view(parent).is_some_and(|v| holds_child(v.accepts, child));
     child != VIEW_ROOT && holds
 }
 
@@ -748,7 +776,7 @@ fn view_acts(_: &str) -> bool {
 }
 
 fn view_is_container(t: &str) -> bool {
-    view(t).is_some_and(|v| v.accepts == ViewAccepts::Views)
+    view(t).is_some_and(|v| v.accepts != ViewAccepts::Nothing)
 }
 
 fn view_has_variant(t: &str) -> bool {

@@ -4,7 +4,8 @@
 
 use crate::{app::AppState, problem::Problem};
 use axum::http::StatusCode;
-use karb_core::{settings::site::SiteSettings, site::theme::FaceId, storage::Scope};
+use karb_core::{settings::site::SiteSettings, site::theme::FaceId};
+use karb_files::Scope;
 use karb_module_studio::{Brand, Composition, Face, Ground, Plate};
 use karb_pages::settings::theme::ThemeGroup;
 use karb_theme::{Mode, scale};

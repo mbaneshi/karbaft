@@ -47,8 +47,8 @@ use karb_core::{
     ctx::Ctx,
     eventlog::{self, NewEvent},
     policy::Decision,
-    storage::{Kind, SITE_SUBJECT, Scope},
 };
+use karb_files::{Kind, SITE_SUBJECT, Scope};
 use karb_module_studio::{
     Brand, Canvas, Composition, PageRenderer, RENDER_REVISION, RenderError, TYPE, TakumiRenderer,
     starter_tip, trade_of_pack,

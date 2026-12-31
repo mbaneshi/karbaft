@@ -153,25 +153,48 @@ pub async fn hand_over(pool: &SqlitePool, address: &str, sample: bool) -> anyhow
     Ok(())
 }
 
-/// The rows, the ready languages and the file's name in one query, each read as
-/// its own reader reads it.
-/// A language is ready when the home page, the site's name and the menu and
-/// footer are published in it.
-const FACTS: &str = r#"
+/// The rows and the file's name, each read as its own reader reads it.
+macro_rules! facts {
+    ($ready:literal) => {
+        concat!(
+            r#"
     SELECT "group", value FROM settings
     WHERE "group" IN ('country', 'currency', 'timezone', 'languages', 'site')
-    UNION ALL
+    UNION ALL"#,
+            $ready,
+            r#"
+    SELECT 'file', file FROM pragma_database_list WHERE name = 'main'"#
+        )
+    };
+}
+
+/// With the ready languages, in one query. A language is ready when the home
+/// page, the site's name and the menu and footer are published in it.
+const FACTS: &str = facts!(
+    r#"
     SELECT 'ready', t.lang FROM translation t JOIN site_page p ON p.id = t.target_id
     WHERE t.target_type = 'page' AND t.published = 1
       AND CASE WHEN json_valid(p.data)
           THEN json_extract(p.data, '$.slug') = 'home' AND json_extract(p.data, '$.published') = 1 END
       AND (SELECT count(*) FROM translation s WHERE s.lang = t.lang AND s.published = 1
            AND s.target_type = 'settings' AND s.target_id IN ('site', 'chrome')) = 2
-    UNION ALL
-    SELECT 'file', file FROM pragma_database_list WHERE name = 'main'"#;
+    UNION ALL"#
+);
+
+/// The same without them, for a site whose translations cannot be read.
+const FACTS_ALONE: &str = facts!("");
 
 pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site> {
-    let rows: Vec<(String, String)> = sqlx::query_as(FACTS).fetch_all(conn).await?;
+    let rows: Vec<(String, String)> = match sqlx::query_as(FACTS).fetch_all(&mut *conn).await {
+        Ok(rows) => rows,
+        Err(e) => {
+            // What fails there leaves the site without a second language, as
+            // the pages do; what fails here too is the caller's to know.
+            let alone = sqlx::query_as(FACTS_ALONE).fetch_all(conn).await?;
+            tracing::warn!(error = %e, "the ready languages could not be read; none is");
+            alone
+        }
+    };
     let row = |group: &str| rows.iter().find(|(g, _)| g == group).map(|(_, v)| v);
     let json = |group: &str| row(group).and_then(|v| serde_json::from_str::<Value>(v).ok());
     let country = json("country").unwrap_or_default();
@@ -185,6 +208,15 @@ pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site>
             all.get(file).cloned()
         }
         None => None,
+    };
+    // With a base it does not know the site has no other language either.
+    let base = match &languages["base"] {
+        Value::Null => Some(Lang::default()),
+        base => serde_json::from_value(base.clone()).ok(),
+    };
+    let enabled: Vec<Lang> = match base {
+        Some(_) => serde_json::from_value(languages["enabled"].clone()).unwrap_or_default(),
+        None => Vec::new(),
     };
     Ok(Site {
         country: match row("country") {
@@ -202,15 +234,11 @@ pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site>
                     .unwrap_or(chrono_tz::Asia::Tehran),
             ),
         },
-        lang: serde_json::from_value(languages["base"].clone()).unwrap_or_default(),
+        lang: base.unwrap_or_default(),
         messages: row("country").is_none() || country["sms"] == true,
         name: name.filter(|n| !n.is_empty() && n != UNWRITTEN_NAME),
         sample: host.as_ref().is_some_and(|h| h.1),
         address: host.map(|h| h.0),
-        languages: serde_json::from_value::<Vec<Lang>>(languages["enabled"].clone())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(ready)
-            .collect(),
+        languages: enabled.into_iter().filter(ready).collect(),
     })
 }
