@@ -1,0 +1,58 @@
+   Compiling karb-look v0.1.0 (/root/shop-run/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/root/shop-run/tree/crates/fleet-proto)
+   Compiling karb-docs v0.1.0 (/root/shop-run/tree/crates/docs)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+   Compiling karb-core v0.1.0 (/root/shop-run/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/root/shop-run/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/shop-run/tree/crates/contract)
+   Compiling karb-hub v0.1.0 (/root/shop-run/tree/crates/hub)
+   Compiling karb-module-blocks v0.1.0 (/root/shop-run/tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/root/shop-run/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/root/shop-run/tree/crates/engine)
+   Compiling karb-module-licenses v0.1.0 (/root/shop-run/tree/crates/modules/licenses)
+   Compiling karb-module-shop v0.1.0 (/root/shop-run/tree/crates/modules/shop)
+   Compiling karb-module-journeys v0.1.0 (/root/shop-run/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/root/shop-run/tree/crates/modules/studio)
+   Compiling karb-module-work v0.1.0 (/root/shop-run/tree/crates/modules/work)
+   Compiling karb-module-aliases v0.1.0 (/root/shop-run/tree/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/root/shop-run/tree/crates/modules/faq)
+   Compiling karb-module-knowledge v0.1.0 (/root/shop-run/tree/crates/modules/knowledge)
+   Compiling karb-module-seo v0.1.0 (/root/shop-run/tree/crates/modules/seo)
+   Compiling karb-module-redirects v0.1.0 (/root/shop-run/tree/crates/modules/redirects)
+   Compiling karb-module-fleet v0.1.0 (/root/shop-run/tree/crates/modules/fleet)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/shop-run/tree/crates/providers/openai_compat)
+   Compiling karb-provider-bale v0.1.0 (/root/shop-run/tree/crates/providers/bale)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/shop-run/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/shop-run/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/shop-run/tree/crates/providers/zibal)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/shop-run/tree/crates/providers/zarinpal)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/shop-run/tree/crates/providers/mellipayamak)
+   Compiling karb-daftar v0.1.0 (/root/shop-run/tree/crates/daftar)
+   Compiling karb-provider-smsgate v0.1.0 (/root/shop-run/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/shop-run/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/root/shop-run/tree/crates/providers/s3)
+   Compiling karb-module-appointments v0.1.0 (/root/shop-run/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/root/shop-run/tree/crates/modules/leads)
+   Compiling karb-module-channels v0.1.0 (/root/shop-run/tree/crates/modules/channels)
+   Compiling karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+warning: unused `axum::routing::Router` in tuple element 0 that must be used
+   --> crates/server/tests/shape_stamp.rs:103:9
+    |
+103 |         build_app(Config::minimal(dir.path())).await.unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+
+warning: `karb-server` (test "shape_stamp") generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 2m 20s
+173 programs in 197 processes, 4 at once
+
+1485 passed, 0 failed, 5 ignored in 211 s; the longest:
+      69 s  slots_yardstick
+      68 s  pack_demo demo_rows_land_once
+      39 s  showcases
+      36 s  theme_palette
+      34 s  sample_site
+      27 s  pack_targets
+      26 s  shop_order_path
+      24 s  page_snapshots every_pack_v2_page_renders_stable
