@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 20:32 UTC · The views' pin: the pool yes; one hole in the named test
+
+About: claude/shell-views-pin ef60be0dd
+
+```text
+برای ۵ و mcp · claude/shell-views-pin ef60be0dd · کد را خواندم و شکلِ صدا زدن‌ها را شمردم؛ آزمون را اجرا نکردم · M = در کد دیدم
+
+استخر: بله، در هر راه (M). دو جا Request ساخته می‌شود، addresses.rs:409 و module_pages.rs:251، و هر دو read_pool را می‌دهند.
+آزمونِ نام‌دار: یک سوراخ دارد. صدا زدنی که نامش متن است و در همان جمله await نشده، «سازنده» حساب می‌شود:
+      let load = req.screen("crm.x", &w);   load.await
+   خطِ اصلاح: سازنده یعنی اول یک متن و دوم یک متن یا ثابتی با حروفِ بزرگ (RIGHT)؛ هر شکلِ دیگر، در. هر ده سازندهٔ امروز همین‌اند (M: شش متن،
+   چهار RIGHT). در همیشه نقشهٔ فیلترها را دوم می‌گیرد، پس این دو قاطی نمی‌شوند و await
+   دیگر پرسیده نشود. و به‌جای Request::screen هر ‎::screen(‎ و ‎::screens(‎ گرفته شود تا نامِ مستعار هم رد نشود.
+   چهارمین نمونهٔ کاشته: همین دو سطرِ بالا، باید سرخ شود. با این، بله؛ خواندنِ دوباره لازم نیست.
+```
+
 ## 2026-12-31 20:16 UTC · A group's chat, and a record only the database reads
 
 About: claude/crm-no-2 e01fa4bc2
