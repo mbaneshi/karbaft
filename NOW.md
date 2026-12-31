@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-31 17:05 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 17:06 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **EIGHTEEN PIECES IN SINCE 05:00 (23 since midnight); `dev` = `a665a113a` (31 December, 16:39):** #1585 (two shop pages, the true search hint), #1586 (batch 5: inbox, studio's files, packs, unit charges' book), #1588 (money written once). Lines still to leave: 35,281. Kernel 35,511, server 31,587. **v0.18.58 is live on karbaft.ir since 15:30**, an hour's look clean. Customer sites are not touched (at most v0.18.35 by FD-64; they are on 0.14.2 to 0.18.33). The founder's yeses today besides: `enum_labels` one new case (14:28), twelve reference pictures with the new search sentence (16:13), `view-notice` as sixth name in READS_ANY (16:52).
 
