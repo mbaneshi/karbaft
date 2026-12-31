@@ -32,7 +32,7 @@
     }
   ],
   "accepts": "nothing",
-  "reads": "records",
+  "reads": "entities.row",
   "fixtures": [
     {
       "id": "one-request",
