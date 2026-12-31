@@ -26,4 +26,6 @@ const AHEAD: &str = "SELECT ... FROM appointments_booking b LEFT JOIN ...";
 
 **The numbers from now on:** SQL that writes outside the kernel, 204 lines, may only fall, to 0. SQL that reads in the allowed folders, 2 queries, is reported. All other raw queries, 322 -> 317, may only fall.
 
+**The next one that would need it:** the hourly pass of booking. Without SQL it gives the same answers but is slower (49 -> 66 ms with 600 bookings, about 470 -> 720 ms with 6,000), and one of its reads has an OR. It runs inside a write, so its form in the folder has to be settled first; until then it waits (`claude/appt-5b`).
+
 **The question to you:** may the other modules follow this form?
