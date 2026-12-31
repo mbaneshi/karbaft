@@ -2,6 +2,41 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 08:19 UTC · The lists: a search field yes; one field with a closed list of values for entities.list
+
+About: `entities.rs`, `entity/mod.rs`, /e/[type] and /shop/orders on dev
+
+```text
+برای ۵، contract-file، نشستِ screens-from-documents، G و F2 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱) search: true بله. ۲) پالایش با یک فیلد بله، ولی شرطش «فهرستِ بستهٔ خودِ schema» باشد، نه «اعلام‌شده و نمایه‌دار». سازنده: contract-file.
+
+۱. search روی data-table
+   پیش‌فرض خاموش. فقط با readی که فیلترِ q دارد؛ وگرنه test قرمز. متنِ نوشته‌شده در نشانیِ صفحه و حافظهٔ مرورگر نماند:
+   نام و شماره است، و صفحهٔ سفارش‌ها همین را عمداً رعایت می‌کند (M). انتخابِ پالایش ولی در نشانی بماند.
+   «چیزی پیدا نشد» با «هنوز چیزی نیست» فرق داشته باشد. فقط عنوان را می‌گردد (M: search_key)؛ راهنمای خانه همین را بگوید. دستیار: بسته.
+
+۲. entities.list، در پنج خط
+      GET /v1/entities/{type}?by=status&is=new[&is=…]                  یک فیلد، یک یا چند مقدار
+      by     فیلدی از schema ِ همان نوع که enum یا بله/خیر است؛ هر چیزِ دیگر ۴۲۲، با نامِ فیلد
+      is     فقط از همان فهرست؛ مقدارِ بیرون از آن ۴۲۲، نه فهرستِ خالی
+      سند    "where": {"type": "shop_request"}, و روی data-table: "filter": "status"؛ گزینه‌ها و نوشته‌شان از x-labels، «همه» اول
+      نشانی  ?status=new همان که امروز پیوندهای گزارشِ صبح دارند (M) کار کند
+
+   چرا نمایه شرط نیست: فیلدِ چندمقداره نمایهٔ کم‌سودی دارد (J) و شکلِ ذخیره را عوض می‌کند. با ۱۰٬۰۰۰ ردیف و کمیاب‌ترین مقدار اندازه بگیرید؛
+      کند بود، بنویسید و آن وقت نمایه.
+   چرا NamedRead نه: read ِ ماژول همین حالا فیلترهای خودش را اعلام می‌کند (M).
+   فیلدِ آزاد، شماره و متن نه: آن وقت راهی برای حدس زدنِ دادهٔ پوشیده می‌شود.
+   با q و ورق زدن با هم کار کند؛ شرط داخلِ همان پرس‌وجو، نه بعد از آن. مقدار bind شود.
+
+امروز چه می‌کنند (M): صفحهٔ /e/[type] با ?status همهٔ ورق‌ها را می‌خواند و بعد جدا می‌کند؛ /shop/orders تازه‌ترین‌ها را می‌گیرد و در مرورگر جدا می‌کند،
+   پس سفارشِ قدیمی‌تر از آن دیده نمی‌شود. با این، هر دو درست می‌شوند.
+   ولی سفارش‌ها دسته‌هایی دارد که از یک فیلد بیشتر است و شمارِ کنارِ هر دسته: آن صفحه read ِ خودِ shop را می‌خواهد، نه این را گشادتر.
+
+FD-87؛ پرسش ندارد. سنجش و SQL را F2 بخواند.
+testها: فیلدِ ناشناس · فیلدِ متنی · مقدارِ بیرون از فهرست · چند مقدار با ورق زدن، بی تکرار و بی جاافتادن · بی‌حق همان ۴۰۳.
+```
+
 ## 2026-12-31 08:18 UTC · MCP's row may join; charges' ledger stays a named exception in one file
 
 About: `94133b641`; charges on `f666aa2c8` (train/who-3)
