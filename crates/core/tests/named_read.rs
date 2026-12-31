@@ -570,6 +570,7 @@ row_of!(Listing, #[schemars(extend("x-label" = "l"))] names: Vec<String>);
 row_of!(Nested, #[schemars(extend("x-label" = "l"))] there: There);
 row_of!(MadeUpWord, #[schemars(extend("x-label" = "l", "x-colour" = "red"))] name: String);
 row_of!(MoneyInText, #[schemars(extend("x-label" = "l", "x-money" = true))] owed: String);
+row_of!(MonthInNumber, #[schemars(extend("x-label" = "l", "x-month" = true))] month: i64);
 
 /// A screen's read of one value and rows, both of `T`.
 fn shown_as<T: JsonSchema>() -> NamedRead {
@@ -628,6 +629,7 @@ async fn a_shown_part_that_does_not_say_how_stops_the_start() {
         (shown_as::<Nested>, "there: not one plain value"),
         (shown_as::<MadeUpWord>, "x-colour at /properties/name"),
         (shown_as::<MoneyInText>, "x-money at /properties/owed"),
+        (shown_as::<MonthInNumber>, "x-month at /properties/month"),
     ] {
         let e = site(vec![Box::new(People(read))]).await.err().expect(why);
         let e = format!("{e:#}");

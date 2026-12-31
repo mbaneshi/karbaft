@@ -12,6 +12,7 @@ import { cellText } from '$lib/components/data/format';
 import { startsWith, type TableQuery } from '$lib/components/data/table';
 import ListDetail from '$lib/components/patterns/ListDetail.svelte';
 import { apiReads } from './apiReads';
+import { shownOf } from './recordReads';
 
 /** An invented record type with one field of each kind a list must show. */
 const TOY = {
@@ -199,4 +200,11 @@ describe('a document that names a record type', () => {
 		render(DataTable, { label: 'x', columns: [{ key: 'name', label: 'نام', kind: 'text' }], load: (q) => src.load(q, '') });
 		expect(await screen.findByRole('button', { name: KIT_DATA.addFilter })).toBeInTheDocument();
 	});
+});
+
+it('writes a Jalali month in words where the schema says it is one, and only there', () => {
+	expect(shownOf({ type: 'string', 'x-month': true }, '1405-10')).toBe('دی ۱۴۰۵');
+	expect(shownOf({ type: 'string', 'x-month': true }, 'بعداً')).toBe('بعداً');
+	expect(shownOf({ type: 'string' }, '1405-10')).toBe('1405-10');
+	expect(shownOf({ type: ['string', 'null'], 'x-month': true }, null)).toBeNull();
 });
