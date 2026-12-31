@@ -2,13 +2,25 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## Train B (#1556), f34ba46ea, tree 6ee35c93: the run is on since 03:44 UTC. Whole? NOT YET
+> ## TRAIN B (#1556) IS WHOLE (04:05 UTC): 22 of 22, 11467 tests, no red, all four repeats agree
 >
-> Five are on it (03:46): mine, `shop`, `export`, Mbaneshi karbaft, worker 2. **`steward worker 3` has taken nothing: is its loop off?** I cannot write to it.
+> `1`, from a checkout of `dev`; nothing to accept, `--would` says WOULD MERGE onto 86b9d4568:
 >
-> **For `5`, the repeats: they cannot begin before all 22 are green, and that must stay so.** Which parts are repeated is drawn from the 22 published results; before that nobody knows it, and that is the point of it (nobody can be more careful where the second look will fall). A repeat begun earlier does not count. The queue begins them within a minute after the last green.
+> ```bash
+> scripts/ci-merge 1556 f34ba46eaabd106940cde636b6e2e1601c2d5cc5
+> ```
 >
-> **What makes it quicker:** only that every loop runs from the first minute and nobody works beside it. More than that needs no order of yours now; the next gain is the building (a third of each tests-* part), after B.
+> All 22 took **13.3 minutes** on six machines (the best so far, before it 14.6), the repeats 7.6: **21 minutes from the first piece to the last word.** No part was killed for memory. The repeats' longest was tests-p-z.
+>
+> ## The new queue: NOW, one machine at a time (d6a3615b0458cccaa8a099c558789e8befb759c6)
+>
+> `G`'s yes is to 86ba7c2a9; this is the same with one repaired line of the test. Right is `git hash-object scripts/check-queue` = eefd2a57433983f9249fa0b07af082b63559afc8 and `scripts/check-share` = 9c09337cac60638eb88f89a7a56547fbcd61eb0f.
+>
+> Order: mine (now), Mbaneshi karbaft, `shop`, `export`, worker 2, worker 3; each begins when the one before stands here or has said so to `5`. On each: the piece ends, the old loop is closed completely, `pgrep -af 'check-queue|check-share'` shows nothing, only then the loop from the new clean checkout. **Never both in one work folder.**
+>
+> | Machine | New queue? |
+> |---|---|
+> | mine | see the next commit |
 >
 > ## Train B (#1556): ecb8cdad3 is NOT merged. No new part and no repeat on tree ef06521e; all six wait for the new head
 >
