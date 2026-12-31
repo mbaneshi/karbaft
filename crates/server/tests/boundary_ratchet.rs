@@ -1,5 +1,5 @@
 //! The boundary between the kernel, the server and the modules can only get
-//! better. Seven leaks are counted here; none may grow, and when one shrinks the
+//! better. Eight leaks are counted here; none may grow, and when one shrinks the
 //! same pull request must write the smaller number into `boundary_ratchet.json`.
 //!
 //! Why the rule exists (the sentence a failure prints): a module that is
@@ -7,7 +7,7 @@
 //! be added, switched off or replaced on its own, so every such line makes the
 //! next module harder to build.
 //!
-//! The seven counts (all line counts, reproducible with a text search):
+//! The eight counts (all line counts, reproducible with a text search):
 //! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
@@ -29,6 +29,9 @@
 //!   code: after `FROM|INTO|UPDATE|JOIN|TABLE` (so `DELETE FROM` too), with or
 //!   without a quote, or as a quoted entity table (`"crm_crm_…"`). Zero since
 //!   channels reads a contact through the CRM: its limit is 0.
+//! - L8  the fields of the server's `AppState` (`crates/server/src/app.rs`):
+//!   each is one more thing every address can reach. A row that leaves takes
+//!   its own fields with it in the same commit (`docs/architecture/LEAVES.md`).
 //!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
@@ -46,10 +49,10 @@ const BASELINE: &str = include_str!("boundary_ratchet.json");
 
 const WHY: &str = "Why this test exists: a module that the server names, or that holds a raw database connection, cannot be added, switched off or replaced on its own, so every such line makes the next module harder to build.";
 
-/// Bookkeeping the server writes by design (visit counts, idempotency keys,
-/// the heartbeat); L5 does not count these. Paths are relative to
+/// Bookkeeping the server writes by design (idempotency keys, the
+/// heartbeat); L5 does not count these. Paths are relative to
 /// `crates/server/src`.
-const BOOKKEEPING: &[&str] = &["bazdid/", "analytics.rs", "api/keyed.rs", "health.rs"];
+const BOOKKEEPING: &[&str] = &["api/keyed.rs", "health.rs"];
 
 /// What one leak found: file key -> line numbers.
 type Found = BTreeMap<String, Vec<usize>>;
@@ -402,6 +405,28 @@ fn l6() -> Found {
     found
 }
 
+/// L8: the lines of `struct AppState` that declare a field. Comments and
+/// attributes are skipped; a field behind a feature is counted.
+fn l8() -> Found {
+    let file = root().join("crates/server/src/app.rs");
+    let mut found = Found::new();
+    let mut inside = false;
+    for (i, line) in lines_of(&file).iter().enumerate() {
+        if line.starts_with("pub struct AppState {") {
+            inside = true;
+        } else if inside && line.starts_with('}') {
+            break;
+        } else if let Some(rest) = line.strip_prefix("    ")
+            && inside
+            && rest.starts_with(|c: char| c.is_ascii_lowercase())
+            && rest.contains(':')
+        {
+            add(&mut found, format!("{} AppState", rel(&file)), i + 1);
+        }
+    }
+    found
+}
+
 fn baseline(leak: &str) -> BTreeMap<String, usize> {
     let all: Value = serde_json::from_str(BASELINE).expect("boundary_ratchet.json is valid JSON");
     all[leak]
@@ -511,6 +536,11 @@ fn l7_module_sql_naming_another_modules_table() {
         "SQL in module source naming another module's table",
         &l7(),
     );
+}
+
+#[test]
+fn l8_fields_of_the_servers_state() {
+    check("L8", "fields of the server's `AppState`", &l8());
 }
 
 #[test]

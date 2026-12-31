@@ -37,7 +37,7 @@ use karb_core::{
     policy::{Policy, RolePolicy},
     proposal::Proposals,
     settings::{Registry, SettingsStore, site::SiteSettings},
-    site::{ChromeSettings, SiteModule, theme::ThemeSettings},
+    site::{ChromeSettings, SiteModule},
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
@@ -111,17 +111,14 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// Chat link redeem misses per `external_ref` and per site.
     pub bot_limits: Arc<crate::api::bot::BotLimits>,
-    /// Calls per access key at the MCP door (#459).
-    #[cfg(feature = "mcp")]
-    pub mcp_limits: Arc<RateLimiter>,
     /// The public sample switch as last read ([`crate::sample_site`]).
     pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
-    pub analytics: Arc<crate::analytics::Analytics>,
+    pub analytics: Arc<karb_visits::analytics::Analytics>,
     /// Bazdid: daily salt, open visit paths, live map, aggregate buffer.
-    pub bazdid: Arc<crate::bazdid::Bazdid>,
+    pub bazdid: Arc<karb_visits::bazdid::Bazdid>,
     /// Payments through the gateway: wallet top-up (C4), plan purchases (#92).
     pub payments: Payments,
     /// Plans on the public site: who the end user is, checkout limits (#92).
@@ -136,6 +133,19 @@ pub struct AppState {
     pub end_users: Arc<crate::end_users::EndUsers>,
     /// Dashboard sign-in by phone code: senders and throttles (#192).
     pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
+}
+
+impl AppState {
+    /// [`AppState::agent_door`], owned, for a module's address.
+    pub fn agent_house(&self) -> karb_core::agent_door::AgentHouse {
+        karb_core::agent_door::AgentHouse {
+            commands: self.commands.clone(),
+            modules: self.modules.clone(),
+            entities: self.entities.clone(),
+            proposals: self.proposals.clone(),
+            pool: self.pool.clone(),
+        }
+    }
 }
 
 /// What `karb pack` and `karb home` need of the open site.
@@ -177,6 +187,19 @@ impl karb_packs::Host for AppState {
 
     async fn retired(&self, lang: karb_core::text::Lang) -> bool {
         crate::language::retired(self, lang).await
+    }
+}
+
+impl AppState {
+    /// The kernel's door for an agent that acts for a person.
+    pub fn agent_door(&self) -> karb_core::agent_door::AgentDoor<'_> {
+        karb_core::agent_door::AgentDoor {
+            commands: &self.commands,
+            modules: &self.modules,
+            entities: &self.entities,
+            proposals: &self.proposals,
+            pool: &self.pool,
+        }
     }
 }
 
@@ -945,7 +968,10 @@ pub async fn build_app_with(
         crate::proactive::offer_seen,
     ));
     // A link's `?from=` rides the page's own links and forms.
-    let app = app.layer(axum::middleware::from_fn(crate::carried::keep));
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        karb_core::came_from::word as karb_visits::carried::Knows,
+        karb_visits::carried::keep,
+    ));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
@@ -961,6 +987,13 @@ pub async fn build_app_with(
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
         crate::maintenance::gate,
+    ));
+    // Around all of it: a write is not left half done with its caller.
+    let app = app.layer(axum::middleware::from_fn(crate::to_the_end::run));
+    // Last, so around everything: a panic anywhere in it, a write included, is answered.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::faults::answer,
     ));
     Ok((app, state))
 }
@@ -1036,12 +1069,12 @@ async fn build_parts(
     let mut registry = Registry::new();
     registry.country = config.country;
     registry.register::<SiteSettings>();
-    registry.register::<ThemeSettings>();
+    registry.keep_place::<karb_pages::settings::theme::ThemeGroup>();
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<crate::phone_ui::PhoneSettings>();
-    registry.register::<crate::header_ui::HeaderSettings>();
-    registry.register::<karb_core::settings::layout::LayoutSettings>();
+    registry.keep_place::<crate::header_ui::HeaderSettings>();
+    registry.register::<karb_pages::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
@@ -1087,8 +1120,10 @@ async fn build_parts(
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
+        Box::new(karb_pages::Pages),
         Box::new(karb_public::Public),
         Box::new(events),
+        Box::new(karb_notices::Notices),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
@@ -1253,9 +1288,9 @@ async fn build_parts(
     proposals.limit_each(karb_engine::agent::ASSISTANT_ORIGIN, 20);
     proposals.limit(karb_engine::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
+    proposals.limit("mcp", karb_core::agent_door::MAX_PENDING);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::keyed::ORIGIN, crate::api::mcp::MAX_PENDING);
+    proposals.limit("api", karb_core::agent_door::MAX_PENDING);
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
@@ -1296,9 +1331,10 @@ async fn build_parts(
         settings,
         registry,
         bus,
-        bazdid: Arc::new(crate::bazdid::Bazdid::new(
+        bazdid: Arc::new(karb_visits::bazdid::Bazdid::new(
             config.base_url.host_str().unwrap_or_default(),
             config.tz(),
+            crate::api::visits::begins,
         )),
         maintenance: Maintenance::new(&config.data_dir),
         config: Arc::new(config),
@@ -1327,10 +1363,11 @@ async fn build_parts(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
-        #[cfg(feature = "mcp")]
-        mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
-        analytics: Arc::default(),
+        analytics: Arc::new(karb_visits::analytics::Analytics::new(
+            karb_visits::analytics::MAX_KEYS,
+            crate::api::visits::begins,
+        )),
         payments,
         plans,
         readiness: Arc::default(),

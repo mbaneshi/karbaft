@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 karb-base = { path = "../base" }
+karb-tree = { path = "../tree" }
 async-trait = "0.1.92"
 anyhow = "1.0.105"
 argon2 = "0.6.0"
@@ -45,10 +46,10 @@ contract = []
 testkit = ["dep:tempfile"]
 
 [dev-dependencies]
+karb-pages = { path = "../pages" }
+karb-public = { path = "../public" }
 karb-core = { path = ".", features = ["contract", "testkit"] }
 karb-module-blocks = { path = "../modules/blocks" }
-karb-provider-disk = { path = "../providers/disk" }
 tempfile = "3.27.0"
 icu_calendar = "2"
 hmac = "0.13.0"
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }

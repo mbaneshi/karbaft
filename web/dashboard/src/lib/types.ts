@@ -27,6 +27,8 @@ export interface FieldSchema {
 	'x-show-when'?: Record<string, unknown>;
 	/** The id of a row of this entity type (`x-ref`): a searchable picker, the title in lists. */
 	'x-ref'?: string;
+	/** What the text is, where that matters: `phone`. */
+	'x-type'?: string;
 	anyOf?: FieldSchema[];
 	/** On a `datetime` field: the site's IANA timezone (added by the server from config). */
 	'x-timezone'?: string;

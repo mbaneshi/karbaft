@@ -793,3 +793,156 @@ async fn no_note_of_ours_leaves_by_the_api_or_by_mcp() {
         assert!(!said.contains("x-sample-text"), "{said}");
     }
 }
+
+/// The door itself holds its caller to what it offers, whether or not the
+/// caller asked first.
+#[tokio::test]
+async fn the_door_files_only_what_it_offers() {
+    use karb_core::{
+        agent_door::{Ask, Refused},
+        auth::{Actor, ActorKind},
+        ctx::Ctx,
+        proposal::{Provenance, Submitted, Why},
+    };
+    let t = setup().await;
+    let (category, _) = a_product(&t, "چای").await;
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: ActorKind::Agent,
+        },
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
+    let limited = ["shop_category".to_owned()];
+    let door = t.state.agent_door();
+    let ask = async |command: &str, input: Value, types, published_only| {
+        let why = Why {
+            origin: "mcp",
+            key: "k",
+            summary: "s",
+            provenance: Provenance::Untrusted,
+        };
+        let ask = Ask {
+            command,
+            input: &input,
+            why,
+            types,
+            also: &[],
+            published_only,
+            share: None,
+        };
+        door.submit(&ctx, ask).await
+    };
+    for (command, types) in [
+        ("settings.update", None),
+        ("shop_product.find", Some(&limited[..])),
+    ] {
+        let said = ask(command, json!({}), types, false).await;
+        assert!(matches!(said, Err(Refused::NotOffered)), "{command}");
+    }
+    // Anyone else would change at once what an agent only proposes.
+    for kind in [ActorKind::Human, ActorKind::System, ActorKind::Visitor] {
+        let mut not_an_agent = ctx.clone();
+        not_an_agent.actor.kind = kind;
+        let why = Why {
+            origin: "mcp",
+            key: "k",
+            summary: "s",
+            provenance: Provenance::Untrusted,
+        };
+        let ask = Ask {
+            command: "shop_product.find",
+            input: &json!({}),
+            why,
+            types: None,
+            also: &[],
+            published_only: true,
+            share: None,
+        };
+        let said = door.submit(&not_an_agent, ask).await;
+        assert!(matches!(said, Err(Refused::NotOffered)), "{kind:?}");
+    }
+    let said = ask("shop_product.find", json!({"rows": "all"}), None, true).await;
+    assert!(matches!(said, Err(Refused::OthersAsked)));
+    // Nothing said about rows: the door says it, and the draft stays unseen.
+    let found = async |published_only| match ask(
+        "shop_product.find",
+        json!({}),
+        None,
+        published_only,
+    )
+    .await
+    {
+        Ok(Submitted::Ran(value)) => value["items"].as_array().unwrap().len(),
+        _ => panic!("a read runs"),
+    };
+    assert_eq!((found(true).await, found(false).await), (1, 1));
+    let mut draft = product(&category, "قهوه", "coffee");
+    draft["data"]["published"] = false.into();
+    let (status, body) = call(&t, "POST", "/v1/commands/shop_product.create", Some(draft)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!((found(true).await, found(false).await), (1, 2));
+}
+
+/// A key's last use is kept in its own table, beside the column that held it
+/// before and is no longer written.
+#[tokio::test]
+async fn a_keys_last_use_is_noted_once_an_hour_and_the_old_time_still_shows() {
+    let t = setup().await;
+    let (id, token) = new_key(&t).await;
+    let listed = async || {
+        let uri = "/v1/commands/mcp.key.list";
+        let (status, body) = call(&t, "POST", uri, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["keys"][0]["last_used_at"].clone()
+    };
+    let noted = async || -> Option<String> {
+        sqlx::query_scalar("SELECT at FROM mcp_key_used WHERE key_id = ?")
+            .bind(&id)
+            .fetch_optional(&t.state.pool)
+            .await
+            .unwrap()
+    };
+    let column = async || -> Option<String> {
+        sqlx::query_scalar("SELECT last_used_at FROM mcp_key WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap()
+    };
+    let before = "2020-01-01T00:00:00.000Z";
+    sqlx::query("UPDATE mcp_key SET last_used_at = ? WHERE id = ?")
+        .bind(before)
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(listed().await, before, "a key without a row");
+    let mut doors = t.state.modules.addresses().into_iter();
+    let (_, door) = doors.find(|(_, a)| a.path == "/v1/mcp").expect("the door");
+    let now = t.state.clock.now();
+    let used = async |after: i64| {
+        let at = now + chrono::Duration::minutes(after);
+        door.key(at, &token).await.unwrap().is_some()
+    };
+    assert!(used(0).await);
+    let first = noted().await.expect("noted");
+    assert!(used(10).await);
+    assert_eq!(noted().await.as_ref(), Some(&first), "within the hour");
+    assert!(used(61).await);
+    let second = noted().await.expect("noted");
+    assert!(second > first);
+    assert_eq!(listed().await, second.as_str());
+    assert_eq!(column().await.as_deref(), Some(before), "not written again");
+    // A key that no longer works notes nothing, and keeps what it noted.
+    let revoke = Some(json!({"id": id}));
+    let (status, body) = call(&t, "POST", "/v1/commands/mcp.key.revoke", revoke).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!used(200).await);
+    assert_eq!(noted().await, Some(second));
+}

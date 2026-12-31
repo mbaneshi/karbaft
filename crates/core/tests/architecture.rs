@@ -188,13 +188,16 @@ fn f21_no_industry_terms_in_core() {
     let root = repo_root().join("crates/core/src");
     let base = repo_root().join("crates/base/src");
     // What left the kernel for `karb-base` stays as free of trade names.
+    let tree = repo_root().join("crates/tree/src");
     let mut sources = core_sources();
     files(&base, "rs", &mut sources);
+    files(&tree, "rs", &mut sources);
     let mut found = Vec::new();
     for path in sources {
         let rel = path
             .strip_prefix(&root)
             .or_else(|_| path.strip_prefix(&base))
+            .or_else(|_| path.strip_prefix(&tree))
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
@@ -299,7 +302,7 @@ fn f22_module_dependencies_are_allow_listed() {
 /// The crates that are neither a module nor a shared program, each with its own
 /// place. A new crate is in one of the two lists, so that the guards which
 /// read the modules read it from its first day.
-const OTHER_CRATES: [&str; 19] = [
+const OTHER_CRATES: [&str; 21] = [
     "crates/agent",
     "crates/base",
     "crates/contract",
@@ -308,6 +311,7 @@ const OTHER_CRATES: [&str; 19] = [
     "crates/daftar",
     "crates/docs",
     "crates/engine",
+    "crates/files",
     "crates/fleet-net",
     "crates/fleet-proto",
     "crates/hub",
@@ -317,6 +321,7 @@ const OTHER_CRATES: [&str; 19] = [
     "crates/packs",
     "crates/providers",
     "crates/server",
+    "crates/tree",
     "crates/views",
     "crates/words",
 ];
@@ -494,7 +499,8 @@ fn the_release_image_copies_every_embedded_file() {
 /// kernel) is large, and every new look lands in it. Kernel code outside
 /// `site/` and `view.rs` should not know it: the page builder registers what it offers, and the rest
 /// asks the registrations. This counts the lines outside that name it (a path
-/// that starts `crate::site`, `karb_theme` or `crate::view`, not a comment).
+/// that starts `crate::site`, `karb_theme`, `karb_tree` or `crate::view`,
+/// not a comment).
 /// Each file's number may only fall; a file not listed may have none. When a
 /// tie is turned round, lower its number here (the test says so).
 const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
@@ -512,6 +518,11 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
         "sdk.rs",
         5,
         "re-exports of the block and source types: sdk paths stay as they are",
+    ),
+    (
+        "lib.rs",
+        4,
+        "re-exports of karb-tree (definition, stored shapes, translation text, views): kernel paths stay as they are",
     ),
     (
         "changeset.rs",
@@ -544,7 +555,7 @@ fn the_page_builder_is_named_only_where_listed() {
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
             .map(|l| {
-                ["crate::site", "karb_theme", "crate::view"]
+                ["crate::site", "karb_theme", "karb_tree", "crate::view"]
                     .iter()
                     .map(|p| {
                         l.match_indices(p)
@@ -613,7 +624,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 18_256;
+const LINES_IN_A_CIRCLE: usize = 10_366;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

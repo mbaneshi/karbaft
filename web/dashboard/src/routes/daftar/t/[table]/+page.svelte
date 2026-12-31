@@ -78,7 +78,9 @@
 	 * header, the table facts, what it loads first and the permissions.
 	 */
 	const tree = useTree('daftar-table');
-	const doc = $derived(fill(SCREENS['daftar-table'], { table: name, open: openKey }));
+	// The loaded table's name, not the address's: on the way to another table the old one
+	// is still drawn for a moment, and a new name would make it read its rows once more.
+	const doc = $derived(fill(SCREENS['daftar-table'], { table: table?.name ?? name, open: openKey }));
 	/** What the markup below passes to ListDetail, as the read's answer: a loader is present or absent by the same permissions. */
 	const source = $derived<RecordsSource | null>(
 		table && entity

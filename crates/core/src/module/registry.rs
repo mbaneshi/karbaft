@@ -402,13 +402,14 @@ impl ModuleRegistry {
                 );
             }
             for b in &builder.blocks {
-                let (templates, sources) = (&builder.templates, &builder.sources);
-                crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
+                let templates = &builder.templates;
+                let names: Vec<&str> = builder.sources.iter().map(|s| s.name).collect();
+                crate::site::blocks::check_module_block(&manifest.id, b, templates, &names)?;
             }
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
-            for setup in crate::side_table::each_once(&builder.setup)? {
+            for setup in crate::side_table::hand_out(&builder.setup, &mut builder.entities)? {
                 crate::reserved::check_module_ddl(&manifest.id, &setup.sql())
                     .map_err(|e| anyhow::anyhow!(e))?;
                 if let crate::side_table::Setup::Table(table) = setup {
@@ -513,7 +514,12 @@ impl ModuleRegistry {
         };
         let brought = collected.iter_mut().map(|c| {
             let b = &mut c.builder;
-            let own = (take(&mut b.entities), crate::side_table::tables(&b.setup));
+            let groups = b.settings.iter().map(|s| s.group).collect();
+            let own = (
+                take(&mut b.entities),
+                crate::side_table::tables(&b.setup),
+                groups,
+            );
             (&c.manifest, take(&mut b.named_reads), own)
         });
         let reads = crate::named_read::Reads::new(brought, Box::new(kernel), answers)?;
@@ -622,6 +628,7 @@ impl ModuleRegistry {
                 .insert(manifest.id.clone(), state);
             for a in &mut builder.addresses {
                 a.own = (mine.clone(), Some((reads.clone(), manifest.id.clone())));
+                a.db = Some(db.clone().quiet_only());
             }
             infos.push(ModuleInfo {
                 manifest,
@@ -675,6 +682,10 @@ impl ModuleRegistry {
                 gate,
             }),
         };
+        // A kept place that stays empty is a group nobody owns and nobody closes.
+        if let Some(group) = settings_registry.unfilled() {
+            bail!("settings group {group:?}: its place is kept and no part declares it");
+        }
         for command in ready {
             commands.register_erased(command);
         }

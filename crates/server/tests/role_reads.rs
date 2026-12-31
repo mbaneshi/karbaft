@@ -57,6 +57,8 @@ const TABLE: &[Row] = &[
     ("/commands", "/commands", Yes, Yes, Yes, Yes),
     ("/views", "/views", Yes, Yes, Yes, Yes),
     ("/sources/{name}", "/sources/none", Yes, Yes, Yes, Yes),
+    // The deals, counted: for whoever may read the deals.
+    ("/reads/{name}", "/reads/crm.sales_numbers", Yes, No, No, No),
     ("/inbox", "/inbox", Yes, Yes, Yes, Yes),
     ("/bot/links", "/bot/links", Yes, Yes, Yes, Yes),
     ("/agent/tools", "/agent/tools", Yes, Yes, Yes, Yes),
@@ -169,7 +171,8 @@ fn built(request: &str) -> bool {
         && (cfg!(feature = "shop") || !request.starts_with("/entities/shop_"))
 }
 
-/// The paths of the `GET` routes declared in `src/api`.
+/// The paths of the `GET` routes declared in `src/api`, and of the addresses
+/// of the shared program of notices, which is built in.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -196,6 +199,9 @@ fn declared() -> Vec<String> {
             }
         }
     }
+    let notices = include_str!("../../notices/src/lib.rs").lines();
+    let own = notices.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
     out.sort();
     out.dedup();
     out
@@ -334,7 +340,17 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
 #[rustfmt::skip]
 const ASKS: &[(&str, &str, &str)] = &[
     ("/end-users", "/end-users", "end_user:read"),
+    // Each named read asks its own right; one that is not declared is not there.
     ("/reads/{name}", "/reads/crm.sales_numbers", "crm_opportunity:read"),
+    ("/reads/{name}", "/reads/crm.sales_activity", "crm_activity:read"),
+    #[cfg(feature = "appointments")]
+    ("/reads/{name}", "/reads/appointments.upcoming", "booking:read"),
+    #[cfg(feature = "charges")]
+    (
+        "/reads/{name}",
+        "/reads/charges.leases_ending",
+        "charges_ledger:read",
+    ),
     ("/entities/{type}", "/entities/shop_order", "shop_order:read"),
     ("/entities/{type}", "/entities/shop_payment_claim", "shop_payment_claim:read"),
     ("/entities/{type}", "/entities/lead", "lead:read"),

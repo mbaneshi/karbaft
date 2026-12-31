@@ -11,15 +11,16 @@
 //! `appointment.low_slots`, the owner's alert, every five minutes.
 
 use crate::hold::drop_code;
-use crate::messages::{location_tz, queue_reminder, reminder_note};
+use crate::messages::{queue_reminder, reminder_note};
 use crate::occupancy::db_time;
+use crate::own::zone_of_place;
 use crate::schedule::{self, REMINDED};
-use crate::sql::due::{to_remind, wants_a_job};
+use crate::sql::due::{to_forget, to_remind, wants_a_job};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, SqliteConnection, Tx,
-    Value, anyhow, async_trait, base_lang_in,
+    Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, Tx, Value, anyhow,
+    async_trait, base_lang_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -97,6 +98,7 @@ impl Command for RunDue {
         let day = |n| (now.date_naive() + Duration::days(n)).to_string();
         let near = to_remind(&mut read, &now_db, [day(0), day(2)], BATCH).await?;
         let wanting = wants_a_job(&mut read, &now_db, BACKFILL).await?;
+        let stale = to_forget(&mut read, &now_db, BACKFILL).await?;
         drop(read);
 
         let mut tx = self.db.write(Self::NAME).await?;
@@ -121,13 +123,23 @@ impl Command for RunDue {
         }
         // Kept here as well: the alert goes out at most once a local day.
         let slot_alerts = low_slots(&mut tx, ctx, now).await?;
-        let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
-        if forgot > 0 {
-            synced(&mut tx, ctx).await?;
-        }
         tx.commit().await?;
 
-        // 3. Backfill: every booking that still wants a job gets one, at
+        // 3. The records of jobs that no booking wants any more. In small
+        // writes, as the backfill below.
+        for some in stale.chunks(AT_ONCE) {
+            let mut tx = self.db.write(Self::NAME).await?;
+            let mut forgot = false;
+            for key in some {
+                forgot |= schedule::forget(&mut tx, key, &now_db).await?;
+            }
+            if forgot {
+                synced(&mut tx, ctx).await?;
+            }
+            tx.commit().await?;
+        }
+
+        // 4. Backfill: every booking that still wants a job gets one, at
         // whatever hour this pass runs (a reminder is sent by its own job at
         // its own time). In small writes: there may be thousands to look at,
         // and somebody who books meanwhile gets their turn in between.
@@ -138,7 +150,7 @@ impl Command for RunDue {
                 if let Some((data, _)) = load(&mut tx, id).await?
                     && still_wants_a_job(&data, &now_db)
                 {
-                    scheduled |= schedule::sync(tx.conn(), ctx, id, &data)
+                    scheduled |= schedule::sync(&mut tx.hook(ctx, "booking")?, id, &data, now)
                         .await
                         .map_err(other)?;
                 }
@@ -209,12 +221,8 @@ async fn expire_one(
 }
 
 /// Whether the booking's day is tomorrow in its location's timezone.
-pub(crate) async fn is_eve(
-    conn: &mut SqliteConnection,
-    booking: &Value,
-    now: DateTime<Utc>,
-) -> bool {
-    let tz = location_tz(conn, booking["location"].as_str().unwrap_or_default()).await;
+pub(crate) async fn is_eve(tx: &mut Tx, booking: &Value, now: DateTime<Utc>) -> bool {
+    let tz = zone_of_place(tx, booking["location"].as_str().unwrap_or_default()).await;
     let tomorrow = now.with_timezone(&tz).date_naive() + Duration::days(1);
     booking["local_date"]
         .as_str()
@@ -257,9 +265,8 @@ async fn remind_one(
     if !eff.reminder {
         return Ok(false);
     }
-    let tz = location_tz(tx.conn(), data["location"].as_str().unwrap_or_default()).await;
-    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour)
-        || !is_eve(tx.conn(), &data, now).await
+    let tz = zone_of_place(tx, data["location"].as_str().unwrap_or_default()).await;
+    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour) || !is_eve(tx, &data, now).await
     {
         return Ok(false);
     }
@@ -272,14 +279,7 @@ async fn remind_one(
 
 /// The booking `id`'s data and version, if it still exists.
 pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
-    let Some(mut row) = tx.records().get("booking", id).await? else {
-        return Ok(None);
-    };
-    let version = row["version"].as_i64().unwrap_or_default();
-    match row["data"].take() {
-        Value::Null => Err(other(anyhow::anyhow!("booking {id}: its data is not JSON"))),
-        data => Ok(Some((data, version))),
-    }
+    crate::own::booking(&mut tx.records(), id).await
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -426,7 +426,7 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     let Some((_, service, location)) = shortest else {
         return Ok(0);
     };
-    let tz = crate::own::zone_of_place(tx, &location).await;
+    let tz = zone_of_place(tx, &location).await;
     let today = now.with_timezone(&tz).date_naive();
     let key = today.format("%Y-%m-%d").to_string();
     if tx.row(&alerts(), &key).await?.is_some() {

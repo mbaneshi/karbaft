@@ -95,7 +95,7 @@ pub struct Product {
     /// save: a save sees one row only.
     #[schemars(length(max = 30), extend("x-label" = "ویژگی‌ها"))]
     pub attributes: Vec<AttrValue>,
-    #[schemars(extend("x-label" = "منتشر شود", "x-agent" = true))]
+    #[schemars(extend("x-label" = "منتشر شود", "x-labels" = ["منتشرشده", "پیش‌نویس"], "x-agent" = true))]
     pub published: bool,
 }
 

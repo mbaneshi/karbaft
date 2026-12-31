@@ -132,7 +132,11 @@
       },
       "published": {
         "type": "boolean",
-        "x-label": "منتشر شود"
+        "x-label": "منتشر شود",
+        "x-labels": [
+          "منتشرشده",
+          "پیش‌نویس"
+        ]
       },
       "slug": {
         "pattern": "^[a-z0-9-]{1,60}$",
@@ -158,7 +162,542 @@
       "slug",
       "attributes",
       "published"
-    ]
+    ],
+    "x-sample-text": true
+  },
+  "shop_delivery_method": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "active": {
+        "type": "boolean",
+        "x-label": "فعال است",
+        "x-labels": [
+          "فعال",
+          "خاموش"
+        ]
+      },
+      "name": {
+        "maxLength": 60,
+        "minLength": 1,
+        "type": "string",
+        "x-label": "نام",
+        "x-widget": "text"
+      },
+      "position": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer",
+        "x-label": "ترتیب"
+      },
+      "price_rial": {
+        "format": "int64",
+        "maximum": 1000000000000,
+        "minimum": 0,
+        "type": "integer",
+        "x-label": "هزینه",
+        "x-money": true
+      }
+    },
+    "required": [
+      "name",
+      "price_rial",
+      "position",
+      "active"
+    ],
+    "title": "DeliveryMethod",
+    "type": "object",
+    "x-description": "راه‌های رساندن سفارش به خریدار و هزینهٔ هر کدام.",
+    "x-icon": "squares",
+    "x-order": [
+      "name",
+      "price_rial",
+      "position",
+      "active"
+    ],
+    "x-section": "audience"
+  },
+  "shop_order": {
+    "$defs": {
+      "OrderLine": {
+        "description": "One bought product, as it was when the order was placed.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "x-label": "نام کالا",
+            "x-widget": "text"
+          },
+          "price_rial": {
+            "format": "int64",
+            "type": "integer",
+            "x-label": "قیمت هر عدد",
+            "x-money": true
+          },
+          "qty": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer",
+            "x-label": "تعداد"
+          },
+          "slug": {
+            "type": "string",
+            "x-label": "نشانی کالا",
+            "x-widget": "text"
+          },
+          "total_rial": {
+            "format": "int64",
+            "type": "integer",
+            "x-label": "جمع",
+            "x-money": true
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "price_rial",
+          "qty",
+          "total_rial"
+        ],
+        "type": "object",
+        "x-order": [
+          "name",
+          "qty",
+          "price_rial",
+          "total_rial",
+          "slug"
+        ]
+      },
+      "StepBack": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "x-label": "دلیل",
+            "x-widget": "text"
+          },
+          "step": {
+            "description": "What `shop_order.step_back` takes back.",
+            "enum": [
+              "state",
+              "payment"
+            ],
+            "type": "string",
+            "x-label": "چه چیزی",
+            "x-labels": [
+              "مرحلهٔ سفارش",
+              "تأیید پرداخت"
+            ]
+          },
+          "version": {
+            "description": "The order's version this step back made: its line in the history.",
+            "format": "int64",
+            "type": "integer",
+            "x-label": "نسخه"
+          }
+        },
+        "required": [
+          "version",
+          "step",
+          "reason"
+        ],
+        "type": "object",
+        "x-order": [
+          "step",
+          "reason",
+          "version"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "address": {
+        "default": "",
+        "maxLength": 400,
+        "type": "string",
+        "x-label": "نشانی",
+        "x-widget": "textarea"
+      },
+      "agree": {
+        "default": "",
+        "description": "The consent tick as posted; emptied once recorded.",
+        "maxLength": 8,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "تیک پذیرش",
+        "x-widget": "text"
+      },
+      "agreed_at": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-hidden": true,
+        "x-label": "زمان پذیرش",
+        "x-widget": "text"
+      },
+      "agreed_to": {
+        "default": "",
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "متن پذیرفته‌شده",
+        "x-widget": "text"
+      },
+      "backs": {
+        "description": "Each step taken back, with its reason.",
+        "items": {
+          "$ref": "#/$defs/StepBack"
+        },
+        "type": "array",
+        "x-hidden": true,
+        "x-label": "برگشت‌ها"
+      },
+      "blanked_at": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-hidden": true,
+        "x-label": "زمان پاک شدن مشخصات",
+        "x-widget": "text"
+      },
+      "cancel_reason": {
+        "default": "",
+        "maxLength": 200,
+        "type": "string",
+        "x-label": "دلیل لغو",
+        "x-widget": "text"
+      },
+      "city": {
+        "default": "",
+        "maxLength": 60,
+        "type": "string",
+        "x-label": "شهر",
+        "x-widget": "text"
+      },
+      "currency": {
+        "description": "The currency the amounts are in, as a code (`EUR`): written when the\norder is placed, from the site's currency; absent means rial. Every\n`*_rial` amount of the order is minor units of it.",
+        "maxLength": 3,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "ارز"
+      },
+      "delivery": {
+        "default": "",
+        "description": "The chosen delivery method's id, as posted.",
+        "maxLength": 64,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "ارسال انتخابی",
+        "x-widget": "text"
+      },
+      "delivery_name": {
+        "default": "",
+        "maxLength": 60,
+        "type": "string",
+        "x-label": "روش ارسال",
+        "x-widget": "text"
+      },
+      "delivery_rial": {
+        "default": 0,
+        "format": "int64",
+        "type": "integer",
+        "x-label": "هزینهٔ ارسال",
+        "x-money": true
+      },
+      "items": {
+        "default": "",
+        "description": "The cart as posted (`slug:qty,...`); emptied once read into `lines`.",
+        "maxLength": 2500,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "فهرست سبد",
+        "x-widget": "text"
+      },
+      "items_rial": {
+        "default": 0,
+        "format": "int64",
+        "type": "integer",
+        "x-label": "جمع کالاها",
+        "x-money": true
+      },
+      "key": {
+        "default": "",
+        "description": "The form's one-time key: it only recognises a second submit. Emptied\nlike `token`.",
+        "maxLength": 48,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "کلید فرم",
+        "x-widget": "text"
+      },
+      "key_hash": {
+        "default": "",
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "اثر کلید فرم",
+        "x-widget": "text"
+      },
+      "lines": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/OrderLine"
+        },
+        "type": "array",
+        "x-label": "کالاها"
+      },
+      "mobile": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-label": "موبایل",
+        "x-type": "phone",
+        "x-widget": "text"
+      },
+      "name": {
+        "default": "",
+        "maxLength": 80,
+        "type": "string",
+        "x-label": "نام",
+        "x-widget": "text"
+      },
+      "note": {
+        "default": "",
+        "maxLength": 500,
+        "type": "string",
+        "x-label": "توضیح خریدار",
+        "x-widget": "textarea"
+      },
+      "number": {
+        "default": 0,
+        "format": "int64",
+        "type": "integer",
+        "x-hidden": true,
+        "x-label": "شماره"
+      },
+      "payment_method": {
+        "default": "on_delivery",
+        "enum": [
+          "on_delivery",
+          "card"
+        ],
+        "type": "string",
+        "x-label": "روش پرداخت",
+        "x-labels": [
+          "در محل",
+          "کارت به کارت"
+        ]
+      },
+      "payment_state": {
+        "default": "unpaid",
+        "enum": [
+          "unpaid",
+          "claimed",
+          "paid",
+          "refunded"
+        ],
+        "type": "string",
+        "x-label": "وضعیت پرداخت",
+        "x-labels": [
+          "پرداخت‌نشده",
+          "پرداخت اعلام شد",
+          "پرداخت شد",
+          "بازپرداخت شد"
+        ]
+      },
+      "placed_at": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-hidden": true,
+        "x-label": "زمان ثبت",
+        "x-widget": "text"
+      },
+      "postal_code": {
+        "default": "",
+        "maxLength": 20,
+        "type": "string",
+        "x-label": "کد پستی",
+        "x-widget": "text"
+      },
+      "province": {
+        "default": "",
+        "maxLength": 40,
+        "type": "string",
+        "x-label": "استان",
+        "x-widget": "text"
+      },
+      "quoted": {
+        "default": "",
+        "description": "The totals the form showed (`{delivery id}={rial};...`); a total that\nis no longer true is not taken. Emptied once compared.",
+        "maxLength": 4000,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "جمع نشان‌داده‌شده",
+        "x-widget": "text"
+      },
+      "returned_on": {
+        "default": "",
+        "description": "The day a cancelled order's money was given back (`YYYY-MM-DD`).",
+        "maxLength": 10,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "روز برگشت پول",
+        "x-widget": "text"
+      },
+      "state": {
+        "default": "new",
+        "enum": [
+          "new",
+          "confirmed",
+          "packed",
+          "sent",
+          "delivered",
+          "cancelled"
+        ],
+        "type": "string",
+        "x-label": "وضعیت",
+        "x-labels": [
+          "تازه",
+          "تأیید شد",
+          "بسته‌بندی شد",
+          "فرستاده شد",
+          "تحویل شد",
+          "لغو شد"
+        ]
+      },
+      "title": {
+        "default": "",
+        "description": "«سفارش ۱۰۰۱»: what lists show. Never the buyer's name.",
+        "type": "string",
+        "x-label": "سفارش",
+        "x-widget": "text"
+      },
+      "token": {
+        "default": "",
+        "description": "The secret in `/orders/{token}`, as the server sends it in; emptied\nin the same transaction.",
+        "maxLength": 48,
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "کلید پیگیری",
+        "x-widget": "text"
+      },
+      "token_hash": {
+        "default": "",
+        "type": "string",
+        "x-hidden": true,
+        "x-label": "اثر کلید پیگیری",
+        "x-widget": "text"
+      },
+      "total_rial": {
+        "default": 0,
+        "format": "int64",
+        "type": "integer",
+        "x-label": "مبلغ کل",
+        "x-money": true
+      },
+      "tracking_code": {
+        "description": "The postal tracking number, if the shop gave one when it sent the\nparcel. The buyer's order page shows it.",
+        "maxLength": 40,
+        "type": "string",
+        "x-label": "کد رهگیری مرسوله",
+        "x-widget": "text"
+      },
+      "was_sent": {
+        "default": false,
+        "description": "The order has been marked sent: stepping back from delivered goes there.",
+        "type": "boolean",
+        "x-hidden": true,
+        "x-label": "فرستاده شده"
+      }
+    },
+    "title": "Order",
+    "type": "object",
+    "x-description": "سفارش‌هایی که خریداران از سایت ثبت کرده‌اند.",
+    "x-icon": "squares",
+    "x-order": [
+      "title",
+      "state",
+      "payment_state",
+      "payment_method",
+      "lines",
+      "items_rial",
+      "delivery_name",
+      "delivery_rial",
+      "total_rial",
+      "name",
+      "mobile",
+      "province",
+      "city",
+      "address",
+      "postal_code",
+      "note",
+      "cancel_reason",
+      "tracking_code"
+    ],
+    "x-section": "audience"
+  },
+  "shop_payment_claim": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A buyer saying they paid by card: the last four digits or the tracking\nnumber. Personal data: blanked with its order, erased with it.",
+    "properties": {
+      "digits": {
+        "default": "",
+        "maxLength": 40,
+        "type": "string",
+        "x-label": "چهار رقم آخر یا شمارهٔ پیگیری",
+        "x-widget": "text"
+      },
+      "order": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-label": "سفارش",
+        "x-ref": "shop_order"
+      },
+      "page": {
+        "default": null,
+        "description": "The address the form was on, set by the server: it names the order.\nEmptied once read, because it holds the order's token.",
+        "maxLength": 200,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-hidden": true,
+        "x-label": "صفحه",
+        "x-widget": "text"
+      },
+      "said_at": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-hidden": true,
+        "x-label": "زمان اعلام",
+        "x-widget": "text"
+      },
+      "title": {
+        "default": "",
+        "type": "string",
+        "x-label": "عنوان",
+        "x-widget": "text"
+      }
+    },
+    "title": "PaymentClaim",
+    "type": "object",
+    "x-description": "پرداخت‌هایی که خریداران اعلام کرده‌اند.",
+    "x-icon": "envelope",
+    "x-order": [
+      "title",
+      "order",
+      "digits"
+    ],
+    "x-section": "audience"
   },
   "shop_product": {
     "$defs": {
@@ -283,12 +822,17 @@
         "type": "integer",
         "x-agent": true,
         "x-hint": "به ریال بنویسید، نه تومان: ده برابر قیمت تومانی.",
-        "x-label": "قیمت (ریال)"
+        "x-label": "قیمت",
+        "x-money": true
       },
       "published": {
         "type": "boolean",
         "x-agent": true,
-        "x-label": "منتشر شود"
+        "x-label": "منتشر شود",
+        "x-labels": [
+          "منتشرشده",
+          "پیش‌نویس"
+        ]
       },
       "slug": {
         "pattern": "^[a-z0-9-]{1,60}$",
@@ -324,7 +868,8 @@
       "description",
       "attributes",
       "published"
-    ]
+    ],
+    "x-sample-text": true
   },
   "shop_request": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -403,382 +948,6 @@
     ],
     "x-section": "audience"
   },
-  "shop_order": {
-    "$defs": {
-      "OrderLine": {
-        "description": "One bought product, as it was when the order was placed.",
-        "properties": {
-          "name": {
-            "type": "string",
-            "x-label": "نام کالا",
-            "x-widget": "text"
-          },
-          "price_rial": {
-            "format": "int64",
-            "type": "integer",
-            "x-label": "قیمت هر عدد (ریال)"
-          },
-          "qty": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer",
-            "x-label": "تعداد"
-          },
-          "slug": {
-            "type": "string",
-            "x-label": "نشانی کالا",
-            "x-widget": "text"
-          },
-          "total_rial": {
-            "format": "int64",
-            "type": "integer",
-            "x-label": "جمع (ریال)"
-          }
-        },
-        "required": [
-          "slug",
-          "name",
-          "price_rial",
-          "qty",
-          "total_rial"
-        ],
-        "type": "object",
-        "x-order": [
-          "name",
-          "qty",
-          "price_rial",
-          "total_rial",
-          "slug"
-        ]
-      }
-    },
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "properties": {
-      "address": {
-        "default": "",
-        "maxLength": 400,
-        "type": "string",
-        "x-label": "نشانی",
-        "x-widget": "textarea"
-      },
-      "agree": {
-        "default": "",
-        "description": "The consent tick as posted; emptied once recorded.",
-        "maxLength": 8,
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "تیک پذیرش",
-        "x-widget": "text"
-      },
-      "agreed_at": {
-        "default": null,
-        "type": [
-          "string",
-          "null"
-        ],
-        "x-hidden": true,
-        "x-label": "زمان پذیرش",
-        "x-widget": "text"
-      },
-      "agreed_to": {
-        "default": "",
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "متن پذیرفته‌شده",
-        "x-widget": "text"
-      },
-      "blanked_at": {
-        "default": null,
-        "type": [
-          "string",
-          "null"
-        ],
-        "x-hidden": true,
-        "x-label": "زمان پاک شدن مشخصات",
-        "x-widget": "text"
-      },
-      "cancel_reason": {
-        "default": "",
-        "maxLength": 200,
-        "type": "string",
-        "x-label": "دلیل لغو",
-        "x-widget": "text"
-      },
-      "city": {
-        "default": "",
-        "maxLength": 60,
-        "type": "string",
-        "x-label": "شهر",
-        "x-widget": "text"
-      },
-      "delivery": {
-        "default": "",
-        "description": "The chosen delivery method's id, as posted.",
-        "maxLength": 64,
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "ارسال انتخابی",
-        "x-widget": "text"
-      },
-      "delivery_name": {
-        "default": "",
-        "maxLength": 60,
-        "type": "string",
-        "x-label": "روش ارسال",
-        "x-widget": "text"
-      },
-      "delivery_rial": {
-        "default": 0,
-        "format": "int64",
-        "type": "integer",
-        "x-label": "هزینهٔ ارسال (ریال)"
-      },
-      "items": {
-        "default": "",
-        "description": "The cart as posted (`slug:qty,...`); emptied once read into `lines`.",
-        "maxLength": 2500,
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "فهرست سبد",
-        "x-widget": "text"
-      },
-      "items_rial": {
-        "default": 0,
-        "format": "int64",
-        "type": "integer",
-        "x-label": "جمع کالاها (ریال)"
-      },
-      "key": {
-        "default": "",
-        "description": "The form's one-time key: it only recognises a second submit. Emptied\nlike `token`.",
-        "maxLength": 48,
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "کلید فرم",
-        "x-widget": "text"
-      },
-      "key_hash": {
-        "default": "",
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "اثر کلید فرم",
-        "x-widget": "text"
-      },
-      "lines": {
-        "default": [],
-        "items": {
-          "$ref": "#/$defs/OrderLine"
-        },
-        "type": "array",
-        "x-label": "کالاها"
-      },
-      "mobile": {
-        "default": null,
-        "type": [
-          "string",
-          "null"
-        ],
-        "x-label": "موبایل",
-        "x-type": "phone",
-        "x-widget": "text"
-      },
-      "name": {
-        "default": "",
-        "maxLength": 80,
-        "type": "string",
-        "x-label": "نام",
-        "x-widget": "text"
-      },
-      "note": {
-        "default": "",
-        "maxLength": 500,
-        "type": "string",
-        "x-label": "توضیح خریدار",
-        "x-widget": "textarea"
-      },
-      "number": {
-        "default": 0,
-        "format": "int64",
-        "type": "integer",
-        "x-hidden": true,
-        "x-label": "شماره"
-      },
-      "payment_method": {
-        "default": "on_delivery",
-        "enum": [
-          "on_delivery",
-          "card"
-        ],
-        "type": "string",
-        "x-label": "روش پرداخت",
-        "x-labels": [
-          "در محل",
-          "کارت به کارت"
-        ]
-      },
-      "payment_state": {
-        "default": "unpaid",
-        "enum": [
-          "unpaid",
-          "claimed",
-          "paid",
-          "refunded"
-        ],
-        "type": "string",
-        "x-label": "وضعیت پرداخت",
-        "x-labels": [
-          "پرداخت‌نشده",
-          "پرداخت اعلام شد",
-          "پرداخت شد",
-          "بازپرداخت شد"
-        ]
-      },
-      "placed_at": {
-        "default": null,
-        "type": [
-          "string",
-          "null"
-        ],
-        "x-hidden": true,
-        "x-label": "زمان ثبت",
-        "x-widget": "text"
-      },
-      "postal_code": {
-        "default": "",
-        "maxLength": 20,
-        "type": "string",
-        "x-label": "کد پستی",
-        "x-widget": "text"
-      },
-      "province": {
-        "default": "",
-        "maxLength": 40,
-        "type": "string",
-        "x-label": "استان",
-        "x-widget": "text"
-      },
-      "state": {
-        "default": "new",
-        "enum": [
-          "new",
-          "confirmed",
-          "packed",
-          "sent",
-          "delivered",
-          "cancelled"
-        ],
-        "type": "string",
-        "x-label": "وضعیت",
-        "x-labels": [
-          "تازه",
-          "تأیید شد",
-          "بسته‌بندی شد",
-          "فرستاده شد",
-          "تحویل شد",
-          "لغو شد"
-        ]
-      },
-      "title": {
-        "default": "",
-        "description": "«سفارش ۱۰۰۱»: what lists show. Never the buyer's name.",
-        "type": "string",
-        "x-label": "سفارش",
-        "x-widget": "text"
-      },
-      "token": {
-        "default": "",
-        "description": "The secret in `/orders/{token}`, as the server sends it in; emptied\nin the same transaction.",
-        "maxLength": 48,
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "کلید پیگیری",
-        "x-widget": "text"
-      },
-      "token_hash": {
-        "default": "",
-        "type": "string",
-        "x-hidden": true,
-        "x-label": "اثر کلید پیگیری",
-        "x-widget": "text"
-      },
-      "total_rial": {
-        "default": 0,
-        "format": "int64",
-        "type": "integer",
-        "x-label": "مبلغ کل (ریال)"
-      }
-    },
-    "title": "Order",
-    "type": "object",
-    "x-description": "سفارش‌هایی که خریداران از سایت ثبت کرده‌اند.",
-    "x-icon": "squares",
-    "x-order": [
-      "title",
-      "state",
-      "payment_state",
-      "payment_method",
-      "lines",
-      "items_rial",
-      "delivery_name",
-      "delivery_rial",
-      "total_rial",
-      "name",
-      "mobile",
-      "province",
-      "city",
-      "address",
-      "postal_code",
-      "note",
-      "cancel_reason"
-    ],
-    "x-section": "audience"
-  },
-  "shop_delivery_method": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "properties": {
-      "active": {
-        "type": "boolean",
-        "x-label": "فعال است"
-      },
-      "name": {
-        "maxLength": 60,
-        "minLength": 1,
-        "type": "string",
-        "x-label": "نام",
-        "x-widget": "text"
-      },
-      "position": {
-        "format": "int64",
-        "minimum": 0,
-        "type": "integer",
-        "x-label": "ترتیب"
-      },
-      "price_rial": {
-        "format": "int64",
-        "maximum": 1000000000000,
-        "minimum": 0,
-        "type": "integer",
-        "x-label": "هزینه (ریال)"
-      }
-    },
-    "required": [
-      "name",
-      "price_rial",
-      "position",
-      "active"
-    ],
-    "title": "DeliveryMethod",
-    "type": "object",
-    "x-description": "راه‌های رساندن سفارش به خریدار و هزینهٔ هر کدام.",
-    "x-icon": "squares",
-    "x-order": [
-      "name",
-      "price_rial",
-      "position",
-      "active"
-    ],
-    "x-section": "audience"
-  },
   "shop_settings": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "The one settings row, `key = \"site\"`. Online ordering is offered only\nwhile a payment method is on here and a delivery method is active.",
@@ -791,6 +960,7 @@
         "x-widget": "textarea"
       },
       "blank_after_days": {
+        "description": "Empty: buyers' details are kept.",
         "format": "uint32",
         "maximum": 3650,
         "minimum": 30,
@@ -838,7 +1008,6 @@
     "type": "object",
     "x-description": "روش‌های پرداخت سفارش‌ها و پیام پس از ثبت.",
     "x-icon": "squares",
-    "x-menu-advanced": true,
     "x-order": [
       "on_delivery",
       "card",
@@ -846,66 +1015,6 @@
       "card_holder",
       "after_note",
       "blank_after_days"
-    ],
-    "x-section": "audience"
-  },
-  "shop_payment_claim": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A buyer saying they paid by card: the last four digits or the tracking\nnumber. Personal data: blanked with its order, erased with it.",
-    "properties": {
-      "digits": {
-        "default": "",
-        "maxLength": 40,
-        "type": "string",
-        "x-label": "چهار رقم آخر یا شمارهٔ پیگیری",
-        "x-widget": "text"
-      },
-      "order": {
-        "default": null,
-        "type": [
-          "string",
-          "null"
-        ],
-        "x-label": "سفارش",
-        "x-ref": "shop_order"
-      },
-      "page": {
-        "default": null,
-        "description": "The address the form was on, set by the server: it names the order.\nEmptied once read, because it holds the order's token.",
-        "maxLength": 200,
-        "type": [
-          "string",
-          "null"
-        ],
-        "x-hidden": true,
-        "x-label": "صفحه",
-        "x-widget": "text"
-      },
-      "said_at": {
-        "default": null,
-        "type": [
-          "string",
-          "null"
-        ],
-        "x-hidden": true,
-        "x-label": "زمان اعلام",
-        "x-widget": "text"
-      },
-      "title": {
-        "default": "",
-        "type": "string",
-        "x-label": "عنوان",
-        "x-widget": "text"
-      }
-    },
-    "title": "PaymentClaim",
-    "type": "object",
-    "x-description": "پرداخت‌هایی که خریداران اعلام کرده‌اند.",
-    "x-icon": "envelope",
-    "x-order": [
-      "title",
-      "order",
-      "digits"
     ],
     "x-section": "audience"
   }
