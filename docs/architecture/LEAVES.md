@@ -39,7 +39,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 2,616 | 21 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,146 | 77 | 23 |
-| Page builder and look | a shared program | 14,961 | 85 | 223 |
+| Page builder and look | a shared program | 15,036 | 85 | 223 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,297 | 42 | 16 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
@@ -49,13 +49,14 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 258 | 9 | 13 |
 | Dashboard shell | a shared program | 5,827 | 61 | 9 |
-| Stays: server | the program that starts, listens and hands out | 8,778 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,790 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,394 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,115 | – | – |
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,604 | – | – |
+| Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,518 | – | – |
 
 ## Order of the moves
 

@@ -22,7 +22,6 @@ pub mod opening;
 pub mod pack;
 pub mod pack_demo;
 pub mod pack_demo_remove;
-pub mod phone;
 pub mod recipe;
 pub mod sample_site;
 pub mod sample_text;
@@ -54,6 +53,9 @@ pub trait Host: Sync {
     fn site(&self) -> Site;
     /// The enabled languages a visitor can already read the site in.
     fn ready_languages(&self) -> impl Future<Output = Vec<Lang>> + Send;
+    /// A settings group whose type the packs may not name (`brain`, `phone`):
+    /// the value as that type writes it, or why it is none.
+    fn shaped(&self, group: &str, value: serde_json::Value) -> anyhow::Result<serde_json::Value>;
     /// A language that was switched off after it had translations.
     fn retired(&self, lang: Lang) -> impl Future<Output = bool> + Send;
 }

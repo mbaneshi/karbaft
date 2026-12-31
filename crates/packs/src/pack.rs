@@ -44,7 +44,6 @@ use karb_core::{
     settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
-use karb_engine::agent::Brain;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,7 +58,7 @@ pub struct Pack {
     #[serde(deserialize_with = "theme_any_version")]
     pub theme: ThemeSettings,
     #[serde(default)]
-    pub brain: Option<Brain>,
+    pub brain: Option<Value>,
     /// The modules the business uses (module ids, e.g. `appointments`,
     /// `leads`). The first apply, on a site with no theme yet, enables
     /// exactly these and disables the rest; a later apply only switches on a
@@ -81,7 +80,7 @@ pub struct Pack {
     /// for one. Seeded on a new site only: a pack applied again never
     /// changes the header of a site at work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub phone: Option<crate::phone::PhoneSettings>,
+    pub phone: Option<Value>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
     /// Posts written in one of the site's extra languages, by language
@@ -1513,6 +1512,12 @@ pub async fn apply(
         pack.id
     );
     let pack = &fill(pack, vars)?;
+    let shaped = |group: &str, value: &Option<Value>| {
+        let shaped = value.clone().map(|v| host.shaped(group, v)).transpose();
+        shaped.with_context(|| format!("pack `{}`: {group}", pack.id))
+    };
+    let brain = shaped("brain", &pack.brain)?;
+    let phone = shaped("phone", &pack.phone)?;
     check_modules(state, pack)?;
     let fresh = is_fresh(state).await?;
     check_form_targets(state, pack, fresh)?;
@@ -1585,21 +1590,13 @@ pub async fn apply(
             SiteSettings::GROUP,
             site_settings(pack, vars).as_ref().map(serde_json::to_value),
         ),
-        (
-            "brain",
-            Brain::GROUP,
-            pack.brain.as_ref().map(serde_json::to_value),
-        ),
+        ("brain", "brain", brain.map(Ok)),
         (
             "chrome",
             ChromeSettings::GROUP,
             pack.chrome.as_ref().map(serde_json::to_value),
         ),
-        (
-            "phone",
-            crate::phone::PhoneSettings::GROUP,
-            pack.phone.as_ref().map(serde_json::to_value),
-        ),
+        ("phone", "phone", phone.map(Ok)),
     ];
     for (kind, group, value) in groups {
         let Some(mut value) = value.transpose()? else {
