@@ -51,6 +51,25 @@ through the form and in every edit of a deal, not in an approval or for the sett
 **Two things behave otherwise, both wanted.** A deal whose step and copy had come apart could not be saved at all; it can be now, its step unchanged. A draft's old copy of its reason goes with
 the draft at once.
 
+## Batch 8 against batches 6 and 7: the four scenarios that differ
+
+`ac23fa5b2` (old) against `bdd89cdfa` (new), with the scenarios as they stand on the branch `steward`. **No difference needs a repair.** Two show the copy that is no longer written; two come from rows the scenario
+writes by SQL and no program of ours leaves. Both of those were run once more with the same rows completed the way the program completes them: **0 differ**.
+
+| Scenario | What differs | The stored state | Can a program have left it? | Which side is right |
+|---|---|---|---|---|
+| `crm-generic`, 52,469 against 52,397 lines | only `crm_outreach_followup`; without that table and the seal 0 of 49,005 | the copy of a marked draft's reason. The scenario writes it by SQL; a reject then changes the reason and the old program changes the copy too | yes, every version before | both. The new one writes the copy no more and doesn't read it; the version before fills it again when it starts, and corrects it |
+| `crm-side-tables`, 120 lines | the same table; without it 0 of 52,978 | the same | the same | the same |
+| `crm-notices`, 50 deletions now refused, 33 now go | the draft's guard row is there; **the copy and the pin don't agree**: drafts 1 and 2 have a pin and no copy, draft 7 a copy and no pin, and the record itself carries no marker at all | "is it a follow-up?" when a draft is deleted: the old hook asks the copy, the new one the pin | **no.** Every write of a marked draft makes both, and every start fills both from the record | neither: the rows contradict the record. With the marker in the record and the program's own start-up text run: 16,322 lines, 0 differ, 100 deletions go and 188 are refused in both |
+| `crm-reads`, 149 `log_reply` | the scenario sets `next_step` on all deals by SQL, without the row in `crm_next_step` | a deal whose step and copy have come apart | **no** command does: the step and the copy are written in one transaction, and the hook refused every other way | **the new one.** The old program refused every edit of such a deal with an internal error; the new one saves it and keeps its step. F named this and agreed. With the copy beside the step: 7,540 lines, 0 differ, 807 replies noted |
+
+Programs: old `f321b7628939` `2e62850ff1c0` `c9c7081f3eaa` `1e52292e6214`, new `e7381b5459ba` `6077819c9c0e` `961ca0a31b8c` `b1c4334604d8`; completed: notices `143b27fd389a` / `b455c168b308`, reads `ac29887712a8` / `675119796e4e`.
+
+**A draft without its guard row** is not among the differences: both programs take it as decided and neither edits nor deletes it through the form. On a site it can't stay so: each start gives every draft
+its row, worked out from the record (state, `decided_at`, `outbox_id`). A decided draft from before the guard gets "decided", and a person sees what they saw before. In v0.18.35 (the
+customers' sites), 36, 40, 50, 55 and 58 the guard, the copy and the pin stand together with their start-up text, and the step with its copy. The one marked draft that gets no pin names no deal; the type demands one.
+Not looked at: a real site.
+
 ## The 27 that are left (`claude/crm-writes-left`, on `claude/batch-8` `bdd89cdfa`)
 
 Counted in the source, start-up texts apart. It was 37; the draft took 7, the stage history 3.
