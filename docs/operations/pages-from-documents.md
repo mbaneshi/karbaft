@@ -11,14 +11,14 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 | in dev, switch off | 1 | its document is in `dev`; the page's own drawing is what people see |
 | read by G | 0 | G has said yes to the document; not in `dev` yet |
 | document | 5 | its document is on the named branch |
-| pinned | 2 | today's behaviour is held by a test of its own, on the named branch |
+| pinned | 3 | today's behaviour is held by a test of its own, on the named branch |
 | stays by hand | 1 | `/bazdid/paths` |
-| – | 50 | nothing yet |
+| – | 49 | nothing yet |
 
 The states follow in this order: pinned, document, read by G, in dev, switched on.
 
 **"Opened today by" is not "pinned".** It names the tests in `dev` that open the page at all, found by a search of the tests. Whether they hold its waiting, empty, failed, refused and switched-off states is for the owner to look at first, and only then does the line say pinned.
-A few may be missed where a test builds the address. **Six pages have no such test:** `/appointments/all`, `/studio`, `/studio/[id]`, `/shop/categories/[id]`, `/shop/delivery/[id]`, `/shop/requests/[id]` (pinned on a branch since). They cannot be moved safely before they have one. The shop's `[id]` pages share one editor, which `editor.test.ts` opens by itself.
+A few may be missed where a test builds the address. **Six pages had no such test:** `/appointments/all` (pinned since), `/studio`, `/studio/[id]`, `/shop/categories/[id]`, `/shop/delivery/[id]`, `/shop/requests/[id]` (pinned on a branch since). They cannot be moved safely before they have one. A test that is to outlive the change lets the network answer, at the old address and the new, and replaces nothing of the page: `appointments/all/all.test.ts` is one to copy. The shop's `[id]` pages share one editor, which `editor.test.ts` opens by itself.
 
 ## A page's way
 
@@ -41,7 +41,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 |---|---|---|---|---|
 | 2 | `/charges/unit/[id]` | *view-head*, dialog-form, *record-view*, row-actions | unit | – |
 | 2 | `/usage` | notice, *record-view* | e2e/content, e2e/operator-home, usage | – |
-| 3 | `/appointments/all` | *view-head*, row-actions, *view-tabs* | **none** | – |
+| 3 | `/appointments/all` | *view-head*, *view-tabs* | all | pinned (`appointments-pages`) |
 | 4 | `/appointments/closed` | command-form, notice, row-actions | closed, readonly | – |
 | 4 | `/appointments/settings` | *view-head*, command-form, notice, settings-form | readonly, settings | – |
 | 4 | `/wallet` | command-form, *view-head*, notice | e2e/content, e2e/frame, e2e/money, wallet | – |
@@ -121,6 +121,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 Notes:
 - `/shop/categories`, `/shop/delivery`: G said "not yet" to 2826294b7 (`docs/answers-g.md` on `claude/g-answers`, five repairs; a test of the assistant was red). The branch has a newer head, 36278a1e0, that G has not answered. Two branches also made the empty and
   switched-off list in two ways; one is to be chosen.
+- **Hold each column of the page against the read.** `appointments.upcoming` lacked the last change, which `/appointments/all` shows; it was found by pinning the page, and is given now (fb9a0a4b8).
 - `/bazdid/paths` stays by hand (`report-frame` 9b92ea2dc, a listed exception).
 - `/charges/setup`: its pasted table needs a piece of its own, or the page stays by hand (`docs/handover/charges-pages.md` on `claude/charges-pages`).
 - `/charges`, `/charges/unit/[id]`: that same page said two things stopped them. Both have been answered since: a read's fields carry their format (`NamedRead::of`), and a document can ask a module's read (`charges-pages` d43910188). A row with two actions of its own is still missing.
