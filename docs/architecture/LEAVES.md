@@ -42,10 +42,10 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 2,628 | 36 | 16 |
-| Page builder and look | a shared program | 7,270 | 67 | 116 |
+| Page builder and look | a shared program | 7,278 | 67 | 113 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program | 3,331 | 44 | 17 |
-| Sign-in and staff | a shared program | 2,427 | 38 | 46 |
+| Members and plans | a shared program | 3,252 | 49 | 17 |
+| Sign-in and staff | a shared program | 2,427 | 38 | 45 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, counted in the row Stays: providers; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,876 | 13 | 39 |
 | Languages | a shared program | 1,508 | 17 | 54 |
 | Notices and inbox | `crates/notices`; settled as staying (`F`, 31 December, 05:29 and 09:13 UTC): `inbox.rs` and `notify.rs` in the kernel, about 550 lines, not gone; the founder is asked on 31 December | 0 | 0 | 0 |
@@ -53,8 +53,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
 | Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
 | Dashboard shell | a shared program | 1,655 | 39 | 4 |
-| Stays: server | the program that starts, listens and hands out | 10,457 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 28,094 | – | – |
+| Stays: server | the program that starts, listens and hands out | 10,502 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 28,104 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,122 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
@@ -77,8 +77,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 ## The fields of `AppState` that one row reads
 
-The server's state has 43 fields, a number that may only fall (L8 of
-`crates/server/tests/boundary_ratchet.rs`). These 14 are read by one row
+The server's state has 42 fields, a number that may only fall (L8 of
+`crates/server/tests/boundary_ratchet.rs`). These 13 are read by one row
 alone. A row that leaves takes its own fields in the same commit. A field
 marked with * is also read by the server itself, so it cannot go until that
 read has gone too. Rows not named here have none.
@@ -86,7 +86,6 @@ read has gone too. Rows not named here have none.
 - Booking: `booking_limiter`, `booking_limits`
 - Control room: `bus` *
 - Agent and brief: `bot_limits`, `agent` *, `assistant` *, `readers` *, `proposals` *
-- Members and plans: `plans`
 - Sign-in and staff: `passwords`, `login_by_ip`, `login_by_user`
 - Notices and inbox: `inbox`
 - Packs and samples: `sample_forms`
@@ -125,7 +124,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/engine.rs`, `server/proactive.rs`, `core/bot_link.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/posts_source.rs`, `server/public.rs`, `server/public/`, `server/render.rs`, `core/settings/site.rs`, `core/site/change.rs`, `core/site/chrome.rs`, `core/site/library.rs`, `core/site/mod.rs`, `core/site/module.toml`, `core/site/page.rs`, `core/site/post.rs`, `core/site/reads.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
 - **Visitor numbers** no file left in the server
-- **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
+- **Members and plans** `server/api/end_users.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
 - **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`, `core/user_code.rs`
 - **Files** `server/api/storage.rs`, `server/storage.rs`, `core/storage/`, `core/storage_config.rs`
 - **Languages** `server/api/translations.rs`, `server/language.rs`, `server/translations_import.rs`, `server/translations_view.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/translation.rs`, `core/wording.rs`

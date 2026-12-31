@@ -121,8 +121,6 @@ pub struct AppState {
     pub bazdid: Arc<karb_visits::bazdid::Bazdid>,
     /// Payments through the gateway: wallet top-up (C4), plan purchases (#92).
     pub payments: Payments,
-    /// Plans on the public site: who the end user is, checkout limits (#92).
-    pub plans: Arc<crate::plans::PlansState>,
     /// The background write probe's last success, for `/readyz` (#58).
     pub readiness: Arc<crate::health::Readiness>,
     /// Recent panics of supervised tasks, for `/readyz` (#58).
@@ -939,7 +937,6 @@ pub async fn build_app_with(
         .merge(crate::hooks::routes())
         .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
-        .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
@@ -1090,6 +1087,18 @@ async fn build_parts(
     let payments = crate::pay::payments(&config, &pool, &caps)?;
     let paid = payments.clone();
     let pay = move |m: &mut ModuleBuilder, db: &SqlitePool| crate::pay::register(m, db, &paid);
+    // The languages are read once the settings stand, further down.
+    let plans_live = Arc::new(std::sync::OnceLock::new());
+    let host = crate::plans::Host {
+        pool: pool.clone(),
+        payments: payments.clone(),
+        live: plans_live.clone(),
+        sign_in: config.end_users.is_some(),
+        tz: config.tz(),
+        clock: clock.clone(),
+        ids: ids.clone(),
+    };
+    let plan_part = move |m: &mut ModuleBuilder, _: &SqlitePool| crate::plans::register(m, &host);
     macro_rules! part {
         ($id:literal, $register:expr) => {
             Box::new(Part(
@@ -1117,7 +1126,7 @@ async fn build_parts(
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
-        part!("plans", crate::plans::register),
+        part!("plans", plan_part),
         part!("jobs", crate::supervise::register),
         part!("translations", crate::translations_view::register),
     ];
@@ -1250,6 +1259,7 @@ async fn build_parts(
     proposals.bind(&commands);
     let _ = scan_commands.set(Arc::downgrade(&commands));
     let live = Live::load(&settings).await?;
+    let _ = plans_live.set(live.clone());
     let mut renderer = Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
         &modules.templates(),
@@ -1295,14 +1305,6 @@ async fn build_parts(
         config.end_users.clone(),
         caps.sms(),
     ));
-    // Plans know the buyer through end-user sign-in when it is configured.
-    let plans = Arc::new(crate::plans::PlansState::default());
-    if end_users.enabled() {
-        plans.set_subjects(Arc::new(crate::end_users::MemberSubjects {
-            pool: pool.clone(),
-            clock: clock.clone(),
-        }));
-    }
     // Members keep files only where there is an app for them to do it from
     // (and, per request, while it may be served: `member_storage_open`).
     let mounts = modules.app_mounts();
@@ -1361,7 +1363,6 @@ async fn build_parts(
             crate::api::visits::begins,
         )),
         payments,
-        plans,
         readiness: Arc::default(),
         tasks: Arc::default(),
         end_users,
