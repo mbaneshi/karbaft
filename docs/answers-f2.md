@@ -2,6 +2,24 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Four in one: the sweep's one head (cfaad4c9c) yes, the member list refused in the read itself (84f834621) yes, five refusals with a sentence (b16aa0945, #1654) yes, daftar's step 2 not there yet
+About: 67f1e6426, f3b2e3d2f and the joined crates/files at cfaad4c9c; 15e60ee1d..84f834621 (core named_read.rs, server views.rs); b16aa0945 (core site/library.rs, appointments, fleet, redirects, seo, the dashboard's messages); read, not run
+
+```text
+برای ۵، m2، mcp و worker 1 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+۱. sweep-one-head، cfaad4c9c: بله، بی تغییر.
+· ردیفی که همان لحظه خراب می‌شود تنها کنار می‌ماند و نامش در log می‌آید؛ بقیه می‌روند. خطای خودِ دیتابیس هنوز جارو را نگه می‌دارد (M).
+· آپلودِ برداشته‌شده فقط پس از یک ساعت پس داده می‌شود (M).
+· پیوسته با کارِ k1 همان است که خواستم: complete، reject و clear_deleted از k1، و take از m2 (M).
+۲. shell-people-only، 84f834621: بله، بی تغییر. پرسش پیش از هر خواندن است؛ هر درِ تازه هم از آن می‌گذرد، و خواندن بی نامِ کسی هم رد می‌شود (M).
+۳. refusals، b16aa0945: بله، بی تغییر. هیچ جمله‌ای زیاد نمی‌گوید (M): نه نامِ کسی، نه ردیفِ دیگر، نه شماره. redirect.loop فقط نشانیِ خودِ فرستنده را برمی‌گرداند؛ slot.taken همان است که بازدیدکننده
+   امروز هم می‌شنود.
+   نوبتِ بازدیدکننده همان جوابِ قبل را می‌گیرد: hook_error در confirm.rs کد را هنوز در متنِ خطا پیدا می‌کند (M). بعداً (J): به جای متن، خودِ نوعِ خطا را بخواند.
+   با shell-people-only فقط در عددِ architecture.rs تداخل دارد.
+۴. daftar، گامِ ۲: هنوز سری نیست (claude/shell-daftar روی bdf1e4ad4، همان گامِ ۱ است). آزمونِ دستیار که خواستم در 7bcc82b5e آمده. وقتی گام رسید: اول owner_only، بعد withheld_tables در هر پنج راه.
+```
+
 ## 2026-12-31 · A save keeps the fields it doesn't know (7f9f5507a, #1652): yes, after one change for erasing. The same value said twice (cb3f318f3): yes
 About: 3f7c3438d..7f9f5507a and 40498e469..cb3f318f3 (core entity/mod.rs; crm said_no.rs; the dashboard's messages), and every tx.update of the modules; read, not run
 
