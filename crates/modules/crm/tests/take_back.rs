@@ -201,3 +201,48 @@ async fn an_odd_row_stops_no_no_and_takes_nothing_back() {
     feed(&s).await;
     assert_eq!(could_go(&s).await, ["701"]);
 }
+
+/// Half a letter in another client's deal, whose draft waits: the "no" of
+/// everybody else is written and does its work.
+#[tokio::test]
+async fn half_a_letter_in_a_deal_costs_nobody_their_no() {
+    let s = site().await;
+    let said = client(&s, "09120000001", "700").await;
+    let odd = client(&s, "09120000002", "701").await;
+    let half = format!(
+        "UPDATE crm_crm_opportunity SET data = '{{\"title\":\"x\",\"business\":\"\\ud800\"}}'
+         WHERE json_extract(data, '$.business') = '{}'",
+        odd.business
+    );
+    sql(&s, &half).await;
+    says_no(&s, "crm_contact", &said.contact).await;
+    let kept = s.get("crm_business", &said.business).await.unwrap();
+    assert_eq!(kept["data"]["do_not_contact"], true);
+    assert_eq!(could_go(&s).await, ["701"]);
+    feed(&s).await;
+}
+
+/// When the question what is on its way can't be asked at all, the "no" is
+/// written all the same.
+#[tokio::test]
+async fn a_no_is_kept_though_the_question_fails() {
+    let s = site().await;
+    let said = client(&s, "09120000001", "700").await;
+    // Stands for any fault in what is only read.
+    sql(
+        &s,
+        "ALTER TABLE crm_notice_to RENAME COLUMN outbox_id TO away",
+    )
+    .await;
+    says_no(&s, "crm_contact", &said.contact).await;
+    let kept = s.get("crm_business", &said.business).await.unwrap();
+    assert_eq!(kept["data"]["do_not_contact"], true);
+    assert_eq!(could_go(&s).await, ["700"]);
+    sql(
+        &s,
+        "ALTER TABLE crm_notice_to RENAME COLUMN away TO outbox_id",
+    )
+    .await;
+    feed(&s).await;
+    assert!(could_go(&s).await.is_empty(), "the next round takes it");
+}

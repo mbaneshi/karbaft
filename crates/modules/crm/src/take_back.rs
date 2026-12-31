@@ -10,7 +10,7 @@
 
 use crate::direct::stopped;
 use crate::outreach::other;
-use crate::said_no::{UNREADABLE, known};
+use crate::said_no::{UNREADABLE, known, text};
 use karb_core::sdk::{CommandError, Ctx, SqliteConnection, json, outbox, sqlx};
 use std::future::Future;
 use std::pin::Pin;
@@ -80,16 +80,17 @@ async fn closed_of(conn: &mut SqliteConnection, unsent: &[Message]) -> Result<Ou
     }
     let ids: Vec<String> = unsent.iter().map(|m| m.0.clone()).collect();
     let asked = json!(ids).to_string();
-    // CASE: one draft that is no JSON must not stop a "no" from being written.
-    let own: Vec<(String, Option<String>)> = sqlx::query_as(
+    // CASE and bytes: a draft that is no JSON, or half a letter in a deal, is no
+    // error for everybody else's.
+    let own: Vec<(String, Option<Vec<u8>>)> = sqlx::query_as(
         "SELECT q.value, CASE WHEN json_valid(p.data)
-                              THEN CAST(json_extract(p.data, '$.business') AS TEXT) END
+                              THEN CAST(json_extract(p.data, '$.business') AS BLOB) END
          FROM crm_crm_outreach_draft d
          JOIN json_each(?1) q ON q.value = CASE WHEN json_valid(d.data)
                                                 THEN json_extract(d.data, '$.outbox_id') END
          LEFT JOIN crm_crm_opportunity p ON p.id = json_extract(d.data, '$.opportunity')
          UNION ALL
-         SELECT outbox_id, business_id FROM crm_notice_to
+         SELECT outbox_id, CAST(business_id AS BLOB) FROM crm_notice_to
          WHERE outbox_id IN (SELECT value FROM json_each(?1))",
     )
     .bind(asked)
@@ -115,7 +116,7 @@ async fn closed_of(conn: &mut SqliteConnection, unsent: &[Message]) -> Result<Ou
     };
     let mut out = Vec::new();
     for (id, business) in own {
-        if way_closed(&id) || business.is_some_and(|b| closed.businesses.contains(&b)) {
+        if way_closed(&id) || business.is_some_and(|b| closed.businesses.contains(&text(b))) {
             out.push(id);
         }
     }
@@ -135,10 +136,19 @@ async fn closed_of(conn: &mut SqliteConnection, unsent: &[Message]) -> Result<Ou
 /// marked as left out here; a draft is by `crm.outreach.reconcile`.
 pub(crate) async fn take_back(conn: &mut SqliteConnection, ctx: &Ctx) -> Result<u64, CommandError> {
     let ids = closed_unsent(conn).await?;
+    take_these(conn, ctx, &ids).await
+}
+
+/// The same of what [`closed_unsent`] found.
+pub(crate) async fn take_these(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    ids: &[String],
+) -> Result<u64, CommandError> {
     if ids.is_empty() {
         return Ok(0);
     }
-    let taken = outbox::withdraw(conn, ctx, &ids)
+    let taken = outbox::withdraw(conn, ctx, ids)
         .await
         .map_err(CommandError::Other)?;
     sqlx::query(

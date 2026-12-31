@@ -421,6 +421,15 @@ async fn a_no_takes_back_a_reply_that_waits() {
         assert_eq!(out["refused"], Value::Null, "{out}");
     }
     assert_eq!(s.outbox().await.len(), 2);
+    // Half a letter in the other conversation stops nothing.
+    sqlx::query(
+        "UPDATE channels_channels_thread
+         SET data = '{\"channel\":\"bale\",\"address\":\"800\",\"contact_id\":\"\\ud800\"}'
+         WHERE json_extract(data, '$.address') = '800'",
+    )
+    .execute(s.pool())
+    .await
+    .unwrap();
     // The chat stands on no record: the conversation knows whose it is.
     let row = s.get("crm_contact", &one).await.unwrap();
     let mut data = row["data"].clone();

@@ -351,9 +351,10 @@ pub(crate) async fn update<T: Serialize>(
 /// (`karb_module_crm::take_back`).
 pub fn queued<'a>(conn: &'a mut SqliteConnection, ids: &'a [String]) -> Theirs<'a> {
     Box::pin(async move {
-        sqlx::query_as(
+        // As bytes: half a letter in one conversation is no error for the rest.
+        let rows: Vec<(String, Option<Vec<u8>>)> = sqlx::query_as(
             "SELECT q.value, CASE WHEN json_valid(t.data)
-                                  THEN CAST(json_extract(t.data, '$.contact_id') AS TEXT) END
+                                  THEN CAST(json_extract(t.data, '$.contact_id') AS BLOB) END
              FROM channels_channels_message m
              JOIN json_each(?) q ON q.value = CASE WHEN json_valid(m.data)
                                                    THEN json_extract(m.data, '$.outbox_id') END
@@ -362,6 +363,11 @@ pub fn queued<'a>(conn: &'a mut SqliteConnection, ids: &'a [String]) -> Theirs<'
         .bind(json!(ids).to_string())
         .fetch_all(conn)
         .await
-        .map_err(|e| CommandError::Other(e.into()))
+        .map_err(|e| CommandError::Other(e.into()))?;
+        let contact = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+        Ok(rows
+            .into_iter()
+            .map(|(id, of)| (id, of.map(contact)))
+            .collect())
     })
 }
