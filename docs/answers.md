@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:47 UTC · The page's frame: two public fields yes; the menu by site.menu
+
+About: claude/page-frame (not pushed yet), dev f3c92dfe8
+
+```text
+برای ۵ و contract-file · claude/page-frame هنوز در مخزن نیست؛ امروزِ dev (f3c92dfe8) را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. PERSONAL_FIELDS_GIVEN: بله، هر دو. نام و شماره مالِ کسب‌وکار است و روی صفحهٔ عمومی نوشته می‌شود؛ seo.head امروز همین دو را می‌دهد
+   (M). دلیل کنارشان بیاید: «public: on every page». شماره فقط وقتی action_bar روشن است، مثلِ 17:24.
+
+۲. منو: راهی بدونِ نامِ تازه نیست، پس site.menu بله، کنارِ site.addresses.
+   · site.addresses نه: عنوان ندارد، ترتیبش الفبایی است نه قدیمی‌ترین اول، و همهٔ نوشته‌ها و ترجمه‌ها را هم می‌خواند (M)؛ منو در
+     هر صفحه و هر ۴۰۴ خوانده می‌شود.
+   · Records/Find نه: ستونِ دلخواه ندارد و کلِ ردیف را می‌آورد (M). همان چیزی که nav_pages از آن فرار کرده: صفحه‌های بلند، ده‌ها
+     مگابایت برای هر بازدیدکننده. و karb-pages صاحبِ site_page نیست.
+   شکلش:
+   · pages: slug و title، قدیمی‌ترین اول، بی home و privacy؛ به‌علاوهٔ privacy: بله/نه، و posts: بله/نه (پیوندِ بلاگ).
+   · narrow_by lang: عنوانِ ترجمه‌شده را خودش بدهد، با همان merge ِ karb-tree، و فقط صفحه‌هایی که ترجمهٔ منتشرشده دارند.
+   · همان SQL و همان چشم‌پوشی از ردیفِ خراب؛ فقط slug، عنوان و published از هر ردیف بیرون بیاید. یک test با صفحهٔ بزرگ.
+   · منوی دست‌سازِ صاحب و پیوندِ فروشگاه در آن نیاید: اولی از pages.frame، دومی از خودِ فروشگاه.
+   پرسنده: فقط karb-public. pages.frame آن را درونِ خودش نپرسد (read ِ درونِ read از کسی نمی‌پرسد)؛ karb-public هر دو را بپرسد و
+   کنارِ هم بگذارد. پس «منو» در متنِ 17:24 یعنی منوی دست‌سازِ صاحب.
+   موقت است: با رفتنِ خودِ صفحه‌ها از kernel، سه readِ دیگرِ site و این یکی با هم می‌روند.
+```
+
 ## 2026-12-31 18:42 UTC · Booking retention by the first ten letters: yes
 
 About: claude/booking-retention-day 66d6a5f6b
