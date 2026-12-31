@@ -357,6 +357,20 @@ pub async fn store_currency(
     })
 }
 
+/// What `revisions` keeps of a saved group (#603): every field by name, its
+/// value only where the group's `AUDIT_VALUES` names it, as in the event log.
+fn for_history(allow: &[&str], value: &Value) -> Value {
+    let kept = |(k, v): (&String, &Value)| {
+        let v = match allow.contains(&k.as_str()) {
+            true => v.clone(),
+            false => Value::Null,
+        };
+        (k.clone(), v)
+    };
+    let fields = value.as_object();
+    Value::Object(fields.into_iter().flatten().map(kept).collect())
+}
+
 #[derive(Clone)]
 pub struct SettingsStore {
     pool: SqlitePool,
@@ -568,6 +582,7 @@ impl SettingsStore {
         let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
         let now = crate::clock::to_db(ctx.clock.now());
         let new_version = expected_version + 1;
+        let kept = for_history(audit_values, &value).to_string();
 
         let before: Option<String> =
             sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = ?"#)
@@ -619,7 +634,7 @@ impl SettingsStore {
         .bind(ctx.ids.new_id())
         .bind(group)
         .bind(new_version)
-        .bind(&text)
+        .bind(&kept)
         .bind(&ctx.actor.sub)
         .bind(&now)
         .execute(&mut *tx)

@@ -1,7 +1,8 @@
 //! A row's history (ruling 5): the `revisions` table's versions joined with
 //! the event log, masked by the same rules as browse.
 //!
-//! Today only settings write full values into `revisions`; entities keep
+//! Today only settings write into `revisions`, and keep there a value only
+//! for the fields of the group's `AUDIT_VALUES` (#603); entities keep
 //! their history in the event log, whose payload holds exactly the
 //! entity's `AUDIT_VALUES` (the fields browse shows), so the visible cells
 //! are complete and every other field is masked either way. Revision
