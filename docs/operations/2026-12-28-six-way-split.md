@@ -2,6 +2,10 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Batch 2 at 38581dc10 (tree 39999184) gets a new head: begin nothing new on it (05:14 UTC)
+>
+> `the_dashboard_copy_of_the_views_is_current` is red with two threads (found by `G`), green with four, so our machines would not have seen it. What runs may end: a second red would be worth knowing. **Batch 1's four repeats go before everything**, as soon as its last piece (mine, begun 05:07) is green. The queue cannot know this hold: pause the loop between two pieces, and start it for the repeats when 22 are green.
+>
 > ## EVERY MACHINE, ten seconds: is there a lock without an owner? (05:09 UTC)
 >
 > `export` stood 45 minutes before `~/.local/share/karbaft-ops/e2e.lock`, left by a browser run that had been killed; nothing held it. **`steward worker 2`: binary with browser-site and clippy of batch 1 has had no end since 04:52, that is most likely the same.** Every machine that ever broke off a browser run can have it. Look:
