@@ -7,6 +7,9 @@
 Two real servers (release build, each with its own dashboard, own folder, own target), one browser, the same made-up data. The whole text
 of the page was compared, not a list of numbers. The browser stood in Tokyo time, so that nothing could lean on its zone.
 
+The two programs' SHA-256 were not written down and the programs are deleted. That they were two: the old page asked the server 61 times at
+3,000 deals and the new one 12 times, by `GET /v1/reads/...`, which the old program does not have.
+
 ## Findings
 
 1. **After the subscription has ended the page now shows more.** Before: payments, money collected and the conversion between stages said
