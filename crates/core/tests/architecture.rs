@@ -624,7 +624,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 11_037;
+const LINES_IN_A_CIRCLE: usize = 11_097;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

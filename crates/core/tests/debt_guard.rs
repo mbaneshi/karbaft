@@ -39,8 +39,8 @@ const MODULE_RAW_QUERIES: usize = 285;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 11;
-const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
+const ENGINE_QUERIES_IN_STORE: usize = 10;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 69;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
 const VISITS_QUERIES_IN_STORE: usize = 29;

@@ -132,6 +132,66 @@ fn hash_of(prev_hash: &str, f: &Fields<'_>) -> String {
     crate::hash::sha256_hex(format!("{prev_hash}\n{canonical}").as_bytes())
 }
 
+/// The entity of an event written under `cause`, named `event` when one is
+/// given; `None` when nothing was committed under it.
+pub async fn caused(
+    pool: &SqlitePool,
+    cause: &str,
+    event: Option<&str>,
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT entity_id FROM event_log
+         WHERE cause = ?1 AND (?2 IS NULL OR event = ?2) LIMIT 1",
+    )
+    .bind(cause)
+    .bind(event)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Whether an `event` was committed under a cause that starts with `prefix`.
+/// A range, so the index on `cause` is used.
+pub async fn caused_under(pool: &SqlitePool, prefix: &str, event: &str) -> sqlx::Result<bool> {
+    let end = after_prefix(prefix);
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM event_log
+                        WHERE cause >= ?1 AND cause < ?2 AND event = ?3)",
+    )
+    .bind(prefix)
+    .bind(end)
+    .bind(event)
+    .fetch_one(pool)
+    .await
+}
+
+/// The first string after all that start with `prefix`: its last character,
+/// one higher.
+fn after_prefix(prefix: &str) -> String {
+    let mut end = prefix.to_owned();
+    let last = end.pop();
+    end.extend(last.and_then(|c| char::from_u32(u32::from(c) + 1)));
+    end
+}
+
+/// Whether an event of `entity` with the id `id` was logged at `since` or
+/// later. Asked inside the write that would log the next one.
+pub async fn logged_since(
+    conn: &mut SqliteConnection,
+    entity: &str,
+    id: &str,
+    since: &str,
+) -> sqlx::Result<bool> {
+    let found: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM event_log WHERE entity_type = ?1 AND entity_id = ?2 AND at >= ?3 LIMIT 1",
+    )
+    .bind(entity)
+    .bind(id)
+    .bind(since)
+    .fetch_optional(conn)
+    .await?;
+    Ok(found.is_some())
+}
+
 /// Appends one event and returns its `seq`.
 ///
 /// Must run inside a transaction that **already holds SQLite's write lock**
