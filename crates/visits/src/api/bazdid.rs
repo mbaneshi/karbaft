@@ -27,7 +27,7 @@
 
 use crate::{analytics::Analytics, bazdid::Bazdid};
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
-use karb_core::command::{CommandError, FieldErrors};
+use karb_core::sdk::{CommandError, FieldErrors};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::sync::Arc;

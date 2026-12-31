@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 304;
+const MODULE_RAW_QUERIES: usize = 333;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -43,7 +43,7 @@ const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
 /// Places in the modules' source, tests apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 387;
+const MODULE_CONNECTIONS_TAKEN: usize = 391;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -109,7 +109,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 398;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 245;
+const MODULE_SQLITE_TYPES: usize = 260;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.

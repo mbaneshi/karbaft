@@ -1,14 +1,11 @@
-//! Where the server meets the visitor numbers (`crate::analytics`,
-//! `crate::bazdid`): what only the server knows, a request's client address,
+//! Where the server meets the visitor numbers (`karb_visits::analytics`,
+//! `karb_visits::bazdid`): what only the server knows, a request's client address,
 //! its limits and the site's state, is handed to them here, so they name
 //! none of it.
 
 use crate::addresses::counted_as;
-use crate::analytics::Visit;
 use crate::api::auth::Statistics;
-use crate::api::bazdid::Numbers;
 use crate::app::AppState;
-use crate::bazdid::write::{Begun, Write};
 use crate::forms::ClientKey;
 use crate::problem::Problem;
 use axum::{
@@ -20,6 +17,9 @@ use axum::{
 };
 use karb_core::command::CommandError;
 use karb_core::db::{WriteTx, begin_write_in};
+use karb_visits::analytics::Visit;
+use karb_visits::api::bazdid::Numbers;
+use karb_visits::bazdid::write::{Begun, Write};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::convert::Infallible;
 use std::pin::Pin;
@@ -123,4 +123,15 @@ async fn receive(
     state
         .bazdid
         .receive(&client, &headers, &body, now, counted_as, allowed)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_language_is_what_the_server_takes_for_one() {
+        for code in ["fa", "ar", "en", "pt", "de", "EN", "Fa", "", "en "] {
+            let known = crate::language::parse(code).is_some();
+            assert_eq!(karb_visits::analytics::is_language(code), known, "{code:?}");
+        }
+    }
 }

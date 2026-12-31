@@ -12,7 +12,7 @@
 use crate::bazdid::{Bazdid, write::Begins};
 use axum::http::{Method, header, request::Parts};
 use chrono::{DateTime, Utc};
-use karb_core::text::Lang;
+use karb_core::sdk::Lang;
 use serde::Deserialize;
 use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;
@@ -225,7 +225,7 @@ pub fn normalize_path(raw: &str) -> String {
 const MASKED: [&str; 3] = ["orders", "checkout", "cart"];
 
 /// Whether an address (a path, or a route pattern) is under [`MASKED`].
-pub(crate) fn is_private(path: &str) -> bool {
+pub fn is_private(path: &str) -> bool {
     masked(path).is_some()
 }
 
@@ -242,7 +242,7 @@ fn masked(path: &str) -> Option<String> {
 }
 
 /// Whether a path segment is a language's code (`en`).
-pub(crate) fn is_language(code: &str) -> bool {
+pub fn is_language(code: &str) -> bool {
     let code: StrDeserializer<'_, serde::de::value::Error> = code.into_deserializer();
     Lang::deserialize(code).is_ok()
 }
@@ -427,15 +427,6 @@ mod tests {
         a.record(&visit(&format!("/orders/{t}"), None), "example.ir", "d");
         assert_eq!(only(&a).0.1, "/orders");
     }
-
-    #[test]
-    fn a_language_is_what_the_server_takes_for_one() {
-        for code in ["fa", "ar", "en", "pt", "de", "EN", "Fa", "", "en "] {
-            let known = crate::language::parse(code).is_some();
-            assert_eq!(is_language(code), known, "{code:?}");
-        }
-    }
-
     #[test]
     fn the_buffer_is_bounded_and_counts_drops() {
         let a = Analytics::new(2, never);

@@ -82,7 +82,7 @@ async fn a_key_in_a_private_address_is_never_stored() {
         .body(())
         .unwrap();
     let (mut parts, ()) = view.into_parts();
-    let visit = karb_server::analytics::Visit::from_request_parts(&mut parts, &state).await;
+    let visit = karb_visits::analytics::Visit::from_request_parts(&mut parts, &state).await;
     let now = state.clock.now();
     visit.unwrap().count(&state.analytics, &state.bazdid, now);
 

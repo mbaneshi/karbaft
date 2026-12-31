@@ -20,6 +20,7 @@
 //! is ever written, logged or kept in memory beyond the call.
 
 pub mod beacon;
+pub mod geo;
 pub mod ua;
 pub mod write;
 
@@ -295,7 +296,7 @@ impl Bazdid {
             return;
         }
         self.last_view.fetch_max(now.timestamp(), Ordering::Relaxed);
-        let place = v.ip.map(karb_visits::geo::lookup).unwrap_or_default();
+        let place = v.ip.map(geo::lookup).unwrap_or_default();
         let mut g = self.lock();
         self.rotate(&mut g, now);
         let day = g.day.clone();
@@ -912,7 +913,7 @@ mod tests {
     fn times_are_stored_as_the_kernel_stores_them() {
         for ms in [0, 1, 999, 1_796_688_000_000, 1_796_688_000_120] {
             let t = DateTime::from_timestamp_millis(ms).unwrap() + Duration::microseconds(700);
-            assert_eq!(stored(t), karb_core::clock::to_db(t));
+            assert_eq!(stored(t), karb_core::sdk::to_db(t));
         }
     }
 

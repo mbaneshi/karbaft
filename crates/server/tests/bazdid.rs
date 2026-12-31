@@ -9,12 +9,12 @@ use axum::{
 use chrono::{Duration, Utc};
 use http_body_util::BodyExt;
 use karb_core::{auth::create_user, clock::FixedClock, config::Config};
-use karb_server::api::bazdid::{
+use karb_server::app::{AppState, build_app};
+use karb_visits::api::bazdid::{
     ClickKind, ClickRow, Devices, Live, Overview, PageRow, Paths, PlaceRow, Report, SourceKind,
     SourceRow,
 };
-use karb_server::app::{AppState, build_app};
-use karb_server::bazdid::View;
+use karb_visits::bazdid::View;
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -527,7 +527,7 @@ async fn the_read_apis_return_the_contract_shapes() {
     );
 
     let d: Devices = get(&app, &cookie, &format!("/v1/bazdid/devices?{q}")).await;
-    let key = |v: &[karb_server::api::bazdid::Count], k: &str| {
+    let key = |v: &[karb_visits::api::bazdid::Count], k: &str| {
         v.iter().find(|c| c.key == k).map(|c| (c.views, c.visitors))
     };
     assert_eq!(key(&d.classes, "phone"), Some((2, 1)));

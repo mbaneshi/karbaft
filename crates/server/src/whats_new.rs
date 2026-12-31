@@ -5,12 +5,12 @@
 //! Persian only: the notes are written in Persian, so the page does not take
 //! the language layer's prefixes.
 
-use crate::analytics::Visit;
 use crate::app::AppState;
 use crate::public::{base_ctx, counted, server_error};
 use axum::{
     extract::State, http::StatusCode, response::Html, response::IntoResponse, response::Response,
 };
+use karb_visits::analytics::Visit;
 use minijinja::{Value, context, value::Serde};
 use rust_embed::RustEmbed;
 use serde::Serialize;
