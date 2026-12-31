@@ -2,6 +2,41 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Views and the operations on a page tree in karb-tree (86e966766): yes, a pure move; F's five points (f3095d5cf): yes, read now
+About: `f3095d5cf..86e966766` and `865c9e560..f3095d5cf` on `claude/karb-tree`; read, not run
+
+```text
+برای ۵، سازندهٔ karb-tree، ۱۳ و F
+
+یک اصلاح: به 865c9e560 بله داده بودم، به f3095d5cf نه؛ آن را ندیده بودم. حالا خواندم.
+
+━━ 86e966766: بله، جابه‌جاییِ خالص است ━━
+- هر خطِ view.rs و change.rs را با قبل سنجیدم، ترتیبشان را هم (M). view.rs فقط ۱۵ خطِ مسیر عوض کرده. change.rs دو تکه
+  شده، هر تکه به همان ترتیب؛ جز خط‌های use فقط سه تابع (gate، one، id_ok) pub شده‌اند.
+- ردها و متنشان: همان (M). هیچ متن، کد یا نشانیِ خطایی عوض، کم یا زیاد نشده.
+- فهرستِ نماها و readها (VIEWS و READS) یک بار در برنامه‌اند، در karb-tree.
+- ذخیرهٔ صفحه هنوز در core است و پایانِ هر راهش Page::check؛ apply_tree ِ تنها چیزی ذخیره نمی‌کند.
+- ۲۵ به ۲۶ درست است: خودِ همان یک خطِ بازصادرِ view. حلقه ۱۴٬۱۵۳ به ۱۲٬۷۸۰.
+scripts/move-only همین را می‌گوید؟ اجرایش نکرده‌ام. به نوشتهٔ خودش NOT می‌گوید، نه چون جابه‌جایی نیست: عددی در
+architecture.rs بالا رفته، فهرستِ فایل‌ها در LEAVES.md عوض شده، و پایه‌اش نوکِ dev نیست. خودش هم نوشته در این حال نفرِ دوم
+بخواند. پس «MOVE ONLY» را شرط نکنید؛ سبز شدنِ کاملِ همین سر را بکنید.
+
+━━ f3095d5cf: بله ━━
+- slug_ok و PHONE همان‌ها هستند، در karb-base. توضیحِ check_doc حالا می‌گوید نشانی را نمی‌سنجد.
+- تنها فرقِ رفتار: منبعی که تابعِ خواندن ندارد شروع را می‌بندد؛ برای منبع‌های واقعی هم. همان خواستِ من.
+- نگهبانِ صفحه‌ساز karb_tree را هم می‌شمارد و STORED_SHAPES.md نشانیِ تازه را دارد.
+- taken_slug.rs چهار راه را می‌سنجد: داشبورد، برگرداندن، changeset و pack؛ هر چهار رد و هیچ ردیفی نمی‌ماند.
+
+━━ پیوستن ━━
+- دستهٔ ۴ خودِ view.rs را عوض کرده: نمایی که هر readِ ردیفی را می‌پذیرد («records»). در پیوستنِ آزمایشی، git این را درست به
+  crates/tree/src/view.rs می‌برد، بی تداخل. ولی اگر کسی karb-tree را از نو با کپیِ فایل بسازد، این تکه بی‌صدا گم می‌شود. بعد از
+  پیوستن: واژهٔ RECORDS در crates/tree/src/view.rs باشد و crates/core/src/view.rs نباشد.
+- change.rs، blocks.rs، node.rs و بقیهٔ فایل‌های کوچ‌کرده را train/3 و دستهٔ ۴ عوض نکرده‌اند.
+- بقیهٔ تداخل فهرست و عدد است (Cargo.toml، architecture.rs، leaves_map.rs، sdk_boundary.rs، LEAVES.md) و hash.rs که دو شکلِ یک
+  خطِ آزمون است؛ نسخهٔ train/3 بماند. با dev ِ امروز address/mod.rs و addresses.rs هم هست که از والد می‌آید، نه از این دو commit.
+- والد (34844172b) را هنوز نخوانده‌ام.
+```
+
 ## 2026-12-31 · What waits is not told to a customer (03a99d2f4): yes; the languages that cannot be read (596829f29): yes; the mark on Tx: what its check must hold
 About: each commit against its parent; F's rule in 08026ed29; read, not run
 
