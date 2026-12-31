@@ -8,4 +8,4 @@
 	const screen = useScreen();
 </script>
 
-<PageHeader {title} description={screen.off ? undefined : description} actions={screen.off ? undefined : children} />
+<PageHeader {title} description={screen.off || screen.denied ? undefined : description} actions={screen.off || screen.denied ? undefined : children} />

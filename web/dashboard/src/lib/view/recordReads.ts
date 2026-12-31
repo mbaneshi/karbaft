@@ -30,7 +30,7 @@ export const RECORD_READS = ['entities.list', 'entities.row'];
 
 /** A route's refusal in its own words; anything else is the connection. */
 const refusal = (e: unknown) =>
-	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { off: e instanceof Problem && e.code === 'module.disabled' });
+	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { off: e instanceof Problem && e.code === 'module.disabled', status: e instanceof Problem ? e.status : undefined });
 const refused = <T>(p: Promise<T>): Promise<T> =>
 	p.catch((e: unknown) => {
 		throw refusal(e);
