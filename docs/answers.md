@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:36 UTC · The page builder after piece 10: the menu, the consent line, what stays
+
+About: claude/page-draw 80580b6ca
+
+```text
+برای ۵ و contract-file · claude/page-draw 80580b6ca · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. site.menu: بله، همان شکل: عنوان، قدیمی‌ترین اول، دو بله/نه، lang با narrow_by (M). فقط karb-public می‌پرسد: نه ماژولِ دیگری در asks
+   آن را دارد و نه کسی مستقیم صدایش می‌زند (M).
+   یک کم‌داشت: از صفحه‌ها فقط سه چیز بیرون می‌آید، ولی از ترجمه‌ها کلِ data (PAGE_WORDS، M): متنِ کاملِ همهٔ صفحه‌های ترجمه‌شده، در هر
+   بازدید از زبانِ دوم. همان چیزی که برای زبانِ پایه بسته شد. یک سطر:
+      SELECT target_id, json_object('title', json_extract(data, '$.title')) …
+   شکلش همان می‌ماند که merge می‌خواند. ردیفِ خراب از پیش با json_valid کنار برود، و خطایش مثلِ دو پرسشِ دیگر در log بیاید؛ امروز
+   unwrap_or_default بی‌صداست.
+۲. privacy_published: به هیچ قطعه‌ای بند نیست، همین حالا برود. همان تابعِ draw.rs چند سطر پایین‌تر base_ctx_of را صدا می‌زند که
+   جواب را از پیش دارد (site.privacy_page، M). آن خط بالاتر بیاید و خطِ رضایت از همان بخواند؛ یک پرسش در هر صفحه هم کم می‌شود.
+۳. از ۵٬۶۷۴: در kernel هیچ. در server فقط render.rs (۶۲، رندرِ میزبان) و لبهٔ نازکِ میزبان دورِ صفحه‌ها در blog.rs و public.rs: شمردنِ
+   بازدید و نشانی‌های قدیمی؛ حدسم صد و چند خط، با قطعهٔ ۸ شمرده شود (J). بقیه می‌رود، changeset هم (۱٬۴۶۴) با قطعهٔ ۱۲ و ۱۳.
+   جملهٔ فهرست: «هیچ خطی از این ردیف برای همیشه kernel نیست؛ میزبان فقط رندر و لبهٔ مسیرها را نگه می‌دارد.»
+```
+
 ## 2026-12-31 19:27 UTC · Is a demo made for a prospect: SQL of the module's own, by name
 
 About: claude/fleet-room-a 3433880e6, fleet/src/demo.rs
