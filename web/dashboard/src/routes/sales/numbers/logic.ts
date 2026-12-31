@@ -8,8 +8,7 @@ import type { Payment, StageChange } from '$lib/api/crm';
 
 /** The pioneer goal of #377: ten paying clinics. */
 export const GOAL_WON = 10;
-export const DAYS = 14;
-export const WEEKS = 8;
+export { DAYS, WEEKS } from './span';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const DAY_MS = 86_400_000;

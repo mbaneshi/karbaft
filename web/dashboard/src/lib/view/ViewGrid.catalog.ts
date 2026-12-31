@@ -13,7 +13,7 @@ export const entry: CatalogEntry = {
 	surface: 'dashboard',
 	version: '1.0.0',
 	title: 'شبکهٔ نما',
-	summary: "Views in equal columns, as many as fit: `card` columns are at least 9.5rem wide (Bazdid's totals, four across a wide screen), `wide` ones 20rem. Its room is a named step, never a raw value. With a `label` it sits in a section named by a visually hidden heading. With a bind to a public source it repeats its one child per item.",
+	summary: "Views in equal columns, as many as fit: a column is at least as wide as what it is for: `card` 9.5rem (Bazdid's totals, four across a wide screen), `figure` 13rem, `wide` 20rem, `chart` 26rem. `gap` `xl` is twice `m`. These four widths and four gaps are all: a page with a number of its own takes the nearest one. The assistant is offered `card`, `wide` and `s`, `m`, `l` only. Its room is a named step, never a raw value. With a `label` it sits in a section named by a visually hidden heading. With a bind to a public source it repeats its one child per item.",
 	component: ViewTreeFixture,
 	definition: 'view-grid',
 	variants: ['grid'],

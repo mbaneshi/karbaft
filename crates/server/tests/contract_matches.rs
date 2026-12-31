@@ -306,12 +306,13 @@ async fn commands_named(t: &T, name: &str) -> bool {
 /// (`ANY` in the kernel's `view.rs`). It is no read's name, so only the views
 /// written here may say it: a new one is added by hand.
 const ANY: &str = "any";
-const READS_ANY: [&str; 5] = [
+const READS_ANY: [&str; 6] = [
     "bar-chart",
     "donut-chart",
     "line-chart",
     "report-panel",
     "stat-card",
+    "view-map",
 ];
 /// And whichever read of rows, by its name.
 const RECORDS: &str = "records";

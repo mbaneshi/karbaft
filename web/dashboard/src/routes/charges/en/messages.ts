@@ -79,6 +79,7 @@ export const CHARGES = {
 	full: 'All that is owed',
 	part: 'Part of it',
 	howMuch: 'How much',
+	amountRecorded: (amount: string) => `${amount} recorded.`,
 	recorded: (amount: string) => `Payment of ${amount} recorded.`,
 	undo: 'Undo',
 	undone: 'The payment was reversed.',
