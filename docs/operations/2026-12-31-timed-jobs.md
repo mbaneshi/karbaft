@@ -45,7 +45,7 @@ They have loops of their own in `server/src`, so the guard doesn't see them. Tri
 
 How likely: no command writes a row that is no JSON. It takes a damaged file, a hand in the database or an old version. In 7 of the 11 types with a rule such a row can't even be written, because an index reads the data.
 
-**A row that keeps only itself.** A booking without a readable start is never taken, because the rule goes by the start: if it holds a name and a number, they stay for good. That is booking, so mine; a rule "or, without a start, by the day it was made" would do it. The founder has said yes (31 December, 16:17 UTC, in F's window); it is on `claude/booking-retention-day`, alone, because it deletes more than before.
+**A booking whose day nobody can read** was never taken, because its rule goes by the start: a name and a number stayed for good. Now it goes two years after the day it was made. **This deletes more than before**, so it is alone on `claude/booking-retention-day`. The founder's word, 31 December, 16:17 UTC, in F's window: "yes, it goes" (`docs/answers.md`, 40fe0c90b); it goes out only with a release the founder has said yes to. The day is the date the text begins with, whatever hour follows (F, 18:06). A booking with such a day goes by its start alone, however long ago it was made: on 100,000 made-up sound bookings, in six ways of writing a time, the old and the new rule take the same 23,294, in 49 to 55 and 83 ms. Six planted faults are each red. Fifteen kinds without a readable day, each made 731 and 729 days ago, and eight with one are in `server/tests/appointments_retention.rs`.
 
 **The repair (`claude/retention-goes-on`).**
 
