@@ -1184,11 +1184,15 @@ licenses.one licence: id title sector issuer source_url retrieved_at
 
 /// The given fields that are about a person, with who gets each. The month
 /// of a building says who owes, to whoever may read its ledger: the tenant's
-/// name, and whether there is a number to remind, never the number.
-const PERSONAL_FIELDS_GIVEN: [&str; 1] =
-    ["charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at"];
+/// name, and whether there is a number to remind, never the number; and whose
+/// lease ends.
+const PERSONAL_FIELDS_GIVEN: [&str; 2] = [
+    "charges.leases_ending leases: lease unit_label tenant_name until",
+    "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
+];
 
-const PERSONAL: [&str; 12] = [
+const PERSONAL: [&str; 13] = [
+    "tenant",
     "phone",
     "mobile",
     "email",
