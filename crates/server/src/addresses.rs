@@ -3,6 +3,7 @@
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
+use crate::app_mounts::none_match;
 use crate::end_users::Subject;
 use crate::forms::{ClientKey, too_many};
 use crate::problem::Problem;
@@ -16,8 +17,8 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
-use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision};
+use karb_core::address::{Answer, Declared, Refuse, Takes, Who, text_type};
+use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
 use minijinja::{Value, context};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
@@ -227,6 +228,41 @@ async fn caller(
     }
 }
 
+/// A person's data is never kept by anyone on the way.
+fn kept_by_nobody(at: &Declared, mut res: Response) -> Response {
+    if matches!(at.who, Who::Person(_) | Who::Member(_)) {
+        let none = HeaderValue::from_static("no-store");
+        res.headers_mut().insert(header::CACHE_CONTROL, none);
+    }
+    res
+}
+
+/// Bytes that cannot run as part of the site, whatever is in them.
+fn inert(at: &Declared, content_type: &str, body: impl IntoResponse) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, content_type),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; sandbox",
+        ),
+    ];
+    kept_by_nobody(at, (headers, body).into_response())
+}
+
+/// A text of the closed list, as `module`'s address sends it.
+fn text(state: &AppState, module: &str, at: &Declared, kind: &str, body: String) -> Response {
+    match text_type(kind) {
+        // The host's own part, never a module: its texts to everyone go out as
+        // they always did.
+        Some(sent_as) if at.who == Who::Anyone && state.modules.is_built_in(module) => {
+            ([(header::CONTENT_TYPE, sent_as)], body).into_response()
+        }
+        Some(sent_as) => inert(at, sent_as, body),
+        None => server_error(state, at.path, &"is not a type of text the kernel sends"),
+    }
+}
+
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
     let (actor, params) = match caller(&state, module, at.who, &mut parts).await {
@@ -274,19 +310,14 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
-        // A person's data is never kept by anyone on the way.
         Ok(Answer::Data { status, body }) => match StatusCode::from_u16(status) {
             Ok(code) if code.is_success() => {
                 // 204 and 205 carry nothing, so no body and no type for one.
-                let mut res = match code {
+                let res = match code {
                     StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
                     _ => (code, Json(body)).into_response(),
                 };
-                if matches!(at.who, Who::Person(_)) {
-                    let none = HeaderValue::from_static("no-store");
-                    res.headers_mut().insert(header::CACHE_CONTROL, none);
-                }
-                res
+                kept_by_nobody(at, res)
             }
             _ => {
                 let why = anyhow::anyhow!("{what}: an error is a Refuse, not data");
@@ -296,6 +327,50 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
                 }
             }
         },
+        Ok(Answer::File {
+            name,
+            content_type,
+            bytes,
+        }) => {
+            let sent_as = content::normalize_type(&content_type);
+            let mut res = inert(at, content::served_type(&sent_as), bytes);
+            let keep = content::content_disposition(false, &name);
+            match HeaderValue::from_str(&keep) {
+                Ok(keep) => res.headers_mut().insert(header::CONTENT_DISPOSITION, keep),
+                Err(e) => return server_error(&state, what, &e),
+            };
+            res
+        }
+        Ok(Answer::Text { keep: Some(_), .. })
+            if matches!(at.who, Who::Person(_) | Who::Member(_)) =>
+        {
+            server_error(&state, what, &"a person's text is kept by nobody")
+        }
+        Ok(Answer::Text {
+            content_type,
+            body,
+            keep: Some(seconds),
+        }) if text_type(content_type).is_some() => {
+            let tag = crate::public::static_etag(body.as_bytes());
+            let held = parts.headers.get(header::IF_NONE_MATCH);
+            let held = held.and_then(|v| v.to_str().ok());
+            let mut res = match held.is_some_and(|v| none_match(v, &tag)) {
+                true => StatusCode::NOT_MODIFIED.into_response(),
+                false => text(&state, module, at, content_type, body),
+            };
+            let kept = [
+                (header::CACHE_CONTROL, format!("public, max-age={seconds}")),
+                (header::ETAG, tag),
+            ];
+            for (name, value) in kept {
+                let value = HeaderValue::from_str(&value).expect("digits and hex");
+                res.headers_mut().insert(name, value);
+            }
+            res
+        }
+        Ok(Answer::Text {
+            content_type, body, ..
+        }) => text(&state, module, at, content_type, body),
         Err(Refuse::Full(wait)) => {
             let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let secs = secs.max(1);
@@ -305,6 +380,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             let after = [(header::RETRY_AFTER, HeaderValue::from(secs))];
             (after, Problem::rate_limited()).into_response()
         }
+        // A text that is not there is no page of the site either.
+        Err(Refuse::NotFound) if what.ends_with(".xml") => StatusCode::NOT_FOUND.into_response(),
         Err(Refuse::NotFound) if is_api(what) => nothing_here(),
         Err(Refuse::NotFound) => not_found(&state).await,
         Err(Refuse::Command(e)) if is_api(what) || at.takes != Takes::Nothing => {

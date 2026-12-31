@@ -1,0 +1,520 @@
+=== GET /robots.txt
+200
+content-length: 112
+content-type: text/plain; charset=utf-8
+
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /v1/
+Disallow: /f/
+
+Sitemap: https://shop.example/sitemap.xml
+
+[end]
+
+=== HEAD /robots.txt
+200
+content-length: 112
+content-type: text/plain; charset=utf-8
+
+
+[end]
+
+=== POST /robots.txt
+405
+allow: GET,HEAD
+content-length: 0
+
+
+[end]
+
+=== GET /sitemap.xml
+200
+content-length: 1090
+content-type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://shop.example/</loc><lastmod>2026-12-02</lastmod></url>
+<url><loc>https://shop.example/about</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://shop.example/hidden</loc><lastmod>2026-12-04</lastmod></url>
+<url><loc>https://shop.example/blog</loc><lastmod>2026-12-07</lastmod></url>
+<url><loc>https://shop.example/blog/second</loc><lastmod>2026-12-07</lastmod></url>
+<url><loc>https://shop.example/blog/first</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://shop.example/blog/future</loc><lastmod>2026-12-01</lastmod></url>
+<url><loc>https://shop.example/blog/quiet</loc><lastmod>2026-12-01</lastmod></url>
+<url><loc>https://shop.example/blog/undated</loc><lastmod>2026-12-01</lastmod></url>
+<url><loc>https://shop.example/products</loc><lastmod>2026-12-08</lastmod></url>
+<url><loc>https://shop.example/products/lamp</loc><lastmod>2026-12-08</lastmod></url>
+<url><loc>https://shop.example/products/quiet</loc><lastmod>2026-12-01</lastmod></url>
+</urlset>
+
+[end]
+
+=== HEAD /sitemap.xml
+200
+content-length: 1090
+content-type: application/xml; charset=utf-8
+
+
+[end]
+
+=== POST /sitemap.xml
+405
+allow: GET,HEAD
+content-length: 0
+
+
+[end]
+
+=== GET /rss.xml
+200
+cache-control: public, max-age=300
+content-length: 1087
+content-type: application/rss+xml; charset=utf-8
+etag: "80219b521b765798d660968c"
+
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>فروشگاه &amp; &lt;دوستان&gt;</title>
+<link>https://shop.example/blog</link>
+<description>فروشگاه &amp; &lt;دوستان&gt;</description>
+<item><title>اول &amp; &lt;دوم&gt;</title><link>https://shop.example/blog/first</link><guid isPermaLink="true">https://shop.example/blog/first</guid><pubDate>Sat, 5 Dec 2026 08:00:00 +0000</pubDate><description>خلاصه &amp; &lt;کوتاه&gt;</description></item>
+<item><title>روزِ تنها</title><link>https://shop.example/blog/second</link><guid isPermaLink="true">https://shop.example/blog/second</guid><pubDate>Fri, 4 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌فهرست</title><link>https://shop.example/blog/quiet</link><guid isPermaLink="true">https://shop.example/blog/quiet</guid><pubDate>Thu, 3 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌تاریخ</title><link>https://shop.example/blog/undated</link><guid isPermaLink="true">https://shop.example/blog/undated</guid></item>
+</channel></rss>
+
+[end]
+
+=== HEAD /rss.xml
+200
+cache-control: public, max-age=300
+content-length: 1087
+content-type: application/rss+xml; charset=utf-8
+etag: "80219b521b765798d660968c"
+
+
+[end]
+
+=== POST /rss.xml
+405
+allow: GET,HEAD
+content-length: 0
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: "80219b521b765798d660968c"
+304
+cache-control: public, max-age=300
+content-length: 0
+etag: "80219b521b765798d660968c"
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: W/"80219b521b765798d660968c"
+304
+cache-control: public, max-age=300
+content-length: 0
+etag: "80219b521b765798d660968c"
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: *
+304
+cache-control: public, max-age=300
+content-length: 0
+etag: "80219b521b765798d660968c"
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: "another"
+200
+cache-control: public, max-age=300
+content-length: 1087
+content-type: application/rss+xml; charset=utf-8
+etag: "80219b521b765798d660968c"
+
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>فروشگاه &amp; &lt;دوستان&gt;</title>
+<link>https://shop.example/blog</link>
+<description>فروشگاه &amp; &lt;دوستان&gt;</description>
+<item><title>اول &amp; &lt;دوم&gt;</title><link>https://shop.example/blog/first</link><guid isPermaLink="true">https://shop.example/blog/first</guid><pubDate>Sat, 5 Dec 2026 08:00:00 +0000</pubDate><description>خلاصه &amp; &lt;کوتاه&gt;</description></item>
+<item><title>روزِ تنها</title><link>https://shop.example/blog/second</link><guid isPermaLink="true">https://shop.example/blog/second</guid><pubDate>Fri, 4 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌فهرست</title><link>https://shop.example/blog/quiet</link><guid isPermaLink="true">https://shop.example/blog/quiet</guid><pubDate>Thu, 3 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌تاریخ</title><link>https://shop.example/blog/undated</link><guid isPermaLink="true">https://shop.example/blog/undated</guid></item>
+</channel></rss>
+
+[end]
+
+=== GET /rss.xml If-None-Match: 
+200
+cache-control: public, max-age=300
+content-length: 1087
+content-type: application/rss+xml; charset=utf-8
+etag: "80219b521b765798d660968c"
+
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>فروشگاه &amp; &lt;دوستان&gt;</title>
+<link>https://shop.example/blog</link>
+<description>فروشگاه &amp; &lt;دوستان&gt;</description>
+<item><title>اول &amp; &lt;دوم&gt;</title><link>https://shop.example/blog/first</link><guid isPermaLink="true">https://shop.example/blog/first</guid><pubDate>Sat, 5 Dec 2026 08:00:00 +0000</pubDate><description>خلاصه &amp; &lt;کوتاه&gt;</description></item>
+<item><title>روزِ تنها</title><link>https://shop.example/blog/second</link><guid isPermaLink="true">https://shop.example/blog/second</guid><pubDate>Fri, 4 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌فهرست</title><link>https://shop.example/blog/quiet</link><guid isPermaLink="true">https://shop.example/blog/quiet</guid><pubDate>Thu, 3 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌تاریخ</title><link>https://shop.example/blog/undated</link><guid isPermaLink="true">https://shop.example/blog/undated</guid></item>
+</channel></rss>
+
+[end]
+
+=== GET /
+200
+content-length: 33043
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>خانه · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] d6c1e1324d458c2f1050efb2f0d040965149573dacaf29c8f3c69938774be3b2
+
+=== GET /about
+200
+content-length: 33055
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>ما &amp; &lt;شما&gt; &quot;ها&quot; · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 3b7b5e872c3bb6a954c6ecd9847781f7c010bd170cbaf8b989a5267e7cabf9f2
+
+=== GET /about?from=x
+200
+content-length: 33055
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>ما &amp; &lt;شما&gt; &quot;ها&quot; · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 3b7b5e872c3bb6a954c6ecd9847781f7c010bd170cbaf8b989a5267e7cabf9f2
+
+=== GET /hidden
+200
+content-length: 33017
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>پنهان · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 8414343a1a1bf8fabf7a620169c23032c08222135dc7684e184a353fbaa4095f
+
+=== GET /draft
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /missing
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /blog
+200
+content-length: 33810
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>وبلاگ · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] e531d0cbe8f4969849fe586a00488b30cc0e18144a8dadf8f8ce034c4659d5f7
+
+=== GET /blog/first
+200
+content-length: 33173
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>اول &amp; &lt;دوم&gt; · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 297fe45e9745e79e11fddf34ea6eb20aba9b2374f2c3aefb2b8a715d4e0dfc7c
+
+=== GET /blog/second
+200
+content-length: 33160
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>روزِ تنها · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 2ec52201a8689fd2c5c4611465cc797e620bebd0bfa4a91049269983793682ca
+
+=== GET /blog/quiet
+200
+content-length: 33153
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>بی‌فهرست · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 4a416d35a2b6e5438fc74434c028d506b18652b6b5ce9cd4681a0cd35ab73de9
+
+=== GET /blog/future
+200
+content-length: 33137
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>آینده · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] d2aa3beea99a09f55bca6ba00730b285d11378c0ca15ddadfb59773189b50e80
+
+=== GET /blog/english
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /blog/none
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /products
+200
+content-length: 41510
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>محصولات · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 27d1e9d04d87691018f48cae1f3347a805cc58db5ad3146fcb07d950113e4a0a
+
+=== GET /products/lamp
+200
+content-length: 41137
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>چراغ &amp; &lt;لامپ&gt; · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 2cde6aadc31aee1733fd44d76087882900d81a779d87bbf6da091957e56a2dd6
+
+=== GET /products/quiet
+200
+content-length: 41091
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>بی‌فهرست · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 302ab5f2c4e1f12601b1727061894bf42faecbab7fb8054315cfe789d17ce473
+
+=== HEAD /about
+200
+content-length: 33055
+content-type: text/html; charset=utf-8
+
+
+[seal] 
+[whole] e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
