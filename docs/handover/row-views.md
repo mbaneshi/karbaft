@@ -21,3 +21,22 @@
 - Dashboard: `screens.test.ts`, `ViewTree.test.ts`, the screenshot tests in `web/dashboard/e2e/` (they draw from that fixture, not from a running server).
 
 **Missing:** (1) a frozen copy of the assistant's offers (`view::offers()`): they are not in the served list; write it before the move. (2) `server/tests/views.rs` needs the features `leads` and `shop`, so it does not compare the list on a `leads`-only build. (3) The screenshots were not matched against all 68 routes (unsure how many have none); that matters only if a file under `web/` changes.
+
+## The move, as it can be run again
+
+`docs/handover/row-views-move.py` does the whole move in a clean tree and stages it (about ten seconds once built). `--check` runs only its guards. Name: `crates/views`, package `karb-views`; the server keeps the name `karb_server::views`. Of the kernel the crate uses `karb_core::view` only. The one function that asks the module registry (`install_module_reads`, with `MODULE_READ`), where the head has it, goes to `server/src/module_reads.rs`, word for word.
+
+**What it edits:** `git mv` of `views.rs` to `crates/views/src/lib.rs`, the view files and `views_assistant.json` beside it; in `lib.rs` two paths in error texts; a new `crates/views/Cargo.toml`; the workspace members and `server/Cargo.toml`; `pub mod views` in `server/src/lib.rs`; `views_dir()` in `server/tests/views.rs`; a path in a comment of `answers.rs`; CODEOWNERS; `CRATES` in `leaves_map.rs`; LEAVES.md (numbers from the counter); the `views.rs` line of `boundary_ratchet.json`; `SERVER_TO_MODULE_LINES` in `debt_guard.rs`.
+
+**To run it on a later head:** new branch from that head, cherry-pick the step-0 and script commits, then:
+
+1. `cargo test -p karb-server --test views_frozen --test views --test answers --test screens` (green before). If only the assistant's offers changed on that head: `UPDATE_OFFERS=1 cargo test -p karb-server --test views_frozen`, commit that alone.
+2. `python3 docs/handover/row-views-move.py`
+3. The same tests again; `cargo test -p karb-server --no-default-features --features leads --test views_frozen`; `scripts/boundary-check`; `cargo test -p karb-modules --test system_map`. Commit.
+
+**New view files from a later dashboard batch**
+
+- *The batch is in the head before the move* (the usual way): the script stops with `new view file, not in this script`. Add the name to `VIEWS` at its top and run it again. A new `use`, `include_str!` of another file, or a reach to `crate::` in `views.rs` also stops it: decide where that goes, then teach the script.
+- *The batch was written against the old paths and comes after the move:* merge it; git carries edits of `views.rs` over to `crates/views/src/lib.rs`. A new JSON file left under `crates/server/src/views/`: `git mv` it to `crates/views/src/views/`. In `lib.rs` its line is `("NAME", include_str!("views/NAME.json")),` in `DEFINITIONS`, and the array's length goes up by one. `server/tests/views.rs` counts the views. Then `UPDATE_LEAVES=1 scripts/boundary-check`; the lines of the row "Dashboard views" rise, so the commit says `Raises: leaves:dashboard-views:lines OLD -> NEW: why`.
+
+**LEAVES.md:** the crate has a row of its own with limits, not a "Stays" row as `karb-theme` has: it still asks the kernel through names no module may use (my judgement).
