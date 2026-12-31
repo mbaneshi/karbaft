@@ -73,6 +73,10 @@ while true; do
 		echo "No machine runs a red part again on the same files: push a repair. If it is red by chance, its cause has to be shown, then ask for the part by hand."
 		exit 1
 	fi
+	gate=$(git diff --name-only "$dev...$head" | EVENT=pull_request MAC_GATE=true bash "$here/ci-gate.sh") || gate=gate=true
+	if [[ $branch == train/* ]] && [ "$gate" = gate=false ]; then
+		echo "it changes the check itself: the merge takes only a full run on GitHub of this head, no part here counts for it"
+	fi
 	first=$(git for-each-ref --sort=committerdate --count=1 --format='%(refname)' refs/remotes/status/claim/)
 	[ -z "$first" ] || first=$(git cat-file blob "$first:results/claim" | sed -n 's/^commit=//p')
 	if [ -z "$left" ] && [ -z "$moved" ] && [ -n "$first" ] && ! git merge-base --is-ancestor "$dev" "$first" 2>/dev/null; then

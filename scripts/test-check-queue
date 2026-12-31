@@ -17,7 +17,7 @@ parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 # shellcheck disable=SC2086 # one word a part
 printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
 printf '#!/bin/sh\n[ -z "${ONLY:-}" ] || [ "$1" = "$ONLY" ] || exit 0; [ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE-success} deploy"; echo "${BGATE:-success} boundary"\n' >"$t/s/ci-jobs"
-cp "$here/ci-verdict" "$t/s/"
+cp "$here/ci-verdict" "$here/ci-gate.sh" "$t/s/"
 export QUEUE_SECONDS=0.1
 # The run of a piece: publishes green results, red for $RED, none with $DIES.
 cat >"$t/s/check-share" <<'X'
@@ -337,5 +337,19 @@ is "and queue-status says it" "$(status train/v21 --wait | grep -c "no machine c
 git checkout -q --detach "$taken" && echo note >n && git add n && git commit -qm note && git push -q origin HEAD:refs/heads/train/v22
 GATE=success q shop >/dev/null
 is "what stands on it goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "$(git rev-parse HEAD | cut -c1-9)"
+git push -q origin ":refs/heads/train/v21" ":refs/heads/train/v22"
+
+# A version our parts cannot merge is not in the line, and holds up no other.
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD
+mkdir -p scripts && echo x >scripts/check-note && git add scripts && git commit -qm "the check itself" && git push -q origin HEAD:refs/heads/train/v30
+self=$(git rev-parse HEAD)
+git checkout -q --detach origin/dev && mkdir -p docs && echo x >docs/x.md && git add docs && git commit -qm "docs only" && git push -q origin HEAD:refs/heads/train/v31
+git checkout -q --detach origin/dev && for i in 1 2 3; do echo "$i" >plain && git add plain && git commit -qm "plain $i"; done && git push -q origin HEAD:refs/heads/train/v32
+plain=$(git rev-parse HEAD)
+said=$(GATE=success q shop)
+is "a version that changes the check itself, and one of documents only, are left out with the reason" "$(grep -c "v30 ${self:0:9} changes the check itself: only a full run on GitHub counts\|train/v31 .* documents only" <<<"$said")" 2
+is "and one that does not stand on them goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${plain:0:9}"
+is "queue-status says it to whoever pushed it" "$(status train/v30 | grep -c "only a full run on GitHub of this head")" 1
+is "the reason is said once" "$(GATE=success q shop | grep -c "changes the check itself")" 0
 is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
 exit "$failed"
