@@ -209,7 +209,9 @@ fn every_screen_document_passes_check_view() {
             "daftar-table",
             "operator-home",
             "shop-categories",
+            "shop-category",
             "shop-delivery",
+            "shop-delivery-method",
             "shop-request",
             "shop-requests",
         ],
@@ -436,6 +438,7 @@ fn nodes<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
 async fn the_fields_a_document_names_are_fields_of_its_record_type() {
     let types = record_types().await;
     let mut checked = 0;
+    let mut badges = vec![];
     for (stem, lang, doc) in documents() {
         let file = name(&stem, &lang);
         let mut all = vec![];
@@ -457,11 +460,15 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
                 });
             }
             if let Some(badge) = node["props"]["badge"].as_str() {
-                let field = badge
-                    .strip_prefix("{{item.")
-                    .and_then(|b| b.strip_suffix("}}"));
-                named
-                    .push(field.unwrap_or_else(|| panic!("{file}: a badge is {{{{item.field}}}}")));
+                named.push(badge);
+                let record = node["bind"]["where"]["type"].as_str().unwrap();
+                badges.push(format!("{record}.{badge}"));
+                let field = &types[record].0["properties"][badge];
+                assert!(
+                    field["type"] == "boolean"
+                        && field["x-labels"].as_array().is_some_and(|w| w.len() == 2),
+                    "{file}: a badge is a yes/no with two words of its own, not {badge}"
+                );
             }
             let titled = node["type"] == "view-head" && !from.is_empty();
             if named.is_empty() && !titled {
@@ -487,7 +494,9 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
             }
         }
     }
-    assert_eq!(checked, 14);
+    assert_eq!(checked, 17);
+    // Which fields carry a badge is a short, known list: a colour is decided per field.
+    assert_eq!(badges, ["shop_category.published"]);
 }
 
 /// A table's search field is the read's own `q`: only on a read that has one,
