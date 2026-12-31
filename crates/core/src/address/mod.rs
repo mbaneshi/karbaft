@@ -136,6 +136,13 @@ impl Declared {
         }
     }
 
+    /// Whether no page of the owner may be called `word`: this one stands at or
+    /// under it. A step of something begun takes none; nobody is led there.
+    pub(crate) fn takes(&self, word: &str) -> bool {
+        let page = self.page.filter(|_| !self.begun);
+        page.is_some_and(|p| p.path.split('/').nth(1) == Some(word))
+    }
+
     /// The limits its module declared.
     pub(crate) fn limited_by(mut self, limits: Arc<Limits>) -> Declared {
         self.limits = limits;
