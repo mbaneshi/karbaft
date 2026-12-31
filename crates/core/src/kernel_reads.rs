@@ -109,7 +109,7 @@ impl OwnReads for KernelReads {
     }
 
     fn rights(&self) -> &'static [&'static str] {
-        &["wallet:read", "end_user:read"]
+        &["wallet:read", "end_user:read", "entitlement:purchase"]
     }
 
     fn screens(&self) -> Vec<NamedRead> {
