@@ -249,9 +249,11 @@ fn every_screen_document_passes_check_view() {
             "daftar",
             "daftar-query",
             "daftar-table",
+            "end-users",
             "guide",
-            "modules-list",
+            "languages",
             "mcp-keys",
+            "modules-list",
             "operator-home",
             "outbox",
             "sales-numbers",
@@ -264,6 +266,7 @@ fn every_screen_document_passes_check_view() {
             "shop-request",
             "shop-requests",
             "translations",
+            "usage",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );

@@ -194,6 +194,22 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		waiting: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		shut: 'the page head’s: the piece says when it was refused'
 	},
+	'language-switches': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		save: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'usage-figures': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		invocations: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		money: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ledger: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'end-users-list': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		erasure: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
 	'modules-list': {
 		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',

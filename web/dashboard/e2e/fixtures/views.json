@@ -1262,6 +1262,42 @@
       "version": 1
     },
     {
+      "description": "The site's members: search, masked phones, erase on request. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "end-users-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "اعضای سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "end-users-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "اعضای سایت"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "Creates or edits one entity through its own commands; the server's field errors appear under each field.",
       "fixtures": [
         {
@@ -1904,6 +1940,42 @@
           "hint": "",
           "id": "list",
           "label": "فهرست"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The site's languages as switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "language-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "زبان‌های سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "language-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "زبان‌های سایت"
         }
       ],
       "version": 1
@@ -3598,6 +3670,42 @@
           "hint": "",
           "id": "editor",
           "label": "ترجمه‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The wallet's figures, spend, prices and ledger. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "usage-figures"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "مصرف و دفتر کیف پول",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "usage-figures",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "مصرف و دفتر کیف پول"
         }
       ],
       "version": 1

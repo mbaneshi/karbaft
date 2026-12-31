@@ -15,7 +15,7 @@
 
 {#if tree}
 	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
-		{#if draws(SCREENS.languages)}<ViewTree root={fill(SCREENS.languages)} reads={apiReads()} />{:else}{@render hand()}{/if}
+		{#if draws(SCREENS['languages'])}<ViewTree root={fill(SCREENS['languages'])} reads={apiReads()} />{:else}{@render hand()}{/if}
 	{:catch}{@render hand()}
 	{/await}
 {:else}{@render hand()}{/if}
