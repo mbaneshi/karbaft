@@ -57,6 +57,17 @@ commit=$(git rev-parse 'FETCH_HEAD^{commit}')
 [ "$(git rev-parse "$commit^{tree}")" = "$want" ] || stop "$ref is tree $(git rev-parse "$commit^{tree}"), not $want"
 if ! git merge-base --is-ancestor origin/dev "$commit" && [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --unshallow origin; fi
 git merge-base --is-ancestor origin/dev "$commit" || stop "$ref does not contain the tip of dev"
+# check-verdict adds up no results of two commits: one result of another commit spoils a
+# tree for good, a repeated part by hand too. Only what is published can.
+if [ -n "${MAC_CHECK_PUBLISH:-}" ]; then
+	git fetch -q --prune origin "+refs/heads/check-results/$want/*:refs/remotes/share/*"
+	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/share/ | grep -v '^refs/remotes/share/claim/' || true); do
+		for f in $(git ls-tree -r --name-only "$ref" | grep '\.result$' || true); do
+			other=$(git cat-file blob "$ref:$f" | sed -n 's/^commit=//p')
+			[ -z "$other" ] || [ "$other" = "$commit" ] || stop "this tree has results of ${other:0:9} already; one of ${commit:0:9} would spoil them: change a file and push again"
+		done
+	done
+fi
 if [ -d "$w/tree" ]; then git -C "$w/tree" checkout -q --detach "$commit"; else git worktree add -q --detach "$w/tree" "$commit"; fi
 # check-verdict counts no result of another Node.
 node=$(sed -n "s/^ *node-version: *['\"]*\([0-9]*\).*/\1/p" "$w/tree/.github/workflows/ci.yml" | sort -u)
