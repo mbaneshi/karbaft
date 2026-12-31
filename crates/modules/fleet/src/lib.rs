@@ -18,6 +18,7 @@
 
 mod addresses;
 mod demo;
+mod front;
 mod request;
 mod room;
 mod store;
@@ -27,6 +28,7 @@ pub use demo::{
     CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
     listed_demos, made_for_a_prospect, own_host, provision_zone,
 };
+pub use front::{MAX_LINKS, Sample, Verdict, inspect};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
