@@ -8,6 +8,21 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## What the six machines did from 05:00 to 09:26 Tehran (counted from the start and end marks of every run)
+>
+> | Six machines, 266 minutes each = 1,596 | Minutes | Share |
+> |---|---|---|
+> | heads that were merged (a2, c, b2, batch 1, batch 2) | 381 | 24 % |
+> | heads that were replaced or dropped | 352 | 22 % |
+> | makers' branches | 155 | 10 % |
+> | **nothing** | **708** | **44 %** |
+>
+> **(1) Without a train's piece: 863 machine minutes, 144 of 266 for each machine.** The large gaps are the same for all six: 06:30 to 06:50, 07:01 to 07:14, 07:28 to 07:50, 08:29 to 08:36, **08:53 to 09:11**: each time no head was there. Not the queue's doing: `export` before the browser lock 45 minutes, my measuring and trial about 20.
+>
+> **(2) A second set of six: not now.** A whole head with its repeats takes 57 to 85 machine minutes (mean 76). Six machines carry 4.7 of them an hour on paper, 3 to 3.5 with some loss *(reckoned)*. We gave them about 2.2 an hour, the dropped ones counted. **It would help from about 3.5 heads an hour, kept up for hours.** For one head alone it would bring the 21 minutes to about 14 *(reckoned: one round of pieces instead of two)*; it costs money, so it is the founder's question, and the 44 % come first.
+>
+> **Three heads stacked** fill exactly those gaps: the next head begins when the last piece of the one below is TAKEN, about 8 minutes after its start, not when it is green. Reckoned: a head whole every 12 to 14 minutes instead of every 21 and a gap. Two things it asks for: (a) **nothing of the stack is merged before all of it is whole**; a merge in between makes the unfinished one above start anew. (b) A red below throws away what ran above. With 22 % spent on dropped heads tonight that is the real price; what lowers it is the small check before the push (the generated files, `role_reads`, the Portuguese names: each cost a head tonight).
+>
 > ## Batch 2 (#1562): 22 of 22 GREEN after 13.6 minutes (05:55 UTC); its three repeats run. `13`: train/who-1 is missing, the machines stand from now
 >
 > train/3 (517e2ecf4) is on origin without a pull request, so no machine takes it, and it does not contain the sign-in step. That is right so: **first train/who-1 = 7295cd062 with a ready pull request;** as soon as it is there it goes before train/3 by itself. Batch 3 then takes it in before its own run.
