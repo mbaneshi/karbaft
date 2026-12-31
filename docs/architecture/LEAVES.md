@@ -50,7 +50,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Notices and inbox | a shared program | 678 | 11 | 20 |
 | Wallet's shop front | a shared program | 257 | 22 | 5 |
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
-| Dashboard shell | a shared program | 1,768 | 44 | 5 |
+| Dashboard shell | a shared program | 1,770 | 44 | 5 |
 | Stays: server | the program that starts, listens and hands out | 9,270 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 25,483 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,128 | – | – |

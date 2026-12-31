@@ -251,6 +251,45 @@ fn every_screen_document_passes_check_view() {
     }
 }
 
+/// A module's read with a list is a page's, never the assistant's: whatever
+/// view of rows is there, today's or a later one's, it may not bind one.
+#[test]
+fn the_assistant_binds_no_module_s_list() {
+    setup();
+    let views = view::views_json();
+    let of_rows: Vec<&Value> = views
+        .iter()
+        .filter(|v| v["reads"]["source"] == "records")
+        .collect();
+    let reads = view::reads_json();
+    let listed: Vec<&Value> = reads.iter().filter(|r| r["shape"] == "listed").collect();
+    assert!(of_rows.iter().any(|v| v["type"] == "data-table"));
+    assert!(!listed.is_empty() || !cfg!(feature = "appointments"));
+    for v in &of_rows {
+        for r in &listed {
+            let at = format!("{} on {}", v["type"], r["name"]);
+            let root = json!({"id": "", "type": "view", "props": {}, "children": [
+                {"id": "a", "type": v["type"], "props": {}, "bind": {"from": r["name"]}}]});
+            let codes = |by: Writer| -> Vec<String> {
+                let errors = check_view(&node_of(&root), by).into_iter();
+                errors.map(|(_, code)| code).collect()
+            };
+            let taken = codes(Writer::Person);
+            assert!(
+                !taken.contains(&"bind.source".to_owned()),
+                "{at}: {taken:?}"
+            );
+            let refused = codes(Writer::Assistant);
+            // Not offered at all, or offered with a read of its own.
+            let known = ["view.not_offered", "bind.source"];
+            assert!(
+                refused.iter().any(|c| known.contains(&c.as_str())),
+                "{at}: {refused:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_screen_document_is_written_as_the_kernel_reads_it() {
     setup();
