@@ -1,0 +1,16 @@
+part=tests-e-o
+tree=8751b6ee6cd76890b382b97a1844c6dff5c699b6
+commit=4999b8819c807c5d579008559645cf179eb865c1
+dev=97fed9c5434a60067e91d673b4a70e27202f4977
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=502
+build_seconds=148
+test_seconds=354
+log=4e5b54ca4927f66d2556a5ea4c823741132f68f8
+passed=1534
+failed=0
+ignored=1
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
