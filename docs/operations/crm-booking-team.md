@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 09:26 UTC. For 5: k1's studio by use is in the steward's hands and running now,** dev c0b45714b against fb7270dce, two whole programs built by `scripts/by-use`: previews with and without their tag, exports over the quota and over the site's cap, the module switched off, four users' rights, the starter for two trades. m2 stays on `schedule::forget` and an old site's database. Booking's hook goes with batch 5, by your word; it still needs F2 on `hook-add-rows`, G, and m1's second session (many at once, begun).
+
 **31 December, 09:20 UTC. Booking's record hook has moved WHOLE: `claude/appt-hook-1` e76ff61ac (m2), one commit** on the fourth piece joined with `claude/hook-add-rows` 13d826120. Created, updated, deleted, and the hourly pass through `tx.hook`. Direct writes 188 -> 183 lines (booking 6 -> 1), raw queries 258 -> 252, no stored shape changed. By use 8 scenarios, 152,463 lines, 0 differ; three planted faults, all seen; F's tests for delete, erase and purge are in; booking 201 and server 187 tests passed. Not run: the 22 parts.
 
 | ms | Before | After |
