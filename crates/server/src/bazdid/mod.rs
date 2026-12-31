@@ -22,7 +22,9 @@
 pub mod beacon;
 pub mod geo;
 pub mod ua;
+pub mod write;
 
+use self::write::Begins;
 use crate::api::bazdid::{CLICK_LABEL_MAX, ClickKind, FLOW_DEPTH, LIVE_WINDOW_SECS, SourceKind};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use hmac::{Hmac, KeyInit, Mac};
@@ -146,6 +148,7 @@ struct Inner {
 /// The in-memory half of Bazdid: salt, open sessions, live map and the
 /// aggregate buffer, flushed to the database every 60 s.
 pub struct Bazdid {
+    begins: Begins,
     site: String,
     tz: chrono_tz::Tz,
     hasher: RandomState,
@@ -195,8 +198,9 @@ pub fn label(s: &str, max: usize) -> String {
 impl Bazdid {
     /// `site` is the site's own host (part of the key, so two sites on one
     /// server never share keys); `tz` decides when a day ends.
-    pub fn new(site: &str, tz: chrono_tz::Tz) -> Bazdid {
+    pub fn new(site: &str, tz: chrono_tz::Tz, begins: Begins) -> Bazdid {
         Bazdid {
+            begins,
             site: site.to_ascii_lowercase(),
             tz,
             hasher: RandomState::new(),
@@ -573,7 +577,7 @@ impl Bazdid {
         for s in &closing {
             close_into(&mut closed_aggs, s);
         }
-        match write(pool, &aggs, &closed_aggs, &open, &closing).await {
+        match write(self.begins, pool, &aggs, &closed_aggs, &open, &closing).await {
             Ok(()) => {
                 self.orphans_closed.store(true, Ordering::SeqCst);
                 Ok(())
@@ -679,13 +683,14 @@ fn kind_str<T: serde::Serialize>(k: &T) -> String {
 }
 
 async fn write(
+    begins: Begins,
     pool: &SqlitePool,
     aggs: &HashMap<Agg, Delta>,
     closed: &HashMap<Agg, Delta>,
     open: &[Session],
     closing: &[Session],
 ) -> anyhow::Result<()> {
-    let mut tx = karb_core::db::begin_write_in(pool).await?;
+    let mut tx = begins(pool).await?;
     for (s, done) in open
         .iter()
         .map(|s| (s, false))
@@ -695,7 +700,7 @@ async fn write(
             // An orphan from a previous run: the row has everything.
             sqlx::query("UPDATE visit_session SET closed = 1 WHERE id = ?")
                 .bind(&s.id)
-                .execute(&mut *tx)
+                .execute(tx.conn())
                 .await?;
             continue;
         }
@@ -722,7 +727,7 @@ async fn write(
         .bind(&s.province)
         .bind(&s.city)
         .bind(i64::from(done))
-        .execute(&mut *tx)
+        .execute(tx.conn())
         .await?;
     }
     for (k, d) in aggs.iter().chain(closed.iter()) {
@@ -804,7 +809,7 @@ async fn write(
             .bind(steps)
             .bind(d.sessions),
         };
-        q.execute(&mut *tx).await?;
+        q.execute(tx.conn()).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -885,7 +890,7 @@ mod tests {
 
     #[test]
     fn the_key_changes_at_local_midnight_and_on_restart() {
-        let b = Bazdid::new("example.ir", chrono_tz::Asia::Tehran);
+        let b = Bazdid::new("example.ir", chrono_tz::Asia::Tehran, write::never);
         let ua = "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0";
         // 2026-12-08 10:00 and 20:00 UTC are both 2026-12-08 in Tehran (UTC+3:30)…
         let a = b.key_for("5.6.7.8", ua, at(2026, 12, 8, 10));
@@ -899,7 +904,7 @@ mod tests {
         // Going "back" does not restore the old salt either.
         assert_ne!(a, b.key_for("5.6.7.8", ua, at(2026, 12, 8, 10)));
         // A restart (a new instance) never reproduces a key.
-        let restarted = Bazdid::new("example.ir", chrono_tz::Asia::Tehran);
+        let restarted = Bazdid::new("example.ir", chrono_tz::Asia::Tehran, write::never);
         assert_ne!(c, restarted.key_for("5.6.7.8", ua, next));
         assert_eq!(c.len(), 32);
     }
@@ -915,12 +920,12 @@ mod tests {
     #[test]
     fn sites_never_share_keys() {
         let now = at(2026, 12, 8, 10);
-        let b = Bazdid::new("a.example.ir", chrono_tz::Asia::Tehran);
+        let b = Bazdid::new("a.example.ir", chrono_tz::Asia::Tehran, write::never);
         let mut g = b.lock();
         b.rotate(&mut g, now);
         let salt = g.salt;
         drop(g);
-        let other = Bazdid::new("b.example.ir", chrono_tz::Asia::Tehran);
+        let other = Bazdid::new("b.example.ir", chrono_tz::Asia::Tehran, write::never);
         assert_ne!(
             b.key(&salt, "1.2.3.4", "ua"),
             other.key(&salt, "1.2.3.4", "ua")

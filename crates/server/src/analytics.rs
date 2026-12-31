@@ -9,7 +9,7 @@
 //! [`count`] also hands each counted view to Bazdid (`crate::bazdid`), which
 //! keeps the richer daily aggregates and the one-day visitor paths.
 
-use crate::bazdid::Bazdid;
+use crate::bazdid::{Bazdid, write::Begins};
 use axum::http::{Method, header, request::Parts};
 use chrono::{DateTime, Utc};
 use karb_core::text::Lang;
@@ -98,20 +98,17 @@ impl Visit {
 
 /// The in-memory buffer plus its drop counter.
 pub struct Analytics {
+    begins: Begins,
     max_keys: usize,
     counts: Mutex<HashMap<Key, u64>>,
     dropped: AtomicU64,
 }
 
-impl Default for Analytics {
-    fn default() -> Self {
-        Analytics::new(MAX_KEYS)
-    }
-}
-
 impl Analytics {
-    pub fn new(max_keys: usize) -> Analytics {
+    /// Holds at most `max_keys` between flushes ([`MAX_KEYS`]).
+    pub fn new(max_keys: usize, begins: Begins) -> Analytics {
         Analytics {
+            begins,
             max_keys,
             counts: Mutex::default(),
             dropped: AtomicU64::new(0),
@@ -160,7 +157,7 @@ impl Analytics {
             return Ok(0);
         }
         let n = batch.len();
-        match write(pool, &batch).await {
+        match write(self.begins, pool, &batch).await {
             Ok(()) => Ok(n),
             Err(e) => {
                 for (k, v) in batch {
@@ -177,8 +174,8 @@ impl Analytics {
     }
 }
 
-async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<()> {
-    let mut tx = karb_core::db::begin_write_in(pool).await?;
+async fn write(begins: Begins, pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<()> {
+    let mut tx = begins(pool).await?;
     for ((day, path, referrer), views) in batch {
         sqlx::query(
             "INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES (?, ?, ?, ?) \
@@ -188,7 +185,7 @@ async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<(
         .bind(path)
         .bind(referrer)
         .bind(*views as i64)
-        .execute(&mut *tx)
+        .execute(tx.conn())
         .await?;
     }
     tx.commit().await?;
@@ -310,6 +307,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::bazdid::write::never;
 
     fn visit(path: &str, referer: Option<&str>) -> Visit {
         Visit {
@@ -330,7 +328,7 @@ mod tests {
 
     #[test]
     fn query_is_stripped_and_referrer_reduced_to_host() {
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         a.record(
             &visit(
                 "/blog/x?utm=1",
@@ -348,7 +346,7 @@ mod tests {
 
     #[test]
     fn same_site_referrer_is_direct() {
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         a.record(
             &visit("/", Some("https://example.ir/blog")),
             "example.ir",
@@ -356,7 +354,7 @@ mod tests {
         );
         assert_eq!(only(&a).0.2, "");
         // The request's own Host header counts too (behind a proxy).
-        let b = Analytics::default();
+        let b = Analytics::new(MAX_KEYS, never);
         b.record(
             &visit("/", Some("https://example.ir:8443/")),
             "other.ir",
@@ -367,7 +365,7 @@ mod tests {
 
     #[test]
     fn bots_empty_agents_and_non_get_are_skipped() {
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         for ua in [
             Some("Mozilla/5.0 (compatible; Googlebot/2.1)"),
             Some("curl/8.0"),
@@ -425,7 +423,7 @@ mod tests {
         // Only those segments, and only at the start of an address.
         assert_eq!(normalize_path("/blog/orders/x"), "/blog/orders/x");
         assert_eq!(normalize_path("/ordersheet/x"), "/ordersheet/x");
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         a.record(&visit(&format!("/orders/{t}"), None), "example.ir", "d");
         assert_eq!(only(&a).0.1, "/orders");
     }
@@ -440,7 +438,7 @@ mod tests {
 
     #[test]
     fn the_buffer_is_bounded_and_counts_drops() {
-        let a = Analytics::new(2);
+        let a = Analytics::new(2, never);
         for p in ["/a", "/b", "/c", "/c", "/a"] {
             a.record(&visit(p, None), "example.ir", "d");
         }

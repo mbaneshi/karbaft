@@ -870,7 +870,10 @@ pub async fn build_app_with(
         crate::proactive::offer_seen,
     ));
     // A link's `?from=` rides the page's own links and forms.
-    let app = app.layer(axum::middleware::from_fn(crate::carried::keep));
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        karb_core::came_from::word as crate::carried::Knows,
+        crate::carried::keep,
+    ));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
@@ -1229,6 +1232,7 @@ async fn build_parts(
         bazdid: Arc::new(crate::bazdid::Bazdid::new(
             config.base_url.host_str().unwrap_or_default(),
             config.tz(),
+            crate::api::visits::begins,
         )),
         maintenance: Maintenance::new(&config.data_dir),
         config: Arc::new(config),
@@ -1261,7 +1265,10 @@ async fn build_parts(
         #[cfg(feature = "mcp")]
         mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
-        analytics: Arc::default(),
+        analytics: Arc::new(crate::analytics::Analytics::new(
+            crate::analytics::MAX_KEYS,
+            crate::api::visits::begins,
+        )),
         payments,
         plans,
         readiness: Arc::default(),

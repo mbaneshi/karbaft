@@ -8,6 +8,7 @@ use crate::analytics::Visit;
 use crate::api::auth::Statistics;
 use crate::api::bazdid::Numbers;
 use crate::app::AppState;
+use crate::bazdid::write::{Begun, Write};
 use crate::forms::ClientKey;
 use crate::problem::Problem;
 use axum::{
@@ -18,8 +19,28 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::command::CommandError;
+use karb_core::db::{WriteTx, begin_write_in};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::convert::Infallible;
 use std::pin::Pin;
+
+/// A write of the numbers takes its turn in the site's one queue.
+struct Queued(WriteTx);
+
+#[async_trait::async_trait]
+impl Write for Queued {
+    fn conn(&mut self) -> &mut SqliteConnection {
+        &mut self.0
+    }
+    async fn commit(self: Box<Self>) -> Result<(), sqlx::Error> {
+        self.0.commit().await
+    }
+}
+
+/// How the numbers begin a write.
+pub fn begins(pool: &SqlitePool) -> Pin<Box<Begun<'_>>> {
+    Box::pin(async move { Ok(Box::new(Queued(begin_write_in(pool).await?)) as Box<dyn Write>) })
+}
 
 impl FromRequestParts<AppState> for Visit {
     type Rejection = Infallible;
