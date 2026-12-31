@@ -13,10 +13,8 @@
 //! set with the draft as a fast filter; the referral draft itself (any
 //! state) is the record that keeps each opportunity to one ask.
 
-use crate::outreach::{no_visitors, other};
-use crate::pulse::{
-    Kind, RowErr, UNREADABLE, draft_one, refused_write, row, row_opt, savepoint, settle,
-};
+use crate::outreach::{SQL_OPPORTUNITY, no_visitors, other};
+use crate::pulse::{Kind, RowErr, UNREADABLE, draft_one, refused_write, row, savepoint, settle};
 use crate::{Opportunity, OutreachSettings, load_settings};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::to_db;
@@ -83,11 +81,12 @@ impl Command for ReferralAsk {
         let now = ctx.clock.now();
         let mut tx = self.db.write(Self::NAME).await?;
         let settings = load_settings(tx.conn()).await?;
-        let opp = match row_opt(&mut tx.records(), Opportunity::TYPE, id).await {
-            Ok(Some((opp, _))) => opp,
-            Ok(None) | Err(RowErr::Skip(_)) => return done(UNREADABLE),
-            Err(RowErr::Fail(e)) => return Err(e),
+        // Gone, or not JSON (`data` is null then).
+        let row = tx.records().get(Opportunity::TYPE, id).await?;
+        let Some(row) = row.filter(|row| !row["data"].is_null()) else {
+            return done(UNREADABLE);
         };
+        let opp = &row["data"];
         if !crate::CUSTOMER_STAGES.contains(&opp["stage"].as_str().unwrap_or("")) {
             return done("not_won");
         }
@@ -97,11 +96,7 @@ impl Command for ReferralAsk {
         // The close time, else the row's last change (a stage set by hand).
         let clock = match opp["won_at"].as_str().map(str::trim) {
             Some(w) if !w.is_empty() => w.to_owned(),
-            _ => {
-                let row = tx.records().get(Opportunity::TYPE, id).await?;
-                let row = row.unwrap_or_default();
-                row["updated_at"].as_str().unwrap_or_default().to_owned()
-            }
+            _ => row["updated_at"].as_str().unwrap_or_default().to_owned(),
         };
         let Ok(closed) = clock.parse::<DateTime<Utc>>() else {
             return done("unreadable_date");
@@ -145,7 +140,7 @@ async fn ask(
     id: &str,
 ) -> Result<(), RowErr> {
     draft_one(tx, ctx, settings, id, Kind::Referral).await?;
-    let (mut opp, version) = row(&mut tx.records(), Opportunity::TYPE, id).await?;
+    let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
     opp["referral_asked_at"] = json!(to_db(now));
     tx.update(ctx, Opportunity::TYPE, id, opp, version)
         .await
