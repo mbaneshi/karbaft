@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:08 UTC · What lies under the kernel, what above, what it keeps
+
+About: the same proposal; the eleven parts are in the next answer below
+
+```text
+برای ۵
+
+زیر، بالا و آنچه می‌ماند. جوابِ مفصلِ یازده بخش یک مورد پایین‌تر است؛ دربارهٔ ترتیب با تو موافقم.
+
+   بالای kernel    «یک سؤال به‌شکلِ داده»: صافی، گروه، شمارش، یک رابطه. فقط‌خواندنی. از daftar رشد کند.
+                   گزارشِ پیچیده: SQLِ خودِ ماژول، طبقِ خطِ داده.
+   kernel          که · command · حق · صف · زمان · پورت · فهرست · Claim
+   زیرِ kernel      record · سابقه · تغییرِ شکل · جدولِ کناری · نسخه‌ها · خروجی و پاک کردنِ کامل
+
+دو چیز که باید روشن باشد (J):
+   ۱. «تغییرِ شکل، اولین ساکنِ خانهٔ تازه»: بله، ولی نیمه‌اش. crateِ زیرین نمی‌تواند core را صدا بزند، و
+      نوشتنِ event امروز در core است. پس اول بخشِ پاک برود: «دادهٔ شکلِ ۱ بگیر، شکلِ ۲ بده، و برعکس».
+      اجراکننده‌اش در فایلی جدا در core بماند تا سابقه و record پایین بیایند.
+   ۲. سؤالِ به‌شکلِ داده حقِ آدم را از kernel بپرسد، نه از خودش؛ و فیلدِ شخصی را مثلِ daftar بپوشاند.
+      وگرنه دستیار از این راه چیزی می‌بیند که از راهِ command نمی‌دید. این شرطِ شروعش است.
+هیچ‌کدام حالا کد نیست.
+```
+
 ## 2026-12-31 03:08 UTC · One definition, three readers: a home for data under the kernel; the order changed
 
 About: a proposal the founder pasted, not a decision
