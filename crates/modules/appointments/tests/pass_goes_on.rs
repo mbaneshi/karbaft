@@ -315,6 +315,48 @@ async fn many_odd_bookings_in_front_take_nobodys_place() {
     );
 }
 
+/// A pass that finds everything as it left it writes nothing: the log is never
+/// shortened, and there are twenty-four passes a day.
+#[tokio::test]
+async fn a_pass_with_nothing_to_do_writes_no_event() {
+    let s = site().await;
+    for n in 0..30 {
+        let status = ["booked", "confirmed", "cancelled", "attended", "held"][n as usize % 5];
+        let mut b = booking(n, status);
+        if status == "held" {
+            // Still held at every pass here.
+            b["hold_expires_at"] = json!("2026-12-14T00:00:00.000Z");
+        }
+        assert!(put(&s, "booking", &format!("b{n:02}"), &b.to_string()).await);
+    }
+    let whole = async || -> Vec<String> {
+        let mut out = Vec::new();
+        for sql in [
+            "SELECT seq || event FROM event_log ORDER BY seq",
+            "SELECT id || version FROM appointments_booking ORDER BY id",
+            "SELECT key || run_at || job_id FROM appointments_job_at ORDER BY key",
+            "SELECT id || status FROM job_once ORDER BY id",
+        ] {
+            let rows = sqlx::query_scalar(sql).fetch_all(s.pool()).await;
+            out.extend::<Vec<String>>(rows.unwrap());
+        }
+        out
+    };
+    // The first pass after an upgrade gives every booking its job.
+    pass(&s, "2026-12-13T06:00:00Z").await;
+    let after_first = whole().await;
+    assert!(
+        after_first
+            .iter()
+            .any(|row| row.contains("booking_jobs.synced"))
+    );
+    for hour in 7..14 {
+        let out = pass(&s, &format!("2026-12-13T{hour:02}:00:00Z")).await;
+        assert_eq!(out, json!({"expired": 0, "reminded": 0, "slot_alerts": 0}));
+        assert_eq!(whole().await, after_first, "at {hour}");
+    }
+}
+
 /// The database's own failure is no odd booking: the pass fails aloud.
 #[tokio::test]
 async fn a_failing_database_still_stops_the_pass() {
