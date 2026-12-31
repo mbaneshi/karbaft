@@ -1,0 +1,3 @@
+# A module's own dashboard read: the named read with `.screen()`, so the next
+# module needs no line in core or server (core-change, #377). 47 lines added.
+47

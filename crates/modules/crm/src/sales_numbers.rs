@@ -4,16 +4,9 @@
 //! data is, so the page, an assistant and an app can ask for one answer.
 //! `sales_numbers_cases.json` holds made-up data with the answers both give.
 
-use crate::history::{StageHistory, StageHistoryInput};
-use crate::payments::{Payments, PaymentsInput};
 use crate::{CUSTOMER_STAGES, LEGACY_STAGES};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
-use karb_core::sdk::{
-    Address, Answer, Autonomy, Command, CommandError, Ctx, Db, Find, Refuse, Request, Value, Who,
-    async_trait, json, zone_in,
-};
-use schemars::JsonSchema;
-use serde::Deserialize;
+use karb_core::sdk::{CommandError, Find, ModuleBuilder, NamedRead, Read, Value, json, zone_in};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The pioneer goal of #377: ten paying clinics.
@@ -366,102 +359,170 @@ fn numbers(facts: &Facts, now: DateTime<Utc>, tz: chrono_tz::Tz) -> Value {
     })
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SalesNumbersInput {}
-
-pub struct SalesNumbers {
-    pub(crate) db: Db,
+/// The two dashboard reads. Each asks one right, so what needs activities is
+/// its own read: a person without them still gets the deals' numbers.
+pub(crate) fn register(m: &mut ModuleBuilder) {
+    m.named_read(
+        NamedRead::new("crm.sales_numbers")
+            .value("numbers")
+            .gives(&[
+                "since",
+                "qualified",
+                "demos_prepared",
+                "proposals",
+                "negotiations",
+                "paying",
+                "unverified",
+                "collected_rial",
+                "goal",
+                "lost",
+                "open",
+                "with_demo",
+                "won",
+                "won_value_rial",
+            ])
+            .rows("stages")
+            .gives(&["stage", "count"])
+            .rows("legacy")
+            .gives(&["stage", "count"])
+            .rows("lost_reasons")
+            .gives(&["reason", "count"])
+            .rows("conversion")
+            .gives(&["from", "to", "entered", "moved"])
+            .rows("sources")
+            .gives(&["source", "deals", "paying"])
+            .rows("weeks")
+            .gives(&["week", "won"])
+            .screen("عددهای فروش", "crm_opportunity:read")
+            .load(|read, _| Box::pin(deal_numbers(read))),
+    );
+    m.named_read(
+        NamedRead::new("crm.sales_activity")
+            .value("activity")
+            .gives(&[
+                "conversations",
+                "demos_presented",
+                "contacts",
+                "replies",
+                "reply_rate",
+            ])
+            .rows("days")
+            .gives(&["day", "calls", "messages", "replies", "demos"])
+            .rows("weeks")
+            .gives(&["week", "calls", "messages", "replies", "demos"])
+            .screen("فعالیت‌های فروش", "crm_activity:read")
+            .load(|read, _| Box::pin(activity_numbers(read))),
+    );
 }
 
-impl SalesNumbers {
-    async fn rows(&self, ty: &str) -> Result<Vec<Row>, CommandError> {
-        let mut read = self.db.read().await?;
-        let rows = read.records().find(ty, &Find::all()).await?;
-        Ok(rows
-            .into_iter()
-            .map(|mut r| Row {
-                id: r["id"].as_str().unwrap_or_default().to_owned(),
-                data: r["data"].take(),
+async fn rows(read: &mut Read, ty: &str) -> Result<Vec<Row>, CommandError> {
+    let rows = read.records().find(ty, &Find::all()).await?;
+    Ok(rows
+        .into_iter()
+        .map(|mut r| Row {
+            id: r["id"].as_str().unwrap_or_default().to_owned(),
+            data: r["data"].take(),
+        })
+        .collect())
+}
+
+/// Everything counted as of now, in the site's zone, and when stage changes
+/// began to be recorded. `with_activities`: the caller holds that right.
+async fn counted(read: &mut Read, with_activities: bool) -> Result<Value, CommandError> {
+    let paid = crate::payments::verified(read.conn()).await?;
+    let (since, changes) = crate::history::recorded(read.conn()).await?;
+    let facts = Facts {
+        deals: rows(read, "crm_opportunity").await?,
+        activities: if with_activities {
+            Some(rows(read, "crm_activity").await?)
+        } else {
+            None
+        },
+        payments: paid
+            .iter()
+            .map(|p| Payment {
+                opportunity: text(p, "opportunity").to_owned(),
+                business: text(p, "business").to_owned(),
+                amount_rial: p["amount_rial"].as_i64().unwrap_or(0),
             })
-            .collect())
-    }
+            .collect(),
+        changes: changes
+            .iter()
+            .map(|c| (text(c, "opportunity").to_owned(), text(c, "to").to_owned()))
+            .collect(),
+    };
+    let tz = zone_in(read.conn()).await?;
+    let mut out = numbers(&facts, Utc::now(), tz);
+    out["since"] = json!(since);
+    Ok(out)
 }
 
-#[async_trait]
-impl Command for SalesNumbers {
-    const NAME: &'static str = "crm.sales_numbers";
-    const DESCRIPTION: &'static str = "The sales numbers: deals by stage and source, the commercial counts, conversion between stages from recorded changes, and calls, messages, replies and demos by day and week. Money is in whole rials. A count that needs records the caller may not read is null.";
-    const PERMISSION: &'static str = "crm_opportunity:read";
-    const AUTONOMY: Autonomy = Autonomy::Never;
-    type Input = SalesNumbersInput;
-    type Output = Value;
-
-    fn reads(&self) -> bool {
-        true
-    }
-
-    async fn execute(&self, ctx: &Ctx, _input: SalesNumbersInput) -> Result<Value, CommandError> {
-        let db = self.db.clone();
-        let paid = Payments { db: db.clone() }
-            .execute(ctx, PaymentsInput {})
-            .await?;
-        let history = StageHistory { db }
-            .execute(ctx, StageHistoryInput {})
-            .await?;
-        let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
-        let facts = Facts {
-            deals: self.rows("crm_opportunity").await?,
-            activities: if ctx.actor.can("crm_activity:read") {
-                Some(self.rows("crm_activity").await?)
-            } else {
-                None
-            },
-            payments: list(&paid["payments"])
-                .iter()
-                .map(|p| Payment {
-                    opportunity: text(p, "opportunity").to_owned(),
-                    business: text(p, "business").to_owned(),
-                    amount_rial: p["amount_rial"].as_i64().unwrap_or(0),
-                })
-                .collect(),
-            changes: list(&history["changes"])
-                .iter()
-                .map(|c| {
-                    let part = |k| text(c, k).to_owned();
-                    (part("opportunity"), part("to"))
-                })
-                .collect(),
-        };
-        let mut read = self.db.read().await?;
-        let tz = zone_in(read.conn()).await?;
-        let mut out = numbers(&facts, ctx.clock.now(), tz);
-        out["since"] = history["since"].clone();
-        Ok(out)
-    }
+/// `all[key]` of each row, for the rows a read gives.
+fn only(rows: &Value, keys: &[&str]) -> Value {
+    let cut = |r: &Value| {
+        keys.iter()
+            .map(|k| ((*k).to_owned(), r[*k].clone()))
+            .collect()
+    };
+    let rows = rows.as_array().into_iter().flatten();
+    Value::Array(rows.map(|r| Value::Object(cut(r))).collect())
 }
 
-/// `GET /v1/crm/sales_numbers`: the same numbers as `crm.sales_numbers`.
-pub(crate) struct SalesNumbersAddress;
+/// The counts as the deals' read answers them.
+fn deal_parts(all: &Value) -> Value {
+    let (com, totals) = (&all["commercial"], &all["totals"]);
+    let stages: Vec<Value> = STAGES
+        .iter()
+        .map(|s| json!({"stage": s, "count": all["stages"][*s]}))
+        .collect();
+    json!({
+        "numbers": {
+            "since": all["since"],
+            "qualified": com["qualified"],
+            "demos_prepared": com["demos_prepared"],
+            "proposals": com["proposals"],
+            "negotiations": com["negotiations"],
+            "paying": com["paying"],
+            "unverified": com["unverified"],
+            "collected_rial": com["collected_rial"],
+            "goal": com["goal"],
+            "lost": com["lost"],
+            "open": totals["open"],
+            "with_demo": totals["with_demo"],
+            "won": totals["won"],
+            "won_value_rial": totals["won_value_rial"],
+        },
+        "stages": stages,
+        "legacy": com["legacy"],
+        "lost_reasons": com["lost_reasons"],
+        "conversion": all["conversion"],
+        "sources": all["sources"],
+        "weeks": only(&all["weeks"], &["week", "won"]),
+    })
+}
 
-#[async_trait]
-impl Address for SalesNumbersAddress {
-    fn path(&self) -> &'static str {
-        "/v1/crm/sales_numbers"
-    }
+/// The counts as the activities' read answers them.
+fn activity_parts(all: &Value) -> Value {
+    let (com, totals) = (&all["commercial"], &all["totals"]);
+    json!({
+        "activity": {
+            "conversations": com["conversations"],
+            "demos_presented": com["demos_presented"],
+            "contacts": totals["contacts"],
+            "replies": totals["replies"],
+            "reply_rate": totals["reply_rate"],
+        },
+        "days": all["days"],
+        "weeks": all["weeks"],
+    })
+}
 
-    fn who(&self) -> Who {
-        Who::Person(&["crm_opportunity:read"])
-    }
+async fn deal_numbers(read: &mut Read) -> Result<Value, CommandError> {
+    Ok(deal_parts(&counted(read, false).await?))
+}
 
-    fn private(&self) -> bool {
-        true
-    }
-
-    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let body = req.run("crm.sales_numbers", json!({})).await?;
-        Ok(Answer::Data { status: 200, body })
-    }
+async fn activity_numbers(read: &mut Read) -> Result<Value, CommandError> {
+    Ok(activity_parts(&counted(read, true).await?))
 }
 
 #[cfg(test)]

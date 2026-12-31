@@ -248,26 +248,34 @@ impl Command for Payments {
     type Output = Value;
 
     async fn execute(&self, _ctx: &Ctx, _input: PaymentsInput) -> Result<Value, CommandError> {
-        type Row = (i64, String, String, i64, String, String, String, String);
         let mut read = self.db.read().await?;
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, opportunity_id, business_id, amount_rial, paid_on, reference,
-                    verified_by, verified_at
-             FROM crm_payment WHERE voided_at IS NULL ORDER BY id",
-        )
-        .fetch_all(read.conn())
-        .await
-        .map_err(other)?;
-        let payments: Vec<Value> = rows
-            .into_iter()
-            .map(
-                |(id, opportunity, business, amount_rial, paid_on, reference, by, at)| {
-                    json!({ "id": id, "opportunity": opportunity, "business": business,
-                        "amount_rial": amount_rial, "paid_on": paid_on,
-                        "reference": reference, "verified_by": by, "verified_at": at })
-                },
-            )
-            .collect();
+        let payments = verified(read.conn()).await?;
         Ok(json!({ "payments": payments }))
     }
+}
+
+/// The verified payments without the voided ones, oldest first.
+pub(crate) async fn verified(
+    conn: &mut karb_core::sdk::SqliteConnection,
+) -> Result<Vec<Value>, CommandError> {
+    type Row = (i64, String, String, i64, String, String, String, String);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, opportunity_id, business_id, amount_rial, paid_on, reference,
+                    verified_by, verified_at
+             FROM crm_payment WHERE voided_at IS NULL ORDER BY id",
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    let payments: Vec<Value> = rows
+        .into_iter()
+        .map(
+            |(id, opportunity, business, amount_rial, paid_on, reference, by, at)| {
+                json!({ "id": id, "opportunity": opportunity, "business": business,
+                        "amount_rial": amount_rial, "paid_on": paid_on,
+                        "reference": reference, "verified_by": by, "verified_at": at })
+            },
+        )
+        .collect();
+    Ok(payments)
 }

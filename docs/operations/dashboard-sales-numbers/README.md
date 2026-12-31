@@ -1,13 +1,26 @@
-# Taken: the sales numbers page, made from a document
+# The sales numbers as two named reads (cell-spec, on `train/b2`)
 
-`web/dashboard/src/routes/sales/numbers` (cell-spec, base `train/b2` d9f7a3ec9). Read-only, about 340 lines of its own drawing and styles. Same behaviour, same tests.
+## For modular: your named read, with one thing added
 
-## Stopped: one thing is missing (5's condition 1)
+`NamedRead::screen(label, right)` makes a named read a dashboard read as well (F, 96c6db377):
 
-A dashboard document can only name a read listed in `crates/server/src/views.rs`; a module cannot declare one (`karb_core::view::register_read` is not in the sdk, `ModuleBuilder` has nothing for it). So the page cannot be a document with changes in the CRM module alone.
+- `GET /v1/reads/{name}`, once for all modules (`server/src/api/views.rs`): signed in, the name, the module on, the person's right, the load; `no-store`. A read without `.screen` is 404 there. A query name outside `narrow_by` is 422.
+- The read is listed in `/v1/views` from the same declaration (`core/src/named_read.rs`); two values in one stop the start. No new name in the sdk.
+- Size: code lines without comments, core 39 of 40, server 30 of 25 (5 over, accepted by session 5). Budget claim `line-budget/377-screen-read.txt`: 47 with comments.
 
-**Needed, one of:** a) one `ReadDecl` entry in `server/src/views.rs` (about ten lines, the list's length goes 9 to 10); b) the kernel lets a module declare its reads (F's word).
+## For F2: to read
 
-**Ready to build in the module once that is settled:** a command in a new file `crm/src/sales_numbers.rs` (deal rights to run; `ctx.actor.can("crm_activity:read")` or activity figures are unknown, as today), a GET address that runs it, records through `Records`, history and payments through their existing commands, no new SQL. One difference to decide on the way: equal lost reasons are ordered by the Persian alphabet in the browser; I would keep that ordering in the page.
+- `crm/src/sales_numbers.rs`: the page's counting in Rust, as the load of `crm.sales_numbers` (right `crm_opportunity:read`) and `crm.sales_activity` (right `crm_activity:read`). One right per read, so two reads. Records, no new SQL; history and payments moved into functions their commands share.
+- `sales_numbers_cases.json`: made-up data with the browser's answers; `sales_numbers.rs` and `routes/sales/numbers/answerCases.test.ts` both read it.
+- `server/tests/screen_reads.rs`: 200, 401, 403, 404, 422.
 
-Nothing is built yet.
+## Not yet
+
+- The page still counts in the browser. Next: it reads the two, with a test that a person with one right sees that part and no error for the other.
+- Lost reasons with equal counts are ordered by code point here, by the Persian alphabet in the browser: the page keeps its own ordering.
+- It enters `dev` only after train B and when the founder has chosen it.
+
+## Run
+
+- `cargo test -p karb-server --test screen_reads`: passed before this commit.
+- `cargo test -p karb-module-crm`, `cargo test -p karb-core -p karb-server` (all, with the guards): **not finished** on this commit.
