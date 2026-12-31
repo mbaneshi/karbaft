@@ -6,7 +6,7 @@
 use crate::offer::may_offer;
 use crate::outreach::{activity, other};
 use crate::rows;
-use crate::said_no::closed;
+use crate::said_no::{UNREADABLE, closed, unreadable};
 use crate::{Activity, Business, Contact, Opportunity, OutreachDraft, direct};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
@@ -73,6 +73,10 @@ macro_rules! nudge_target {
             id: i64,
             now: DateTime<Utc>,
         ) -> Result<Result<Nudge, &'static str>, CommandError> {
+            // Before "stale": the offer waits, it is not over.
+            if !unreadable(side.conn()).await?.is_empty() {
+                return Ok(Err(UNREADABLE));
+            }
             let Some(offer) = open_offer(side.conn(), id, now).await? else {
                 return Ok(Err("stale"));
             };

@@ -270,6 +270,9 @@ async fn single_messages_answers_drafts_and_offers_give_the_reason() {
         let out = s.run_at(s.owner(), command, input, noon).await.unwrap();
         assert_eq!(out["refused"], "unreadable_no", "{command}");
     }
+    let nudge = json!({"id": 1, "body": karb_module_crm::NUDGE_TEXT});
+    let no = s.run_at(s.owner(), "crm.offer.nudge", nudge, noon).await;
+    assert!(format!("{:?}", no.unwrap_err()).contains("unreadable_no"));
     use karb_module_crm::direct::{check_sms, send_answer, send_bale, send_sms};
     let ctx = Ctx::system(s.owner().clone());
     let mut conn = s.pool().begin().await.unwrap();
