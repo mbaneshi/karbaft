@@ -208,7 +208,16 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
 /// whatever its owner set.
 async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
     let fleet = crate::pack::FLEET_MODULE;
-    if state.config.control_room.is_some() || !state.modules.is_enabled(fleet) {
+    if state.config.control_room.is_some() {
+        // Not switched on by itself: an owner's switch stays.
+        if !state.modules.is_enabled(fleet) {
+            tracing::error!(
+                "[control_room] is set and the {fleet} module is off: no host's report is kept"
+            );
+        }
+        return Ok(());
+    }
+    if !state.modules.is_enabled(fleet) {
         return Ok(());
     }
     let mut actor = Actor::job(&[]);
@@ -882,7 +891,10 @@ pub async fn build_app_with(
             &state,
             cr,
             transport,
-            Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
+            Arc::new(crate::fleet::ReportStore::new(
+                state.pool.clone(),
+                state.commands.clone(),
+            )),
             caps.sms(),
         );
         crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));

@@ -20,7 +20,7 @@ use karb_fleet_proto::{
     CHECKIN_PATH, CheckIn, CheckInReply, MAX_CHECKIN_BODY, PROTOCOL, PublicKey, SigningKey,
     StatusReport, new_nonce, verify_command,
 };
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::SqliteFleetStore;
 use karb_server::app::{AppState, build_app_with};
 use karb_server::fleet::{Outbound, checkin_routes_with};
 use ring::rand::SystemRandom;

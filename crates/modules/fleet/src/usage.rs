@@ -8,7 +8,7 @@
 //! old run used after its last report is lost, never counted twice. The first
 //! report of a site counts nothing.
 
-use karb_core::sdk::{anyhow, sqlx};
+use karb_core::sdk::{Column, Command, Db, Find, SideTable, anyhow, json, sqlx};
 use karb_fleet_proto::{SiteUsage, StatusReport};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -19,15 +19,20 @@ pub const KEEP_DAYS: u64 = 400;
 /// How many days one look back returns.
 pub const MONTH_DAYS: i64 = 31;
 
-pub(crate) const SETUP: &str = "
-CREATE TABLE IF NOT EXISTS fleet_site_day (
-    host_id TEXT NOT NULL,
-    site TEXT NOT NULL,
-    day TEXT NOT NULL,
-    line_json TEXT NOT NULL,
-    PRIMARY KEY (host_id, site, day)
-);
-";
+/// One line a site a day, with the columns the table had before it was declared.
+pub(crate) fn days_table() -> SideTable {
+    let line = Column::Machine {
+        max: 4096,
+        made_by: "the control room, from the host's numbers",
+    };
+    SideTable::new("fleet_site_day")
+        .key("host_id", Column::Id)
+        .key("site", Column::Id)
+        .key("day", Column::Day)
+        .required("line_json", line)
+        .kept_for_ever("400 days: older ones are dropped with the next new day")
+        .unlogged("usage counted from each report")
+}
 
 /// One day of one site. A number no report has carried is `None`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -145,7 +150,7 @@ fn next(prev: Option<Line>, day: &str, at: &str, u: &SiteUsage) -> Line {
 /// Counts one host report into the day's lines. A site without `usage` (an
 /// old host) gets none.
 pub(crate) async fn record(
-    pool: &SqlitePool,
+    db: &Db,
     host_id: &str,
     at: &str,
     report: &StatusReport,
@@ -154,51 +159,44 @@ pub(crate) async fn record(
         return Ok(());
     };
     let mut new_day = false;
-    // The first thing this does is read, then it writes. A deferred
-    // transaction that reads first and asks for the write lock afterwards is
-    // refused at once ("database is locked", no waiting) when another writer
-    // committed in between. So the write lock is taken at the start, and a
-    // second report waits its `busy_timeout` instead. Limit: this has no turn
-    // in the write queue (#608); the sdk has no queued write on a pool, and a
-    // few hosts reporting about once a minute need no more.
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let table = days_table();
+    let mut tx = db.write(crate::store::KeepReport::NAME).await?;
     for site in &report.sites {
         let Some(u) = &site.usage else { continue };
-        let prev: Option<(String,)> = sqlx::query_as(
-            "SELECT line_json FROM fleet_site_day WHERE host_id = ?1 AND site = ?2
-             ORDER BY day DESC LIMIT 1",
-        )
-        .bind(host_id)
-        .bind(&site.site)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let prev: Option<Line> = prev.and_then(|(j,)| serde_json::from_str(&j).ok());
+        let latest = Find::all()
+            .eq("host_id", host_id)
+            .eq("site", site.site.as_str())
+            .order_by("day")
+            .descending()
+            .limit(1);
+        let prev = tx.rows(&table, &latest).await?;
+        let prev: Option<Line> = prev
+            .first()
+            .and_then(|row| row["line_json"].as_str())
+            .and_then(|j| serde_json::from_str(j).ok());
         // A report older than what is already counted adds nothing.
         if prev.as_ref().is_some_and(|p| p.day.at.as_str() > at) {
             continue;
         }
         new_day |= prev.as_ref().is_none_or(|p| p.day.day != day);
-        let line = next(prev, &day, at, u);
-        sqlx::query(
-            "INSERT INTO fleet_site_day (host_id, site, day, line_json) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(host_id, site, day) DO UPDATE SET line_json = excluded.line_json",
-        )
-        .bind(host_id)
-        .bind(&site.site)
-        .bind(&day)
-        .bind(serde_json::to_string(&line)?)
-        .execute(&mut *tx)
-        .await?;
+        let line = json!(serde_json::to_string(&next(prev, &day, at, u))?);
+        let key = [("site", json!(site.site)), ("day", json!(day))];
+        let values = [key[0].clone(), key[1].clone(), ("line_json", line.clone())];
+        if !tx.add_row(&table, host_id, &values).await? {
+            let this = Find::all()
+                .eq("host_id", host_id)
+                .eq("site", site.site.as_str())
+                .eq("day", day.as_str());
+            tx.set_rows(&table, &this, &[("line_json", line)]).await?;
+        }
     }
     if new_day
         && let Some(oldest) = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
             .ok()
             .and_then(|d| d.checked_sub_days(chrono::Days::new(KEEP_DAYS)))
     {
-        sqlx::query("DELETE FROM fleet_site_day WHERE day < ?1")
-            .bind(oldest.format("%Y-%m-%d").to_string())
-            .execute(&mut *tx)
-            .await?;
+        let old = Find::all().lt("day", oldest.format("%Y-%m-%d").to_string());
+        tx.drop_rows(&table, &old).await?;
     }
     tx.commit().await?;
     Ok(())

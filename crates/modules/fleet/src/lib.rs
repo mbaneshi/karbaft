@@ -29,7 +29,9 @@ pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
-pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
+pub use store::{
+    FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
+};
 pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
 
 use karb_core::sdk::{
@@ -528,9 +530,10 @@ impl Module for Fleet {
         m.entity::<CustomerSite>();
         m.entity::<SiteRequest>();
         m.entity::<Demo>();
-        m.setup(store::SETUP);
-        m.setup(usage::SETUP);
+        m.setup(store::report_table());
+        m.setup(usage::days_table());
         m.setup(demo::SETUP);
+        m.command_with(|db| store::KeepReport { db });
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
         m.command_with(|db| Retry { db });

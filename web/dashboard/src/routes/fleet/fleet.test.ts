@@ -54,6 +54,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('customer sites page', () => {
+	it('says loudly when the module is off', async () => {
+		vi.mocked(api.fleetStatus).mockResolvedValue({ stale_after_secs: 900, zone: null, hosts: [host()], module_off: true });
+		render(Page);
+		expect(await screen.findByTestId('module-off')).toHaveTextContent(FLEET.moduleOff);
+	});
+
 	it('renders sites per host', async () => {
 		set([host()]);
 		render(Page);
