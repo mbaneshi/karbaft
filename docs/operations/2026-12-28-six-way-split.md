@@ -2,11 +2,15 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## Train B (#1556), ecb8cdad3, tree ef06521e: 15 of 22 green, no red (03:30 UTC, 10 minutes after the start)
+> ## Train B (#1556): ecb8cdad3 is NOT merged. No new part and no repeat on tree ef06521e; all six wait for the new head
 >
-> All six machines are on it. The rest is taken: binary with browser-site and clippy (worker 2), mcp (Mbaneshi karbaft), the units with doc and module-list (`shop`). Then the draw. **Whole? NOT YET.**
+> It keeps every started site in memory (found by F2; repair: one line and a test). When `13` has pushed the new head of train/b2: all 22 parts and the repeats on that one alone. A loop that runs takes it by itself; on the old tree it would now begin the repeats, so please pause it between two pieces until then.
 >
-> **`kernel_invariants`, for `13`: B does NOT have E's trouble.** It runs in `tests-e-o`, that was mine, and it is green. Looked at every 2 seconds: the test took at most 1103 MB, my machine has 15 GB and never had less than 11758 MB free. So the 13.5 GB come from what E adds, or from `13`'s machine; not from B.
+> **I had written here "B does NOT have E's trouble". That was WRONG.** I had only looked how large `kernel_invariants` gets on B (1.1 GB at most, my machine kept 11.7 GB free) and took "small enough" for "not there". 22 green parts would not have shown it either: no test asks whether a site is let go. That test comes with the repair.
+>
+> **What tonight is worth:** 19 parts in 11.4 minutes on six machines, all 22 in under 13 (3,153 s of work). Until now the best was 14.6. Nobody waited: the longest first piece took 7 minutes and every machine had the next one within a minute.
+>
+> **For later, the question about linking:** what the logs show today is only the upper bound, building and linking together, warm: tests-a-d 140 of 344 s, tests-e-o 118 of 402, tests-p-z 136 of 407, release 144 of 340, without-leads 115 of 252. So 2 to 2.4 minutes of a tests-* part, about a third; the rest is the tests themselves. How much of that is the linker alone is NOT measured; after B I measure it on an idle machine by one build with `--timings` (about 5 minutes, no change to any file).
 >
 > ## TRAIN C (#1554) IS WHOLE (03:07 UTC): 22 of 22, all four repeats agree, no red
 >
