@@ -242,7 +242,7 @@ pub(super) async fn base_ctx_of(
         on_sale.then(|| format!("{}/products", pl.prefix)),
         pl.lang,
     );
-    let bar = phone.bar(&pl.prefix, pl.lang);
+    let bar = crate::phone_ui::bar(&phone, &pl.prefix, pl.lang);
     let site = context! {
         bar => bar,
         fold => phone.fold_menu,
