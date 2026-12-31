@@ -1156,9 +1156,11 @@ async fn build_parts(
         &modules.templates(),
     );
     // Read once, at start.
-    if crate::sample_site::is_sample(&config.data_dir) {
+    let sample = crate::sample_site::is_sample(&config.data_dir);
+    if sample {
         renderer.mark_sample();
     }
+    karb_core::hand_over(&pool, config.base_url.as_str(), sample).await?;
     let renderer = Arc::new(renderer);
     let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
     // The one door for a model call; the engine reaches it through `agent.gate`.
