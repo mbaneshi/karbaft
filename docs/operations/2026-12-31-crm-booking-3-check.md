@@ -1,5 +1,7 @@
 # claude/crm-booking-3 against train/b2: who gets a message
 
+**VOID.** This run compared the old program with itself (one shared cargo target). `docs/operations/2026-12-31-crm-booking-4-check.md` on `claude/crm-booking-4-check` takes its place, with programs checked to differ.
+
 By session m2, 31 December 2026: a second look, by use, at m1's crm set 4 (notices and the offer's reminder). Old: train/b2 `f34ba46ea`. New: `aaa6d9914`. m2 wrote the booking part of this head, so this page says nothing about that part.
 
 **How:** the same program of commands ran on both, on 24 invented sites with fixed seeds: 40 businesses each, up to 3 contacts and 1 or 2 deals a business, offers, activities and drafts. Any field of any row was sometimes left out or null; some deals were JSON but no record (`7`, `[]`, `null`), some named a business that is gone. Every answer, every message with its receiver and text, and the notes on the deals were written down: **5,584 lines, all the same.**
