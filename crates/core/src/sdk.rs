@@ -102,7 +102,7 @@ pub use crate::address::{Address, Answer, Refuse, Request, Who, link_preview};
 pub use crate::auth::{Actor, ActorKind};
 /// The stored text of a time: fixed width, so text order is time order.
 pub use crate::clock::to_db;
-pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
+pub use crate::command::{Autonomy, Caller, Command, CommandError, Effect, FieldErrors, OnceBy};
 pub use crate::ctx::Ctx;
 pub use crate::entity::{Entity, PublicRule};
 pub use crate::hash::Secret;

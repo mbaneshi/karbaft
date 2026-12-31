@@ -15,6 +15,37 @@ pub fn run_path(name: &str) -> String {
     format!("{COMMANDS}/{name}")
 }
 
+/// The header of the second [`run_path`] request: the `confirm` that the
+/// answer `command.confirmation_needed` gave.
+pub const CONFIRM_HEADER: &str = "x-karb-confirm";
+
+/// What a command does beyond the site's own records. A person confirms
+/// every one but `Inside`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Effect {
+    Inside,
+    Outward,
+    Money,
+    Erases,
+    /// A value this build does not know: a newer site's. It asks too.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
+}
+
+/// What stops a command from happening twice for one press.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OnceBy {
+    /// The input field that carries the version the person saw.
+    Version(String),
+    /// The input field that carries a key the window makes when it opens.
+    Key(String),
+    /// The site's own state; nothing to send. A sentence for developers.
+    State(String),
+}
+
 /// What an agent may do with a command. A person holding the permission
 /// always runs it directly; a visitor runs only `Auto` commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -42,6 +73,12 @@ pub struct CommandInfo {
     pub autonomy: Autonomy,
     /// Whether a visitor of the public site may run it.
     pub visitor: bool,
+    /// Not said yet: absent or null, and nobody is asked.
+    #[serde(default)]
+    pub effect: Option<Effect>,
+    /// With `outward` and `money`.
+    #[serde(default)]
+    pub once: Option<OnceBy>,
     /// JSON Schema of the input.
     pub input_schema: Value,
 }

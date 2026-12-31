@@ -5,7 +5,7 @@
 use crate::address::{Address, Declared};
 use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
-use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};
+use crate::command::{Autonomy, Caller, Command, CommandError, Commands, Effect, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
@@ -540,9 +540,7 @@ impl Guarded {
                 Entitled::No { .. }
             )
     }
-}
 
-impl Guarded {
     /// A read of the owner's own rows after the module's end: it declares
     /// itself one, the end (not the owner) switched the module off, the site
     /// was once entitled, and a person asks. Not the assistant, a program's
@@ -564,8 +562,7 @@ impl Guarded {
             && self.gate.ever_held(&feature)
     }
 
-    /// Why a command of a module that is off is refused: a person is told
-    /// that the subscription has ended, when that is why.
+    /// Why a command of a module that is off is refused: a person hears of an ended subscription.
     fn refusal(&self, ctx: &Ctx) -> CommandError {
         let person = matches!(ctx.actor.kind, ActorKind::Human | ActorKind::Agent);
         match self.gate.entitled(&module_feature(&self.module)) {
@@ -591,6 +588,9 @@ impl ErasedCommand for Guarded {
     }
     fn callers(&self) -> &'static [Caller] {
         self.inner.callers()
+    }
+    fn effect(&self) -> Option<Effect> {
+        self.inner.effect()
     }
     fn generated_intake(&self) -> bool {
         self.inner.generated_intake()
