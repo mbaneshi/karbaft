@@ -1,8 +1,12 @@
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import type { ViewNode } from '$lib/api/views';
 import { SCREENS } from '$lib/screens';
 import { readRange } from './range';
 import { REPORTS } from './reports';
+import { warmViews } from '$lib/view/registry';
+
+// Some tests look right after drawing: every view's code is here first, whichever test runs first.
+beforeAll(async () => void (await warmViews()));
 
 const bound = (n: ViewNode): string[] => [...(n.bind ? [n.bind.from] : []), ...(n.children ?? []).flatMap(bound)];
 const routes = import.meta.glob('./*/+page.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;

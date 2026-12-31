@@ -285,8 +285,8 @@ async fn the_owner_sees_the_lock_pays_with_a_test_payment_and_the_shop_answers()
     assert_eq!(t.shop().await["enabled"], true);
     assert!(t.shop().await["paid_until"].is_string());
     assert_eq!(t.public_status().await, StatusCode::OK);
-    let (_, wallet) = t.call("GET", "/v1/wallet", None).await;
-    assert_eq!(wallet["balance_rial"], FAKE_TOPUP - FAKE_PRICE);
+    let (_, wallet) = t.call("GET", "/v1/reads/kernel.wallet", None).await;
+    assert_eq!(wallet["wallet"]["balance_rial"], FAKE_TOPUP - FAKE_PRICE);
 
     // The end has passed.
     sqlx::query(
@@ -501,8 +501,9 @@ const PRICE_READS: &[&str] = &[
     "/v1/commands",
     "/v1/schema",
     "/v1/overview",
-    "/v1/wallet",
-    "/v1/wallet/ledger",
+    "/v1/reads/kernel.wallet",
+    "/v1/reads/kernel.wallet_features",
+    "/v1/reads/kernel.wallet_ledger",
     "/v1/ai/usage",
     "/v1/daftar/tables",
     "/v1/daftar/tables/wallet_price_list/rows",
@@ -561,7 +562,10 @@ async fn a_feature_price_reaches_only_someone_who_may_spend() {
         "books"
     );
     let owner = carriers(&t, Some(&t.cookie)).await;
-    assert!(owner.contains(&"/v1/wallet"), "{owner:?}");
+    assert!(
+        owner.contains(&"/v1/reads/kernel.wallet_features"),
+        "{owner:?}"
+    );
 
     // Once paid, the amount is in the ledger, which only a wallet reader sees.
     let paid = MARKED_PRICE + FAKE_TOPUP;
@@ -573,7 +577,10 @@ async fn a_feature_price_reaches_only_someone_who_may_spend() {
     assert_eq!(t.call("POST", uri, Some(shown)).await.0, StatusCode::OK);
     check().await;
     let books = carriers(&t, Some(&books)).await;
-    assert!(books.contains(&"/v1/wallet/ledger"), "{books:?}");
+    assert!(
+        books.contains(&"/v1/reads/kernel.wallet_ledger"),
+        "{books:?}"
+    );
 }
 
 #[tokio::test]
@@ -1139,12 +1146,17 @@ async fn a_price_for_a_name_this_build_lacks_is_ignored_and_shown() {
     let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     let res = app
-        .oneshot(req("GET", "/v1/wallet", Some(&cookie), None))
+        .oneshot(req(
+            "GET",
+            "/v1/reads/kernel.wallet_features",
+            Some(&cookie),
+            None,
+        ))
         .await
         .unwrap();
     let body = res.into_body().collect().await.unwrap().to_bytes();
     let wallet: Value = serde_json::from_slice(&body).unwrap();
-    let names: Vec<&str> = wallet["prices"]["units"]
+    let names: Vec<&str> = wallet["features"]
         .as_array()
         .unwrap()
         .iter()
@@ -1233,6 +1245,44 @@ async fn pages_holding_only_samples_say_so() {
     let (status, page) = text(&t, "/licenses", None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("فعلاً فقط نمونه‌ها"), "{page}");
+}
+
+/// Journeys show the licences' rows, so they say of them what the licences do.
+/// One real licence, and they are not only samples.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn journeys_holding_only_samples_say_so_until_one_is_real() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    let operator = Ctx::system(Actor::job(&["entitlement:grant", "licenses:manage"]));
+    for module in ["licenses", "journeys"] {
+        grant(&t, module).await;
+    }
+    let licence = |id: &str| {
+        json!({"licenses": [{
+            "id": id, "title": "پروانه نمونه", "sector": "صنفی",
+            "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+            "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+        }]})
+    };
+    let says = async |module: &str| {
+        let work = t.state.modules.readiness();
+        let (_, work) = work.into_iter().find(|(id, _)| id == module).unwrap();
+        work.only_samples().await.unwrap()
+    };
+    // Nothing at all is not "only samples".
+    assert!(!says("journeys").await);
+    let sample = licence("nemooneh-01");
+    let run = t.state.commands.run(&operator, "licenses.import", sample);
+    run.await.unwrap();
+    let (status, page) = text(&t, "/assessment?l=nemooneh-01", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("فعلاً فقط نمونه‌ها"), "{page}");
+
+    let real = licence("real-01");
+    let run = t.state.commands.run(&operator, "licenses.import", real);
+    run.await.unwrap();
+    assert!(!says("licenses").await);
+    assert!(!says("journeys").await);
 }
 
 /// A demo writes nothing into a locked module, and says which rows it left

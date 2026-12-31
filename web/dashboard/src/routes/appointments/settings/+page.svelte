@@ -84,6 +84,7 @@
 			cleared = [];
 			toasts.show(SWITCHES.saved, 'success');
 		} catch (e) {
+			if (e instanceof Problem && e.status === 422) errorCodes = e.error_codes ?? {};
 			toasts.show(message(e), 'danger');
 		} finally {
 			busy = false;

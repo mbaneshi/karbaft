@@ -34,6 +34,12 @@
 
 	colorMode.init();
 
+	// The frame is here: what `app.html` shows for a program that never started goes away.
+	$effect(() => {
+		document.documentElement.dataset.up = '1';
+		document.getElementById('karb-lost')?.remove();
+	});
+
 	let ctx = $state<MenuContext>({ groups: [], entities: [], perms: [] });
 	let username = $state('');
 	let siteName = $state<string>(KIT.home);

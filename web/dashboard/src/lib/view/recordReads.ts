@@ -14,6 +14,7 @@ import { modules } from '$lib/api/modules';
 import type { ViewBind } from '$lib/api/views';
 import type { HistoryLoader, PatternColumn } from '$lib/components/patterns';
 import { allowed } from '$lib/menu';
+import { jalaliMonth } from '$lib/jalali';
 import { showAmount } from '$lib/money';
 import { ENTITIES } from '$lib/messages/entities';
 import { UI } from '$lib/messages/ui';
@@ -81,6 +82,7 @@ export function shownOf(f: FieldSchema, value: unknown, titles?: Record<string, 
 	if (f['x-ref'] && titles && typeof value === 'string') return titles[value] ?? UI.refRemoved;
 	// In rials, as the record's own form takes it.
 	if (f['x-money'] && typeof value === 'number') return showAmount(value, session.currency, 'rial');
+	if (f['x-month'] && typeof value === 'string') return jalaliMonth(value);
 	// A yes/no in the schema's own two words, yes first; without them the table says yes or no.
 	if (typeof value === 'boolean') return f['x-labels']?.[value ? 0 : 1] ?? value;
 	return value;

@@ -1987,7 +1987,9 @@ name = "karb-files"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "chrono",
+ "futures-util",
  "image",
  "karb-core",
  "karb-media",
@@ -2142,6 +2144,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2413,6 +2416,7 @@ dependencies = [
  "chrono",
  "hmac",
  "karb-core",
+ "rand",
  "sha2 0.11.3",
  "tempfile",
  "tokio",

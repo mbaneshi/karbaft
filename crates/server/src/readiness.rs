@@ -62,10 +62,6 @@ async fn sold(state: &AppState) -> Vec<String> {
     }
 }
 
-async fn holds(state: &AppState, sql: &'static str) -> sqlx::Result<bool> {
-    sqlx::query_scalar(sql).fetch_one(&state.read_pool).await
-}
-
 /// What `module` says it lacks; nothing for a module that cannot say.
 async fn step(state: &AppState, module: &str) -> anyhow::Result<Option<Lacks>> {
     let work = state
@@ -117,12 +113,16 @@ pub(crate) fn refuse_unfillable(
     }));
 }
 
-/// Whether `module` waits for licences and holds only a demo's samples.
+/// Whether what `module` holds is only a demo's samples, as it says itself.
 pub(crate) async fn only_samples(state: &AppState, module: &str) -> bool {
-    matches!(module, "licenses" | "journeys")
-        && holds(state, "SELECT EXISTS(SELECT 1 FROM licenses_license)")
-            .await
-            .unwrap_or(false)
+    let work = state.modules.readiness();
+    let Some((_, work)) = work.into_iter().find(|(id, _)| id == module) else {
+        return false;
+    };
+    work.only_samples().await.unwrap_or_else(|e| {
+        tracing::warn!(module, error = %e, "samples check failed");
+        false
+    })
 }
 
 /// What `module`, sold here, still lacks. A failed read leaves it as open as
