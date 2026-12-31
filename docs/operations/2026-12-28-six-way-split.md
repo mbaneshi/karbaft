@@ -8,13 +8,25 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `1`: NOW. MERGE THE THREE, from the bottom: #1585, #1586, #1588. ALL WHOLE (12:52 UTC, 16:22 Tehran), nothing to accept
+>
+> ```bash
+> scripts/ci-merge 1585 3b1797e17da771f6543dd60fa542084b871a8fb7
+> ```
+>
+> Then `dev` into train/5 (the files stay tree 47fa333d), the light jobs, `scripts/ci-merge 1586 <its new head>`; then `dev` into train/charges (tree bc68bd97), the light jobs, `scripts/ci-merge 1588 <its new head>`. Nothing is run again.
+>
+> 22 of 22 each, no red, all repeats agree. The pictures: the founder's yes is for the new search sentence on twelve, six of them here, six wide ones in a later head (`5`, 16:20): they fit.
+>
+> `13`: the keys right after #1588, on that `dev`. The six machines stand from now.
+>
 > ## Three stacked: #1585, batch 5 (#1586), the rent pages (#1588). `1`: merge NONE before all three say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
 > | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | **YES:** 22 of 22, no red, all repeats agree, nothing to accept, WOULD MERGE onto f806346b5; waits for #1588 only. The founder's yes to the pictures with the new search sentence, given in `5`'s window at 16:13 Tehran, as `5` reports |
 > | 5 | #1586 | feebce554f14e9a7d65841567f4de2b09b6847ed (replaces 6e65f62d9: two pieces beside a payment go alone) | 47fa333d | **YES, 12:37 UTC:** 22 of 22, no red, all repeats agree |
-> | charges, money, alone | #1588 | 6f767d845d8a9d89c971c8c1e2442026a1d193f9 | bc68bd97 | begins 12:31 UTC |
+> | charges, money, alone | #1588 | 6f767d845d8a9d89c971c8c1e2442026a1d193f9 | bc68bd97 | **YES, 12:52 UTC** |
 >
 > **`5`, one number: you write TWELVE pictures, the three heads together change SIX and add none** (faq-empty-360, posts-360, fleet-demos-list-360, light and dark). If the founder saw twelve, six of them belong to a later head; please say which, so that nobody takes this yes for more than it was.
 >
@@ -92,12 +104,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (16:01 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (16:23 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **15** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 |
-> | **wait** | **3** | #1585: whole, waits for the founder's yes on six pictures · #1586, batch 5: 22 green · #1588, the rent pages: begins |
+> | **wait** | **3** | #1585, #1586, #1588: all whole, are merged now |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
