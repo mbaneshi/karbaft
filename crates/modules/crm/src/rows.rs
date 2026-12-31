@@ -136,7 +136,7 @@ struct Line {
 
 /// A stored value as text, as `CAST(json_extract(..) AS TEXT)` gives it: an
 /// odd value in a row is read, not refused.
-fn as_text(v: &Value) -> Option<String> {
+pub(crate) fn as_text(v: &Value) -> Option<String> {
     match v {
         Value::Null => None,
         Value::String(s) => Some(s.clone()),

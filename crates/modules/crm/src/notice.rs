@@ -23,12 +23,13 @@
 use crate::direct;
 use crate::outreach::{APPROVE_PERMISSION, other, queued_body};
 use crate::payments::person;
-use crate::said_no::closed;
-use crate::{Channel, load_settings};
+use crate::rows::{self, Rows};
+use crate::{Business, CUSTOMER_STAGES, Channel, Contact, Opportunity};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, ModuleBuilder,
-    Read, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, JobDecl, Lane,
+    ModuleBuilder, Read, SqliteConnection, Tx, Value, anyhow, async_trait, json,
+    normalize_ir_mobile, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -123,44 +124,44 @@ fn text(v: &Value, field: &str) -> String {
     v[field].as_str().unwrap_or_default().trim().to_owned()
 }
 
-async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>, CommandError> {
-    let mut ids: Vec<String> = sqlx::query_scalar(
-        "SELECT CAST(json_extract(data, '$.business') AS TEXT) FROM crm_crm_opportunity
-         WHERE json_extract(data, '$.stage') IN
-             ('payment_received', 'onboarding', 'delivered', 'active', 'won')
-           AND json_extract(data, '$.business') IS NOT NULL",
-    )
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(other)?;
+async fn clients(rows: &mut impl Rows, kind: Kind) -> Result<Vec<Client>, CommandError> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Deal {
+        stage: Value,
+        business: Value,
+    }
+    let every = Find::all().order_by("id");
+    let deals = rows::typed::<Deal>(&mut rows.records(), Opportunity::TYPE, &every).await?;
+    let customer = |d: &&Deal| {
+        let stage = d.stage.as_str();
+        stage.is_some_and(|s| CUSTOMER_STAGES.contains(&s))
+    };
+    let mut ids: Vec<String> = deals
+        .iter()
+        .filter(customer)
+        .filter_map(|d| rows::as_text(&d.business))
+        .collect();
     if let Some(more) = OTHER_CLIENTS.get() {
-        ids.extend(more(conn).await?);
+        ids.extend(more(rows.conn()).await?);
     }
     ids.sort();
     ids.dedup();
-    let closed = closed(conn).await?;
+    let mut records = rows.records();
+    let closed = rows::closed(&mut records).await?;
     let mut out = Vec::new();
     for id in ids {
-        let row: Option<String> =
-            sqlx::query_scalar("SELECT data FROM crm_crm_business WHERE id = ?")
-                .bind(&id)
-                .fetch_optional(&mut *conn)
-                .await
-                .map_err(other)?;
-        let Some(row) = row else { continue };
-        let business: Value = serde_json::from_str(&row).map_err(other)?;
-        let contacts: Vec<String> = sqlx::query_scalar(
-            "SELECT data FROM crm_crm_contact WHERE json_extract(data, '$.business') = ?
-             ORDER BY created_at, id",
-        )
-        .bind(&id)
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?;
-        let contacts = contacts
-            .iter()
-            .map(|c| serde_json::from_str(c).map_err(other))
-            .collect::<Result<Vec<Value>, _>>()?;
+        let Some((business, _)) = rows::fetch(&mut records, Business::TYPE, &id).await? else {
+            continue;
+        };
+        // The oldest contact first: the message goes to the first with a way.
+        let of_business = Find::all().eq("business", id.as_str());
+        let contacts = records
+            .find_as::<Value>(Contact::TYPE, &of_business)
+            .await?
+            .into_iter()
+            .collect::<Result<Vec<Value>, _>>()
+            .map_err(other)?;
         out.push(Client {
             way: if closed.businesses.contains(&id) {
                 Err("do_not_contact")
@@ -294,7 +295,7 @@ impl Command for ClientList {
     async fn execute(&self, ctx: &Ctx, input: ClientsInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut read: Read = self.db.read().await?;
-        let list: Vec<Value> = clients(read.conn(), input.kind)
+        let list: Vec<Value> = clients(&mut read, input.kind)
             .await?
             .iter()
             .map(|c| {
@@ -302,7 +303,7 @@ impl Command for ClientList {
                     "channel": c.way.as_ref().ok().map(|w| w.0), "why": c.way.as_ref().err()})
             })
             .collect();
-        let settings = load_settings(read.conn()).await?;
+        let settings = rows::load_settings(&mut read).await?;
         Ok(json!({"clients": list, "daily_cap": settings.daily_cap,
             "sms_part_rial": stored_price(read.conn()).await?}))
     }
@@ -340,13 +341,13 @@ impl Command for Preview {
         person(ctx, Self::NAME)?;
         let body = checked(&input.body, &input.businesses)?;
         let mut read: Read = self.db.read().await?;
-        let settings = load_settings(read.conn()).await?;
+        let settings = rows::load_settings(&mut read).await?;
         let price = match input.sms_part_rial {
             Some(p) => Some(p),
             None => stored_price(read.conn()).await?,
         };
         let (mut to, mut left, mut parts) = (Vec::new(), Vec::new(), 0usize);
-        for c in clients(read.conn(), input.kind).await? {
+        for c in clients(&mut read, input.kind).await? {
             if !input.businesses.contains(&c.id) {
                 continue;
             }
@@ -455,9 +456,9 @@ impl Command for SendNotice {
             .await
             .map_err(other)?;
         }
-        let settings = load_settings(tx.conn()).await?;
+        let settings = rows::load_settings(&mut tx).await?;
         let (mut accepted, mut left) = (0usize, Vec::new());
-        for c in clients(tx.conn(), input.kind).await? {
+        for c in clients(&mut tx, input.kind).await? {
             if !input.businesses.contains(&c.id) {
                 continue;
             }
@@ -531,9 +532,9 @@ impl Command for Feed {
         if waiting.is_empty() {
             return Ok(json!({"queued": 0}));
         }
-        let settings = load_settings(tx.conn()).await?;
-        let service = clients(tx.conn(), Kind::Service).await?;
-        let offer = clients(tx.conn(), Kind::Offer).await?;
+        let settings = rows::load_settings(&mut tx).await?;
+        let service = clients(&mut tx, Kind::Service).await?;
+        let offer = clients(&mut tx, Kind::Offer).await?;
         let (mut queued, mut changed) = (0usize, Vec::new());
         for (notice, business, channel, kind, body) in waiting {
             let list = if kind == "offer" { &offer } else { &service };

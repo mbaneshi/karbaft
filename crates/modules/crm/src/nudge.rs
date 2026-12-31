@@ -4,13 +4,14 @@
 //! kept, nothing about who opened it.
 
 use crate::offer::may_offer;
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
-use crate::{direct, said_no::closed};
+use crate::outreach::{activity, other};
+use crate::rows::{self, Rows};
+use crate::{Activity, Business, Contact, Opportunity, OutreachDraft, direct};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection,
-    Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Records,
+    SqliteConnection, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -54,12 +55,12 @@ pub async fn unreminded_offers(conn: &mut SqliteConnection) -> sqlx::Result<Vec<
 /// reminded, and a mobile nobody said no on. `Err` holds the code of what is
 /// not so.
 pub async fn nudge_target(
-    conn: &mut SqliteConnection,
+    rows: &mut impl Rows,
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<Result<Nudge, &'static str>, CommandError> {
     let today = now
-        .with_timezone(&zone_in(conn).await?)
+        .with_timezone(&zone_in(rows.conn()).await?)
         .date_naive()
         .to_string();
     type Found = (String, String, String, String, Option<String>);
@@ -71,16 +72,17 @@ pub async fn nudge_target(
     )
     .bind(id)
     .bind(&today)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(rows.conn())
     .await
     .map_err(other)?;
     let Some((opportunity, business, valid_until, sent_at, None)) = found else {
         return Ok(Err("stale"));
     };
-    if !may_offer(conn, &opportunity).await.map_err(other)? {
+    if !may_offer(rows.conn(), &opportunity).await.map_err(other)? {
         return Ok(Err("stale"));
     }
-    let Some((deal, _)) = fetch(conn, SQL_OPPORTUNITY, &opportunity).await? else {
+    let mut records = rows.records();
+    let Some((deal, _)) = rows::fetch(&mut records, Opportunity::TYPE, &opportunity).await? else {
         return Ok(Err("stale"));
     };
     // Sending the offer leaves the deal at `proposal`; a deal anywhere else
@@ -88,39 +90,32 @@ pub async fn nudge_target(
     if deal["stage"] != "proposal" {
         return Ok(Err("stale"));
     }
-    let answered: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM crm_crm_activity
-         WHERE json_extract(data, '$.opportunity') = ?
-           AND json_extract(data, '$.kind') IN ('reply', 'meeting')
-           AND json_extract(data, '$.occurred_at') >= ?",
-    )
-    .bind(&opportunity)
-    .bind(&sent_at)
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if answered > 0 {
-        return Ok(Err("stale"));
+    let of_deal = Find::all().eq("opportunity", opportunity.as_str());
+    let since = of_deal.clone().ge("occurred_at", sent_at);
+    for kind in ["reply", "meeting"] {
+        let answered = since.clone().eq("kind", kind);
+        if records.count(Activity::TYPE, &answered).await? > 0 {
+            return Ok(Err("stale"));
+        }
     }
-    let waiting: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM crm_crm_outreach_draft
-         WHERE json_extract(data, '$.opportunity') = ?
-           AND COALESCE(json_extract(data, '$.state'), 'draft') IN ('draft', 'approved')",
-    )
-    .bind(&opportunity)
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if waiting > 0 {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Draft {
+        state: Value,
+    }
+    let drafts = rows::typed::<Draft>(&mut records, OutreachDraft::TYPE, &of_deal).await?;
+    // A draft without a state is a `draft`.
+    let waits = |d: &Draft| d.state.is_null() || d.state == "draft" || d.state == "approved";
+    if drafts.iter().any(waits) {
         return Ok(Err("draft_waiting"));
     }
-    let Some((biz, _)) = fetch(conn, SQL_BUSINESS, &business).await? else {
+    let Some((biz, _)) = rows::fetch(&mut records, Business::TYPE, &business).await? else {
         return Ok(Err("stale"));
     };
-    let Some(phone) = mobile_of(conn, &business, &biz).await? else {
+    let Some(phone) = mobile_of(&mut records, &business, &biz).await? else {
         return Ok(Err("needs_mobile"));
     };
-    if closed(conn).await?.number(&phone) {
+    if rows::closed(&mut records).await?.number(&phone) {
         return Ok(Err("do_not_contact"));
     }
     Ok(Ok(Nudge {
@@ -134,24 +129,24 @@ pub async fn nudge_target(
 /// The business's own mobile, else the mobile of its one contact who has
 /// one. Two contacts with mobiles: nobody is guessed.
 async fn mobile_of(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     id: &str,
     business: &Value,
 ) -> Result<Option<String>, CommandError> {
     if let Some(m) = business["phone"].as_str().and_then(normalize_ir_mobile) {
         return Ok(Some(m));
     }
-    let phones: Vec<(Option<String>,)> = sqlx::query_as(
-        "SELECT json_extract(data, '$.phone') FROM crm_crm_contact
-         WHERE json_extract(data, '$.business') = ?",
-    )
-    .bind(id)
-    .fetch_all(conn)
-    .await
-    .map_err(other)?;
-    let mut mobiles = phones
-        .iter()
-        .filter_map(|(p,)| p.as_deref().and_then(normalize_ir_mobile));
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Line {
+        phone: Value,
+    }
+    let of_business = Find::all().eq("business", id);
+    let mut mobiles = Vec::new();
+    for contact in rows::typed::<Line>(records, Contact::TYPE, &of_business).await? {
+        mobiles.extend(normalize_ir_mobile(rows::text_or(&contact.phone, "")?));
+    }
+    let mut mobiles = mobiles.into_iter();
     Ok(match (mobiles.next(), mobiles.next()) {
         (Some(only), None) => Some(only),
         _ => None,
@@ -255,7 +250,7 @@ impl Command for SendNudge {
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let now = ctx.clock.now();
-        let target = nudge_target(tx.conn(), input.id, now)
+        let target = nudge_target(&mut tx, input.id, now)
             .await?
             .map_err(refuse)?;
         if let Err(code) =
@@ -289,7 +284,7 @@ impl Command for SendNudge {
         }
         let mut read = self.db.read().await?;
         let now = ctx.clock.now();
-        let target = nudge_target(read.conn(), input.id, now)
+        let target = nudge_target(&mut read, input.id, now)
             .await?
             .map_err(refuse)?;
         let mut preview = json!({
