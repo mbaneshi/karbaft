@@ -3,6 +3,7 @@
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
+use crate::end_users::Subject;
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
@@ -32,9 +33,10 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             plain,
             "module {module}: {route} takes data, which is not built yet"
         );
+        let member = matches!(address.who, Who::Member(_));
         anyhow::ensure!(
-            !matches!(address.who, Who::Member(_)),
-            "module {module}: {route} is for a signed-in customer, which is not built yet"
+            !(member && address.page.is_some()),
+            "module {module}: {route}: a page for a signed-in customer is not built yet"
         );
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
@@ -50,7 +52,8 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         if is_api(route) {
             one = one.layer(from_fn(crate::origin::same_origin));
         }
-        if private {
+        // What a customer is told is theirs alone, declared or not.
+        if private || member {
             one = one.layer(map_response(crate::module_pages::private));
         }
         let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
@@ -70,13 +73,20 @@ async fn caller(
     module: &str,
     who: Who,
     parts: &mut Parts,
-) -> Result<(Actor, RawPathParams), Response> {
+) -> Result<(Actor, Option<String>, RawPathParams), Response> {
+    let mut member = None;
     let person = match who {
         Who::Person(_) => {
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
-        Who::Visitor(_) | Who::Anyone | Who::Member(_) => None,
+        Who::Visitor(_) | Who::Anyone => None,
+        // The customer's own session, read before anything else of the call.
+        Who::Member(_) => {
+            let subject = Subject::from_request_parts(parts, state).await;
+            member = Some(subject.map_err(IntoResponse::into_response)?.0);
+            None
+        }
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
@@ -88,24 +98,24 @@ async fn caller(
             let mut denied = String::new();
             for right in rights {
                 match state.policy.check(&user, right) {
-                    Decision::Allow => return Ok((user, params)),
+                    Decision::Allow => return Ok((user, None, params)),
                     Decision::Deny { reason } => denied = reason,
                 }
             }
             let denied = CommandError::Forbidden { reason: denied };
             Err(Problem::from(denied).into_response())
         }
-        (Who::Visitor(right), _) => Ok((Actor::visitor(vec![right.to_owned()]), params)),
-        // A page is mounted by `module_pages`; anyone runs no command here.
-        (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
-        (Who::Person(_), None) | (Who::Member(_), _) => {
-            Err(Problem::unauthorized().into_response())
+        (Who::Visitor(right) | Who::Member(right), _) => {
+            Ok((Actor::visitor(vec![right.to_owned()]), member, params))
         }
+        // A page is mounted by `module_pages`; anyone runs no command here.
+        (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), None, params)),
+        (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
     }
 }
 
 async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) -> Response {
-    let (actor, params) = match caller(&state, module, at.who, parts).await {
+    let (actor, member, params) = match caller(&state, module, at.who, parts).await {
         Ok(caller) => caller,
         Err(res) => return res,
     };
@@ -113,7 +123,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
     let agent = parts.headers.get(header::USER_AGENT);
     let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("");
     let reads = state.read_pool.clone();
-    let mut request = at.request(ctx, state.commands.clone(), reads, agent);
+    let mut request = at.request(ctx, state.commands.clone(), reads, agent, member);
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;

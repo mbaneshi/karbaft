@@ -249,7 +249,7 @@ async fn load(
     let ctx = caller_ctx(state, Actor::visitor(Vec::new()));
     let reads = state.read_pool.clone();
     let (input, agent, head) = input;
-    let mut request = at.request(ctx, state.commands.clone(), reads, &agent);
+    let mut request = at.request(ctx, state.commands.clone(), reads, &agent, None);
     (request.params, request.query) = (input.params, input.query);
     // `forms_closed` is not filled for a page: a view writes nothing, and a
     // send is closed on its own path (`submit`).

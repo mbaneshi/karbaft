@@ -9,11 +9,15 @@ use axum::{
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
+use karb_core::sdk::{
+    Address, Answer, Autonomy, Caller, Command, CommandError, ModuleBuilder, PublicPage, Refuse,
+    Who, async_trait,
+};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     config::Config,
     ctx::Ctx,
+    end_user,
     module::Module,
     wallet::{self, PriceList, UnitPrice, WalletCtx},
 };
@@ -598,4 +602,113 @@ async fn an_address_that_takes_a_route_of_the_server_is_refused_at_start() {
         refused,
         "module taken: the address /healthz is taken by another route"
     );
+}
+
+/// An address for a signed-in customer, and the command it runs for them.
+struct Theirs;
+
+#[async_trait]
+impl Address for Theirs {
+    fn path(&self) -> &'static str {
+        "/v1/theirs"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let input = json!({"customer": req.member()});
+        let body = req.run(SeeTheirs::NAME, input).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+/// Takes the customer from its input: so only a visitor may call it, and the
+/// address above is what fills the input.
+struct SeeTheirs;
+
+#[async_trait]
+impl Command for SeeTheirs {
+    const NAME: &'static str = "theirs.see";
+    const DESCRIPTION: &'static str = "What one customer may see.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    fn reads(&self) -> bool {
+        true
+    }
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, _: &Ctx, input: Value) -> Result<Value, CommandError> {
+        Ok(input)
+    }
+}
+
+struct Customers;
+
+impl Module for Customers {
+    fn manifest(&self) -> &'static str {
+        "id = \"theirs\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(SeeTheirs);
+        m.address(Theirs);
+    }
+}
+
+/// A customer signed in by a code: their id and their cookie.
+async fn customer(t: &T, phone: &str) -> (String, String) {
+    let now = t.state.clock.now();
+    let code = end_user::issue_code(&t.state.pool, phone, now)
+        .await
+        .unwrap()
+        .code;
+    let ids = t.state.ids.clone();
+    let inside = end_user::verify_code(&t.state.pool, phone, &code, now, ids.as_ref())
+        .await
+        .unwrap();
+    let cookie = format!("karb_member={}", inside.token);
+    (inside.subject_id, cookie)
+}
+
+#[tokio::test]
+async fn a_customers_address_knows_who_they_are_and_nobody_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let (one, first) = customer(&t, "09120000001").await;
+    let (two, second) = customer(&t, "09120000002").await;
+    assert_ne!(one, two);
+    // Nobody, a made-up cookie and the owner's dashboard session are not one.
+    for cookie in ["", "karb_member=made-up", admin.as_str()] {
+        let (status, headers, _) = call(&t, Method::GET, "/v1/theirs", cookie).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{cookie:.12}");
+        assert_private(&headers, "refused");
+    }
+    for (cookie, id, other) in [(&first, &one, &two), (&second, &two, &one)] {
+        // Naming another customer in the address changes nothing.
+        let uri = format!("/v1/theirs?customer={other}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, cookie).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_private(&headers, "given");
+        let body: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(body, json!({"customer": id}));
+    }
+    // The command itself is not the owner's to run, whatever their rights: so
+    // nobody writes in a customer's name.
+    let (status, out) = command(&t, &admin, "theirs.see", json!({"customer": one})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{out}");
 }

@@ -90,13 +90,14 @@ impl Declared {
     }
 
     /// The request for one call. What it may write is this address's own;
-    /// `reads` is a pool that cannot write.
+    /// `reads` is a pool that cannot write; `member` the signed-in customer.
     pub fn request(
         &self,
         ctx: Ctx,
         commands: Arc<Commands>,
         reads: SqlitePool,
         user_agent: &str,
+        member: Option<String>,
     ) -> Request {
         Request {
             params: BTreeMap::new(),
@@ -104,7 +105,7 @@ impl Declared {
             head: false,
             user_agent: user_agent.to_owned(),
             forms_closed: false,
-            member: None,
+            member,
             ctx,
             commands,
             writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
@@ -145,16 +146,9 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
-    /// An opaque key of who calls, for limits: one caller, one key; it names
-    /// nobody. Not built yet: empty. An empty key is nobody's: it is never
-    /// counted as a person, and a limit refuses it.
-    pub fn caller(&self) -> &str {
-        ""
-    }
-
     /// The signed-in customer's id, on a [`Who::Member`] address; `None` on
-    /// every other. An opaque id: no name, no phone. Not built yet: `None`.
-    /// It is never taken from what the caller sent.
+    /// every other. An opaque id: no name, no phone. It comes from the
+    /// customer's session, never from what the caller sent.
     pub fn member(&self) -> Option<&str> {
         self.member.as_deref()
     }
