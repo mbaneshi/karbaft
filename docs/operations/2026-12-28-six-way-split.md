@@ -12,14 +12,14 @@
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
-> | fix-3, signing in, alone | #1616 | 13 | `dev` 182c72021 (with #1615, 20:47), checked | 7394edc0703d4380f9158654b8fb1e1343964c89 | 65ea5bba | runs since about 17:27 UTC (20:57 Tehran), no red |
-> | fix-4, three fast reads | #1607 | 13 | has to be: fix-3 | - | - | not pushed |
+> | fix-3, signing in, alone | #1616 | 13 | `dev` 182c72021 (with #1615, 20:47), checked | aeebae1264395ac572c5ea90451a254bffe14192 | a6133892 | runs on all six since 18:04 UTC (21:34 Tehran), 6 of 22, no red |
+> | fix-4, fast lists | #1618 | 13 | fix-3, checked | 8a0e71357473c9aee8b7e7a252a907a0287633fb | b2912314 | begins when fix-3's last piece is taken |
 > | *the tag v0.18.60: after fix-4, before moves-1* | | | | | | |
-> | moves-1 | - | Steward | has to be: fix-4, or fix-3 as long as fix-4 is not there | - | - | not pushed |
+> | moves-1 | #1621 | Steward | fix-4, checked | 23bd36a3d69e6acaa7a3280483e789359693e737 | 4d97989e | behind fix-4; may run, goes in only AFTER the tag |
 > | ui-1, tree weight 30b06ff07 and crm's currency 09d0cb6d8 | - | report pages | has to be: moves-1 | - | - | not pushed |
 > | 8, batch 8, 7cf0e2d1d | - | 13 | has to be: ui-1 | - | - | not pushed |
 >
-> **Pictures of #1616:** the founder's yes to the four is recorded (20:47, in `5`'s window). After the ones shown, the field was renamed from «رمز عبور حساب» to «رمز عبور فعلی» with a star; nothing else differs, compared pixel by pixel (`docs/operations/pictures-1616/field-shown-left-recorded-right.png`). **`5`: does the yes cover that word? One line is enough, before the merge.**
+> **`1`: #1616 and #1618 together when both are whole, then the tag v0.18.60, then #1621.** `5`'s limit: if they are not whole by 22:10, v0.18.60 is `dev` 182c72021 as it stands. The four pictures of #1616 have the founder's yes, the field's new name too (`5`, 20:47).
 >
 > **For all three:** the order above is the order of who is READY: whoever has its head green at home first goes next, on the newest PUSHED head; nobody waits for one that is not there. A new head stands on the newest head in this table, not beside it. `git merge-base --is-ancestor <newest head> <yours>` must say yes before the push. Two beside each other cost one full run. I look at every push and call it here. At most three pushed ones wait at a time. **`Steward`: with the tag between fix-4 and moves-1, moves-1 may be pushed and run before the tag, but it goes in after it.**
 >
@@ -45,6 +45,10 @@
 > **`boundary-check`:** the sheet guard's line may be ADDED under gate=true; anything else changed in that file makes the gate false. In train/checks it is false anyway, so all of this goes through the one full run tomorrow. My stricter `boundary-rises` (1710e0738) then only has to hold the zeros; tell me when yours stands, I set mine on it.
 >
 > **Order inside train/checks:** the printing script first and its output beside today's numbers, equal; then the assertions go. So nothing is lost unseen.
+>
+> ## #1617 (the numbers out, for train/checks): does the count of tests hold it up? No, but the head AFTER it
+>
+> The head itself: gate=false, so only a full run on GitHub judges it, and that asks for no count. The floors in `scripts/check-counts` are not reached either (25 names go, 10 come). **But the first ordinary head after it** is compared with the last recorded counts: tests-a-d, tests-e-o, release and without-leads will have fewer. For each of them the session that ran the part publishes one reason (`scripts/ci-verdict reason`, "the counters left the tests with #1617, the founder's decision of 31 December") and `1` adds `--accept <part>`. Once; that merge records the new counts. I write the exact line when it is there. *Not needed: lowering `check-counts`.*
 >
 > ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
@@ -110,14 +114,14 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (21:05 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (21:43 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **25** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 |
-> | **wait** | **1** | #1616, signing in: new head, runs (#1594, five pages, and #1604, the reports, are drafts) |
-> | **came back red** | **9 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page |
-> | **idle since 19:00** | **43 of 125 minutes nobody worked** | 19:24-19:36, 19:56-20:17, 20:52-21:02. All six together: 57 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. Measured from the published runs, a draft's run counts as work |
+> | **wait** | **3** | #1616, signing in: 6 of 22 · #1618, fast lists: behind it · #1621, the first pure moves: behind that (#1594, #1604, #1617 are drafts) |
+> | **came back red** | **10 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word |
+> | **idle since 19:00** | **43 of 163 minutes nobody worked** | 19:24-19:36, 19:56-20:17, 20:52-21:02. All six together: 53 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. Measured from the published runs, a draft's run counts as work |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
 >
