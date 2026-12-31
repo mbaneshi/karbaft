@@ -12,13 +12,14 @@ export const TREE_KEY = 'karb.screens.tree';
  * turning one on is its own one-line change, after the founder has looked.
  */
 // On by the founder's yes of 1 January 2027: the pages of which the reviewer
-// has written that they are the same as the hand-drawn ones, off and on.
+// has written that they are the same as the hand-drawn ones, off and on. The shop's clearer "No access"
+// counts as the same (the founder's answer, given to the reviewer).
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'daftar-table': true,
 	'shop-categories': false,
 	'shop-delivery': false,
-	'shop-requests': false,
-	'shop-request': false,
+	'shop-requests': true,
+	'shop-request': true,
 	'guide': true,
 	'outbox': true,
 	translations: true,
@@ -26,15 +27,15 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'daftar-query': true,
 	'crm-import': false,
 	'charges-setup': false,
-	'shop-category': false,
-	'shop-delivery-method': false,
+	'shop-category': true,
+	'shop-delivery-method': true,
 	'crm-pipeline': false,
 	'appointments-day': false,
 	'content-week': false,
 	'crm-queue': false,
 	'modules-list': false,
 	'shop-orders': false,
-	'shop-product': false,
+	'shop-product': true,
 	'appointments-all': false,
 	'appointments-past': false,
 	'charges-overview': false,

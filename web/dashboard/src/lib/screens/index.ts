@@ -11,7 +11,7 @@
  * `check_view`, as written and with its arguments' examples filled in.
  *
  * A screen that also has a route's own drawing draws from its document
- * only when its switch is on. Every switch is off: to try the documents in
+ * only when its switch is on (`switch.ts`). To try every document in
  * one browser, run
  * `localStorage.setItem('karb.screens.tree', '1'); location.reload()` in
  * the console, and `localStorage.removeItem('karb.screens.tree')` to go back.
