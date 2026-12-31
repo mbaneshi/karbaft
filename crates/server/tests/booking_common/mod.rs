@@ -96,6 +96,7 @@ fn router(state: &AppState) -> Router {
     karb_server::public::public_router()
         .merge(karb_server::end_users::routes())
         .with_state(state.clone())
+        .layer(axum::middleware::from_fn(karb_server::to_the_end::run))
 }
 
 pub fn owner() -> Ctx {

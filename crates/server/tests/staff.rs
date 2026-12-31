@@ -591,7 +591,7 @@ async fn a_refused_change_of_the_alerts_switches_nobody_off() {
     let mut other = karb_core::db::begin_write_in(&t.state.pool).await.unwrap();
     let call = send(&t, "POST", &uri, Some(&t.owner), off_and_move());
     let change = async {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         sqlx::query("UPDATE settings SET version = version + 1 WHERE \"group\" = 'notify'")
             .execute(&mut *other)
             .await
