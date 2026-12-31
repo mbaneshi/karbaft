@@ -37,10 +37,12 @@ import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
 import shopRequest from './shop-request.json';
+import shopCategory from './shop-category.json';
+import shopDeliveryMethod from './shop-delivery-method.json';
 import { guideFor } from '$lib/messages/guides';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method';
 
 /** The screens that also have a route's own drawing, and so a switch. */
 export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
@@ -109,6 +111,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'shop-delivery': document(worded(shopDelivery, { ORDERS, SHOP, why: guideFor('/shop/delivery')?.why, edit: ORDERS.editMethod('{name}') })),
 	'shop-requests': document(worded(shopRequests, { SHOP, why: guideFor('/shop/requests')?.why, open: SHOP.openRequest('{name}') })),
 	'shop-request': document(worded(shopRequest, { SHOP, back: SHOP.back(SHOP.requests) })),
+	'shop-category': document(worded(shopCategory, { SHOP, back: SHOP.back(SHOP.categories) })),
+	'shop-delivery-method': document(worded(shopDeliveryMethod, { SHOP, ORDERS, back: SHOP.back(ORDERS.delivery) })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(
@@ -125,7 +129,9 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'shop-categories': false,
 	'shop-delivery': false,
 	'shop-requests': false,
-	'shop-request': false
+	'shop-request': false,
+	'shop-category': false,
+	'shop-delivery-method': false
 };
 
 export const TREE_KEY = 'karb.screens.tree';

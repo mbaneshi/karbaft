@@ -146,6 +146,15 @@ describe.each(PAGES.flatMap((p) => (['today', 'document'] as const).map((way) =>
 		await waitFor(() => expect(goto).toHaveBeenCalledWith(listHref()));
 	});
 
+	it('an empty field has no badge, not a «no»', async () => {
+		if (p.way === 'today' || !p.badge) return;
+		vi.mocked(entities.getEntity).mockResolvedValue({ id: 'r1', version: 2, data: { ...p.data, published: undefined } });
+		show();
+		await heading(p.data.name);
+		expect(screen.queryByText(ENTITIES.draft)).toBeNull();
+		expect(screen.queryByText(ENTITIES.published)).toBeNull();
+	});
+
 	it('only read: the values as text, no form', async () => {
 		show('r1', readOnlyContext());
 		await heading(p.data.name);

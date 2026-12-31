@@ -1,4 +1,4 @@
-import { getContext, setContext, type Component } from 'svelte';
+import { getContext, setContext, type Snippet } from 'svelte';
 import type { EntityInfo } from '$lib/types';
 
 /**
@@ -17,7 +17,7 @@ export interface RecordRules {
 	folded?: string[];
 	foldedLabel?: string;
 	/** Drawn above the form. */
-	above?: Component<RecordAbove>;
+	above?: Snippet<[RecordAbove]>;
 	/** A new record was saved: true when the route says so and goes on itself. */
 	created?(row: { id: string; data: Record<string, unknown> }): boolean;
 }

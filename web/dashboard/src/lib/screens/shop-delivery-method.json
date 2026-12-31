@@ -1,0 +1,60 @@
+{
+  "shape": 1,
+  "screen": "shop-delivery-method",
+  "arguments": {
+    "headKey": {
+      "node": "head",
+      "where": "key",
+      "example": "r1"
+    },
+    "recordKey": {
+      "node": "record",
+      "where": "key",
+      "example": "r1"
+    }
+  },
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:ORDERS.delivery"
+        },
+        "bind": {
+          "from": "entities.row",
+          "where": {
+            "type": "shop_delivery_method"
+          }
+        },
+        "children": [
+          {
+            "id": "back",
+            "type": "view-action",
+            "props": {
+              "label": "text:back",
+              "href": "/shop/delivery",
+              "look": "link"
+            }
+          }
+        ]
+      },
+      {
+        "id": "record",
+        "type": "record-view",
+        "props": {
+          "offText": "text:SHOP.off"
+        },
+        "bind": {
+          "from": "entities.row",
+          "where": {
+            "type": "shop_delivery_method"
+          }
+        }
+      }
+    ]
+  }
+}
