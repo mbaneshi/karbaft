@@ -72,6 +72,8 @@ struct ListQuery {
     /// `updated_at` sorts by last change; anything else (or none) is newest first.
     sort: Option<String>,
     desc: Option<bool>,
+    /// A closed field to narrow by; its values are the `is` pairs.
+    by: Option<String>,
 }
 
 async fn list(
@@ -79,8 +81,23 @@ async fn list(
     CurrentUser(user): CurrentUser,
     Path(type_): Path<String>,
     Query(query): Query<ListQuery>,
+    // `is` may repeat, which the struct above cannot hold.
+    Query(pairs): Query<Vec<(String, String)>>,
 ) -> Result<Json<Value>, Problem> {
     let def = readable(&state, &user, &type_)?;
+    let is: Vec<&str> = pairs
+        .iter()
+        .filter(|(key, _)| key == "is")
+        .map(|(_, value)| value.as_str())
+        .collect();
+    let only = match &query.by {
+        Some(by) => Some(def.only(by, &is).map_err(Problem::invalid)?),
+        None if is.is_empty() => None,
+        None => {
+            let message = "`is` needs `by`, the field it is about";
+            return Err(Problem::invalid_field("/by", "filter.field", message));
+        }
+    };
     let order = match (query.sort.as_deref(), query.desc.unwrap_or(false)) {
         (Some("updated_at"), true) => ListOrder::UpdatedDesc,
         (Some("updated_at"), false) => ListOrder::UpdatedAsc,
@@ -88,9 +105,10 @@ async fn list(
     };
     let out = state
         .entities
-        .list_ordered(
+        .list_only(
             &def,
             query.q.as_deref(),
+            only.as_ref(),
             query.after.as_deref(),
             query.limit.unwrap_or(50),
             order,
