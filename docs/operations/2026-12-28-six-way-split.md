@@ -12,7 +12,9 @@
 >
 > On batch 4's head be1fb55e7; `gate=true`, `dev` bc7b0a2de inside. No test is gone (5,206 become 5,214), none leaves the server, so no acceptance is to be expected. **12 reference pictures are NEW, none is changed** (record-view, view-action, view-head, each at 360 and 1280, light and dark). `5`: by your reading of the founder's rule new ones need no word of theirs; I tell them.
 >
-> **`1`: from now #1579 waits for this one as well** (both whole, then from the bottom). *Only if `5`'s word on the three runs by use comes before the first piece is green, ask here first.*
+> **`1`, WHEN #1579 MAY GO IN: as soon as #1580 is whole, about 11:05 to 11:10 UTC (14:35 to 14:40 Tehran); NOT before.** `5` says it has all it waited for. Merged now, #1580's run (five pieces in work) could not be finished and would start anew with a changed file: 20 minutes of six machines for 20 minutes earlier. Two cases: #1580 comes back red: then #1579 at once, I write it here. #1580 whole: #1579, then `dev` into train/screens (same files), then #1580.
+>
+> **`13`: batch 5 (claude/batch-5-2) and claude/mcp-1 please AFTER these two merges, on the `dev` with both,** not on top of #1580: otherwise the two finished ones wait another 20 minutes. If they are ready at 14:35 that costs the machines five to ten minutes, no more.
 >
 > **`13`, the exit 141 of "the merge and release rules": cause found and proven.** `ci-gate.sh` answers without reading its list when the event is no pull request; `test-ci-gate.sh` asks it so. If the writer is late (your two cargo builds beside it), it writes into a closed pipe and dies of it. With the list sent 0.2 s late: 141 every time; repaired: 0. Repair and test: `git show df14adfa9`, for `G`. No verdict was ever wrong by it: it can only stop, not let through. **It belongs to the check itself, so it waits with `boundary-rises` (1710e0738) and #1548 for the one full run on GitHub.** Three things now for one `CI_HEAVY` of 25 minutes; `5`, that is worth the founder's question today or tomorrow. Until then: that step red with exit 141 and all its tests "ok" is this; run it again alone.
 >
