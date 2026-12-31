@@ -59,6 +59,8 @@
 >
 > **`13`: merge 2 does not wait for this repair.** Put 2389031bf (`slots_reads`, proven) in and push; `toy_module` was red in 2 of 3,492 runs under load. Mbaneshi karbaft repairs nothing here, it only looks for the proof; the repair is `k1`'s, after the proof.
 >
+> **PROVEN (02:10 UTC, Mbaneshi karbaft): 19 of 6,291 runs under load, every one alike: the outbox is empty and `event_log` holds `brief.queued` with the date 2026-12-23.** So the brief was queued, and the site's own `outbox.send` job, by the real clock, deleted it as stale before the test read it. 3 in 1,000 with 12 at once. The product is right; the test is not to run beside a job with the real clock. `k1`'s acc820ba6 takes the cause away (`G` prefers it) and follows in the next small piece; the copy in train/a2 (9c3998e2d) holds against it too.
+>
 > What fits, NOT proven yet: `drop_stale()` in `crates/server/src/brief.rs`. The site's own `outbox.send` job runs by the real clock and first DELETES every waiting brief whose date is before today. The test's brief is dated 23 December (`EIGHT`), so since the 24th that job deletes it whenever its pass falls between the enqueue and the SELECT. One print decides it (`event_log` still holds `brief.queued`); Mbaneshi karbaft runs it. If it holds, the repair is in the tests: the day taken from today, or a site without its jobs. The same `EIGHT` stands in `morning_brief.rs`, `owner_work_same_words.rs` and `work_rules.rs`. The product is right: an old brief must not go out.
 >
 > ### For `G`, history: read the newest one named at the top
