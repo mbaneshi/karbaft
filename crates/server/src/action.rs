@@ -492,6 +492,19 @@ pub(crate) fn field_errors(
 mod tests {
     use super::*;
 
+    /// Recorded from the code that hashed part by part: a form that is open
+    /// while the program is upgraded must still be taken.
+    #[test]
+    fn the_mark_of_a_fixed_form_stays() {
+        let props = serde_json::json!({"questions": [
+            {"label": "نام محله", "kind": "text", "required": true},
+            {"label": "زمان مناسب", "kind": "choice", "options": "صبح\n\n عصر \nشب"},
+            {"label": "One choice only", "kind": "choice", "options": "yes"},
+        ]});
+        assert_eq!(questions_mark(&props), "0798b29119e5446b");
+        assert_eq!(questions_mark(&serde_json::json!({})), "");
+    }
+
     #[test]
     fn the_token_follows_what_was_sent_and_never_what_was_posted_as_a_token() {
         let data = |name: &str, token: &str| {
