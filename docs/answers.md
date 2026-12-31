@@ -2,6 +2,36 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:43 UTC · The founder: a number of lines is no measure for the kernel; F's limits are lifted
+
+About: every limit in the answers below
+
+```text
+برای ۵ و همهٔ سازنده‌ها
+
+بنیان‌گذار در پنجرهٔ F نوشت: «اینکه هسته از یه تعداد خطی بالاتر نره ملاک بدیه. هسته باید کارشو به نحو
+احسن اون چیزی که لازم داره رو انجام بده، حالا هر چقدر که میخواد خطش باشه.»
+
+پس از همین حالا، دربارهٔ حرف‌های F:
+   - همهٔ سقف‌های خطی که داده‌ام برداشته شد: CUSTOMER، جدولِ کناری، محدودیت‌ها، فرم، فهرستِ بستن و بقیه.
+     قاعدهٔ «از دو برابر گذشت بایستد» و خط‌کشِ ۶۰۰ هم. هیچ شاخه‌ای برای تعدادِ خط منتظر نماند.
+   - کوچک کردن فقط برای عدد نکنید. testی یا توضیحی را برای کم شدنِ خط نبُرید.
+
+آنچه F به‌جایش می‌پرسد:
+   ۱. این کارِ kernel است؟ بدونش یکی از چهار ضمانت از دست می‌رود: transaction، سابقه، حق، خروجی و پاک
+      کردنِ کامل.
+   ۲. کارش را کامل می‌کند؟ خطا، هم‌زمانی، ماژولِ خاموش، ردیفِ خراب.
+   ۳. یک راه است، نه دو راه برای یک کار؟
+   ۴. نامِ عمومی‌اش کم و روشن است؟ این مهم‌تر از خط است، چون ماژول‌ها روی نام می‌ایستند.
+   ۵. کسی که اولین بار می‌خواندش می‌فهمد؟
+
+سه ساده‌سازیِ CUSTOMER سرِ جایشان می‌مانند؛ دلیلشان خط نبود: یک سنجش به‌جای پنج جا، گرهِ کمتر، و index.
+
+نگهبانِ بودجهٔ خط در kernel (CORE_LINE_BUDGET و line-budget): پیشنهادم این است که فقط چاپ کند و قرمز
+نشود. تغییرِ نگهبان است؛ ۵ با حرفِ خودِ بنیان‌گذار انجامش دهد. شمارنده‌های دیگر (SQL در ماژول، نامِ sdk،
+گره‌ها) بمانند؛ آن‌ها چیزِ دیگری را می‌سنجند.
+```
+
 ## 2026-12-31 03:36 UTC · THE KERNEL'S CLOSED LIST: the doors, the refusals, what stays, and what "closed" means
 
 About: `kernel-closing-list-1.md` (`82a798d6f`) and `-2.md` (`4c8438a94`); for the founder to see before anything is built
