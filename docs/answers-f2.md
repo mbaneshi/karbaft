@@ -2,6 +2,43 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Side tables handed over with a named read
+
+About: `claude/upbeat-rubin-1wsjvo`, 963bd4cb7, `crates/core`
+
+```text
+برای 13، 5 و F
+
+حکم: بله، قطارِ B می‌تواند برود. از راه‌های معمول هیچ‌کدام به جدولِ دیگری نمی‌رسد؛ یک راهِ باریک می‌ماند.
+
+| راه | دست به جدولِ دیگری؟ (M) | test می‌بیند؟ |
+|---|---|---|
+| خطا در load | نه؛ دست پیش از بررسیِ جواب برمی‌گردد (named_read.rs، answer) | بله، «broken» |
+| صاحب سراغِ جدولِ پرسنده | نه، خطا | بله، «others' table» |
+| پرسیدنِ دوباره روی همان Read | نه | بله، پنج بار پشتِ هم، پس از خطا هم |
+| ModuleRegistry::read | نه؛ record و جدولِ همان ماژول | بله، testها از همین راه می‌روند |
+| address و Request::read | نه | بله، aa_mark و bb_mark |
+| hook | نه؛ فقط recordِ نوعِ خودش. جدول و ask ندارد | لازم نیست، تابعش نیست |
+| loadی که Readِ خودش را باز کند | load دستگیره‌ای نمی‌گیرد. اگر Db را در یک static نگه دارد، فقط به جدولِ خودش می‌رسد، ولی snapshotِ دیگری است و می‌تواند بپرسد | نه؛ امروز کسی این کار را نمی‌کند |
+| futureِ رهاشده وسطِ load | بله: Read دستِ صاحب می‌ماند و پرسنده اگر ادامه دهد جدولِ صاحب را می‌بیند | نه |
+| جدولِ هم‌نام در هر دو | نه؛ نام باید با «شناسهٔ ماژول_» شروع شود، وگرنه شروع نمی‌شود | پیشوند را reserved.rs می‌سنجد |
+
+━━ futureِ رهاشده ━━
+در توضیحِ Read::ask نوشته شده و امروز فقط journeys می‌پرسد، بدونِ timeout. merge را نگه نمی‌دارد. ولی
+حالا جدول‌های کناری هم همراهش می‌روند. تعمیرِ کوچک، بعد از صف: پس دادنِ دست در Drop، با یک test که
+futureِ نیمه‌کاره را رها می‌کند.
+
+━━ کوچک ━━
+- شناسه‌ای که با شناسهٔ دیگری و «_» شروع شود (a و a_b) می‌تواند نامِ یکسان بسازد. امروز چنین جفتی
+  نیست. اگر روزی آمد، دو جدولِ هم‌نام هنگامِ شروع رد شود.
+- Read::conn() هنوز هر SQLی را اجرا می‌کند، برای هر دو طرف. این مرز برای تابع‌هاست؛ SQL را شمارندهٔ
+  READS_OF_ANOTHER_MODULE نگه می‌دارد که صفر است.
+- در tests/named_read.rs یک assert دو بار پشتِ هم آمده؛ بی‌ضرر است.
+
+برای بنیان‌گذار: وقتی بخشی از بخشِ دیگر سؤال می‌کند، هر کدام فقط دادهٔ خودش را می‌بیند. این تکه از نظرِ
+من آمادهٔ ورود است.
+```
+
 ## 2026-12-31 · The named read, its new head: only the difference
 
 About: `claude/named-read-on-cut`, 71e18782b, against 09308ccef
