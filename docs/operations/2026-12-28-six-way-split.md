@@ -14,7 +14,8 @@
 > |---|---|---|---|---|---|---|
 > | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | **YES** (01:28 Tehran, all repeats agree, nothing to accept); HELD until "GAP" |
 > | pages-draw, the drawing of the public pages leaves the server | #1648 | 13 | train/9 15e60ee1d, checked | 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8 | b757f363 | begins when train/9's last piece is taken. **Merge with `--accept without-leads --accept release`:** 6 tests fewer in each, they moved to `karb-public` and run in tests-unit; the reason is published |
-> | ui-2, or the next | - | - | has to be: pages-draw 85bc85de3 | - | - | not pushed |
+> | the proven set (engine-store, licences, ready-roles, studio, home links, kernel-can, views) | - | 13 | has to be: pages-draw 85bc85de3 | - | - | 13 lifts it now |
+> | ui-2 | - | report pages | has to be: the proven set | - | - | not pushed |
 >
 > **Tonight's rule (`5`, 01:20): we stack on.** `1` HOLDS #1643, also when it is whole, while pieces of a head above it run. When the last of the stack is whole and nothing stands above it, I write "GAP" here: then `1` merges from below in one go, and each pusher brings `dev` in (the files stay the same). If an upper one is red, the ones below go in all the same.
 >
