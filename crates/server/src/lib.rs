@@ -30,6 +30,7 @@ pub mod language;
 pub mod live;
 pub mod maintenance;
 pub mod module_pages;
+mod module_reads;
 pub mod opening;
 pub mod origin;
 pub mod pack;
@@ -61,7 +62,10 @@ pub mod supervise;
 pub mod tokens;
 pub mod translations_import;
 pub mod translations_view;
-pub mod views;
+pub mod views {
+    pub use crate::module_reads::*;
+    pub use karb_views::*;
+}
 pub mod whats_new;
 /// The library's words, with the modules' own from the kernel.
 pub mod wording {

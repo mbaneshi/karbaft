@@ -1,0 +1,61 @@
+{
+  "data-table": {
+    "reads": "daftar.browse",
+    "offer": {
+      "facts": {},
+      "read": null
+    }
+  },
+  "report-panel": {
+    "reads": "bazdid.overview",
+    "offer": {
+      "facts": {
+        "data": [
+          "trend"
+        ]
+      },
+      "read": "bazdid.overview"
+    }
+  },
+  "stat-card": {
+    "reads": "bazdid.overview",
+    "offer": {
+      "facts": {
+        "value": [
+          "visitors",
+          "views",
+          "avg_seconds",
+          "bounce_rate"
+        ],
+        "previous": [
+          "previous_visitors",
+          "previous_views",
+          "previous_avg_seconds",
+          "previous_bounce_rate"
+        ],
+        "series": [
+          "visitors_by_day",
+          "views_by_day"
+        ],
+        "ends": [
+          "ends"
+        ]
+      },
+      "read": "bazdid.overview"
+    }
+  },
+  "view-grid": {
+    "reads": null,
+    "offer": {
+      "facts": {},
+      "read": null
+    }
+  },
+  "view-stack": {
+    "reads": null,
+    "offer": {
+      "facts": {},
+      "read": null
+    }
+  }
+}

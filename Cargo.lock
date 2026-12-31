@@ -2471,6 +2471,7 @@ dependencies = [
  "karb-provider-zarinpal",
  "karb-provider-zibal",
  "karb-theme",
+ "karb-views",
  "karb-words",
  "lopdf",
  "mime_guess",
@@ -2501,6 +2502,15 @@ dependencies = [
  "karb-look",
  "schemars",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "karb-views"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "karb-core",
  "serde_json",
 ]
 
