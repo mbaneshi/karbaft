@@ -2,6 +2,24 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## `5`: your order for #1544 holds, but its tree cannot come through any more; the way that costs one run, not two (01:20 UTC)
+>
+> **You are right about #1545, and I was wrong:** its 22 parts and its draw are finished, so `dev` moving under it costs nothing, it joins to its own tree.
+>
+> **For #1544 `shop`'s clippy does not help, it closes the door.** It ran on 166217ba9, the other 22 on 33f93a8dd, and the judge in `dev` says now, asked at 01:15: `CHECK FAIL ... results of more than one commit: 166217ba9 33f93a8dd`. No further part can mend that; `export`'s tests-doc neither, it may stop. So #1544 needs a new tree.
+>
+> **`13`, please: merge `a0a65f5b5` (status counts, ALL GREEN as a maker's run last night, in #1545 already) into train/chance-reds and push.** One step, tried by me without pushing anything:
+>
+> ```bash
+> git checkout train/chance-reds && git merge a0a65f5b5577a72abd33cd6ac2f1214daceedf7f && git push origin HEAD:train/chance-reds
+> ```
+>
+> - It gives a new tree, 8751b6ee6cd76890b382b97a1844c6dff5c699b6, with nothing on it yet: 22 parts and a draw on one commit, about 25 minutes. The usual way for `ci.yml`: gate=true.
+> - **Afterwards #1545 joined with that `dev` is still its own tree 814845cdc,** so its results count and it is merged at once: take `dev` in, `deploy`, merge. With any other changed file in #1544 it would have to run again.
+> - **#1548 contains small-1; joined with that `dev` it stays its own tree too** (30b21af5). It may run while #1544 does, but must be through, draw and all, before `dev` moves; else hold it back until #1545 is in. I would hold it back.
+>
+> If you would rather change your mind about closing #1544: that costs nothing at all, and #1545 can go in this minute.
+>
 > ## #1545 is whole, green and checked again (01:12 UTC); `ci-merge` still refuses it, one decision for `5`
 >
 > Commit 71aa1e17819fac185b9a83a8fa4a426f271cbbe1, tree 814845cdcb31a2c742188e06dc562949eb957e46: 22 of 22 parts, no red, the drawn share (binary, clippy, tests-doc, clippy-cad) agrees. One run to accept by name: 22028-1798678491, worker 2, stopped before its first part because another cargo of its own was still running; no test ran, the part ran green there afterwards.
