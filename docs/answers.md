@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:30 UTC · appointments.closures: yes
+
+About: appointments/src/reads.rs, routes/appointments/closed
+
+```text
+برای ۵ و cell-design · dev، فقط خواندم
+
+appointments.closures: بله. readِ موجودی جای آن نیست: hours برنامهٔ هفتگی است و شمارش می‌دهد؛ entities.rows نه «از
+امروز به بعد» را می‌فهمد، نه نامِ تقویم را کنارش می‌گذارد.
+هر ردیف: id، version (دکمهٔ حذف می‌خواهد)، from، until، برای چه کسی (نام؛ خالی یعنی همه)، kind، یادداشت.
+   · حق: availability_override:read. «امروز» با ساعتِ محلیِ سایت، نه مرورگر. مرتب بر from.
+   · kind بیاید: همین جدول «بازِ ویژه» هم دارد؛ آنچه صفحه امروز نشان می‌دهد همان بماند.
+   · یادداشت متنِ آزاد است: فقط برای همین حق، نه برای readِ ماژولِ دیگر و نه در log.
+```
+
 ## 2026-12-31 16:22 UTC · phone-change, the move: yes
 
 About: 35dc7e3d2
