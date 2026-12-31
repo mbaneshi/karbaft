@@ -163,7 +163,7 @@ impl<'a> TreeRules<'a> {
     }
 }
 
-pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
+pub fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
     let mut e = FieldErrors::default();
     e.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
     e
