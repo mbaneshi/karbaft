@@ -1,0 +1,126 @@
+//! Asks: a deal moved by every command that moves one or chooses its step, by a person and by the clock (an agent waits for approval), forged between them, deleted; the stage history in its order, the stage last seen, the chosen step.
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use std::collections::HashMap;
+/// Prints every answer and the tables after it, ids and tags numbered.
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
+}
+struct Out { seen: HashMap<String, usize>, text: String }
+impl Drop for Out { fn drop(&mut self) { keep(&self.text); } }
+impl Out {
+    // An internal error is one line without its words: they may change.
+    fn say(&mut self, what: &str, v: &str) {
+        let v = &match v.find("Err(Other(") { Some(i) => format!("{}Err(Other)", &v[..i]), None => v.replace('\n', " / ") };
+        let mut line = String::new(); let mut word = String::new();
+        for c in v.chars().chain([' ']) {
+            if c.is_ascii_hexdigit() || c == '-' { word.push(c); continue; }
+            if word.len() == 36 || word.len() == 12 { let n = self.seen.len(); let n = *self.seen.entry(word.clone()).or_insert(n); line += &format!("#{n}"); } else { line += &word; }
+            word.clear(); line.push(c);
+        }
+        self.text += &format!("{what}: {line}\n");
+    }
+}
+async fn run(s: &Site, o: &mut Out, cmd: &str, input: Value, now: &str) -> Value {
+    let r = s.run_at(s.owner(), cmd, input, now.parse().unwrap()).await;
+    o.say(cmd, &format!("{r:?}"));
+    r.unwrap_or_default()
+}
+struct Rng(u64);
+impl Rng { fn n(&mut self, m: u64) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 % m } }
+fn pick<'a>(r: &mut Rng, v: &[&'a str]) -> &'a str { v[r.n(v.len() as u64) as usize] }
+/// With the scenario's own clock, never the machine's.
+async fn make(s: &Site, kind: &str, data: Value) -> String {
+    let at = "2026-12-19T07:00:00Z".parse().unwrap();
+    let made = s.run_at(s.owner(), &format!("{kind}.create"), json!({"data": data}), at).await.unwrap();
+    made["id"].as_str().unwrap().to_owned()
+}
+async fn sides(s: &Site, o: &mut Out) {
+    for t in ["crm_notice", "crm_notice_to", "crm_offer_seen", "crm_outreach_draft_guard", "crm_outreach_followup", "crm_outreach_followup_opportunity", "crm_outreach_seal", "crm_stage_seen", "crm_stage_change", "crm_next_step", "crm_crm_outreach_draft", "crm_crm_opportunity", "crm_crm_business", "outbox"] {
+        let cols: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?) WHERE name NOT IN ('created_at','updated_at','claimed_at','next_attempt_at','seq')").bind(t).fetch_all(s.pool()).await.unwrap();
+        let what = cols.iter().map(|c| format!("quote(\"{c}\")")).collect::<Vec<_>>().join("||' '||");
+        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {what} FROM {t} ORDER BY rowid"))).fetch_all(s.pool()).await.unwrap();
+        for r in rows { o.say(t, &r); }
+    }
+    let ev: Vec<(String, String, String, Option<String>)> = sqlx::query_as("SELECT entity_type, event, entity_id, coalesce(command,'')||coalesce(after,'') FROM event_log ORDER BY rowid DESC LIMIT 12").fetch_all(s.pool()).await.unwrap();
+    for e in ev { o.say("event", &format!("{e:?}")); }
+}
+
+/// What a hook refuses is told by its words: they are ours, and which rule spoke matters here.
+async fn ask(s: &Site, o: &mut Out, cmd: &str, input: Value, now: &str) -> Value {
+    let r = s.run_at(s.owner(), cmd, input, now.parse().unwrap()).await;
+    if let Err(e) = &r { let e = format!("{e:?}"); for w in ["created only undecided", "only the pulse writes", "a decided draft is not edited", "the reason of a follow-up", "the opportunity of a follow-up", "a decided draft is kept", "a follow-up draft is kept", "only by crm.outreach.settings_set", "only through crm.next_step.set", "seal was left"] { if e.contains(w) { o.say("rule", w); } } }
+    o.say(cmd, &format!("{r:?}"));
+    r.unwrap_or_default()
+}
+async fn walk(seed: u64) {
+    let mut o = Out { seen: HashMap::new(), text: String::new() };
+    let mut r = Rng(seed);
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm)]).await;
+    let set = json!({"optout_line": "x", "recontact_days": 0, "daily_cap": 500});
+    ask(&s, &mut o, "crm.outreach.settings_set", set, "2026-12-01T09:00:00Z").await;
+    make(&s, "crm_growth_asset", json!({"kind": "message", "title": "m", "tag": "a-message", "status": "approved", "body": "سلام {business}"})).await;
+    let mut deals = vec![];
+    for i in 0..10 {
+        let b = make(&s, "crm_business", json!({"name": format!("n{i}")})).await;
+        for _ in 0..3 { deals.push(make(&s, "crm_opportunity", json!({"business": b, "title": "t"})).await); }
+    }
+    let robot = karb_core::sdk::Actor { sub: "agent:sales".into(), kind: karb_core::sdk::ActorKind::Agent, ..s.owner().clone() };
+    let clock = karb_core::sdk::Actor { perms: vec!["crm_opportunity:write".into(), "crm_opportunity:read".into()], ..karb_core::sdk::Actor::system() };
+    let steps = ["not_suitable", "follow_up", "prepare_demo", "look_at_site", "none"];
+    let stages = ["discovered", "qualified", "demo_prepared", "ready_for_contact", "contacted", "responded", "meeting", "proposal", "active", "lost", "nonsense"];
+    let mut offers: Vec<Value> = vec![];
+    for step in 0..400u64 {
+        let at = format!("2026-12-{:02}T{:02}:{:02}:00Z", 2 + step / 24, 7 + step % 12, step % 60);
+        let deal = deals[r.n(deals.len() as u64) as usize].clone();
+        let later = "2027-03-01T08:00:00Z";
+        let who = match r.n(5) { 0 => &robot, 1 => &clock, _ => s.owner() }.clone();
+        match r.n(16) {
+            0 | 1 | 2 | 3 => if let Some(x) = s.get("crm_opportunity", &deal).await {
+                let mut d = x["data"].clone();
+                for _ in 0..1 + r.n(2) { match r.n(6) { 0 => d["next_step"] = json!(pick(&mut r, &steps)), 1 => d["next_step_reason"] = json!("دستی"), 2 => { d.as_object_mut().unwrap().remove("next_step_reason"); } _ => d["stage"] = json!(pick(&mut r, &stages)) } }
+                let out = s.run_at(&who, "crm_opportunity.update", json!({"id": deal, "version": x["version"], "data": d}), at.parse().unwrap()).await;
+                if let Err(e) = &out { if format!("{e:?}").contains("chosen only through") { o.say("refused because", "the step"); } }
+                o.say("crm_opportunity.update", &format!("{:?} {out:?}", who.kind));
+            },
+            4 | 5 => { ask(&s, &mut o, "crm.next_step.set", json!({"opportunity": deal, "step": pick(&mut r, &steps), "reason": "دلیلِ آدم"}), &at).await; }
+            6 | 7 => { ask(&s, &mut o, "crm.first_contact.sent", json!({"opportunity": deal, "way": "phone", "text": "سلام", "follow_up": later}), &at).await; }
+            8 | 9 => {
+                let x = ask(&s, &mut o, "crm.offer.save", json!({"opportunity": deal, "what_we_do": "a", "included": "b", "price_rial": 1000 + step, "valid_days": 14}), &at).await;
+                if !x["id"].is_null() { ask(&s, &mut o, "crm.offer.sent", json!({"id": x["id"], "way": "bale", "follow_up": later}), &at).await; ready(&s, &mut o, &x["id"], &at).await; offers.push(x["id"].clone()); }
+            }
+            10 | 11 if !offers.is_empty() => { let id = offers[r.n(offers.len() as u64) as usize].clone(); ask(&s, &mut o, "crm.offer.sent", json!({"id": id, "way": "bale", "follow_up": later, "again": r.n(2) == 0}), &at).await; }
+            12 => { ask(&s, &mut o, "crm.payment.record", json!({"opportunity": deal, "amount_rial": 5000, "paid_on": "2026-12-01", "reference": format!("r{step}")}), &at).await; }
+            13 => { ask(&s, &mut o, "crm.opportunity.mark_won", json!({"opportunity": deal, "value_rial": 1000}), &at).await; }
+            14 => {
+                let x = ask(&s, &mut o, "crm.outreach.draft", json!({"opportunity": deal, "asset_tag": "a-message", "channel": "manual"}), &at).await;
+                if !x["id"].is_null() { ask(&s, &mut o, "crm.outreach.approve", json!({"id": x["id"], "version": 1}), &at).await; ask(&s, &mut o, "crm.outreach.mark_sent", json!({"id": x["id"]}), &at).await; }
+            }
+            _ => match r.n(3) {
+                0 => if let Some(x) = s.get("crm_opportunity", &deal).await { ask(&s, &mut o, "crm_opportunity.delete", json!({"id": deal, "version": x["version"]}), &at).await; },
+                1 => { let b = s.list("crm_business").await.remove(0); let mut d = json!({"business": b["id"], "title": "new", "stage": pick(&mut r, &stages)}); if r.n(3) == 0 { d["next_step"] = json!("follow_up"); } let x = ask(&s, &mut o, "crm_opportunity.create", json!({"data": d}), &at).await; if let Some(id) = x["id"].as_str() { deals.push(id.to_owned()); } }
+                // Without the day it began: that is the machine's.
+                _ => { let out = s.run_at(s.owner(), "crm.stage_history", json!({}), at.parse().unwrap()).await; o.say("crm.stage_history", &format!("{:?}", out.map(|v| v["changes"].clone()))); }
+            },
+        }
+        if step % 8 == 0 { sides(&s, &mut o).await; }
+    }
+    sides(&s, &mut o).await;
+}
+/// The address of an offer is drawn by the database: not told.
+async fn ready(s: &Site, o: &mut Out, id: &Value, at: &str) {
+    let out = s.run_at(s.owner(), "crm.offer.ready", json!({"id": id}), at.parse().unwrap()).await;
+    o.say("crm.offer.ready", &format!("{:?}", out.map(|v| v["path"].is_string())));
+}
+#[tokio::test]
+async fn walk_1() { walk(88172645463325252).await }
+#[tokio::test]
+async fn walk_2() { walk(4711).await }
+#[tokio::test]
+async fn walk_3() { walk(90210).await }
