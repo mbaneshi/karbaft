@@ -176,8 +176,17 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 | FD-134 | 2026-12-31 | **The dashboard's grey look may go in: the founder has said yes to its changed reference pictures** (10:26; #1571). It goes alone (FD-125). **What it changes:** FD-102, which had parked the dashboard's new look. |
 | FD-135 | 2026-12-31 | **A key's last use gets a small table of its own** (about 10:30, in F's window): «بله، جدول جدا». The yes is for `mcp_key_used` with `key_id` and `at`, and for nothing else: no other table, no other column, and `last_used_at` is not removed. |
 | FD-136 | 2026-12-31 | **Twenty old issues are closed** (about 10:35, in the steward's window): «بستن هر ۲۰ مورد». The list is `docs/operations/old-prs-and-issues.md` (#1569): 4 completed, 9 consolidated, 7 deferred, each with its label, the reason and where the rest lives on, by the rule of FD-108. The other 141 old items stay open. |
+| FD-137 | 2026-12-31 | **The part that keeps a version of every save, and inbox and notify, stay in the kernel** (19:40). |
+| FD-138 | 2026-12-31 | **`m.step` is the 21st way for a module to register** (19:40). The list is closed again after it. |
+| FD-139 | 2026-12-31 | **A payment whose amount does not match says so at the second callback too** (19:40). One test is turned for it. |
+| FD-140 | 2026-12-31 | **A read that names nobody gives an error** (19:40). One line of a test is turned for it. |
+| FD-141 | 2026-12-31 | **After a subscription has ended staff may still see an offer's preview; the public link stays closed** (19:40). One test is turned for it. |
+| FD-142 | 2026-12-31 | **Before any customer site is updated, a copy of that site, from its own version, is taken up and brought back** (19:40). And before the first of these, one real backup, with its files, is restored once. It adds to FD-64 (customer sites stay on their version) and takes nothing from it. |
+| FD-143 | 2026-12-31 | **The end test stays in the plan** (19:40): a session that has never seen the code builds a new module, and the files it touches outside its own folder are counted. |
 
 **FD-100 to FD-136: where they come from.** Written on 31 December by the steward. The sources are `NOW.md` on the branch `supervisor` (session 5's page, all its versions since 28 December, 20:49) and `docs/answers.md` on `claude/f-answers`; FD-108, FD-114, FD-118 and FD-136 were given in the steward's own window; FD-108 and FD-114 were confirmed by the founder in G's («هر دو درست است»). Text in «» and in quotation marks is the founder's own, as the source has it; everything else is session 5's or `F`'s wording of what the founder said. Times are Tehran time. The numbers follow the subject where the hours lie close together. FD-100 to FD-108 are of the evening of 28 December: the register ended at 18:17 that day.
+
+**FD-137 to FD-143: where they come from.** Written on 31 December by steward worker 2 from session 5's message: the founder's decisions of that evening, 19:40 Tehran time, given to session 5. The wording is session 5's; the founder's own words are not in the source. The three tests named are turned in the change that carries each decision, not here. What `KERNEL.md` says of FD-137 and FD-138 is written there with `F`'s sentences.
 
 **Left out, because they were for the hour and not a rule:** the pause of 29 December, 03:20, and the go of 30 December, 18:58; the yes to single installs on karbaft.ir (v0.18.55 at 08:00 and v0.18.56 at 09:58 among them); the order inside a version.
 
