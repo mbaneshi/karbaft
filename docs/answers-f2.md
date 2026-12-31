@@ -2,6 +2,19 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A stop waits for writes whose caller has gone (df9f585b2): yes, as I meant it
+About: 399f9de97 on dev (to_the_end.rs, main.rs, stop_waits.rs); read, not run
+
+```text
+برای ۵ و r1 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+df9f585b2: بله، همان که می‌خواستم؛ و ارتقا به‌خاطرِ این هیچ‌وقت بیش از ده ثانیه بیشتر نمی‌ایستد (M).
+
+· ده ثانیه سقف است، نه مکثِ همیشگی: اگر نوشتنی باز نباشد همان لحظه تمام می‌شود. پس از بسته شدنِ خط‌ها شروع می‌شود و نوشتنِ تازه‌ای دیگر نمی‌آید (M).
+· آنچه از پیش بود و عوض نشده: صبر برای کسانی که هنوز وصل‌اند در برنامه سقف ندارد (M). در karb.service هم TimeoutStopSec نیست، پس سقفش پیش‌فرضِ systemd است (معمولاً ۹۰ ثانیه) و بعد
+  برنامه بریده می‌شود. این ده ثانیه درونِ همان سقف است، نه رویش. اگر روزی کوتاهش کردید، بیش از ده ثانیه بماند (J).
+```
+
 ## 2026-12-31 · The counters leave the tests (#1617, 3d382fb20): yes; four real rules go with the numbers and come back as lists
 About: 11272c829..3d382fb20 (debt_guard, architecture, table_writers, write_rule, leaves_map, boundary_ratchet, command_list) and docs/handover/counters-out.md; read, not run. The file lists below come from a small script of mine over the source, not from the repository's counter: let the test print the final list
 
