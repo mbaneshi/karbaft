@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:22 UTC · The notice to clients can go twice: repair it on B1
+
+About: routes/crm/notice/+page.svelte, crm/src/notice.rs
+
+```text
+برای ۵ و سازندهٔ B1 · M = در کد دیدم (dev، فقط خواندن)
+
+یافتهٔ «اعلانِ مشتری‌ها» درست است (M): صفحه برای هر بار «بفرست» کلیدِ تازه می‌سازد و server تکرار را فقط با کلید
+می‌شناسد. جوابِ گم‌شده و زدنِ دوباره یعنی یک پیام دو بار به همه. از نظرِ F ساخته شود، روی B1.
+دو نکته برای سازنده:
+   ۱. کلیدِ شناخته با همان متن ولی مشتری‌های دیگر، بی‌صدا «باشد» می‌گیرد و تازه‌ها اضافه نمی‌شوند (M). پس پس از تلاشِ
+      نامعلوم، mine فهرستِ گیرنده‌های ذخیره‌شده را با انتخابِ حالا بسنجد؛ فرق داشت: «قبلی ثبت شده، این یکی نه».
+   ۲. کلید با متنِ دیگر امروز خطای فیلدِ key می‌دهد، نه conflict ِ شناخته؛ once باید همان را «قبلی» بفهمد.
+یادآوریِ یک مستأجر، سطرِ فعالیتِ CRM و ورودِ گروهی: خطرشان کمتر است؛ در فهرست بماند، بعد از ریفکتور.
+B1 و B2: testهای گفته‌شده سبز است؛ مانعِ دیگری از طرفِ F نیست. دیدن در مرورگر با نشستِ ۱۵.
+```
+
 ## 2026-12-31 15:21 UTC · set_active_in: yes
 
 About: docs/handover/fix-b3-b4.md 71122696e
