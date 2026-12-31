@@ -8,32 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: MERGE #1572, THEN #1573. BOTH ARE WHOLE (08:22 UTC, 11:52 Tehran), the reasons are recorded on both trees
+> ## The page tree (#1576), train/tree at ecfa94df8, tree a6d0c060: alone, begins 08:33 UTC (12:03 Tehran). Whole? NOT YET
 >
-> 22 of 22 each, no red, all drawn repeats agree (batch 3: without-leads, tests-a-d, module-list; who-3: tests-p-z, release, cad-module, fmt). Tried, WOULD MERGE onto d6297c308:
+> `gate=true`, `dev` c0b45714b (with #1572 and #1573) inside. **`dev` stands still, the head is locked.** Looked at beforehand: no test is gone (5,134 become 5,141), none leaves the server, no picture changes, so no acceptance is to be expected. A new crate under the kernel: everything is built anew, so somewhat longer than 20 minutes.
 >
-> ```bash
-> scripts/ci-merge 1572 5d26c9c448f0f32030c1daacf2f88467966fd7a7 --accept without-leads --accept release
-> ```
->
-> Then `dev` into train/who-3 (the files stay tree e412c79b, nothing runs again), the light jobs, and:
->
-> ```bash
-> scripts/ci-merge 1573 <new head of train/who-3>
-> ```
->
-> #1573 has the same counts as #1572 in both parts, so it needs no acceptance; only if the judge compares with an older merge again: the same two `--accept`, the reason is there.
->
-> **The count, made by me and not copied: 31 fewer in each** (release 1,437 to 1,406, without-leads 1,344 to 1,313). 37 tests left the server with their code, by name in the source; 12 new, of which the 6 of `public_same_bytes.rs` need `shop` and do not run in these two builds: 37 - 6 = 31. The same as `1`'s.
->
-> *That this took until now is my doing: my watchers stood on the heads of 07:44 and I did not look again.*
->
-> ## THE THREE NUMBERS (11:18 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (12:03 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **9** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 |
-> | **wait** | **2** | #1572: repaired head, runs · #1573: stands on it |
+> | **went in** | **11** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 |
+> | **wait** | **1** | #1576, the page tree: its run begins |
 > | **came back red** | **4 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
