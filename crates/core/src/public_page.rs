@@ -7,13 +7,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin};
 
-/// Slugs are `^[a-z0-9-]{1,60}$`: page and module addresses follow it.
-pub(crate) fn slug_ok(slug: &str) -> bool {
-    (1..=60).contains(&slug.len())
-        && slug
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
+pub(crate) use karb_base::slug::slug_ok;
 
 /// Slugs the public router owns: no page and no module address may take one.
 pub(crate) const RESERVED: [&str; 10] = [

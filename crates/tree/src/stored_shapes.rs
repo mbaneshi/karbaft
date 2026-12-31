@@ -34,7 +34,7 @@ pub const PLACE_HELP: &str = if WRITES_PLACE_KEYS {
 /// A block type names the place keys in the last sentences of its description.
 /// While they are only read, those sentences are cut, so that nobody is told
 /// to write them.
-pub(crate) fn written_help(description: &'static str) -> &'static str {
+pub fn written_help(description: &'static str) -> &'static str {
     if WRITES_PLACE_KEYS {
         return description;
     }
@@ -101,7 +101,7 @@ pub fn refuse_place_writes(after: &Value, before: &[Value]) -> Vec<(String, &'st
 /// While [`WRITES_PLACE_KEYS`] is off: takes the place keys out of a command's
 /// input schema, wherever a block style is described, so that no schema
 /// served to the assistant, a connected tool or the API offers them.
-pub(crate) fn hide_place_keys(schema: &mut Value) {
+pub fn hide_place_keys(schema: &mut Value) {
     if WRITES_PLACE_KEYS {
         return;
     }

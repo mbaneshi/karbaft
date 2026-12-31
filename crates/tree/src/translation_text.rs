@@ -20,7 +20,7 @@ pub struct Translation {
 
 /// The first 16 hex digits of the SHA-256 of `text`.
 pub fn source_hash(text: &str) -> String {
-    crate::hash::sha256_hex(text.as_bytes())[..16].to_owned()
+    karb_base::hash::sha256_hex(text.as_bytes())[..16].to_owned()
 }
 
 /// What a merge found: the text to show per path, which paths have no
