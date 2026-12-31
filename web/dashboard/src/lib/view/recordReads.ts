@@ -104,6 +104,7 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 			}))
 		);
 	const source: RecordsSource = {
+		locked: readOnly(home),
 		entity: {
 			label: known.label,
 			labelPlural: known.label_plural,
@@ -125,6 +126,8 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 		loadValue: writes ? (row) => refused(getEntity(type, row.key)).then((e) => ({ id: e.id, version: e.version, value: e.data })) : undefined,
 		run: writes ? commandRunner : undefined
 	};
+	// A key that was asked for and is empty must not open a form for a new record.
+	if (bind.from === 'entities.row' && 'key' in w && !key) throw new Error(`no ${type} without its key`);
 	if (bind.from === 'entities.row' && key) {
 		const e = await refused(getEntity(type, key));
 		const title = e.data[known.title_field];

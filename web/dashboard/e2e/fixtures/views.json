@@ -1806,7 +1806,7 @@
       "version": 1
     },
     {
-      "description": "One record of the type and key its bind names: the record's form with save and delete, its version history, and only its text for a person who may not change it. What is drawn follows the viewer's rights. Without a key it creates a new record.",
+      "description": "One record of the type and key its bind names: the record's form with save and delete, and its version history. What is drawn follows the viewer's rights: without the right to change it the form cannot be saved, and only its text is shown where its module may only be read. Without a key in the bind it creates a new record. keep: a record that must stay, like a site's one settings record, has no delete button.",
       "fixtures": [
         {
           "id": "one-request",
@@ -1835,10 +1835,17 @@
       "region": "dashboard",
       "schema": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "keep": {
+            "type": "boolean",
+            "x-label": "بدون حذف"
+          }
+        },
         "required": [],
         "type": "object",
-        "x-order": []
+        "x-order": [
+          "keep"
+        ]
       },
       "slots": [],
       "type": "record-view",

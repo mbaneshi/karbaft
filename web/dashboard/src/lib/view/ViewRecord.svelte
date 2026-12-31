@@ -11,7 +11,13 @@
 	import { useScreen } from './screenState.svelte';
 
 	/** `record-view`: one record of a screen document, over `entities.row`. */
-	let { type, info, row }: { type: string; info: EntityInfo; row?: RecordsSource['row'] } = $props();
+	let {
+		type,
+		info,
+		row,
+		locked,
+		keep
+	}: { type: string; info: EntityInfo; row?: RecordsSource['row']; locked?: boolean; keep?: boolean } = $props();
 
 	// What is stored, as last read or saved; `loaded` remounts the panel over a fresh read.
 	let stored = $derived(row);
@@ -34,6 +40,8 @@
 	<RecordPanel
 		{type}
 		{info}
+		{locked}
+		{keep}
 		id={stored?.id}
 		saved={stored?.value ?? {}}
 		version={stored?.version ?? 0}
@@ -43,6 +51,8 @@
 			if (!stored) return list();
 			stored = { id: r.id, version: r.version, value: r.data };
 			screen.saved = r.data;
+			// The server may rewrite its own fields on a save.
+			if (Object.values(info.schema.properties ?? {}).some((f) => f.readOnly)) void reload();
 		}}
 		ondeleted={() => {
 			toasts.show(ENTITIES.deleted, 'success');

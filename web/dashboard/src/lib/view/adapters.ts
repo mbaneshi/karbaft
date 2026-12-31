@@ -109,7 +109,7 @@ export function recordView(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state !== 'records') return null;
 	const e = a.source.entity;
 	const info = { type: node.bind?.where?.type, label: e.label, label_plural: e.labelPlural, title_field: e.titleColumn, schema: e.schema };
-	return defined({ type: info.type, info, row: a.source.row });
+	return defined({ type: info.type, info, row: a.source.row, locked: a.source.locked, keep: node.props?.keep });
 }
 
 /** view-stack and view-grid: their named steps; the children are drawn by the tree. */

@@ -174,7 +174,7 @@ const FILLED: Record<string, string[]> = {
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
 	'data-table': ['columns', 'load', 'reveal'],
 	'view-head': ['pending', 'record'],
-	'record-view': ['type', 'info', 'row']
+	'record-view': ['type', 'info', 'row', 'locked']
 };
 
 /**

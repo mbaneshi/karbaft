@@ -54,6 +54,8 @@ export interface RecordsSource {
 	actions?: Snippet<[ListState]>;
 	/** The row an entity form edits; absent: the form creates. */
 	row?: { id: string; version: number; value: Record<string, unknown>; title?: string };
+	/** The records' own module may only be read. */
+	locked?: boolean;
 }
 
 export interface ReadProvider {
