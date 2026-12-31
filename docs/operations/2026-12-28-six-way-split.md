@@ -8,12 +8,22 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `13`: #1643 at 3b98dfc97 is RED in `mcp` (00:55 Tehran), three tests, three repairs
+>
+> 1. **`names_list::the_names_of_this_build_are_the_listed_ones`:** one line is missing in `crates/server/tests/names.txt`: `permission fleet_report:write`.
+> 2. **`names_list::the_stored_shapes_are_read_by_the_release_a_site_goes_back_to`:** the inputs of `fleet.demo.record` and `fleet.report.keep` are new and stand in no `shapes_allowed.txt`. The log has the exact lines (`git show origin/check-results/7d717cc4bc8124476d908dd39cb93784f39755cb/export/11109-1798752054:results/mcp.11109-1798752054.log`, from "stored shapes that differ").
+> 3. **`charges::a_tenant_left_behind_is_said_on_saturdays` (`crates/server/tests/charges.rs:127`): by chance, and the cause is in the test (from reading, not tried).** It wants 3 "before the round" and got 2. `build_app` starts the site's own job runner, and `charges.retention` is due at once: when it runs between the test's rows and its first question, tenant `a` is gone already. Repair: hold that job still before the module is switched on (its row in `job_state` with `paused = 1`), so that only the test runs the round. Not a day of the week, not midnight.
+>
+> 1 and 2 are lists of the build with `mcp`, charges, content and channels: `cargo test -p karb-server --features mcp,charges,content,channels --test names_list --test charges --test api_contract` before a push that brings a command or a right. Two of today's reds came from that build alone.
+>
+> The other parts run on; a second fault comes here.
+>
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
-> | 9, batch 9 with 10, repaired | #1643 | 13 | `dev` 7d869ee3d (with #1639), checked | 3b98dfc977f407bc99fcdfa90c687b76fb7f6e74 | 7d717cc4 | begins 21:14 UTC (00:44 Tehran) |
-> | ui-2, or 13's next set | - | - | has to be: train/9 3b98dfc97 | - | - | not pushed |
+> | 9, batch 9 with 10 | #1643 | 13 | `dev` 7d869ee3d | new head | - | 3b98dfc97 is red in `mcp` |
+> | ui-2, or 13's next set | - | - | has to be: the new train/9 | - | - | not pushed |
 >
 > **For all three:** whoever is READY goes next, on the newest PUSHED head in this table, not beside it: `git merge-base --is-ancestor <newest head> <yours>` says yes before the push. At most three wait.
 >
@@ -24,7 +34,7 @@
 > | Head | Up | Whole | In | Machines stood after it |
 > |---|---|---|---|---|
 > | #1639, plan pages | 00:13 | 00:31 (18 min) | 00:33 (3 min) | 00:31-00:34 (3 min) |
-> | #1643, batch 9 with 10 | 00:33, red 00:40; again 00:44 | | | 0 |
+> | #1643, batch 9 with 10 | 00:33, red 00:40; 00:44, red 00:55 | | | 0 |
 >
 > ## THE CHANGE-OVER of the six machines. This is the only page for it (docs/handover/queue-change-over.md is out of date)
 >
@@ -136,13 +146,13 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (00:45 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (00:58 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **29 merges, 32 requests** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 · #1616 22:02 · #1623 22:55 · #1630 00:11 with #1618, #1621, #1625 in it · #1639 00:33 |
 > | **wait** | **1** | #1643, batch 9 with 10: runs (#1594, #1604, #1617, #1638 are drafts) |
-> | **came back red** | **12 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word · 22:03 #1618, a pinned list of the leads' tables · 00:40 #1643, a test that wants a module the small build lacks |
+> | **came back red** | **13 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word · 22:03 #1618, a pinned list of the leads' tables · 00:40 #1643, a test that wants a module the small build lacks · 00:55 #1643, two lists of the build with `mcp`, one test by chance |
 > | **idle since 19:00** | **119 of 324 minutes nobody worked** | 19:24-19:36, 19:56-20:17, 20:52-21:02, 21:26-21:33, 22:03-22:13, 22:56-23:21, 23:40-00:13. All six together: 55 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. The last two: heads begun before `dev` moved (58 minutes; #1638 ends that), and a whole head that waited for a reason |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
