@@ -13,7 +13,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use karb_core::address::{Answer, Declared, Refuse, Who};
+use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
 use karb_core::{auth::Actor, command::CommandError, policy::Decision};
 use minijinja::{Value, context};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -26,6 +26,12 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         let (route, private) = (address.path, address.private);
         let taken = format!("module {module}: the address {route} is taken by another route");
         let refused = |_| anyhow::anyhow!(taken.clone());
+        let plain =
+            address.takes == Takes::Nothing && address.method == karb_core::address::Method::Get;
+        anyhow::ensure!(
+            plain,
+            "module {module}: {route} takes data, which is not built yet"
+        );
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
@@ -131,6 +137,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
+        Ok(Answer::Data { .. }) => server_error(&state, what, &"data is not built yet"),
+        Err(Refuse::Full(_)) => server_error(&state, what, &"a full door is not built yet"),
         Err(Refuse::NotFound) => not_found(&state).await,
         Err(Refuse::Command(e)) if is_api(what) => Problem::from(e).into_response(),
         Err(Refuse::Command(e)) => server_error(&state, what, &format!("{e:?}")),
