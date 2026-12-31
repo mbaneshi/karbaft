@@ -1,4 +1,5 @@
 use crate::asked::Asked;
+use crate::auth::{Actor, ActorKind};
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::inbox_item::Waits;
@@ -19,7 +20,7 @@ mod key;
 mod page;
 mod takes;
 mod who;
-pub use answer::{Answer, Refuse, text_type};
+pub use answer::{Answer, Refuse, page_status, text_type};
 pub use key::KeyHolder;
 pub use takes::{Method, Takes};
 pub use who::Who;
@@ -162,6 +163,10 @@ impl Declared {
         reads: SqlitePool,
         user_agent: &str,
     ) -> Request {
+        // Nobody signed in at a `MaybeMember` address runs nothing, as for
+        // anyone.
+        let nobody = matches!(self.who, Who::MaybeMember(_)) && ctx.actor.customer().is_none();
+        let runs = !matches!(self.who, Who::Anyone | Who::Key) && !nobody;
         Request {
             params: BTreeMap::new(),
             query: BTreeMap::new(),
@@ -170,7 +175,7 @@ impl Declared {
             forms_closed: false,
             ctx,
             commands,
-            writes: (!matches!(self.who, Who::Anyone | Who::Key)).then_some(self.writes_on_get),
+            writes: runs.then_some(self.writes_on_get),
             notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
             house: None,
             holder: None,
@@ -287,11 +292,18 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
-    /// The signed-in customer's id, on a [`Who::Member`] address; `None` on
-    /// every other. An opaque id: no name, no phone. It comes from the
+    /// The signed-in customer's id, on a [`Who::Member`] or
+    /// [`Who::MaybeMember`] address; `None` on every other. An opaque id: no name, no phone. It comes from the
     /// customer's session, never from what the caller sent.
     pub fn member(&self) -> Option<&str> {
         self.ctx.actor.customer()
+    }
+
+    /// The member of staff who calls, or the one behind the key, as a command
+    /// run by this request names them in its ctx. An error for a visitor and a
+    /// customer. Under a [`Who::Key`] address its callers are named in a test.
+    pub fn person(&self) -> Result<&Actor, Refuse> {
+        person(&self.ctx.actor)
     }
 
     /// The time of the call.
@@ -367,3 +379,38 @@ pub struct Host {
 /// Agents that only fetch a link to preview it; not `curl`, a person's test.
 const PREVIEW_AGENTS: &str =
     "bot whatsapp facebookexternalhit telegrambot bale preview crawler spider slack";
+
+/// A person of the staff, or an agent user acting as one. A customer is a kind
+/// of visitor, so is refused with them.
+fn person(actor: &Actor) -> Result<&Actor, Refuse> {
+    match actor.kind {
+        ActorKind::Human | ActorKind::Agent => Ok(actor),
+        ActorKind::Visitor | ActorKind::System => {
+            let reason = "nobody of the staff is calling".to_owned();
+            Err(CommandError::Forbidden { reason }.into())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Actor, ActorKind, person};
+
+    #[test]
+    fn only_staff_are_a_person() {
+        let of = |sub: &str, kind| Actor {
+            sub: sub.to_owned(),
+            kind,
+            ..Actor::system()
+        };
+        for kind in [ActorKind::Human, ActorKind::Agent] {
+            let actor = of("u1", kind);
+            assert_eq!(person(&actor).ok(), Some(&actor));
+        }
+        assert!(person(&Actor::visitor(Vec::new())).is_err());
+        let customer = of("end_user:c1", ActorKind::Visitor);
+        assert!(customer.customer().is_some());
+        assert!(person(&customer).is_err());
+        assert!(person(&Actor::system()).is_err());
+    }
+}

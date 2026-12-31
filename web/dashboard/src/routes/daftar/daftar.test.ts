@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ params: { table: 'note' } as Record<string, string>, url: new URL('http://x/admin/daftar/t/note') }));
 vi.mock('$app/state', () => ({ page: state }));
@@ -40,6 +40,10 @@ import ListPage from './+page.svelte';
 import QueryPage from './query/+page.svelte';
 import TablePage from './t/[table]/+page.svelte';
 import { describeRecord } from './describe';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const col = (name: string, over: Partial<daftar.Column> = {}): daftar.Column => ({
 	name,

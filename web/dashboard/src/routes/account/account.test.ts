@@ -9,6 +9,7 @@ vi.mock('$lib/api/auth', async (orig) => {
 		revokeSessions: vi.fn(),
 		me: vi.fn(),
 		requestPhoneCode: vi.fn(),
+		requestCurrentPhoneCode: vi.fn(),
 		verifyPhone: vi.fn()
 	};
 });
@@ -31,7 +32,7 @@ beforeEach(() => {
 });
 
 async function fill(current: string, next: string, confirm: string) {
-	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.current)), { target: { value: current } });
+	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.current), { selector: '#current' }), { target: { value: current } });
 	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.next)), { target: { value: next } });
 	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.confirm)), { target: { value: confirm } });
 	await fireEvent.submit(screen.getByRole('button', { name: ACCOUNT.save }).closest('form')!);
@@ -131,8 +132,9 @@ describe('account page', () => {
 		render(Page);
 		expect(await screen.findByText(ACCOUNT.phoneNone)).toBeInTheDocument();
 		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phoneNew)), { target: { value: '۰۹۱۲۱۲۳۴۵۶۷' } });
+		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phonePassword), { selector: '#phone-password' }), { target: { value: 'my-pass-1' } });
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.phoneSend }));
-		await waitFor(() => expect(api.requestPhoneCode).toHaveBeenCalledWith('09121234567'));
+		await waitFor(() => expect(api.requestPhoneCode).toHaveBeenCalledWith('09121234567', { password: 'my-pass-1' }));
 		vi.mocked(api.me).mockResolvedValue({ sub: 'u', username: 'owner', perms: [], phone: '•••4567' });
 		await fireEvent.input(await screen.findByLabelText(field(ACCOUNT.phoneCode)), { target: { value: '۱۲۳۴۵۶' } });
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.phoneVerify }));
@@ -141,12 +143,26 @@ describe('account page', () => {
 		expect(await screen.findByText(ACCOUNT.phoneCurrent('•••4567'))).toBeInTheDocument();
 	});
 
+	it('changes the number with a code from the current one', async () => {
+		vi.mocked(api.me).mockResolvedValue({ sub: 'u', username: 'owner', perms: [], phone: '•••4567' });
+		vi.mocked(api.requestCurrentPhoneCode).mockResolvedValue({ sent: true, resend_after: 60, ttl: 300 });
+		vi.mocked(api.requestPhoneCode).mockResolvedValue({ sent: true, resend_after: 60, ttl: 300 });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: ACCOUNT.phoneCurrentSend }));
+		await waitFor(() => expect(api.requestCurrentPhoneCode).toHaveBeenCalled());
+		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phoneNew)), { target: { value: '09351112233' } });
+		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phoneCurrentCode)), { target: { value: '۱۲۳۴۵۶' } });
+		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.phoneSend }));
+		await waitFor(() => expect(api.requestPhoneCode).toHaveBeenCalledWith('09351112233', { current_code: '123456' }));
+	});
+
 	it('says when the number belongs to someone else', async () => {
 		vi.mocked(api.requestPhoneCode).mockRejectedValue(
 			new Problem({ status: 409, title: 'Conflict', detail: 'x', code: 'auth.phone_taken' })
 		);
 		render(Page);
 		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phoneNew)), { target: { value: '09121234567' } });
+		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phonePassword), { selector: '#phone-password' }), { target: { value: 'my-pass-1' } });
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.phoneSend }));
 		expect(await screen.findByText('این شماره برای کاربر دیگری ثبت شده است.')).toBeInTheDocument();
 	});

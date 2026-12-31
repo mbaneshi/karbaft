@@ -36,6 +36,7 @@ impl Module for Charges {
         m.entity::<Tenant>();
         m.entity::<Lease>();
         m.setup(ledger::SETUP);
+        m.setup(remind::table());
         m.command_with(|db| run::Preview { db });
         m.command_with(|db| run::Post { db });
         m.command_with(|db| setup::Units { db });

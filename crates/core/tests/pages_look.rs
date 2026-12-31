@@ -112,8 +112,13 @@ async fn site(
     })
 }
 
+/// The part for the public addresses; it says no release note here.
+fn public() -> Box<dyn Module> {
+    Box::new(karb_public::Public { notes: |_| None })
+}
+
 fn both() -> Vec<Box<dyn Module>> {
-    vec![Box::new(Pages), Box::new(karb_public::Public)]
+    vec![Box::new(Pages), public()]
 }
 
 #[tokio::test]
@@ -141,16 +146,14 @@ async fn the_look_is_asked_by_name() {
 
 #[tokio::test]
 async fn without_the_program_the_look_is_the_default() {
-    let site = site(vec![Box::new(karb_public::Public)], vec![], false)
-        .await
-        .unwrap();
+    let site = site(vec![public()], vec![], false).await.unwrap();
     site.row("header", r#"{"stay":true}"#).await;
     assert_eq!(site.look().await, Look::default());
 }
 
 #[tokio::test]
 async fn a_kept_place_that_nobody_fills_stops_the_start() {
-    let refused = site(vec![Box::new(karb_public::Public)], vec![], true).await;
+    let refused = site(vec![public()], vec![], true).await;
     let said = format!("{:#}", refused.err().expect("must fail"));
     assert!(said.contains("its place is kept"), "{said}");
 }

@@ -3,7 +3,7 @@
  * page drawn from its document. The same answers hold for both.
  */
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as auth from '$lib/api/auth';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
@@ -17,6 +17,10 @@ import Categories from './+page.svelte';
 // The site's own schema, so that a word it loses is seen here.
 import { ENTITIES } from '$lib/messages/entities';
 import SCHEMAS from '../../../../e2e/fixtures/shop.json';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', async (original) => ({ ...(await original<object>()), goto }));

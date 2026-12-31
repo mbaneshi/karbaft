@@ -25,13 +25,19 @@ pub enum Who {
     /// A machine's key and a paired device are callers named for later; they
     /// are not here.
     Member(&'static str),
+    /// A page for a customer that says itself what a visitor gets (F, FD-87).
+    /// Signed in: as [`Who::Member`], with the right. Signed out, or a site
+    /// without customer sign-in: nobody is named and no command runs; the
+    /// module answers its own page. Never kept by anyone, either way, and it
+    /// alone may answer a page with 401.
+    MaybeMember(&'static str),
 }
 
 impl Who {
     pub(crate) fn names_a_right(&self) -> bool {
         match self {
             Who::Person(rights) => !rights.is_empty() && !rights.contains(&""),
-            Who::Visitor(right) | Who::Member(right) => !right.is_empty(),
+            Who::Visitor(right) | Who::Member(right) | Who::MaybeMember(right) => !right.is_empty(),
             Who::Staff | Who::Anyone | Who::Key => true,
         }
     }
