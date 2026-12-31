@@ -1,0 +1,77 @@
+   Compiling smallvec v1.16.6
+   Compiling zlib-rs v0.6.10
+   Compiling karb-look v0.1.0 (/root/karb-queue/tree/crates/look)
+   Compiling rustls-webpki v0.103.17
+   Compiling karb-fleet-proto v0.1.0 (/root/karb-queue/tree/crates/fleet-proto)
+   Compiling icu_normalizer v2.4.0
+   Compiling idna_adapter v1.2.2
+   Compiling parking_lot_core v0.9.12
+   Compiling parking_lot v0.12.5
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling flate2 v1.1.11
+   Compiling futures-intrusive v0.5.0
+   Compiling sqlx-core v0.9.1
+   Compiling referencing v0.66.1
+   Compiling png v0.18.1
+   Compiling hyper v1.13.0
+   Compiling sqlx-sqlite v0.9.1
+   Compiling jsonschema-graph v0.66.1
+   Compiling sqlx v0.9.1
+   Compiling image v0.25.10
+   Compiling jsonschema v0.66.1
+   Compiling hyper-util v0.1.21
+   Compiling rustls v0.23.48
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-rustls v0.27.10
+   Compiling tower-http v0.6.11
+   Compiling reqwest v0.12.28
+   Compiling karb-core v0.1.0 (/root/karb-queue/tree/crates/core)
+   Compiling lopdf v0.42.0
+   Compiling zip v9.10.1
+   Compiling pdf-extract v0.12.1
+   Compiling calamine v0.40.0
+   Compiling axum v0.8.9
+   Compiling tracing-subscriber v0.3.24
+   Compiling karb-module-crm v0.1.0 (/root/karb-queue/tree/crates/modules/crm)
+   Compiling karb-module-faq v0.1.0 (/root/karb-queue/tree/crates/modules/faq)
+   Compiling karb-module-knowledge v0.1.0 (/root/karb-queue/tree/crates/modules/knowledge)
+   Compiling karb-module-fleet v0.1.0 (/root/karb-queue/tree/crates/modules/fleet)
+   Compiling karb-module-blocks v0.1.0 (/root/karb-queue/tree/crates/modules/blocks)
+   Compiling karb-server v0.1.0 (/root/karb-queue/tree/crates/server)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/karb-queue/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/karb-queue/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/karb-queue/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/root/karb-queue/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/karb-queue/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/root/karb-queue/tree/crates/providers/s3)
+   Compiling karb-daftar v0.1.0 (/root/karb-queue/tree/crates/daftar)
+   Compiling karb-provider-bale v0.1.0 (/root/karb-queue/tree/crates/providers/bale)
+   Compiling karb-engine v0.1.0 (/root/karb-queue/tree/crates/engine)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/karb-queue/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/karb-queue/tree/crates/providers/zarinpal)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/karb-queue/tree/crates/providers/mellipayamak)
+   Compiling karb-docs v0.1.0 (/root/karb-queue/tree/crates/docs)
+   Compiling karb-agent v0.1.0 (/root/karb-queue/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/karb-queue/tree/crates/contract)
+   Compiling karb-module-leads v0.1.0 (/root/karb-queue/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/root/karb-queue/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 3m 08s
+209 programs in 263 processes, 4 at once
+
+1440 passed, 0 failed, 2 ignored in 190 s; the longest:
+      28 s  cli
+      24 s  language_public
+      23 s  assistant_parity
+      18 s  fleet_jobs
+      16 s  fleet_demos
+      14 s  roles
+      14 s  forms
+      14 s  node_style
+    Finished `test` profile [unoptimized] target(s) in 0.63s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
