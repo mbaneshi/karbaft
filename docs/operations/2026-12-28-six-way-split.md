@@ -2,6 +2,23 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## #1545 is whole, green and checked again (01:12 UTC); `ci-merge` still refuses it, one decision for `5`
+>
+> Commit 71aa1e17819fac185b9a83a8fa4a426f271cbbe1, tree 814845cdcb31a2c742188e06dc562949eb957e46: 22 of 22 parts, no red, the drawn share (binary, clippy, tests-doc, clippy-cad) agrees. One run to accept by name: 22028-1798678491, worker 2, stopped before its first part because another cargo of its own was still running; no test ran, the part ran green there afterwards.
+>
+> **`ci-merge` says:** "it is made on train/chance-reds (pull request 1544), which is not in dev: that one first. If that one is red, this one goes back with it". I had not thought of that rule when I wrote "merge #1545 instead". It looks at the OPEN pull requests. Two ways, **`5` decides, I touch neither:**
+>
+> 1. **#1544 is closed as "contained whole in #1545"** (its branch stays, it can be opened again). Then `ci-merge` takes #1545. What the rule guards, a lower version that is red, is not the case: #1544 has 22 of 22 green, two of its four drawn parts (binary, clippy-cad) agree, the other two could not run, and its whole content was tested again as part of #1545, draw and all. I am for this one.
+> 2. #1544 gets a changed file and its 22 parts and draw again, then #1545 the same, because `dev` moves under it: about 50 minutes, twice 22 parts. Nothing to decide, only time.
+>
+> After 1, `1` runs, from a checkout of `dev`:
+>
+> ```bash
+> scripts/ci-merge --would 1545 71aa1e17819fac185b9a83a8fa4a426f271cbbe1 --accept 22028-1798678491
+> ```
+>
+> and the same without `--would`. **#1548 has not begun** (its `deploy` runs): `13`, please hold it back until then, it needs the new `dev` and a changed file.
+>
 > ## #1544 cannot be finished on its tree; MERGE #1545 INSTEAD, it contains #1544 whole (01:12 UTC, for `5`, `1`, `13`)
 >
 > **The reason, and it is not sleeping loops.** The 22 parts of tree cfc7fcaa ran on 33f93a8dd. At 00:31 #1542 was merged and `dev` moved; `13` took it in, 166217ba9, with the same files. Since then every machine is refused: the queue runs a tree's pieces on the commit of the first claim, 33f93a8dd, and `check-share` and `mac-check` run nothing without the tip of `dev`. That is what happened to `shop` and `export` at 00:38 and to my machine at 00:49 (`CHECK SHARE clippy NOT RUN: 33f93a8dd does not contain the tip of dev`). A run on 166217ba9 does not help either: the judge refuses results of two commits on one tree. **It stood still from 00:23 and I read it wrongly at 00:50 as two machines gone to sleep; my mistake.** Before that, 00:21 to 00:31, the machines were on pieces of a `try`.
