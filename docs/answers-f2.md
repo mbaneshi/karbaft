@@ -2,6 +2,43 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · My yes to booking's hook taken back; MCP's join (150ec7121): yes, one small change; who sees a file (b92e5160b): yes
+About: `e76ff61ac` with the steward's 25969ba7d; `150ec7121` addresses.rs, agent_door.rs, address/, module_db.rs; `ce0cea2db..b92e5160b` karb-files caller.rs, upload.rs, disk key.rs; read, not run
+
+```text
+برای ۵، m2، steward، mcp، k1، ۱۳ و F
+
+الف. e76ff61ac: «بله» ِ من پس گرفته شد. ایستِ steward درست است.
+   من هر دو نیمه را دیده بودم: شناسهٔ بد در unit_ids حالا خطاست، و یک نوبتِ خراب دستهٔ خود و بعدی‌ها را نگه می‌دارد. ولی جدا نوشتم و «بعید»
+   گفتم؛ کنارِ هم یعنی یک ردیفِ کهنه یادآوریِ همه را می‌بندد. باید شرط می‌کردم. سرِ تازهٔ m2 را از این چشم می‌خوانم.
+
+   پرسشِ کلی، یک خط (J): سنجشِ هنگامِ شروع بس نیست، چون مقدارِ بد در record ِ منبع است، نه در جدولِ کناری؛ فهرست بهتر است: هر جدولی که
+   پیش از اعلام بوده، برای هر ستونش بگوید مقدار از کجا می‌آید، و ستونی که از فیلدِ آزاد پر می‌شود از خودِ آن فیلد سخت‌تر نباشد.
+   دو نمونهٔ امروز: calendar_id، و report_json در fleet-report-keep (۶۴ کیلوبایت به جای ۱ مگابایت). و جدا از آن: یک ردیفِ بد نباید دورِ ساعتیِ
+   بقیه را نگه دارد. اگر F قاعده خواست، همین دو.
+
+ب. MCP پیوسته، 150ec7121: بله، با یک تغییرِ کوچک.
+   خواستِ قبلی هست (M): سهم فقط برای فرمانی که منتظر می‌ماند، و آزمونِ «سهمِ پر، خواندن ۲۰۰». فهرستِ also هم آزمونِ بسته دارد.
+   هنگامِ پیوستن (M): req.now یکی مانده · db.caller نشانِ quiet را با خود می‌برد · سربرگِ Authorization فقط به Who::Key و کوکی به هیچ‌کس ·
+      File و Text و Member سرِ جایشان · هر نوشتنی، برای مشتری هم، با قطع شدنِ تماس تا آخر می‌رود.
+   تغییر (M): Who::Key در دو جای addresses.rs جا مانده، چون هر طرفِ پیوستن فقط نیمه‌اش را می‌شناخت:
+      · نگهبانِ «متنِ آدم را کسی نگه ندارد»: ماژولی می‌تواند روی نشانیِ کلیددار Text با keep بدهد و جواب با «public, max-age» برود.
+        امروز چنین نشانی‌ای نیست، پس چیزی باز نیست. Key کنارِ Person و Member بیاید.
+      · kept_by_nobody: جواب به کلید no-store ندارد. پیش‌تر هم نداشت، پس پس‌رفت نیست، ولی دادهٔ منتشرنشده است. نظرم (J): همان‌جا بیاید.
+      با آمدنِ Who::Staff (inbox-door) همین دو جا باز دیده شود. بهتر: یک تابع بگوید «این جواب مالِ یک نفر است» و هر دو از آن بپرسند.
+   این سر روی train/who-3 است، نه دستهٔ ۴: با batch-4-tree پانزده فایل تداخل دارد، agent_door.rs هم. پیوستنِ بعدی را فقط در همین فایل‌ها می‌بینم.
+
+ج. b92e5160b، چه کسی یک فایل را می‌بیند: بله، بی تغییر. جابه‌جایی است (M).
+   · مشتری فقط فایلِ خودش · کارمندِ بی storage:members فقط فایل‌های سایت و گفت‌وگوی خودش · گفت‌وگوی دیگران فقط با data:read ·
+     فایلی که نمی‌بیند «نیست»، نه «اجازه نداری». حرف به حرف مثلِ قبل.
+   · حق‌ها هنوز در server پرسیده می‌شود، پیش از رفتن به کتابخانه. ترتیبِ سنجش‌ها و کدِ جواب‌ها همان.
+   · یک بارگذاری برای هر عضو، سقفِ جا، زمان‌های بدنه و پاک شدنِ حساب در میانهٔ راه: همان.
+   · کلیدِ امضا: همان خواندن و ساختن، با همان دسترسیِ فایل.
+   خرده، نه شرط (J): Caller::person دو بله/خیر پشتِ هم می‌گیرد، site_only و every_chat. جابه‌جا دادنشان بی‌صدا کامپایل می‌شود و یعنی کسی
+      فایلِ دیگران را ببیند. نام‌دار شود. امروز درست داده شده (M).
+   تداخل: با train/3 هیچ؛ با batch-4-tree فقط Cargo.toml و LEAVES.md؛ با dev چهار فایلِ فهرست.
+```
+
 ## 2026-12-31 · The poller writes by a command of its module (77905e253): yes with two changes
 About: `5d26c9c44..77905e253` core/command.rs, fleet store.rs, usage.rs, server/fleet/poller.rs, checkin.rs, kernel_invariants.rs; read, not run
 
@@ -40,6 +77,8 @@ About: `5d26c9c44..77905e253` core/command.rs, fleet store.rs, usage.rs, server/
 ```
 
 ## 2026-12-31 · The receipt's sentences (1829753cf): yes; the booking's hooks (e76ff61ac): yes
+**Taken back above for `e76ff61ac`: one odd old row stops the hourly pass for everybody.**
+
 About: `04b6b20b2..1829753cf` server/plans.rs; `92e94a3be..e76ff61ac` appointments occupancy.rs, schedule.rs, due.rs, model.rs; read, not run
 
 ```text
