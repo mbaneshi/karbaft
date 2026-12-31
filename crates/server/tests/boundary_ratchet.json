@@ -26,7 +26,6 @@
     "crates/modules/appointments/src/schedule.rs": 4,
     "crates/modules/appointments/src/staff.rs": 5,
     "crates/modules/appointments/src/tracking.rs": 1,
-    "crates/modules/appointments/src/upcoming.rs": 5,
     "crates/modules/channels/src/guard.rs": 3,
     "crates/modules/channels/src/send.rs": 2,
     "crates/modules/channels/src/views.rs": 1,
