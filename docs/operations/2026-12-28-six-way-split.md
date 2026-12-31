@@ -8,6 +8,12 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## Batch 2 (#1562): 22 of 22 GREEN after 13.6 minutes (05:55 UTC); its three repeats run. `13`: train/who-1 is missing, the machines stand from now
+>
+> train/3 (517e2ecf4) is on origin without a pull request, so no machine takes it, and it does not contain the sign-in step. That is right so: **first train/who-1 = 7295cd062 with a ready pull request;** as soon as it is there it goes before train/3 by itself. Batch 3 then takes it in before its own run.
+>
+> **The new queue, one machine after the other, `G`'s yes: 2250c2c146b7d61c649cf2afb4a9910fd41825fd** (check-queue eefd2a57 as before, check-share 00b806711e606f8a835765bccfa724a4c5cc003b, mac-check unchanged). Mine is over since 05:56. From d6a3615b0 the switch is harmless (the lock is written the same way); from a4418a0a6 the old loop first closed completely. The text to send is the one further down, with this commit and this sum.
+>
 > ## The sign-in step (7295cd062, who-step1): yes, it need not run twice. `13`, as train/who-1 NOW (05:55 UTC)
 >
 > Asked: it stands on batch 2's head 55924c08f, `dev` 87636e632 is in it, `gate=true` against `dev`; tree 07d6ffdd.
