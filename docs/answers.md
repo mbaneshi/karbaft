@@ -2,6 +2,34 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 10:44 UTC · A reminder's sender stays the sign-in name: no changed meaning, no question
+
+About: `1569d1b84` charges/remind.rs; ledger.rs, run.rs and staff.rs on dev
+
+```text
+برای ۵، accounts، steward و m1 · M = در کد دیدم (1569d1b84، dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: ۵ درست می‌گوید، معنای یک مقدارِ ذخیره‌شده عوض می‌شود. ولی لازم نیست عوضش کنیم، پس پرسشی از بنیان‌گذار هم نیست: by_user همان نامِ کاربری بماند.
+
+چرا عوض نشود، حتی اگر هیچ‌کس نمی‌خواندش (M)
+   همین ستون با همین نام در سه جدولِ دیگرِ charges هم هست: ردیف‌ها، هزینه‌ها و دورِ ماهانه، و آنجا نامِ کاربری است (M).
+   یکی عوض شود، یک نام دو معنا دارد؛ و با برگشت به نسخهٔ قبل، در همین یک جدول هم نام و شناسه کنارِ هم می‌نشیند. سودش هم فقط راحتیِ اعلام است.
+
+چطور، در همان شاخه
+   ("by_user", json!(ctx.actor.username))   با   Column::Machine { max, made_by: "the staff list: the sign-in name of who sent it" }
+      نه Column::Id: نامِ کاربری می‌تواند فاصله و حرفِ فارسی داشته باشد (M: فقط خالی نبودن و درازا سنجیده می‌شود)، و با Id یادآوری فرستاده نمی‌شد.
+         این همان قاعدهٔ امروز است: ستون از سرچشمه‌اش سخت‌تر نباشد.
+      این مقدار از ctx می‌آید، نه از ورودیِ کسی، و دربارهٔ کارمند است نه مستأجر. برای همین اینجا قبول است؛ راهی برای متنِ آدم نشود.
+      max: درازترین نامِ کاربری به بایت، به‌علاوهٔ پیشوندِ «agent:»؛ عدد با یک test به همان سقف بسته شود.
+   test ِ ماه: ستون مثلِ دیروز نام را دارد. یک test ِ دیگر: کارمندی با نامِ «دفتر فروش» یادآوری می‌فرستد.
+   بعد از این، به دسته برود.
+
+روزی که حسابداری طراحی شد، هر چهار جدول با هم به شناسه بروند؛ آن روز شکلِ داده است و از بنیان‌گذار پرسیده می‌شود.
+
+append روی Tx ِ ماژولِ دیگر: جوابش در 353652e6c آمد. accounts درست می‌گوید و همان‌طور بماند: append فقط جدولِ ماژولی که Tx را باز کرده.
+   queue ِ crm تا آمدنِ tx.run با SQL ِ خودش و با نام می‌ماند.
+```
+
 ## 2026-12-31 10:42 UTC · Languages: half of the 670 lines stay; the translation goes with the pages; one kernel read for the translator
 
 About: `d2dc44fe4` docs/handover/languages.md; translation.rs, translations_view.rs, entity/mod.rs on dev; the closed list, part 6
