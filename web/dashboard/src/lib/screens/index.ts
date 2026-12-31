@@ -33,8 +33,11 @@ import bazdidSources from './bazdid-sources.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
+import shopCategories from './shop-categories.json';
+import { guideFor } from '$lib/messages/guides';
+import { SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories';
 
 /** The screens that also have a route's own drawing, and so a switch. */
 export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
@@ -99,6 +102,7 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-live': document(worded(bazdidLive, BAZDID)),
 	'bazdid-sources': document(worded(bazdidSources, BAZDID)),
 	'daftar-table': document(daftarTable),
+	'shop-categories': document(worded(shopCategories, { SHOP, why: guideFor('/shop/categories')?.why, edit: SHOP.editCategory('{name}') })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(
@@ -111,7 +115,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
  * turning one on is its own one-line change, after the founder has looked.
  */
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'daftar-table': false
+	'daftar-table': false,
+	'shop-categories': false
 };
 
 export const TREE_KEY = 'karb.screens.tree';
