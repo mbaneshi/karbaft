@@ -62,3 +62,23 @@ async fn a_second_lease_on_a_unit_is_refused_on_its_field() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{got}");
     assert!(got.to_string().contains("/from"), "{got}");
 }
+
+/// A site made before the table was declared: it starts, and its rows stay.
+#[tokio::test]
+async fn an_older_reminder_table_is_taken_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let old = "DROP TABLE charges_reminder;
+        CREATE TABLE charges_reminder (
+            id INTEGER PRIMARY KEY, tenant_id TEXT NOT NULL, lease_id TEXT NOT NULL,
+            by_user TEXT NOT NULL, at TEXT NOT NULL);
+        INSERT INTO charges_reminder VALUES (1, 't', 'l', 'owner', '2026-12-01T10:00:00.000Z');";
+    sqlx::raw_sql(old).execute(&state.pool).await.unwrap();
+    state.pool.close().await;
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM charges_reminder")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+}
