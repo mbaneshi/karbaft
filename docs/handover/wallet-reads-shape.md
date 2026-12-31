@@ -16,8 +16,8 @@
 
 ## To mind
 
-- **`x-money` is for whole numbers.** `balance_rial`, `held_rial`, `amount_rial`, `spent_rial`, `ai_hold_rial`: yes. A price per 1,000 tokens or per unit may be a fraction; then it is a number with its label, and
-  `x-money` stops the start.
+- **`x-money` is for whole numbers**, and all of these are: the balances, `amount_rial`, `ai_hold_rial`, and the prices too (`i64` in `core/src/wallet.rs`). `ai_markup_percent` and `quantity` are
+  numbers with their label.
 - **`mode`, `kind` and `source` are choices**: a Rust enum with `#[schemars(inline)]` and `x-labels`. Hold each to the place its values come from by a test, as `charges/reads.rs` does with its kinds: one value the enum
   does not know fails the whole page.
 - **`id`, `ref` and `hold_id`** need a label like every field, though no page shows them. What no page shows and nothing links to is better left out.
