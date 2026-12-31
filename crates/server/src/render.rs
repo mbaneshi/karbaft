@@ -2,6 +2,7 @@
 //! directory under the data dir can override any template or static file.
 
 use karb_core::jalali::persian_digits;
+use karb_core::text::Lang;
 use minijinja::{Environment, Value, context};
 use rust_embed::RustEmbed;
 use std::collections::BTreeMap;
@@ -15,7 +16,27 @@ struct DefaultTheme;
 const FUEL: u64 = 50_000;
 const FALLBACK_ERROR: &str = "<!doctype html><html lang=\"fa\" dir=\"rtl\"><meta charset=\"utf-8\"><title>خطا</title><h1>خطای داخلی</h1></html>";
 
+/// What the templates say that the host alone knows: the words, a Portuguese
+/// day in words and whose name the site shows.
+#[derive(Clone, Copy)]
+pub struct Host {
+    pub words: fn(Lang, &str) -> &'static str,
+    pub lang_of: fn(&str) -> Lang,
+    pub full_date: fn(&str) -> String,
+    /// `brand` as every template sees it.
+    pub brand: fn() -> Value,
+}
+
+/// The server's own: `karb_words`, its dates and the installed brand.
+pub const HOST: Host = Host {
+    words: crate::wording::t,
+    lang_of: crate::wording::lang_of,
+    full_date: crate::dates::full_text,
+    brand: brand_value,
+};
+
 pub struct Renderer {
+    pub host: Host,
     env: Environment<'static>,
     /// Embedded error page only (never the override), same fuel limit.
     error_env: Environment<'static>,
@@ -34,6 +55,7 @@ impl Renderer {
         theme_override: Option<PathBuf>,
         modules: &[(&'static str, &'static str)],
     ) -> Renderer {
+        let host = HOST;
         let theme_override = theme_override.filter(|d| d.is_dir());
         let mut env = Environment::new();
         env.set_fuel(Some(FUEL));
@@ -52,12 +74,16 @@ impl Renderer {
         env.add_filter("safe_url", safe_url_filter);
         env.add_filter("picture", picture_filter);
         env.add_function("icon", icon_function);
-        env.add_function("t", wording_function);
+        env.add_function("t", move |state: &minijinja::State, key: &str| {
+            wording_function(host, state, key)
+        });
         env.add_function("drawing", drawing_function);
         env.add_filter("jalali", jalali_filter);
-        env.add_filter("pt_date", |s: &str| crate::dates::full_text(s));
-        env.add_global("brand", brand_value());
-        env.add_filter("day", day_filter);
+        env.add_filter("pt_date", move |s: &str| (host.full_date)(s));
+        env.add_global("brand", (host.brand)());
+        env.add_filter("day", move |state: &minijinja::State, s: &str| {
+            day_filter(host.full_date, state, s)
+        });
         env.add_filter("summary", summary_filter);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
@@ -66,8 +92,9 @@ impl Renderer {
         error_env.add_filter("safe_url", safe_url_filter);
         error_env.add_filter("picture", picture_filter);
         env.add_filter("safe_url", safe_url_filter);
-        error_env.add_global("brand", brand_value());
+        error_env.add_global("brand", (host.brand)());
         Renderer {
+            host,
             env,
             error_env,
             theme_override,
@@ -302,15 +329,15 @@ const AR_MONTHS: [&str; 12] = [
 /// `{{ post.published_at|day }}`: the day in the page's language: Jalali on a
 /// Persian page, "26 Nov 2026" in English, the Arabic month name in Arabic, the
 /// Portuguese long date in Portuguese.
-fn day_filter(state: &minijinja::State, s: &str) -> String {
-    day_in(&page_lang(state), s)
+fn day_filter(full_date: fn(&str) -> String, state: &minijinja::State, s: &str) -> String {
+    day_in(full_date, &page_lang(state), s)
 }
 
-fn day_in(lang: &str, s: &str) -> String {
+fn day_in(full_date: fn(&str) -> String, lang: &str, s: &str) -> String {
     let months = match lang {
         "en" => &EN_MONTHS,
         "ar" => &AR_MONTHS,
-        "pt" => return crate::dates::full_text(s),
+        "pt" => return full_date(s),
         _ => return jalali_filter(s),
     };
     let part = |r: std::ops::Range<usize>| s.get(r).and_then(|p| p.parse::<usize>().ok());
@@ -326,8 +353,7 @@ fn day_in(lang: &str, s: &str) -> String {
 /// `{{ post.body|summary }}`: the excerpt line when the body has one, else
 /// the start of its first paragraph, as plain text; empty when neither.
 fn summary_filter(body: &str) -> String {
-    crate::posts_source::excerpt_of(body)
-        .unwrap_or_else(|| karb_markdown::first_paragraph(body, 200))
+    karb_public::excerpt_of(body).unwrap_or_else(|| karb_markdown::first_paragraph(body, 200))
 }
 
 /// `{{ href|safe_url }}`: the allow-listed link (empty when refused),
@@ -449,10 +475,10 @@ mod jalali_tests {
     #[test]
     fn a_day_follows_the_page_language() {
         let at = "2026-11-26T09:00:00Z";
-        assert_eq!(day_in("en", at), "26 Nov 2026");
-        assert_eq!(day_in("ar", at), "26 نوفمبر 2026");
-        assert_eq!(day_in("fa", at), jalali_filter(at));
-        assert_eq!(day_in("en", "soon"), "soon");
+        assert_eq!(day_in(crate::dates::full_text, "en", at), "26 Nov 2026");
+        assert_eq!(day_in(crate::dates::full_text, "ar", at), "26 نوفمبر 2026");
+        assert_eq!(day_in(crate::dates::full_text, "fa", at), jalali_filter(at));
+        assert_eq!(day_in(crate::dates::full_text, "en", "soon"), "soon");
     }
 
     #[test]
@@ -493,7 +519,6 @@ fn toman_filter(state: &minijinja::State, rial: i64) -> String {
         .and_then(|v| v.to_string().parse::<karb_core::money::Currency>().ok())
         .filter(|c| *c != karb_core::money::Currency::IRR);
     if let Some(currency) = currency {
-        use karb_core::text::Lang;
         let lang = match page_lang(state).as_str() {
             "fa" => Lang::Fa,
             "ar" => Lang::Ar,
@@ -527,13 +552,13 @@ fn fa_digits_filter(state: &minijinja::State, v: Value) -> String {
     }
 }
 
-fn wording_function(state: &minijinja::State, key: &str) -> String {
+fn wording_function(host: Host, state: &minijinja::State, key: &str) -> String {
     let code = state
         .lookup("site")
         .and_then(|s| s.get_attr("lang").ok())
         .map(|v| v.to_string())
         .unwrap_or_default();
-    crate::wording::t(crate::wording::lang_of(&code), key).to_owned()
+    (host.words)((host.lang_of)(&code), key).to_owned()
 }
 
 #[cfg(test)]
