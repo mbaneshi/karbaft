@@ -56,7 +56,9 @@ async fn site(sample: bool) -> World {
         sample_site::mark(dir.path(), "dental", Utc::now()).unwrap();
     }
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_modules::all());
+    // The room's parts, so that the zone is read; no `[control_room]` in the
+    // config, which would also start the real checker.
+    modules.extend(karb_server::app::modules_of_a_room(dir.path()));
     let (app, state) = build_app_with(
         Config::minimal(dir.path()),
         modules,
@@ -77,8 +79,7 @@ async fn site(sample: bool) -> World {
 async fn world() -> World {
     let w = site(false).await;
     w.enable(true).await;
-    // The settings group exists only with `[control_room]`, which would also
-    // start the real poller; the value is stored as it would be.
+    // The value is stored as the settings page would store it.
     sqlx::query("INSERT INTO settings (\"group\", value, version) VALUES ('control_room', ?, 1)")
         .bind(json!({"provision_zone": ZONE}).to_string())
         .execute(&w.state.pool)

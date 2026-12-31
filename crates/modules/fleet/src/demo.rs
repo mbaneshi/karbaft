@@ -9,7 +9,7 @@
 //! refused. A result belongs to the address it was taken from, so a new
 //! address clears it.
 
-use crate::sql::prospect::made_for_a_prospect;
+use crate::sql::prospect::{PROSPECT, name_of};
 use karb_core::sdk::{
     Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, FieldErrors, RecordHook,
     SqliteConnection, Value, anyhow, async_trait, json, sqlx, sqlx::Row,
@@ -206,6 +206,16 @@ pub async fn provision_zone(conn: &mut SqliteConnection) -> anyhow::Result<Optio
     Ok(zone.flatten())
 }
 
+/// Whether `host` is a site of the demo-request flow or a customer's.
+pub async fn made_for_a_prospect(conn: &mut SqliteConnection, host: &str) -> anyhow::Result<bool> {
+    let found: bool = sqlx::query_scalar(PROSPECT)
+        .bind(name_of(host))
+        .bind(host)
+        .fetch_one(conn)
+        .await?;
+    Ok(found)
+}
+
 /// The rules that need the database. A listed demo needs a set zone and a
 /// host that is nobody's prospect; a set zone binds unlisted rows too.
 async fn allowed(conn: &mut SqliteConnection, data: &Value) -> anyhow::Result<()> {
@@ -398,6 +408,22 @@ pub struct DemoRow {
 }
 
 impl DemoRow {
+    /// The row with the check its record holds.
+    pub(crate) fn new(id: String, version: i64, data: Demo) -> DemoRow {
+        let last = data.checked_at.clone().map(|checked_at| LastCheck {
+            address: data.address.clone(),
+            up: data.check_result == CheckResult::Up,
+            failures: data.failures,
+            checked_at,
+        });
+        DemoRow {
+            id,
+            version,
+            data,
+            last,
+        }
+    }
+
     /// The last check of the address the row has now.
     pub fn current_check(&self) -> Option<&LastCheck> {
         self.last
@@ -413,32 +439,11 @@ fn demo_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Option<DemoRow>> {
     let Ok(data) = serde_json::from_str::<Demo>(r.try_get("data")?) else {
         return Ok(None);
     };
-    let last = data.checked_at.clone().map(|checked_at| LastCheck {
-        address: data.address.clone(),
-        up: data.check_result == CheckResult::Up,
-        failures: data.failures,
-        checked_at,
-    });
-    Ok(Some(DemoRow {
-        id: r.try_get("id")?,
-        version: r.try_get("version")?,
+    Ok(Some(DemoRow::new(
+        r.try_get("id")?,
+        r.try_get("version")?,
         data,
-        last,
-    }))
-}
-
-/// The demo of one trade.
-pub async fn demo_of(conn: &mut SqliteConnection, trade: &str) -> anyhow::Result<Option<DemoRow>> {
-    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "{SELECT} WHERE json_extract(d.data, '$.trade') = ?"
     )))
-    .bind(trade)
-    .fetch_optional(conn)
-    .await?;
-    match row {
-        Some(r) => demo_row(&r),
-        None => Ok(None),
-    }
 }
 
 /// Every listed demo, by trade.

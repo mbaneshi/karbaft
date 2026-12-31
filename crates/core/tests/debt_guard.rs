@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 264;
+const MODULE_RAW_QUERIES: usize = 263;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -53,9 +53,9 @@ const VISITS_QUERIES_IN_STORE: usize = 29;
 /// `MODULE_SQLITE_ONLY_QUERIES` leave these folders out; before that day there
 /// were none, so their older columns stand. A read that moves into a folder
 /// makes those fall and this rise: that is no gain by itself.
-const SQL_TEXTS_IN_THE_FOLDERS: usize = 14;
+const SQL_TEXTS_IN_THE_FOLDERS: usize = 15;
 /// The lines of those texts that only SQLite understands.
-const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
+const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 60;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
@@ -146,11 +146,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 332;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 328;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 208;
+const MODULE_SQLITE_TYPES: usize = 207;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.

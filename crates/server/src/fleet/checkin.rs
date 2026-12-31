@@ -12,6 +12,7 @@
 //! body (JSON, shape, protocol, and that it names the host the key is
 //! registered for).
 
+use super::ControlRoomSettings;
 use super::load_signing_key;
 use crate::app::AppState;
 use axum::{
@@ -27,7 +28,6 @@ use karb_fleet_proto::{
     CHECKIN_PATH, CLOCK_SKEW_SECS, CheckIn, CheckInReply, Command, MAX_CHECKIN_BODY, MAX_COMMANDS,
     PROTOCOL, PublicKey, SignedHeaders, SigningKey, new_nonce, verify_checkin,
 };
-use karb_module_fleet::ControlRoomSettings;
 use karb_module_fleet::FleetStore;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

@@ -8,9 +8,12 @@
 //! Everything else is 404.
 
 use crate::CHECK_EVERY_SECS;
-use crate::demo::{DemoRow, demo_of, own_host, provision_zone};
+use crate::demo::{Demo, DemoRow, own_host};
+use crate::settings::ControlRoomSettings;
 use crate::sql::prospect::made_for_a_prospect;
-use karb_core::sdk::{Address, Answer, Read, Refuse, Request, Who, anyhow, async_trait, json};
+use karb_core::sdk::{
+    Address, Answer, CommandError, Entity, Find, Read, Refuse, Request, Who, async_trait, json,
+};
 
 /// A passed check older than this opens no door.
 const STALE_AFTER_SECS: i64 = 3 * CHECK_EVERY_SECS;
@@ -19,26 +22,44 @@ fn trade_shape_ok(trade: &str) -> bool {
     (1..=40).contains(&trade.len()) && trade.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
 }
 
-fn failed(e: anyhow::Error) -> Refuse {
-    Refuse::Failed(format!("demo door: {e}"))
+/// The demo of one trade; a row that does not parse is none.
+async fn demo_of(read: &mut Read, trade: &str) -> Result<Option<DemoRow>, CommandError> {
+    let by_trade = Find::all().eq("trade", trade);
+    let rows = read.records().find(Demo::TYPE, &by_trade).await?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok(None);
+    };
+    let (Some(id), Some(version)) = (row["id"].as_str(), row["version"].as_i64()) else {
+        return Ok(None);
+    };
+    let id = id.to_owned();
+    let data = serde_json::from_value::<Demo>(row["data"].clone());
+    Ok(data.ok().map(|data| DemoRow::new(id, version, data)))
 }
 
-/// The listed demo of a trade and the host it may send a visitor to.
-async fn listed(read: &mut Read, trade: &str) -> anyhow::Result<Option<(DemoRow, String)>> {
-    let row = demo_of(read.conn(), trade).await?;
-    let Some(row) = row.filter(|r| r.data.listed) else {
+/// The listed demo of a trade and the host it may send a visitor to. Without
+/// the room's parts there is no zone, so no host is ours.
+async fn listed(
+    read: &mut Read,
+    trade: &str,
+    room: bool,
+) -> Result<Option<(DemoRow, String)>, CommandError> {
+    let row = demo_of(read, trade).await?;
+    let Some(row) = row.filter(|r| r.data.listed && room) else {
         return Ok(None);
     };
-    let Some(zone) = provision_zone(read.conn()).await? else {
-        return Ok(None);
-    };
+    let settings: ControlRoomSettings = read.settings().await?;
+    let zone = settings.provision_zone.unwrap_or_default();
     let Some(host) = own_host(&row.data.address, &zone).map(str::to_owned) else {
         return Ok(None);
     };
-    Ok((!made_for_a_prospect(read.conn(), &host).await?).then_some((row, host)))
+    Ok((!made_for_a_prospect(read, &host).await?).then_some((row, host)))
 }
 
-pub(crate) struct Door;
+pub(crate) struct Door {
+    /// Whether this site has the room's parts, and so its settings.
+    pub(crate) room: bool,
+}
 
 #[async_trait]
 impl Address for Door {
@@ -64,7 +85,7 @@ impl Address for Door {
             return Err(Refuse::NotFound);
         }
         let mut read = req.read().await?;
-        let found = listed(&mut read, trade).await.map_err(failed)?;
+        let found = listed(&mut read, trade, self.room).await?;
         drop(read);
         let Some((row, host)) = found else {
             return Err(Refuse::NotFound);
