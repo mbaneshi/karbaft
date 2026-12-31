@@ -153,6 +153,10 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     if at.who == Who::Anyone && !(reads && bare) {
         return Err("is for anyone, who changes nothing but by a page's form");
     }
+    let signed = !reads && matches!(at.takes, Takes::Bytes(_)) && is_api(at.path);
+    if at.who == Who::Machine && !signed {
+        return Err("is for a machine, which sends signed bytes by POST under /v1/");
+    }
     let member = matches!(at.who, Who::Member(_) | Who::MaybeMember(_));
     // A customer writes by POST, never by opening a link.
     if member && !at.writes_on_get().is_empty() {
@@ -247,7 +251,7 @@ async fn caller(
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
-        Who::Visitor(_) | Who::Anyone | Who::Key => None,
+        Who::Visitor(_) | Who::Anyone | Who::Key | Who::Machine => None,
         // The customer's own session, read before anything else of the call.
         Who::Member(_) => {
             let subject = Subject::from_request_parts(parts, state).await;
@@ -277,6 +281,8 @@ async fn caller(
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
+            // Nothing is checked while off, so nothing is told apart.
+            Who::Machine => StatusCode::UNAUTHORIZED.into_response(),
             Who::Person(_) | Who::Staff | Who::Key => Problem::module_disabled().into_response(),
             Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) => {
                 match is_api(parts.uri.path()) {
@@ -315,7 +321,8 @@ async fn caller(
             Ok((actor, params))
         }
         // A page is mounted by `module_pages`; anyone runs no command here.
-        (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
+        // A machine is nobody here; the module checks its signature.
+        (Who::Anyone | Who::Machine, _) => Ok((Actor::visitor(Vec::new()), params)),
         (Who::Staff, Some(user)) => Ok((user, params)),
         (Who::Person(_) | Who::Staff, None) => Err(Problem::unauthorized().into_response()),
         // Answered by `keyed`, never here.
@@ -354,7 +361,12 @@ fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
 fn staffs(who: Who) -> bool {
     match who {
         Who::Person(_) | Who::Staff => true,
-        Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) | Who::Key => false,
+        Who::Visitor(_)
+        | Who::Anyone
+        | Who::Member(_)
+        | Who::MaybeMember(_)
+        | Who::Key
+        | Who::Machine => false,
     }
 }
 
@@ -368,13 +380,24 @@ fn only_reads(who: Who, method: &Method, writes_on_get: &[&str]) -> bool {
 /// caller does not compile until it is said here.
 fn one_callers_own(who: Who) -> bool {
     match who {
-        Who::Person(_) | Who::Staff | Who::Member(_) | Who::MaybeMember(_) | Who::Key => true,
+        Who::Person(_)
+        | Who::Staff
+        | Who::Member(_)
+        | Who::MaybeMember(_)
+        | Who::Key
+        | Who::Machine => true,
         Who::Visitor(_) | Who::Anyone => false,
     }
 }
 
 /// Never kept by anyone on the way.
 async fn not_kept(mut res: Response) -> Response {
+    let none = HeaderValue::from_static("no-store");
+    res.headers_mut().insert(header::CACHE_CONTROL, none);
+    res
+}
+
+fn not_stored(mut res: Response) -> Response {
     let none = HeaderValue::from_static("no-store");
     res.headers_mut().insert(header::CACHE_CONTROL, none);
     res
@@ -475,6 +498,22 @@ async fn draw(
     }
 }
 
+/// What a machine is told: its data, or a status and nothing else.
+fn to_a_machine(what: &str, answered: Result<Answer, Refuse>) -> Response {
+    match answered {
+        Ok(Answer::Data { status: 200, body }) => not_stored(Json(body).into_response()),
+        Ok(_) => {
+            tracing::error!(path = what, "a machine is answered with data only");
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+        Err(Refuse::Failed(why)) => {
+            tracing::warn!(path = what, error = %why, "a machine's call failed");
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+        Err(_) => StatusCode::UNAUTHORIZED.into_response(),
+    }
+}
+
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
     let (actor, params, holder) = if at.who == Who::Key {
@@ -509,7 +548,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let house = Arc::new(state.agent_house());
     request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
-    request.query = match one_of_each(&parts.uri) {
+    let query = match at.who {
+        // A query is no part of what a machine signs, and is never read.
+        Who::Machine => Ok(BTreeMap::new()),
+        _ => one_of_each(&parts.uri),
+    };
+    request.query = match query {
         Ok(query) => query,
         Err(why) => return Problem::from(CommandError::Invalid(why)).into_response(),
     };
@@ -543,7 +587,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let Ok(ClientKey(client)) = ClientKey::from_request_parts(&mut parts, &state).await;
     request.called_from(&client);
     let what = at.path;
-    match at.answer(request).await {
+    let answered = at.answer(request).await;
+    if at.who == Who::Machine {
+        return to_a_machine(what, answered);
+    }
+    match answered {
         Ok(Answer::Page {
             status,
             template,

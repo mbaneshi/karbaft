@@ -20,9 +20,8 @@ use karb_fleet_proto::{
     CHECKIN_PATH, CheckIn, CheckInReply, MAX_CHECKIN_BODY, PROTOCOL, PublicKey, SigningKey,
     StatusReport, new_nonce, verify_command,
 };
-use karb_module_fleet::SqliteFleetStore;
+use karb_module_fleet::{Outbound, QUEUE_CAP, RATE_PER_MINUTE, SqliteFleetStore};
 use karb_server::app::{AppState, build_app_with};
-use karb_server::fleet::{Outbound, checkin_routes_with};
 use ring::rand::SystemRandom;
 use ring::signature::Ed25519KeyPair;
 use serde_json::{Value, json};
@@ -32,9 +31,12 @@ use tower::ServiceExt;
 const HOST: &str = "ger";
 
 /// The site's own list: with the room's parts where the config has one.
-fn modules(config: &Config) -> Vec<Box<dyn Module>> {
+fn modules(config: &Config, outbound: Arc<Outbound>) -> Vec<Box<dyn Module>> {
     let mut m: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    m.extend(karb_server::app::modules(config));
+    m.extend(match config.control_room {
+        Some(_) => karb_server::app::modules_checked_in_by(config, outbound),
+        None => karb_server::app::modules(config),
+    });
     m
 }
 
@@ -54,6 +56,8 @@ fn at(s: &str) -> DateTime<Utc> {
 }
 
 struct Rig {
+    /// The queue of the built site.
+    outbound: Arc<Outbound>,
     app: Router,
     state: AppState,
     /// The control room's own key (its public half verifies commands).
@@ -84,7 +88,9 @@ async fn rig_with(polled: Vec<karb_core::config::FleetHost>) -> Rig {
         }),
         ..Config::minimal(dir.path())
     };
-    let (app, state) = build_app_with(config.clone(), modules(&config), Capabilities::default())
+    let outbound = Outbound::new();
+    let built = modules(&config, outbound.clone());
+    let (app, state) = build_app_with(config.clone(), built, Capabilities::default())
         .await
         .unwrap();
     create_user(&state.pool, "owner", pw(), "admin")
@@ -93,6 +99,7 @@ async fn rig_with(polled: Vec<karb_core::config::FleetHost>) -> Rig {
     let host_key = key();
     register(&state, &[(HOST, &host_key)]).await;
     Rig {
+        outbound,
         app,
         state,
         cr_pub,
@@ -126,13 +133,11 @@ fn at_time(state: &AppState, t: &str) -> AppState {
     }
 }
 
-/// Only the check-in route, with a handle on its queue.
-fn checkin_router(state: &AppState) -> (Router, Arc<Outbound>) {
-    let ob = Outbound::new();
-    let app = Router::new()
-        .nest("/v1", checkin_routes_with(ob.clone()))
-        .with_state(state.clone());
-    (app, ob)
+/// The modules' addresses alone, at `state`'s time.
+fn checkin_router(state: &AppState) -> Router {
+    karb_server::addresses::mount(state, Router::new())
+        .unwrap()
+        .with_state(state.clone())
 }
 
 fn report(host: &str) -> StatusReport {
@@ -205,7 +210,7 @@ fn good(k: &SigningKey) -> Request<Body> {
 async fn a_valid_checkin_stores_the_status_and_answers() {
     let rig = rig().await;
     let state = at_time(&rig.state, T0);
-    let (app, _ob) = checkin_router(&state);
+    let app = checkin_router(&state);
     let (status, _, body) = send(&app, good(&rig.host_key)).await;
     assert_eq!(status, StatusCode::OK);
     let reply: CheckInReply = serde_json::from_slice(&body).unwrap();
@@ -229,7 +234,7 @@ async fn a_valid_checkin_stores_the_status_and_answers() {
 async fn every_refusal_is_the_same_bare_401() {
     let rig = rig().await;
     let state = at_time(&rig.state, T0);
-    let (app, _ob) = checkin_router(&state);
+    let app = checkin_router(&state);
     let k = &rig.host_key;
     let ok_body = || serde_json::to_vec(&checkin(HOST, t0())).unwrap();
 
@@ -312,7 +317,7 @@ async fn every_refusal_is_the_same_bare_401() {
 async fn a_replayed_nonce_is_refused_the_same_way() {
     let rig = rig().await;
     let state = at_time(&rig.state, T0);
-    let (app, _ob) = checkin_router(&state);
+    let app = checkin_router(&state);
     let body = serde_json::to_vec(&checkin(HOST, t0())).unwrap();
     let nonce = new_nonce();
     let (first, ..) = send(&app, request(&rig.host_key, body.clone(), t0(), &nonce)).await;
@@ -326,7 +331,7 @@ async fn a_replayed_nonce_is_refused_the_same_way() {
 async fn a_revoked_key_is_refused_and_a_new_one_is_accepted() {
     let rig = rig().await;
     let state = at_time(&rig.state, T0);
-    let (app, _ob) = checkin_router(&state);
+    let app = checkin_router(&state);
     assert_eq!(send(&app, good(&rig.host_key)).await.0, StatusCode::OK);
     register(&state, &[]).await;
     assert_eq!(
@@ -347,7 +352,7 @@ async fn a_revoked_key_is_refused_and_a_new_one_is_accepted() {
 async fn queued_read_commands_come_back_signed_and_only_once() {
     let rig = rig().await;
     let state = at_time(&rig.state, T0);
-    let (app, ob) = checkin_router(&state);
+    let (app, ob) = (checkin_router(&state), &rig.outbound);
     assert!(ob.enqueue(HOST, "status", "{}"));
     assert!(ob.enqueue(HOST, "ping", "{}"));
     // not a read, not JSON, not queued
@@ -383,7 +388,7 @@ async fn queued_read_commands_come_back_signed_and_only_once() {
 #[tokio::test]
 async fn the_queue_is_bounded() {
     let ob = Outbound::new();
-    for _ in 0..karb_server::fleet::QUEUE_CAP {
+    for _ in 0..QUEUE_CAP {
         assert!(ob.enqueue(HOST, "ping", "{}"));
     }
     assert!(!ob.enqueue(HOST, "ping", "{}"));
@@ -397,8 +402,8 @@ async fn the_queue_is_bounded() {
 async fn each_key_has_a_per_minute_budget() {
     let rig = rig().await;
     let state = at_time(&rig.state, T0);
-    let (app, _ob) = checkin_router(&state);
-    for i in 0..karb_server::fleet::RATE_PER_MINUTE {
+    let app = checkin_router(&state);
+    for i in 0..RATE_PER_MINUTE {
         assert_eq!(
             send(&app, good(&rig.host_key)).await.0,
             StatusCode::OK,
@@ -424,19 +429,17 @@ async fn each_key_has_a_per_minute_budget() {
 #[tokio::test]
 async fn a_site_that_is_not_the_control_room_has_no_such_route() {
     let dir = tempfile::tempdir().unwrap();
-    let (_app, state) = build_app_with(
+    let (app, _state) = build_app_with(
         Config::minimal(dir.path()),
-        modules(&Config::minimal(dir.path())),
+        modules(&Config::minimal(dir.path()), Outbound::new()),
         Capabilities::default(),
     )
     .await
     .unwrap();
-    let state = at_time(&state, T0);
-    let (app, _ob) = checkin_router(&state);
     let (status, _, body) = send(&app, good(&key())).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let text = String::from_utf8_lossy(&body);
-    assert!(text.contains("not_found") && !text.contains(HOST), "{text}");
+    // No address at all, as for any path the site does not have.
+    assert!(body.is_empty());
 }
 
 async fn login(app: &Router) -> String {
@@ -491,7 +494,9 @@ async fn the_dashboard_shows_last_seen_and_goes_silent_after_fifteen_minutes() {
     // one full app (the real router, so the check-in goes through `/v1` and
     // its same-origin guard like a real agent's request)
     let first = at_time(&rig.state, T0);
-    let api = karb_server::api::api_router().with_state(first.clone());
+    let api = karb_server::addresses::mount(&first, karb_server::api::api_router())
+        .unwrap()
+        .with_state(first.clone());
     let (status, ..) = send(&api, good(&rig.host_key)).await;
     assert_eq!(status, StatusCode::OK);
 
@@ -517,8 +522,10 @@ async fn the_dashboard_shows_last_seen_and_goes_silent_after_fifteen_minutes() {
     }
     // a fresh check-in clears it
     let t = at("2026-12-22T11:00:00Z").timestamp();
-    let api =
-        karb_server::api::api_router().with_state(at_time(&rig.state, "2026-12-22T11:00:00Z"));
+    let fresh = at_time(&rig.state, "2026-12-22T11:00:00Z");
+    let api = karb_server::addresses::mount(&fresh, karb_server::api::api_router())
+        .unwrap()
+        .with_state(fresh.clone());
     let req = request(
         &rig.host_key,
         serde_json::to_vec(&checkin(HOST, t)).unwrap(),
@@ -575,7 +582,7 @@ async fn the_registration_is_validated() {
 async fn extreme_timestamps_are_refused_without_a_panic() {
     let rig = rig().await;
     let state = at_time(&rig.state, T0);
-    let (app, _ob) = checkin_router(&state);
+    let app = checkin_router(&state);
     for ts in [i64::MIN, i64::MAX, i64::MIN + 1, 0, -1] {
         let req = request(
             &rig.host_key,
@@ -598,7 +605,7 @@ async fn an_outbound_id_that_is_also_a_polled_host_is_refused() {
     };
     let rig = rig_with(vec![polled]).await;
     let state = at_time(&rig.state, T0);
-    let (app, _ob) = checkin_router(&state);
+    let app = checkin_router(&state);
     let (status, _, body) = send(&app, good(&rig.host_key)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert!(body.is_empty());
@@ -659,7 +666,7 @@ async fn on_the_whole_app_every_refused_machine_gets_one_answer() {
     // Two minutes' budgets and one more: at least one is over, wherever the
     // minute turns.
     let mut over = None;
-    for _ in 0..=2 * karb_server::fleet::RATE_PER_MINUTE {
+    for _ in 0..=2 * RATE_PER_MINUTE {
         let got = answer(app, now_checkin(k, now(), &new_nonce())).await;
         if got.0 != StatusCode::OK {
             over = Some(got);
@@ -678,6 +685,7 @@ async fn on_the_whole_app_every_refused_machine_gets_one_answer() {
     let (_, first) = &refused[0];
     assert_eq!(first.0, StatusCode::UNAUTHORIZED);
     assert!(first.2.is_empty());
+    assert_eq!(first.1, ["content-length: 0"]);
     for (why, got) in &refused {
         assert_eq!(got, first, "{why}");
     }
