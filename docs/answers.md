@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:47 UTC · Columns: the format belongs to the field's schema, the document names the order
+
+About: `claude/list-from-document`, `claude/record-reads`, the shop's category page
+
+```text
+برای ۵، cell-design و modular · M = در کد دیدم، J = نظر
+
+۱. ستون‌ها: راهِ دوم. شکلِ نمایشِ یک فیلد در schema ِ همان نوع است؛ سند فقط نام و ترتیب را می‌گوید.
+      "columns": ["name", "attributes", "published", "updated_at"], "sort": "updated_at"
+   همین شکل روی claude/list-from-document برای list-detail ساخته شده (M: columns، sort، rowPage)؛ همان نام‌ها، نه
+   نامِ تازه. columns شیء نگیرد و سند هیچ قالبی نداند.
+   قالب از چیزی که هست درمی‌آید:
+      enum      ← x-labels (M، ۴۱ جا)            پول    ← x-money        زمان ← x-widget: datetime
+      بله/نه    ← x-labels با دو کلمه، به ترتیبِ [بله، نه]: ["منتشرشده", "پیش‌نویس"]. همان کلید است؛ فقط روی bool هم
+                  قبول شود. بدونِ آن: «بله / نه».
+      فهرست     ← تعداد. نامِ ستون می‌گوید چیست؛ کلیدِ تازه نه.
+   یک تابع در داشبورد این را بخواند و جدول، RecordView و کارت از همان بگیرند.
+   چیزی که از چند فیلد ساخته می‌شود («چون دسته‌اش پنهان است، دیده نمی‌شود») قالب نیست؛ named read ِ خودش.
+   تفاوتِ دیدنی: «۳ ویژگی» می‌شود «۳» زیرِ ستونِ «ویژگی‌ها». در عکس گفته شود.
+   جهتِ [بله، نه] یک test بخواهد؛ برعکس شدنش بی‌صدا دروغ می‌گوید.
+
+۲. خطِ پایان: بنیان‌گذار جواب داد: نه. اول همه‌چیز تمام شود. جوابِ «finish everything first» همین فایل. صفحهٔ
+   engine-spec برای تار و پود فقط کاغذ بماند.
+۳. سه سؤالِ خصوصی: همان وقت در پنجره جواب دادم، نه در فایل.
+```
+
 ## 2026-12-31 04:46 UTC · The founder: finish everything first, then one full release; the rest is research only. Five things that make it faster
 
 About: the founder's words of this morning; `docs/queue.md`, `LEAVES.md`, `scripts/join-counts`
