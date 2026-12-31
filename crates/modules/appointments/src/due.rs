@@ -12,20 +12,21 @@
 
 use crate::messages::{location_tz, queue_reminder, reminder_note};
 use crate::occupancy::db_time;
+use crate::own::parts;
 use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Lang, SqliteConnection, Tx, Value, anyhow,
+    Autonomy, Command, CommandError, Ctx, Db, Find, Lang, SqliteConnection, Tx, Value, anyhow,
     async_trait, base_lang_in, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Rows handled per run; the rest wait for the next run.
-const BATCH: i64 = 500;
+const BATCH: u32 = 500;
 /// Bookings the hourly pass checks for a missing job per run, nearest first.
-const BACKFILL: i64 = 5_000;
+const BACKFILL: usize = 5_000;
 
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
@@ -72,20 +73,15 @@ impl Command for RunDue {
         let mut tx = self.db.write(Self::NAME).await?;
 
         // 1. Lapsed holds → expired (the update hook frees the cells).
-        let held: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT id, data, version FROM appointments_booking
-             WHERE json_extract(data, '$.status') = 'held'
-               AND json_extract(data, '$.hold_expires_at') <= ?
-             ORDER BY id LIMIT ?",
-        )
-        .bind(&now_db)
-        .bind(BATCH)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
+        let lapsed = Find::all()
+            .eq("status", "held")
+            .le("hold_expires_at", now_db.as_str())
+            .order_by("id")
+            .limit(BATCH);
+        let held = tx.records().find("booking", &lapsed).await?;
         let mut expired = 0;
-        for (id, text, version) in held {
-            let data: Value = serde_json::from_str(&text).map_err(other)?;
+        for row in held {
+            let (id, data, version) = versioned(row)?;
             expire_one(&mut tx, ctx, &id, data, version).await?;
             expired += 1;
         }
@@ -95,24 +91,15 @@ impl Command for RunDue {
         // its location's own timezone.
         let utc_today = now.date_naive();
         let (lo, hi) = (utc_today, utc_today + Duration::days(2));
-        let due: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT id, data, version FROM appointments_booking
-             WHERE json_extract(data, '$.status') IN ('booked', 'confirmed')
-               AND json_extract(data, '$.reminded_at') IS NULL
-               AND json_extract(data, '$.start_at') > ?
-               AND json_extract(data, '$.local_date') BETWEEN ? AND ?
-             ORDER BY id LIMIT ?",
-        )
-        .bind(&now_db)
-        .bind(lo.format("%Y-%m-%d").to_string())
-        .bind(hi.format("%Y-%m-%d").to_string())
-        .bind(BATCH)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
+        let near = Find::all()
+            .gt("start_at", now_db.as_str())
+            .ge("local_date", lo.format("%Y-%m-%d").to_string())
+            .le("local_date", hi.format("%Y-%m-%d").to_string())
+            .order_by("id");
+        let due = tx.records().find("booking", &near).await?;
         let mut reminded = 0;
-        for (id, text, version) in due {
-            let data: Value = serde_json::from_str(&text).map_err(other)?;
+        for row in due.into_iter().filter(unreminded).take(BATCH as usize) {
+            let (id, data, version) = versioned(row)?;
             if remind_one(&mut tx, ctx, now, &id, data, version).await? {
                 reminded += 1;
             }
@@ -120,23 +107,21 @@ impl Command for RunDue {
         // 3. Backfill: every booking that still wants a job gets one, at
         // whatever hour this pass runs (a reminder is sent by its own job at
         // its own time); then the records of finished keys go.
-        let live: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, data FROM appointments_booking
-             WHERE (json_extract(data, '$.status') = 'held'
-                    AND json_extract(data, '$.hold_expires_at') > ?1)
-                OR (json_extract(data, '$.status') IN ('booked', 'confirmed')
-                    AND json_extract(data, '$.reminded_at') IS NULL
-                    AND json_extract(data, '$.start_at') > ?1)
-             ORDER BY json_extract(data, '$.start_at'), id LIMIT ?2",
-        )
-        .bind(&now_db)
-        .bind(BACKFILL)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
+        let holds = Find::all()
+            .eq("status", "held")
+            .gt("hold_expires_at", now_db.as_str());
+        let mut live = tx.records().find("booking", &holds).await?;
+        let ahead = Find::all().gt("start_at", now_db.as_str());
+        let ahead = tx.records().find("booking", &ahead).await?;
+        live.extend(ahead.into_iter().filter(unreminded));
+        live.sort_by_cached_key(|r| {
+            let text = |v: &Value| v.as_str().map(str::to_owned);
+            (text(&r["data"]["start_at"]), text(&r["id"]))
+        });
+        live.truncate(BACKFILL);
         let mut scheduled = false;
-        for (id, text) in live {
-            let data: Value = serde_json::from_str(&text).map_err(other)?;
+        for row in live {
+            let (id, data) = parts(row)?;
             scheduled |= schedule::sync(tx.conn(), ctx, &id, &data)
                 .await
                 .map_err(other)?;
@@ -163,6 +148,20 @@ impl Command for RunDue {
             slot_alerts,
         })
     }
+}
+
+/// A found booking's id, data and version.
+fn versioned(row: Value) -> Result<(String, Value, i64), CommandError> {
+    let version = row["version"].as_i64().unwrap_or_default();
+    let (id, data) = parts(row)?;
+    Ok((id, data, version))
+}
+
+/// Whether a found booking may still want its reminder.
+fn unreminded(row: &Value) -> bool {
+    let b = &row["data"];
+    let status = b["status"].as_str();
+    status.is_some_and(|s| REMINDED.contains(&s)) && b["reminded_at"].is_null()
 }
 
 /// Sets a lapsed hold to `expired` and drops its code (the update hook frees
@@ -386,16 +385,14 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
         OwnerAlert::Both => (true, true),
         OwnerAlert::None => return Ok(0),
     };
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, data FROM appointments_service ORDER BY id")
-            .fetch_all(tx.conn())
-            .await
-            .map_err(other)?;
+    let by_id = Find::all().order_by("id");
+    let rows = tx.records().find("service", &by_id).await?;
     let mut shortest: Option<(u32, String, String)> = None;
-    for (id, text) in rows {
-        let Ok(svc) = serde_json::from_str::<Service>(&text) else {
+    for mut row in rows {
+        let Ok(svc) = serde_json::from_value::<Service>(row["data"].take()) else {
             continue;
         };
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
         let eff = resolve(&site, &svc.switches, None, svc.duration_min);
         if !svc.active || !eff.online {
             continue;

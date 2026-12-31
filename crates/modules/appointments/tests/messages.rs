@@ -356,6 +356,41 @@ async fn late_booking_for_tomorrow_reminded_same_evening() {
     assert_eq!(run_due(&s, at(15, "19:05")).await["reminded"], 1);
 }
 
+/// One pass handles so many reminders; those that want none don't use up its
+/// places, however many stand before the one that does.
+#[tokio::test]
+async fn a_reminder_is_not_crowded_out_by_bookings_that_want_none() {
+    let s = Site::new(vec![Box::new(Appointments)]).await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"reminder": true, "reminder_hour": 18})).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    for (n, change) in [
+        "'$.status', 'cancelled'",
+        "'$.reminded_at', '2026-12-14T10:00:00.000Z'",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let sql = format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600)
+             INSERT INTO appointments_booking
+                 (id, search_key, version, data, created_by, created_at, updated_at)
+             SELECT printf('0-{n}-%04d', i), '', 1,
+                 json_set(data, '$.idempotency_key', NULL, '$.tracking_code', '',
+                          '$.cancel_token_hash', NULL, {change}),
+                 'system', created_at, updated_at
+             FROM n, appointments_booking WHERE id = ?"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(&id)
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    assert_eq!(run_due(&s, at(15, "18:00")).await["reminded"], 1);
+    assert_eq!(run_due(&s, at(15, "19:00")).await["reminded"], 0);
+}
+
 #[tokio::test]
 async fn run_due_expires_stale_holds() {
     let s = site().await;
