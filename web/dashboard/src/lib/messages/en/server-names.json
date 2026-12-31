@@ -1163,7 +1163,6 @@
 	"وقت‌های خالی": "Free times",
 	"نام این سایت برای «با چه کسی»": "This site's word for who it is with",
 	"شناسهٔ «با»": "Id of who it is with",
-	"تا ساعت": "Until",
 	"شناسهٔ خدمت": "Service id",
 	"جابه‌جا می‌شود": "Can be moved",
 	"نوبتِ یادآوری‌اش رسیده": "Its reminder was due",
@@ -1175,9 +1174,6 @@
 	"بازشدن‌های جدا از برنامهٔ هفتگی": "Openings outside the weekly hours",
 	"غیرفعال‌هایی که هنوز ساعت دارند": "Inactive ones who still have hours",
 	"قاعده‌های تاریخ‌دار": "Rules with a date",
-	"روز هفته": "Weekday",
 	"هر کسی که آزاد باشد": "Whoever is free",
-	"جایی خالی نیست": "Nothing is free",
-	"مدت (دقیقه)": "Duration (minutes)",
-	"آغاز": "Start"
+	"جایی خالی نیست": "Nothing is free"
 }

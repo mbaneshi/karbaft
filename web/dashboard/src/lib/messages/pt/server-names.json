@@ -1163,7 +1163,6 @@
 	"وقت‌های خالی": "Horas livres",
 	"نام این سایت برای «با چه کسی»": "A palavra deste site para com quem",
 	"شناسهٔ «با»": "Identificador de com quem",
-	"تا ساعت": "Até",
 	"شناسهٔ خدمت": "Identificador do serviço",
 	"جابه‌جا می‌شود": "Pode ser mudada",
 	"نوبتِ یادآوری‌اش رسیده": "O lembrete já devia ter saído",
@@ -1175,9 +1174,6 @@
 	"بازشدن‌های جدا از برنامهٔ هفتگی": "Aberturas fora do horário semanal",
 	"غیرفعال‌هایی که هنوز ساعت دارند": "Inativos que ainda têm horário",
 	"قاعده‌های تاریخ‌دار": "Regras com data",
-	"روز هفته": "Dia da semana",
 	"هر کسی که آزاد باشد": "Quem estiver livre",
-	"جایی خالی نیست": "Nada livre",
-	"مدت (دقیقه)": "Duração (minutos)",
-	"آغاز": "Início"
+	"جایی خالی نیست": "Nada livre"
 }
