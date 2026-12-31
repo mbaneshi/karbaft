@@ -53,7 +53,7 @@ appointments_slot_alert.day: program
 appointments_slot_alert.sent_at: kernel
 charges_reminder.tenant_id: kernel
 charges_reminder.lease_id: kernel
-charges_reminder.by_user: kernel
+charges_reminder.by_user: door core/src/staff.rs "username.chars().count() > MAX_USERNAME"
 charges_reminder.at: kernel
 content_plan.id: kernel
 content_plan.post_id: kernel
