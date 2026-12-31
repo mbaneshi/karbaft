@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 14:44 UTC · A head learns two things: its lesson from the address, a count from a read
+
+About: PageHeader.svelte, view-head.json on dev
+
+```text
+برای ۵، cell-spec، cell-design و G · M = در کد دیدم (dev) · J = نظر
+
+حکم: استثنای تازه نه؛ view-head هر دو را یاد بگیرد.
+
+۱. پیوندِ درس: سند هیچ چیز نگوید. سرصفحه از روی نشانیِ خودِ صفحه می‌داند کدام درس مالِ اوست، همان راهی که PageHeader امروز راهنما را پیدا می‌کند (M).
+   پس هر صفحه خودبه‌خود دارد و هیچ سندی از یاد نمی‌برد. در صفحهٔ فقط‌خواندنی همان رفتارِ امروز.
+۲. عدد کنارِ عنوان: "count": "waiting"، نامِ فیلدِ عددیِ read ای که خودِ view-head به آن bind است؛ مثلِ badge.
+   هرگز عددِ نوشته‌شده و هرگز درونِ متنِ عنوان: عنوان ثابت می‌ماند، عدد کنارش.
+   هنوز نیامده یا خراب: عدد نباشد، نه صفر. صفر: عدد نباشد، مگر صفحهٔ امروز صفر نشان می‌دهد؛ همان بماند.
+   صفحه‌خوان آن را با عنوان بخواند. test: نامِ فیلد در schema و عددی.
+دستیار: عدد را هم نتواند بنویسد.
+```
+
 ## 2026-12-31 14:26 UTC · The hourly pass in groups of 25; a doubled query key outside /v1 takes the last
 
 About: 5's message on `f4236153e`
