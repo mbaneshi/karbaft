@@ -271,8 +271,8 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
         }
         Some("crm.offer.nudge") => {
             if let Some(offer) = detail["input"]["id"].as_i64() {
-                let mut conn = state.pool.acquire().await?;
-                phone = karb_module_crm::nudge_target(&mut conn, offer, now)
+                let read = state.modules.read(karb_module_crm::ID, &state.pool).await;
+                phone = async { karb_module_crm::nudge_target(&mut read?, offer, now).await }
                     .await
                     .map_err(|_| anyhow::anyhow!("offer {offer} could not be read"))?
                     .ok()

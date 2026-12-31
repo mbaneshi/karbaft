@@ -378,8 +378,8 @@ impl Scan {
                 continue;
             }
             let target = {
-                let mut conn = self.pool.acquire().await?;
-                karb_module_crm::nudge_target(&mut conn, id, now)
+                let read = self.modules.read(karb_module_crm::ID, &self.pool).await;
+                async { karb_module_crm::nudge_target(&mut read?, id, now).await }
                     .await
                     .map_err(|_| anyhow::anyhow!("offer {id} could not be read"))?
             };

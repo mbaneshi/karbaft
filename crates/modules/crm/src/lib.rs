@@ -1376,6 +1376,9 @@ const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_outreach_settings_key_uq
         ON crm_crm_outreach_settings (json_extract(data, '$.key'));";
 
+/// The id in the manifest: what the server reads this module's records by.
+pub const ID: &str = "crm";
+
 pub struct Crm;
 
 impl Module for Crm {
