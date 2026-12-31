@@ -12,6 +12,7 @@ use karb_core::settings::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Card {
@@ -41,6 +42,27 @@ impl Entity for Card {
     }
 }
 
+/// How often the rules of a [`Bare`] ran.
+static CHECKED: AtomicUsize = AtomicUsize::new(0);
+
+/// No `fill` and no hook that asks what it was.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Bare {
+    text: String,
+}
+
+impl Entity for Bare {
+    const TYPE: &'static str = "card_bare";
+    const LABEL: &'static str = "bare";
+    const LABEL_PLURAL: &'static str = "bares";
+    const TITLE_FIELD: &'static str = "text";
+
+    fn check(_: &Value) -> Vec<(String, String)> {
+        CHECKED.fetch_add(1, SeqCst);
+        vec![]
+    }
+}
+
 struct Cards;
 
 impl Module for Cards {
@@ -49,6 +71,7 @@ impl Module for Cards {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Card>();
+        m.entity::<Bare>();
     }
 }
 
@@ -90,6 +113,18 @@ async fn filled_fields_are_one_write_and_checked_like_any_other() {
     assert!(matches!(out, Err(CommandError::Invalid(_))), "{out:?}");
     assert_eq!(written(&s).await.len(), 2);
     assert_eq!(s.get("card", &id).await.unwrap()["version"], 2);
+}
+
+/// Shaping the old row runs the type's rules on it, so one run is the new
+/// data's alone.
+#[tokio::test]
+async fn an_update_nobody_asks_about_does_not_shape_the_old_row() {
+    let s = TestSite::new(vec![Box::new(Cards)]).await;
+    let id = s.create("card_bare", json!({"text": "a"})).await.unwrap();
+    CHECKED.store(0, SeqCst);
+    let change = json!({"id": id, "data": {"text": "b"}, "version": 1});
+    s.run("card_bare.update", change).await.unwrap();
+    assert_eq!(CHECKED.load(SeqCst), 1);
 }
 
 /// `fill` refuses "no" on the write; a dry run never asks it.
