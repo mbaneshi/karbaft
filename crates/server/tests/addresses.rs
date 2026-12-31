@@ -156,7 +156,13 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
             Who::Person(_) | Who::Anyone | Who::Member(_) => None,
         })
         .collect();
-    assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
+    let cancel = ("/b/cancel/{token}", "appointment:visit");
+    let mut listed = vec![("/d/{tag}", "crm:demo_open")];
+    listed.extend(cfg!(feature = "appointments").then_some(cancel));
+    listed.sort();
+    let mut visitors = visitors;
+    visitors.sort();
+    assert_eq!(visitors, listed);
     let customers: Vec<(&str, &str)> = all
         .iter()
         .filter_map(|(_, a)| match a.who {
@@ -169,7 +175,9 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     // and these texts of the shared program for the public side.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
     let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
-    assert_eq!(pages.len(), t.state.modules.public_pages().len());
+    // A page that runs a command is a visitor's with a right, listed above.
+    let sends = all.iter().filter(|(_, a)| a.runs.is_some()).count();
+    assert_eq!(pages.len() + sends, t.state.modules.public_pages().len());
     let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
     let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml", "/whats-new"];
     assert_eq!(texts, ours.map(|path| ("public", path)));
@@ -179,7 +187,14 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .map(|(_, a)| (a.path, a.writes_on_get()))
         .collect();
     let demo: &[&str] = &["crm.demo_link.open"];
-    assert_eq!(writes, [("/d/{tag}", demo)]);
+    // A look says no `cancel`, so the command only reads then.
+    let cancel: &[&str] = &["appointment.cancel_by_link"];
+    let mut listed = vec![("/d/{tag}", demo)];
+    listed.extend(cfg!(feature = "appointments").then_some(("/b/cancel/{token}", cancel)));
+    listed.sort();
+    let mut writes = writes;
+    writes.sort();
+    assert_eq!(writes, listed);
     let leaves: Vec<&str> = all
         .iter()
         .filter(|(_, a)| a.leaves_site)

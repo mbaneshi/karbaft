@@ -11,6 +11,7 @@ mod block;
 mod booking_words;
 pub mod browse;
 mod cancel;
+mod cancel_page;
 mod confirm;
 pub mod counts;
 mod due;
@@ -116,5 +117,6 @@ impl Module for Appointments {
         m.setup(due::alerts());
         m.setup(schedule::SETUP);
         block::register(m);
+        cancel_page::register(m);
     }
 }
