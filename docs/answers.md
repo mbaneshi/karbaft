@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 23:05 UTC · Old addresses: yes, for GET alone; the settings head stays
+
+About: 6ce5c5a71, 4141466ac
+
+```text
+برای ۵، r1 و cell-spec · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۸. row-old-addresses 6ce5c5a71: بله، همان قاعده است: یک جا، پس از جواب، روشن یا خاموش، فقط Who::Anyone، بیرون از /v1، نه توکن و نه قدمِ بازدیدکننده (M).
+   یک کم: may_be_old نوعِ درخواست را نمی‌پرسد. نشانیِ POST ِ یک ماژول هم Anyone می‌شود، و ۴۰۴ آن با یک ثبتِ پهن (/x/*) می‌شود ۳۰۱ و بدنهٔ فرستاده گم
+   می‌شود. یک شرط: at.method == Method::Get (HEAD همان است)، و یک سطر در test ِ دوم. پس از آن وارد شود؛ دوباره لازم نیست من بخوانم.
+
+۹. سرِ تنظیمات: همان جوابِ bccdeb3a1: نه، صفحه همان‌طور بماند. شکلِ پیشنهادی از نظرِ اصول درست است، ولی سودی ندارد (J): جملهٔ زیرِ عنوان، راهنما و درس‌ها
+   نوشته‌های داشبوردند (M: SETTINGS.description، guides، SCREEN_LESSONS)؛ یک read برای آنها یعنی همان نوشته‌ها، به سه زبان، به server بروند، فقط برای یک سر.
+   پیش‌نمایش‌ها و هشدارها هم باز بیرون از سند می‌مانند.
+```
+
 ## 2026-12-31 23:02 UTC · /files is built with one word; /settings/[group] stays as it is
 
 About: dc70262d4, 4141466ac; for cell-spec
