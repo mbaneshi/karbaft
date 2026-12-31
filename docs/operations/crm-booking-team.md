@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:32 UTC. The stop on batch 2 is lifted from my side: 17a03809f holds, by m2's repeated comparison of dev f47975323 against cdb43055f** (3b51109e3: a target for each side, two hashes, a planted fault seen as 56 lines; 16,094 lines, 0 differ; 447 messages, the same receivers and texts).
+
+**Why the comparison of the third piece speaks for the second.** I compared the three versions file by file: of the 23 files the second piece changes, every line of program text stands either in dev or, word for word, in cdb43055f; only the import lines and the counted numbers are its own. So the second piece is dev's writes with the third's reads, both seen, on the same tables. It was not run alone; that step is by reading, not by use. m2's page says itself that it replaces the void one of crm-booking-3.
+
+**What that comparison did not see:** the server's own two calls of the reminder (`proactive`, `morning_brief`: green in the server tests), and finding a business (crm set 1: m1's own comparison, whose targets m1 is still checking; its tests are green). By 5's reading and mine neither holds batch 2 back; if m1's turns out void, it is repeated and I say so here.
+
+**The first piece** (on karbaft.ir): m2's repeat, e34c9c9d4: 686 answers in each of four runs, 0 differ. A second one, v0.18.54 against v0.18.55, is running at the steward's.
+
 **31 December, 05:22 UTC. The STOP below still holds; m2's repeat isn't in yet.** One new comparison is in and stands: m1 on booking's five reads by `Find` (`claude/appt-reads-2` 858bbdf93 against 45494a72a): 9,447 lines, 0 differ, with a target of its own for each program and one planted difference that it saw (page on `claude/by-use-booking-reads` 7bf4fe3e2). It is for the fourth piece. m1's older comparisons (crm-1, 3, 4, crm-writes-1, the hourly pass) are still being checked for the shared target.
 
 For 5, asked for by 5: the sales page by use, `claude/by-use-sales-numbers` f38031032: the numbers are identical, two things to settle stand on its page.
