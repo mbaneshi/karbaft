@@ -74,16 +74,25 @@ pub struct Report {
 
 /// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
 pub(crate) fn candidates_sql(def: &EntityDef) -> String {
-    let rule = def.retention_where.as_deref();
-    old_rows_sql(def, rule.map(|w| format!(" AND ({w})")))
+    rows_sql(def, &when_due(def, false))
 }
 
-fn old_rows_sql(def: &EntityDef, and: Option<String>) -> String {
-    format!(
-        "SELECT t.id FROM {} t WHERE t.created_at < ?1{} ORDER BY t.created_at",
-        def.table,
-        and.unwrap_or_default()
-    )
+/// When a row `t` is due, `?1` the cutoff: its age and its type's rule.
+/// `readable`: the rule asked only of a row that is JSON.
+fn when_due(def: &EntityDef, readable: bool) -> String {
+    let age = "t.created_at < ?1";
+    match def.retention_where.as_deref() {
+        None => age.to_owned(),
+        Some(rule) if readable => {
+            format!("{age} AND CASE WHEN json_valid(t.data) THEN ({rule}) ELSE 0 END")
+        }
+        Some(rule) => format!("{age} AND ({rule})"),
+    }
+}
+
+fn rows_sql(def: &EntityDef, when: &str) -> String {
+    let table = &def.table;
+    format!("SELECT t.id FROM {table} t WHERE {when} ORDER BY t.created_at")
 }
 
 async fn ids(pool: &SqlitePool, sql: String, cutoff: &str) -> sqlx::Result<Vec<String>> {
@@ -100,37 +109,52 @@ fn is_the_rules(e: &sqlx::Error) -> bool {
     matches!(e, sqlx::Error::Database(e) if e.code().as_deref() == Some("1"))
 }
 
-/// The ids that are due, and how many rows are left out. One row whose data is
+/// What is due of one type.
+struct Due {
+    ids: Vec<String>,
+    /// How many rows are left out.
+    left: u64,
+    /// What was asked of each, to be asked again when it is deleted.
+    when: String,
+}
+
+/// What is due, and how many rows are left out. One row whose data is
 /// no JSON fails the whole statement when the rule reads the data; only then
 /// is it asked again of the others alone. Such a row stays: nobody can say
 /// that its time has come.
-async fn due(pool: &SqlitePool, def: &EntityDef, cutoff: &str) -> sqlx::Result<(Vec<String>, u64)> {
-    let e = match ids(pool, candidates_sql(def), cutoff).await {
+async fn due(pool: &SqlitePool, def: &EntityDef, cutoff: &str) -> sqlx::Result<Due> {
+    let when = when_due(def, false);
+    let e = match ids(pool, rows_sql(def, &when), cutoff).await {
         Err(e) if is_the_rules(&e) => e,
-        done => return Ok((done?, 0)),
+        done => {
+            let (ids, left) = (done?, 0);
+            return Ok(Due { ids, left, when });
+        }
     };
-    let rule = def.retention_where.as_deref().unwrap_or("1");
-    let readable = format!(" AND CASE WHEN json_valid(t.data) THEN ({rule}) ELSE 0 END");
-    let due = match ids(pool, old_rows_sql(def, Some(readable)), cutoff).await {
+    let when = when_due(def, true);
+    let due = match ids(pool, rows_sql(def, &when), cutoff).await {
         Err(e) if is_the_rules(&e) => {
             tracing::warn!(entity = %def.type_, error = %e, "retention: the type's rule fails");
-            return Ok((Vec::new(), 1));
+            let (ids, left) = (Vec::new(), 1);
+            return Ok(Due { ids, left, when });
         }
         done => done?,
     };
-    let odd = " AND NOT json_valid(t.data)".to_owned();
-    let odd = ids(pool, old_rows_sql(def, Some(odd)), cutoff).await?;
+    let odd = "t.created_at < ?1 AND NOT json_valid(t.data)";
+    let odd = ids(pool, rows_sql(def, odd), cutoff).await?;
     for id in &odd {
         tracing::warn!(entity = %def.type_, %id, error = %e, "left out of the retention sweep");
     }
-    Ok((due, odd.len() as u64))
+    let (ids, left) = (due, odd.len() as u64);
+    Ok(Due { ids, left, when })
 }
 
 /// Runs one sweep over `defs` (entities without a retention rule are
 /// skipped) and the kernel's own tables, then truncates the WAL.
 ///
 /// A row that can't be judged or removed because of what it holds is left out,
-/// counted and named in the log, and the others go on; a type of which nothing
+/// counted and named in the log, and the others go on; one that somebody wrote
+/// meanwhile, so that it is no longer due, stays; a type of which nothing
 /// went stands in [`Report::failed`]. The database's own error ends the sweep.
 pub async fn sweep(
     pool: &SqlitePool,
@@ -155,10 +179,17 @@ pub async fn sweep(
             continue;
         };
         let cutoff = to_db(now - Duration::days(i64::from(days)));
-        let (ids, mut left) = due(pool, def, &cutoff).await?;
+        let Due {
+            ids,
+            mut left,
+            when,
+        } = due(pool, def, &cutoff).await?;
         let mut went = 0;
         for id in ids {
-            let gone = store.remove(&ctx, def, &id, "purged", "retention.sweep");
+            // Somebody may have written the row since: so the same question
+            // again, in the write that deletes it.
+            let when = (when.as_str(), cutoff.as_str());
+            let gone = store.remove_if(&ctx, def, &id, "purged", "retention.sweep", when);
             match gone.await.map_err(CommandError::Other) {
                 Ok(gone) => {
                     went += 1;

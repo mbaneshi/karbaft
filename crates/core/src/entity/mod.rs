@@ -1004,11 +1004,26 @@ impl EntityStore {
         verb: &str,
         command: &str,
     ) -> anyhow::Result<bool> {
+        self.remove_if(ctx, def, id, verb, command, ("1", "")).await
+    }
+
+    /// [`remove`](Self::remove), only while `when` still holds of the row: SQL
+    /// on the row `t` and its `?1`, asked in the write that deletes.
+    pub(crate) async fn remove_if(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        verb: &str,
+        command: &str,
+        when: (&str, &str),
+    ) -> anyhow::Result<bool> {
         let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let affected = sqlx::query(AssertSqlSafe(format!(
-            "DELETE FROM {} WHERE id = ?",
-            def.table
+            "DELETE FROM {} AS t WHERE t.id = ?2 AND {}",
+            def.table, when.0
         )))
+        .bind(when.1)
         .bind(id)
         .execute(&mut *tx)
         .await?
