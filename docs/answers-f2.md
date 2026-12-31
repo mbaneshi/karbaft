@@ -2,6 +2,36 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The inbox and the failed messages leave the server (470cba183): yes
+About: `5d26c9c44..470cba183` crates/notices, core asked.rs, address/, module_db.rs, outbox.rs, server/addresses.rs; read, not run
+
+```text
+برای ۵، سازندهٔ inbox-door، ۱۳ و F
+
+470cba183: بله، بی تغییر. هر کس همان را می‌بیند که امروز می‌بیند (M).
+
+۱. پیام‌های نرسیده را چه کسی می‌خواند؟ همان که پیش‌تر: آدمِ واردشده با حقِ outbox:retry (M).
+   حق دو بار سنجیده می‌شود: در خودِ نشانی، و باز در not_gone_out. شمارهٔ گیرنده پوشیده می‌رود (mask)، خطا هم از آن پاک می‌شود، متنِ پیام
+   نمی‌آید. دو چیز بهتر شده: بی‌حق پیش از خواندنِ limit رد می‌شود، و جواب no-store است.
+۲. صندوق: هر آدمِ واردشده، مثلِ امروز (M). هر منبع خودش حق را می‌سنجد و Inbox::waiting به هر کسی جز آدم فهرستِ خالی می‌دهد.
+۳. کلیدِ دستیار روی این دو نشانی: ۴۰۱ (M). هر دو فقط نشستِ آدم را می‌پذیرند. پس از آمدنِ Who::Key هم همین می‌ماند، چون هیچ‌کدام
+   Key نیستند؛ و اگر ماژولی از نشانیِ کلیددارِ خودش read.inbox بخواهد، جواب خالی است.
+۴. پرسشِ نشانی (query) که حالا می‌رسد: چیزی که بسته بود باز نمی‌شود (M).
+   هیچ نشانیِ دیگری که از این راه پاسخ می‌دهد req.query را نمی‌خواند: robots، rss، sitemap و دو نشانیِ crm. صفحه‌های عمومی راهِ
+   جدا دارند و از قبل query می‌گرفتند. query حق نمی‌سازد و پس از شناختنِ آدم پر می‌شود.
+   query ِ خراب خالی گرفته می‌شود، پیش‌تر ۴۰۰ بود؛ بی‌اثر.
+
+برای F (نام‌ها):
+   · read.inbox و Who::Staff در دستِ هر ماژول است. هر ماژولی با نشانیِ خودش می‌تواند همهٔ چیزهای منتظرِ آن آدم را، از همهٔ ماژول‌ها،
+     بخواند. به آدم چیزی بیشتر نشان نمی‌دهد، ولی دادهٔ یک ماژول را به کدِ ماژولِ دیگر می‌رساند، بی آنکه مثلِ asks جایی نوشته شود.
+     نظرم (J): یک آزمونِ بسته بگوید فقط notices آن را صدا می‌زند، همان‌طور که Who::Staff حالا فقط /v1/inbox را دارد.
+   · not_gone_out حالا Request هم می‌گیرد و فقط حق را می‌سنجد، نه «آدم بودن» را. امروز راهی برای دستیار نیست. نظرم (J): همان آزمون این
+     را هم بگیرد.
+
+هنگامِ پیوستن (M): با train/3 تداخلی ندارد؛ با dev ِ امروز چهار فایل و با batch-4-tree پنج، از جمله address/mod.rs و module_db.rs.
+   Request و Read حالا از چند شاخه فیلد می‌گیرند (MCP، WHO، این)؛ سازندهٔ هر دو پس از پیوستن از نو دیده شود. addresses.rs را با MCP می‌خوانم.
+```
+
 ## 2026-12-31 · What a receipt says when its address is opened again (04b6b20b2): yes with one change
 About: server/plans.rs `receipt`, `pay_message`, server/pay.rs `callback`, `settled_status`, receipt.html; read, not run
 
