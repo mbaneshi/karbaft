@@ -56,8 +56,8 @@ pub(crate) async fn booking_of_key(
     found.into_iter().next().map(parts).transpose()
 }
 
-/// The text in `field` of every record of `type_`, by id; one without it is an
-/// error.
+/// The text in `field` of every record of `type_`, by id; empty where a record
+/// has none.
 pub(crate) async fn texts(
     records: &mut Records<'_>,
     type_: &str,
@@ -66,10 +66,7 @@ pub(crate) async fn texts(
     let rows = records.find(type_, &Find::all()).await?;
     let one = |row| {
         let (id, data) = parts(row)?;
-        match text(&data, field)? {
-            Some(t) => Ok((id, t)),
-            None => Err(CommandError::Other(anyhow::anyhow!("{id}: no {field}"))),
-        }
+        Ok((id, text(&data, field)?.unwrap_or_default()))
     };
     rows.into_iter().map(one).collect()
 }
