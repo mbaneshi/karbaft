@@ -1806,6 +1806,53 @@
       "version": 1
     },
     {
+      "description": "One record of the type and key its bind names: the record's form with save and delete, its version history, and only its text for a person who may not change it. What is drawn follows the viewer's rights. Without a key it creates a new record.",
+      "fixtures": [
+        {
+          "id": "one-request",
+          "label": "یک درخواست",
+          "node": {
+            "bind": {
+              "from": "entities.row",
+              "where": {
+                "type": "shop_request"
+              }
+            },
+            "id": "one",
+            "props": null,
+            "type": "record-view"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نمای رکورد",
+      "reads": {
+        "source": "records"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object",
+        "x-order": []
+      },
+      "slots": [],
+      "type": "record-view",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "record",
+          "label": "رکورد"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
       "fixtures": [
         {

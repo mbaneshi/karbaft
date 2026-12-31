@@ -95,6 +95,13 @@ export function entityForm(node: ViewNode, a: ReadAnswer): Props | null {
 	return defined({ entity: s.entity, run: s.run, ...row, idPrefix: node.props?.idPrefix });
 }
 
+export function recordView(node: ViewNode, a: ReadAnswer): Props | null {
+	if (a.state !== 'records') return null;
+	const e = a.source.entity;
+	const info = { type: node.bind?.where?.type, label: e.label, label_plural: e.labelPlural, title_field: e.titleColumn, schema: e.schema };
+	return defined({ type: info.type, info, row: a.source.row });
+}
+
 /** view-stack and view-grid: their named steps; the children are drawn by the tree. */
 export function layout(node: ViewNode, a: ReadAnswer): Props | null {
 	// A bound layout must not draw its children once while its repeat read is
