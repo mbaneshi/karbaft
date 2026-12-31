@@ -3,7 +3,7 @@
 //! logged when nothing changed.
 
 use crate::{About, Kind, State, WorkTask};
-use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, async_trait, sqlx};
+use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Find, Tx, async_trait};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -15,19 +15,16 @@ fn other(e: impl Into<karb_core::sdk::anyhow::Error>) -> CommandError {
 }
 
 /// The task with this key, as stored: id, row version, data.
-async fn find(
-    conn: &mut karb_core::sdk::SqliteConnection,
-    key: &str,
-) -> Result<Option<(String, i64, WorkTask)>, CommandError> {
-    let row: Option<(String, i64, String)> = sqlx::query_as(
-        "SELECT id, version, data FROM work_work_task WHERE json_extract(data, '$.key') = ?",
-    )
-    .bind(key)
-    .fetch_optional(conn)
-    .await
-    .map_err(other)?;
-    row.map(|(id, v, data)| Ok((id, v, serde_json::from_str(&data).map_err(other)?)))
-        .transpose()
+async fn find(tx: &mut Tx, key: &str) -> Result<Option<(String, i64, WorkTask)>, CommandError> {
+    let keyed = Find::all().eq("key", key).limit(1);
+    let row = tx.records().find("work_task", &keyed).await?;
+    let row = row.into_iter().next().map(|mut row| {
+        let data = serde_json::from_value(row["data"].take()).map_err(other)?;
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
+        let version = row["version"].as_i64().unwrap_or_default();
+        Ok((id, version, data))
+    });
+    row.transpose()
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -65,7 +62,7 @@ impl Command for Ensure {
 
     async fn execute(&self, ctx: &Ctx, input: EnsureInput) -> Result<Changed, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let changed = match find(tx.conn(), &input.key).await? {
+        let changed = match find(&mut tx, &input.key).await? {
             None => {
                 let task = WorkTask {
                     title: input.title,
@@ -121,7 +118,7 @@ impl Command for Close {
 
     async fn execute(&self, ctx: &Ctx, input: CloseInput) -> Result<Changed, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let changed = match find(tx.conn(), &input.key).await? {
+        let changed = match find(&mut tx, &input.key).await? {
             Some((id, version, mut task)) if task.state == State::Open => {
                 task.state = input.state;
                 let data = serde_json::to_value(task).map_err(other)?;

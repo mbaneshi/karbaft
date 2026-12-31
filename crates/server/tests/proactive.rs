@@ -431,7 +431,8 @@ async fn sent_offer(site: &T) -> (String, i64, String) {
 
 /// The page as the whole server serves it, to an agent with this name.
 async fn open(site: &T, path: &str, agent: &str) {
-    let app = karb_server::module_pages::routes(&site.state)
+    let pages = karb_server::addresses::mount(&site.state, axum::Router::new()).unwrap();
+    let app = pages
         .layer(axum::middleware::from_fn_with_state(
             site.state.clone(),
             karb_server::proactive::offer_seen,

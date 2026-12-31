@@ -4,16 +4,18 @@
 //! in full, and only `channels.thread` returns bodies.
 
 use crate::guard;
-use crate::records::Thread;
+use crate::records::{Message, Thread};
 use crate::send::update;
 use karb_core::sdk::outbox::{Progress, progress};
-use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Entity, anyhow, async_trait, sqlx};
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Value, anyhow, async_trait, sqlx,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 200;
-const MESSAGE_LIMIT: i64 = 200;
+const MESSAGE_LIMIT: u32 = 200;
 const PERMISSION: &str = "channels:read";
 
 /// First 4 and last 2 characters of an address (`0912…67`); a short one is
@@ -69,6 +71,27 @@ fn thread_item(
         last_at,
         last_preview_masked: None,
     })
+}
+
+/// One thread's messages, the newest first; of one moment, the higher id (the
+/// one written later) first.
+fn newest_messages(thread_id: &str, limit: u32) -> Find {
+    Find::all()
+        .eq("thread_id", thread_id)
+        .descending()
+        .limit(limit)
+}
+
+/// A field of a stored message as the list's preview reads it, off a row that
+/// may not fit [`Message`]: a list or an object is its JSON text, a number or
+/// a yes/no fails the list.
+fn stored_text(data: &Value, field: &str) -> Result<Option<String>, CommandError> {
+    match &data[field] {
+        Value::Null => Ok(None),
+        Value::String(s) => Ok(Some(s.clone())),
+        v @ (Value::Array(_) | Value::Object(_)) => Ok(Some(v.to_string())),
+        _ => Err(anyhow::anyhow!("channels: a message's {field} is not text").into()),
+    }
 }
 
 /// The contact as the CRM answers it: `None` when it is gone, its name
@@ -147,18 +170,13 @@ impl Command for Threads {
         // The last message of each thread: its refusal code or stage word.
         let mut last: Vec<(usize, Option<String>, Option<String>, Option<String>)> = Vec::new();
         for (n, item) in items.iter().enumerate() {
-            let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
-                "SELECT json_extract(data, '$.direction'), json_extract(data, '$.outbox_id'),
-                        json_extract(data, '$.refused')
-                 FROM channels_channels_message WHERE json_extract(data, '$.thread_id') = ?
-                 ORDER BY created_at DESC, rowid DESC LIMIT 1",
-            )
-            .bind(&item.id)
-            .fetch_optional(read.conn())
-            .await
-            .map_err(anyhow::Error::from)?;
-            if let Some((dir, outbox, refused)) = row {
-                last.push((n, Some(dir), outbox, refused));
+            let newest = newest_messages(&item.id, 1);
+            let mut records = read.records();
+            let rows = records.find_as::<Value>(Message::TYPE, &newest).await?;
+            if let Some(row) = rows.into_iter().next() {
+                let data = row.map_err(anyhow::Error::from)?;
+                let text = |field| stored_text(&data, field);
+                last.push((n, text("direction")?, text("outbox_id")?, text("refused")?));
             }
         }
         let ids: Vec<String> = last.iter().filter_map(|l| l.2.clone()).collect();
@@ -249,16 +267,15 @@ impl Command for ThreadView {
 
     async fn execute(&self, _ctx: &Ctx, i: ThreadInput) -> Result<ThreadOutput, CommandError> {
         let mut read = self.db.read().await?;
-        let row: Option<(String,)> =
-            sqlx::query_as("SELECT data FROM channels_channels_thread WHERE id = ?")
-                .bind(&i.thread_id)
-                .fetch_optional(read.conn())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let Some((data,)) = row else {
+        let by_id = Find::all().eq("id", i.thread_id.as_str());
+        let rows = read
+            .records()
+            .find_as::<Thread>(Thread::TYPE, &by_id)
+            .await?;
+        let Some(row) = rows.into_iter().next() else {
             return Err(CommandError::EntityNotFound);
         };
-        let t: Thread = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let t = row.map_err(anyhow::Error::from)?;
         let contact = match t.contact_id.as_deref() {
             None => None,
             // A contact that is gone is null, not a dangling id.
@@ -267,21 +284,13 @@ impl Command for ThreadView {
                 name,
             }),
         };
-        let mut rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT id, data, created_at FROM channels_channels_message
-             WHERE json_extract(data, '$.thread_id') = ?
-             ORDER BY created_at DESC, rowid DESC LIMIT ?",
-        )
-        .bind(&i.thread_id)
-        .bind(MESSAGE_LIMIT)
-        .fetch_all(read.conn())
-        .await
-        .map_err(anyhow::Error::from)?;
-        rows.reverse();
+        let newest = newest_messages(&i.thread_id, MESSAGE_LIMIT);
+        let rows = read.records().find(Message::TYPE, &newest).await?;
         let mut parsed = Vec::with_capacity(rows.len());
-        for (id, data, at) in rows {
-            if let Ok(m) = serde_json::from_str::<crate::records::Message>(&data) {
-                parsed.push((id, m, at));
+        for mut row in rows.into_iter().rev() {
+            if let Ok(m) = serde_json::from_value::<Message>(row["data"].take()) {
+                let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+                parsed.push((text(&row["id"]), m, text(&row["created_at"])));
             }
         }
         let ids: Vec<String> = parsed

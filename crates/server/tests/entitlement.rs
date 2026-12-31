@@ -906,6 +906,50 @@ async fn a_page_that_reads_a_locked_module_shows_none_of_it() {
     }
 }
 
+/// When the paid period of the licences ends, the journeys made of them close
+/// with them, and open again with the next one. The named read adds nothing.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn journeys_close_and_open_with_the_licences_paid_period() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    let batch = json!({"licenses": [{
+        "id": "1", "title": "پروانه نمونه", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let run = t.state.commands.run(&operator, "licenses.import", batch);
+    run.await.unwrap();
+    grant(&t, "licenses").await;
+    grant(&t, "journeys").await;
+    let uris = [
+        "/assessment",
+        "/assessment?q=پروانه",
+        "/assessment?l=1",
+        "/roadmap?l=1",
+    ];
+    let answers = async |want: StatusCode, when: &str| {
+        for uri in uris {
+            assert_eq!(text(&t, uri, None).await.0, want, "{uri} {when}");
+        }
+    };
+    answers(StatusCode::OK, "while it is paid").await;
+    sqlx::query(
+        "UPDATE site_entitlement SET expires_at = '2000-01-01T00:00:00.000Z'
+         WHERE feature = 'module:licenses'",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    t.run_as_system("entitlement:system", "entitlement.expire")
+        .await;
+    assert!(!t.state.modules.is_enabled("licenses"), "it has ended");
+    assert!(t.state.modules.is_enabled("journeys"));
+    answers(StatusCode::NOT_FOUND, "after it ended").await;
+    grant(&t, "licenses").await;
+    answers(StatusCode::OK, "when it is paid again").await;
+}
+
 /// A module whose pages show a locked module's rows is not sold: what was
 /// paid for would show nothing.
 #[cfg(all(feature = "licenses", feature = "journeys"))]

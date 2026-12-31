@@ -210,13 +210,13 @@ const WORDING: &[(&str, &[(&str, &str)])] = &[
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.wording(WORDING);
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/products",
         load: catalogue_page,
         template: "shop/catalogue.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/products/{slug}",
         load: product_page,
         template: "shop/product.html",

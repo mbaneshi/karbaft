@@ -965,14 +965,13 @@ fn choices_of(row: &serde_json::Value) -> BookingQuery {
 
 /// One booking row's data, if it exists.
 async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
-    let row = match crate::booking_facts::booking_data(&state.pool, id).await {
+    match crate::booking_facts::booking_data((&state.modules, &state.pool), id).await {
         Ok(r) => r,
         Err(e) => {
             tracing::warn!(error = %e, "booking lookup failed");
             None
         }
-    };
-    row.and_then(|d| serde_json::from_str(&d).ok())
+    }
 }
 
 /// What a booking is for, in words: service name, Jalali day and local
@@ -1006,7 +1005,7 @@ fn plain_time(hm: String) -> String {
 async fn names(state: &AppState, row: &serde_json::Value) -> Result<BookingNames, Response> {
     let s = |k: &str| row[k].as_str().unwrap_or_default();
     crate::booking_facts::booking_names(
-        &state.pool,
+        (&state.modules, &state.pool),
         s("service"),
         Some(s("location")),
         s("provider"),
@@ -1258,8 +1257,13 @@ fn status_label(status: &str) -> &'static str {
 
 /// [`dates::zone`] of the place a service is given at; a failed read is an
 /// error.
-async fn service_zone(state: &AppState, service: &str) -> sqlx::Result<Option<&'static str>> {
-    let names = crate::booking_facts::booking_names(&state.pool, service, None, "").await?;
+async fn service_zone(
+    state: &AppState,
+    service: &str,
+) -> Result<Option<&'static str>, CommandError> {
+    let names =
+        crate::booking_facts::booking_names((&state.modules, &state.pool), service, None, "")
+            .await?;
     Ok(names.timezone.as_deref().and_then(dates::zone))
 }
 

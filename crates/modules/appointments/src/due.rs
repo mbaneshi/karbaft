@@ -373,10 +373,10 @@ impl Command for LowSlots {
 /// Nothing is counted (and nothing sent) unless the site switched it on and an
 /// owner channel is chosen.
 async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, CommandError> {
-    use crate::browse::{Calendars, service_ctx_as, settings};
+    use crate::browse::{Calendars, service_ctx_as};
     use crate::model::Service;
     use crate::switches::{OwnerAlert, resolve};
-    let site = settings(tx.conn()).await?;
+    let site = crate::own::settings(&mut tx.records()).await?;
     if site.low_slots_alert != Some(true) {
         return Ok(0);
     }
@@ -410,7 +410,7 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     let Some((_, service, location)) = shortest else {
         return Ok(0);
     };
-    let tz = location_tz(tx.conn(), &location).await;
+    let tz = crate::own::location_tz(tx, &location).await;
     let today = now.with_timezone(&tz).date_naive();
     let key = today.format("%Y-%m-%d").to_string();
     let sent: Option<String> =
