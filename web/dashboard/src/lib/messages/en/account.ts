@@ -42,7 +42,7 @@ export const ACCOUNT = {
 	phoneCode: 'Confirmation code',
 	phoneVerify: 'Confirm number',
 	phoneDone: 'Number confirmed. From now on you can sign in with an SMS code.',
-	phonePassword: 'Account password',
+	phonePassword: 'Current password',
 	phoneProof: 'To add a number, type your current password.',
 	phoneProofOld: 'To change the number, type your current password or the code sent to your current number.',
 	phoneCurrentSend: 'Send a code to the current number',
