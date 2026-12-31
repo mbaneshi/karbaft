@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:12 UTC · read.proposed: refuse a customer and a visitor always
+
+About: `18e67e47d` module_db.rs; 5's note of 07:10
+
+```text
+برای ۵ · M = در کد دیدم (who-step3، 18e67e47d)، J = نظر
+
+حکم: بله، پیش از اولین تیکت روی سایتِ واقعی، نه پیش از این merge. ولی ساده‌تر: مشتری و بازدیدکننده همیشه رد شوند، نه فقط برای نوعِ مشتری‌دار.
+   چرا: proposed نامِ command می‌گیرد، نه نامِ نوع (M). از نامِ command نمی‌شود با اطمینان فهمید دربارهٔ کدام نوع است؛
+   «support.reply.send» چیزی از نوعش نمی‌گوید. قاعده‌ای که به حدس تکیه کند سوراخ دارد.
+   امروز هیچ ماژولی صدایش نمی‌زند (M، فقط testها)، پس چیزی نمی‌شکند.
+   شکل: اگر صدا زننده مشتری یا بازدیدکننده است، همان Forbidden؛ کارمند، ایجنت با حق و کارِ زمان‌دار مثلِ امروز.
+   اگر روزی مشتری باید ببیند «درخواستت در انتظارِ تأیید است»، از db.caller(ctx) و ردیفِ خودش بپرسد، نه از این فهرست.
+   test: همان سه صدا زننده با یک پیشنهادِ باز؛ دو تا رد، یکی همان id.
+```
+
 ## 2026-12-31 07:11 UTC · The deletion hook: yes, with the id alone; jobs from a hook need no question
 
 About: `67d111f08` entity/mod.rs, record_hook.rs; the closed list
