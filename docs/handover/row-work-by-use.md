@@ -50,4 +50,4 @@ One pass that changes nothing, build without optimisation, median of 7: 100 open
 ## Not tried
 
 A site whose plan does not hold `leads` or booking (locked, not switched off) · a release build · the dashboard's pages in a browser · the whole test (22 parts).
-The scenario file is not in the repository; m1 still has it.
+The scenarios, with how to run them: [`row-work-by-use.rs`](row-work-by-use.rs).
