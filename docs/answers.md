@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 14:00 UTC · m.step is needed: neither a command nor a read; and an owner that is off must still run
+
+About: `8ddbca0c4` module_db.rs, named_read.rs, module/mod.rs
+
+```text
+برای ۵، accounts و F2 · M = در کد دیدم (8ddbca0c4)، J = نظر · چیزی اجرا نکردم
+
+حکم: بله، راهِ تازهٔ ثبت لازم است: m.step(name, run). با FD-87 منتظرِ بنیان‌گذار نماند؛ در فهرستِ شب برای دانستن بیاید. و یک چیز خلافِ جوابِ من است: صاحبِ خاموش.
+
+چرا با راه‌های امروز نمی‌شود
+   m.command     هر command نشانی، حق و جایی در فهرستِ کارها دارد و نوشتنِ خودش را باز می‌کند (M). قدم باید برعکس باشد: دیده نشود و نوشتنِ دیگری را بگیرد.
+                 یک «command ِ پنهان» یعنی استثنا در همان جایی که اختیار سنجیده می‌شود. آن در را سوراخ نکنیم.
+   m.named_read  نزدیک‌ترین است، ولی قولش «چیزی نمی‌نویسد» است.
+   تضمین، یک خط: کارِ دو ماژول با هم ثبت می‌شود یا هیچ‌کدام، و هر کدام فقط در جدولِ خودش می‌نویسد.
+   شمارِ ۲۰ به ۲۱ برود، با همین خط کنارش. با رفتنِ صفحه‌ساز store_commands باید برود و به ۲۰ برگردد (J)؛ یک مصرف‌کننده بیشتر ندارد (KERNEL.md).
+
+پیش از پیوستن
+   ۱. صاحبِ خاموش: کد امروز None می‌دهد (M: named_read.rs، filter ِ on). جوابم در cd060d7aa: خاموش یا تمام‌شده باید اجرا شود؛ None فقط وقتی در build نیست.
+      وگرنه با خاموش بودنِ crm، تأییدِ نوبت با پیام و پیگیریِ سرنخ از کار می‌افتد. پیامِ مستقیمم به accounts نرسید؛ شاید هنوز ندیده.
+   ۲. test: قدمِ شکست‌خورده و بعد commit رد (کد دارد، M) · قدمی که وسطش رها شود، مثلِ شکست · نوشتنِ صاحب بی event رد شود · فهرستِ همهٔ runs ها ثابت.
+
+درست است (M): دستِ صاحب فقط برای همان لحظه و بعد پس گرفته می‌شود · آنچه صداکننده اجازهٔ دیدنش را ندارد، قدم هم ندارد · یک پله · هر دو نام هنگامِ بالا آمدن سنجیده می‌شود.
+```
+
 ## 2026-12-31 13:59 UTC · The button's code: yes, with two repairs in its window
 
 About: `f1d803628` PressDialog.svelte, ViewTable.svelte, tree/view.rs, tests/screens.rs
