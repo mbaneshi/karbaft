@@ -25,6 +25,22 @@ two files short and missed `mcp` (7) and `content_publication` (3).
 
 Done sits on `claude/content-plan-side` (content 3), `claude/set-rows` (crm 2) and `claude/mcp-side-tables` (mcp 3).
 
+## Why none of accounts' 19 (charges, fleet, licences) moves today
+
+Read against `f34ba46ea` with `set_rows`; nothing run. `charges_reminder` was to be first: it numbers its own rows, and
+`add_row` takes a text key from the caller.
+
+| What is missing | Writes | Which |
+| --- | ---: | --- |
+| a side table whose rows the table numbers | 4 | `charges_reminder` 1, `charges_run` 1, `charges_expense` 2 |
+| a `Tx` in record hooks | 4 | `fleet_demo_check` 3, the check fields of `fleet_fleet_demo` 1 |
+| a commit without an event | 4 | `fleet_host_report` 2, `fleet_site_day` 2: a poller writes them; an event each time would fill the log |
+| a way for a silent write into a record | 1 | the lease title |
+| text, so a record; and "every row" | 6 | `licenses/src/derive_cmd.rs` |
+
+`charges_reminder` and `charges_expense` also hold a person's login name (`by_user`), and a side table holds no personal
+data: a numbered key alone would not move them.
+
 ## Exceptions by name (the list a guard will hold)
 
 | What | Writes | Why it stays |
