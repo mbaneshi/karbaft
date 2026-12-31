@@ -16,7 +16,7 @@ import Ahead from './+page.svelte';
 /**
  * The two lists of bookings drawn from their documents, held to what
  * `all.test.ts` holds today's page to. What differs is meant: ahead and past
- * are two addresses with links between them, and both ways out stand in the head.
+ * are two addresses with links between them that look as the two buttons do.
  */
 const text = (label: string, more: object = {}) => ({ type: 'string', 'x-label': label, ...more });
 const PROPERTIES = {
@@ -128,7 +128,8 @@ describe('the bookings from their documents', () => {
 		expect(within(screen.getByRole('grid')).queryByRole('button')).toBeNull();
 		await fireEvent.click(screen.getByText('T-b2'));
 		expect(goto).toHaveBeenCalledWith(expect.stringMatching(/\/e\/booking\/b2$/));
-		expect(screen.getByRole('link', { name: APPT.title }).getAttribute('href')).toMatch(/\/appointments$/);
+		await fireEvent.click(screen.getByRole('button', { name: APPT.title }));
+		expect(goto).toHaveBeenLastCalledWith(expect.stringMatching(/\/appointments$/));
 		expect(screen.getByRole('link', { name: APPT.search }).getAttribute('href')).toMatch(/\/e\/booking$/);
 	});
 

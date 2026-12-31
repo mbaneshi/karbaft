@@ -2871,7 +2871,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. \"outline\" is a button that stands back: the way to a neighbouring page, not what the page is for.",
       "fixtures": [
         {
           "id": "new",
@@ -2906,14 +2906,16 @@
             "enum": [
               "plus",
               "pencil",
-              "chevron-end"
+              "chevron-end",
+              "calendar"
             ],
             "type": "string",
             "x-label": "نشانه",
             "x-labels": [
               "افزودن",
               "ویرایش",
-              "باز کردن"
+              "باز کردن",
+              "تقویم"
             ]
           },
           "label": {
@@ -2923,13 +2925,15 @@
           "look": {
             "enum": [
               "button",
-              "link"
+              "link",
+              "outline"
             ],
             "type": "string",
             "x-label": "شکل",
             "x-labels": [
               "دکمه",
-              "پیوند"
+              "پیوند",
+              "دکمهٔ کم‌رنگ"
             ]
           },
           "may": {
@@ -3471,6 +3475,20 @@
             "type": "array",
             "x-label": "صفحه‌ها"
           },
+          "look": {
+            "default": "tabs",
+            "enum": [
+              "tabs",
+              "buttons"
+            ],
+            "type": "string",
+            "x-description": "Drawn as tabs over a line, or as buttons with the open one filled: for two or three sides of one list. Links either way.",
+            "x-label": "شکل",
+            "x-labels": [
+              "زبانه",
+              "دکمه"
+            ]
+          },
           "query": {
             "default": "",
             "type": "string",
@@ -3486,7 +3504,8 @@
           "label",
           "links",
           "current",
-          "query"
+          "query",
+          "look"
         ]
       },
       "slots": [],

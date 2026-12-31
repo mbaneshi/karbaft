@@ -21,16 +21,8 @@
             "props": {
               "label": "text:APPT.title",
               "href": "/appointments",
-              "look": "link"
-            }
-          },
-          {
-            "id": "search",
-            "type": "view-action",
-            "props": {
-              "label": "text:APPT.search",
-              "href": "/e/booking",
-              "look": "link"
+              "icon": "calendar",
+              "look": "outline"
             }
           }
         ]
@@ -50,68 +42,87 @@
               "to": "appointments-past"
             }
           ],
-          "current": "appointments-past"
+          "current": "appointments-past",
+          "look": "buttons"
         }
       },
       {
-        "id": "rows",
-        "type": "data-table",
+        "id": "list",
+        "type": "view-stack",
         "props": {
-          "label": "text:APPT.allBookings",
-          "pageSize": 200,
-          "tools": false,
-          "columns": [
-            {
-              "field": "date",
-              "label": "text:APPT.col.day"
-            },
-            {
-              "field": "start_label",
-              "label": "text:APPT.col.time"
-            },
-            {
-              "field": "name",
-              "label": "text:APPT.col.name"
-            },
-            {
-              "field": "service",
-              "label": "text:APPT.col.service"
-            },
-            {
-              "field": "provider",
-              "label": "text:APPT.col.provider"
-            },
-            {
-              "field": "status",
-              "label": "text:APPT.col.status"
-            },
-            {
-              "field": "tracking_code",
-              "label": "text:APPT.col.code"
-            },
-            {
-              "field": "updated_at",
-              "label": "text:APPT.col.updated"
-            }
-          ],
-          "emptyTitle": "text:APPT.nonePast",
-          "emptyIcon": "calendar",
-          "offText": "text:APPT.off"
-        },
-        "bind": {
-          "from": "appointments.upcoming",
-          "where": {
-            "past": true,
-            "limit": 200
-          }
+          "gap": "m"
         },
         "children": [
           {
-            "id": "open",
+            "id": "rows",
+            "type": "data-table",
+            "props": {
+              "label": "text:APPT.allBookings",
+              "pageSize": 200,
+              "tools": false,
+              "columns": [
+                {
+                  "field": "date",
+                  "label": "text:APPT.col.day"
+                },
+                {
+                  "field": "start_label",
+                  "label": "text:APPT.col.time"
+                },
+                {
+                  "field": "name",
+                  "label": "text:APPT.col.name"
+                },
+                {
+                  "field": "service",
+                  "label": "text:APPT.col.service"
+                },
+                {
+                  "field": "provider",
+                  "label": "text:APPT.col.provider"
+                },
+                {
+                  "field": "status",
+                  "label": "text:APPT.col.status"
+                },
+                {
+                  "field": "tracking_code",
+                  "label": "text:APPT.col.code"
+                },
+                {
+                  "field": "updated_at",
+                  "label": "text:APPT.col.updated"
+                }
+              ],
+              "emptyTitle": "text:APPT.nonePast",
+              "emptyIcon": "calendar",
+              "offText": "text:APPT.off"
+            },
+            "bind": {
+              "from": "appointments.upcoming",
+              "where": {
+                "past": true,
+                "limit": 200
+              }
+            },
+            "children": [
+              {
+                "id": "open",
+                "type": "view-action",
+                "props": {
+                  "label": "text:APPT.col.name",
+                  "href": "/e/booking/{{item.id}}",
+                  "look": "link"
+                }
+              }
+            ]
+          },
+          {
+            "id": "search",
             "type": "view-action",
             "props": {
-              "label": "text:APPT.col.name",
-              "href": "/e/booking/{{item.id}}",
+              "label": "text:APPT.search",
+              "href": "/e/booking",
               "look": "link"
             }
           }
