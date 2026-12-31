@@ -23,3 +23,10 @@ of a copy of the dental pack, given to the new side only, was reported
 
 **Not covered:** the server's HTTP addresses, and `karb pack` from a packs
 folder that is not the one in the source tree.
+
+## Again, on the row as joined with `train/3`
+
+**No difference in 47 scenarios.** Old: `train/3` 517e2ecf4. New: 0053dc994,
+the Packs row joined to it. Built in two folders; sha256 of `karb`:
+`f4f141151f8e00097dd0b1462383e09cc85da94936769fef5ebd3c2ae84bc46c` and
+`6d00b19ed4bfc52b26178530e48bdb54f891ba3dd0cc4dba45c4885518ff125e`.
