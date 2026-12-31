@@ -27,7 +27,17 @@ describe('the program is newer than the open page', () => {
 		await heard('a1');
 		await heard('a1');
 		await heard(undefined);
-		expect(screen.queryByRole('status')).toBeNull();
+		expect(screen.queryByText(PROGRAM.changed)).toBeNull();
+	});
+
+	it('puts the sentence into a region that was there before, so that it is read aloud', async () => {
+		render(ProgramNotice);
+		const region = screen.getByRole('status');
+		expect(region.textContent?.trim()).toBe('');
+		await heard('a1');
+		await heard('b2');
+		expect(screen.getByRole('status')).toBe(region);
+		expect(region.textContent).toContain(PROGRAM.changed);
 	});
 
 	it('says it once after an upgrade, also when the answer is an error', async () => {
@@ -52,7 +62,7 @@ describe('the program is newer than the open page', () => {
 		await heard(undefined);
 		expect(screen.getAllByText(PROGRAM.changed)).toHaveLength(1);
 		await heard('a1');
-		expect(screen.queryByRole('status')).toBeNull();
+		expect(screen.queryByText(PROGRAM.changed)).toBeNull();
 	});
 
 	it('loads the page again only when the button is pressed', async () => {

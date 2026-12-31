@@ -6,12 +6,15 @@
 	import Button from './Button.svelte';
 </script>
 
-{#if program.changed}
-	<div class="program-notice" role="status">
-		<span>{PROGRAM.changed}</span>
-		<Button onclick={() => location.reload()}>{PROGRAM.load}</Button>
-	</div>
-{/if}
+<!-- The region stands empty from the start: many screen readers say only what changes inside one that was there. -->
+<div role="status">
+	{#if program.changed}
+		<div class="program-notice">
+			<span>{PROGRAM.changed}</span>
+			<Button onclick={() => location.reload()}>{PROGRAM.load}</Button>
+		</div>
+	{/if}
+</div>
 
 <style>
 	.program-notice {
