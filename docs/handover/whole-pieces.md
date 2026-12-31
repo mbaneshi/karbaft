@@ -22,15 +22,12 @@ Off and on at 360 and 1280, light, with mocked answers: the same text and one he
 
 In the gallery the buttons that would open a window open none, since the windows send on their own.
 
-## Still missing
-
-Reference pictures in `web/dashboard/e2e/__screenshots__/catalog.spec.ts/`, `{360,1280}-{light,dark}` of each:
-
-- `crm-import`, `charges-setup` (8, from the second batch)
-- `crm-pipeline`, `appointments-day`, `content-week` (12)
+The pictures of these two batches are in.
 
 ## The next three: `claude/whole-pieces-4`
 
 `/crm/queue`, `/modules` and `/shop/orders`, each a `view-head` and one piece. Off and on at 360 and 1280, light, with mocked answers: the same text, one heading and the same server calls; two wide pages differ in a few pixels too faint to see. `/inbox` and `/wallet` are not moved: their heads hold what a document cannot say yet (a count in the title, lesson links).
 
-Also missing: 12 reference pictures, `{crm-queue,modules-list,shop-orders}-{360,1280}-{light,dark}.png`.
+## Still missing
+
+12 reference pictures, `{crm-queue,modules-list,shop-orders}-{360,1280}-{light,dark}.png`.

@@ -24,7 +24,7 @@ describe.each([
 			next: null,
 			ref_titles: {}
 		})) as never);
-		vi.mocked(entities.updateEntity).mockResolvedValue({ id: 'o1', version: 9 });
+		vi.mocked(entities.updateEntity).mockResolvedValue({ version: 9 });
 	});
 	afterEach(() => localStorage.removeItem('karb.screens.tree'));
 
