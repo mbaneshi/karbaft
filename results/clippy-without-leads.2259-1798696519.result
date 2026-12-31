@@ -1,0 +1,16 @@
+part=clippy-without-leads
+tree=61a13a4b7adba1cf25ff1a1ee37dbf2745c0e7bd
+commit=55924c08f6982a10c48f8e03ac563eaf2ba54b15
+dev=87636e632e2436368f6e5f5814131345b487999a
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=43
+build_seconds=42
+test_seconds=1
+log=5a406b5d1683d33db9e280bd0594815ee33a4aa5
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
