@@ -1,16 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('$lib/api/settings', () => ({ getSettings: vi.fn() }));
-vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn() }));
-vi.mock('$lib/api/translations', () => ({ translationView: vi.fn(), setTranslation: vi.fn() }));
-
-import { listEntities } from '$lib/api/entities';
-import { getSettings } from '$lib/api/settings';
-import { setTranslation, translationView } from '$lib/api/translations';
 import { toasts } from '$lib/components';
 import { TRANSLATIONS as T } from '$lib/messages/translations';
-import Page from './+page.svelte';
+import Editor from '$lib/view/TranslationEditor.svelte';
 
 /** Two pages; every read and every save waits until the test answers it, in any order. */
 let reads: { id: string; lang: string; answer: (v: unknown) => void; fail: (e: unknown) => void }[];
@@ -35,11 +27,12 @@ beforeEach(async () => {
 	reads = [];
 	saves = [];
 	toasts.items.length = 0;
-	vi.mocked(getSettings).mockImplementation((async () => ({ value: { enabled: ['ar', 'en'] } })) as never);
-	vi.mocked(listEntities).mockImplementation((async (type: string) => ({ items: type === 'page' ? ['A', 'B'].map((id) => ({ id, data: { title: id } })) : [] })) as never);
-	vi.mocked(translationView).mockImplementation(((lang: string, _type: string, id: string) => new Promise((ok, fail) => reads.push({ id, lang, answer: ok, fail }))) as never);
-	vi.mocked(setTranslation).mockImplementation(((input: Record<string, unknown>) => new Promise<void>((ok, fail) => saves.push({ input, answer: ok, fail }))) as never);
-	render(Page);
+	render(Editor, {
+		settings: (async () => ({ value: { enabled: ['ar', 'en'] } })) as never,
+		entities: (async (type: string) => ({ items: type === 'page' ? ['A', 'B'].map((id) => ({ id, data: { title: id } })) : [] })) as never,
+		read: ((lang: string, _type: string, id: string) => new Promise((ok, fail) => reads.push({ id, lang, answer: ok, fail }))) as never,
+		send: ((input: Record<string, unknown>) => new Promise<void>((ok, fail) => saves.push({ input, answer: ok, fail }))) as never
+	});
 	await choose('A');
 	await waiting('A');
 });
