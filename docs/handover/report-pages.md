@@ -68,7 +68,8 @@ customers" says "1 of 10" once when the page is built (G). The label "collected 
 
 **What people will see change elsewhere:** `/usage` and the control room's money, whose cards are lower and whose long amounts stand on one line.
 `docs/handover/pictures/low-cards-usage-<width>.png` and `low-cards-operator-<width>.png`, before on the left. The home and `/bazdid/live` are as they were, compared
-picture by picture at 1280 and 360. The reference pictures of the control room and `/usage` are not made anew yet: the founder sees these first.
+picture by picture at 1280 and 360. **The founder saw these and the pictures of `/sales/numbers` on 31 December and said yes to all three.** The reference pictures of the control room
+and `/usage` may be made anew; that needs the Playwright image (`pnpm e2e:update`), which this session's machine does not have.
 
 **Before the page is built:** `view-head`, the rule for a refused part and a document that asks a module's read come from
 `claude/screens-from-documents`.
