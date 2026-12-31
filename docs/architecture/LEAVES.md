@@ -50,7 +50,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: server | the program that starts, listens and hands out | 8,404 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 22,922 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
-| Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,102 | – | – |
+| Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,115 | – | – |
 
 ## Order of the moves
 

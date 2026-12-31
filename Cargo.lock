@@ -1986,7 +1986,6 @@ version = "0.1.0"
 name = "karb-markdown"
 version = "0.1.0"
 dependencies = [
- "karb-core",
  "pulldown-cmark",
 ]
 

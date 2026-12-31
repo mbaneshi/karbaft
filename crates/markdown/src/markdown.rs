@@ -49,7 +49,7 @@ fn dial(href: &str) -> String {
     let rest = &href[4..];
     let (number, tail) = rest.split_at(rest.find(['?', ';']).unwrap_or(rest.len()));
     let mut out = String::new();
-    for c in karb_core::jalali::latin_digits(&number.replace("%20", "")).chars() {
+    for c in crate::latin_digits(&number.replace("%20", "")).chars() {
         // `,` separates the numbers of one `sms:` address.
         let leading = out.is_empty() || out.ends_with(',');
         if c.is_ascii_digit() || matches!(c, '*' | '#' | ',') || (c == '+' && leading) {
