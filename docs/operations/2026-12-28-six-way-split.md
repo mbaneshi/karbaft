@@ -2,13 +2,44 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## RED on train/chance-reds 4999b8819, two parts, both look like chance (01:36 UTC). `5`: one decision
+>
+> 1. **tests-p-z on `export`: `slots_reads.rs:111`**, 15 statements instead of 14, once in nine. The cause is PROVEN since last night (worker 2: the pool opens a second connection). **Its repair, 2389031bf on `claude/slots-reads-own-count`, is not in this train.**
+> 2. **`release` on `shop`: `toy_module.rs:401`**, `a_module_behind_one_that_cannot_be_read_still_reaches_the_brief`: "RowNotFound". NOT proven, my reading: the brief is sent, and `core/src/retention.rs:138` empties the text of every SENT message at the next sweep, whatever its age; a site's start begins with a sweep. If the message goes out before that first sweep, the test finds no text. `morning_brief.rs`, `owner_work_same_words.rs` and `work_rules.rs` read the outbox text in the same way. The train changes nothing they use.
+>
+> **Two ways:**
+>
+> - **A, the head stays (I am for it):** the other parts and both red ones run to the end on 4999b8819; `shop` and `export` publish these reasons; each red part passes on another machine; `1` accepts `tests-p-z` and `release` by name. About 20 minutes, and #1545 keeps its results. Condition: somebody shows cause 2 first. The repairs of both tests are then the FIRST thing in the next train.
+> - **B, both repairs go into this train:** a new head, 22 parts, about 25 minutes; and #1545 becomes a new tree and runs again as well.
+>
+> The other parts go on meanwhile. I start no repeat before your word.
+>
+> ## `5`'s three questions (01:45 UTC)
+>
+> **(1) Yes, and it is written: 98b4bf8c8670149ac39d0b1cbc9e1ad18d9b7dcf** (check-queue 25c9ddaa4894b8bc1c9c72c43e49f4cf84039bde; `git diff 351f25753 98b4bf8c8 -- scripts`, 82 tests; it replaces ec79a2b78 for `G`). The 22 parts begin when `boundary` is green, about half a minute after the push, while `deploy` runs; before each next piece it looks again, and a red `deploy` stops the rest. `ci-merge` is untouched and asks for a green `deploy`. **`deploy` on trains since 28 December: 40 finished, 39 green, 1 red (v0.18.50's first head, after 12 seconds), 5 cancelled by a newer head.** It saves 4.5 to 8 minutes on every train.
+>
+> **(2) The rule is `waiting()` in `check-queue`: a train is taken when it contains the head of the train before it.** #1548 (2ddbbd0a1) contains the old head of #1544, not 4999b8819, so it is left alone. **A train that does contain the heads below it already runs beside them:** its pieces are taken as soon as the lower one has none free. The hard rule is another one: `mac-check` runs nothing on a commit without the tip of `dev`, so the first merge stops whatever is unfinished above it. So the way to three merges within minutes: **stack them, let the WHOLE stack finish, draws too, then merge from the bottom;** each one above takes `dev` in, keeps its tree and its results, and its `deploy` is skipped as passed on the same files. By the times below that is about 60 minutes for three instead of three times 30 to 60. Dearer in one case: if the lowest is red, all above it run again. Cheaper still where files allow it: several pieces in ONE train, as #1545 did, one run for three.
+>
+> **(3) From push to merge, minutes, the head that was merged:**
+>
+> | Merge | Earlier heads | deploy | to the first part | 22 parts | the draw | judge and merge | This head in all |
+> |---|---|---|---|---|---|---|---|
+> | v0.18.52 | 0 | 6.3 | 0.2 | 17.1 | 2.6 | 12.7 | 38.9 |
+> | v0.18.53 | 29.0 | 5.7 | 0.1 | 31.5 | 8.2 | 3.1 | 48.6 |
+> | v0.18.54 | 43.3 | 4.5 | 0.1 | 14.8 | 6.3 | 3.4 | 29.1 |
+> | site-day | 32.1 | 6.5 | 0.2 | 17.3 | 9.1 | 2.4 | 35.5 |
+> | content-plan | 0 | 7.8 | 0.3 | 38.8 | 7.5 | 8.1 | 62.5 |
+> | redirects | 0 | 7.2 | 0.7 | 14.6 | 9.0 | 16.8 | 48.3 |
+>
+> "Earlier heads" is the time lost to a first head that turned red. "Judge and merge" holds the waiting for a person; the judge's own time in it is unknown. **In order of size: a first head that is red (29 to 43), parts that lay still (v0.18.53, content-plan), waiting at the merge (up to 17), the draw (6 to 9), `deploy` (5 to 8).** The machines are not the narrow place any more: undisturbed, 22 parts take 15 minutes.
+>
 > ## ALL MACHINES NOW: train/chance-reds 4999b8819c807c5d579008559645cf179eb865c1, tree 8751b6ee (01:24 UTC)
 >
 > 22 parts and every repeat on THIS commit. **`shop`, `export`, workers 2 and 3: the loop takes it by itself when `deploy` is green; keep it running, run NO part by hand,** a repeat on another commit spoiled the last tree. Worker 2: no pause for tests of your own until the draw is through. (My messages to workers 2 and 3 are refused since 01:22 as well; only Mbaneshi karbaft still gets them. The others read here, please, or `5` passes it on.)
 >
 > **train/release-notes does not begin beside it:** its head 2ddbbd0a1 does not contain 4999b8819, and the queue takes a train only when it stands on the one before. So `1` need not wait with #1545 for it: chance-reds, then #1545 at once, then release-notes with the new `dev`.
 >
-> **#1544 whole? NOT YET.** This line changes when it is.
+> **#1544 whole? NOT YET, two parts are red, see above.** This line changes when it is.
 >
 > ## For `G` to read: the queue's repair, ec79a2b78c5371efadc475acae24640a5f56345f (01:25 UTC)
 >
