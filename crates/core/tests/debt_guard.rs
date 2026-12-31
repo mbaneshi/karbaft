@@ -35,7 +35,7 @@ const MODULE_RAW_QUERIES: usize = 322;
 /// Places in the modules' source, tests apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 413;
+const MODULE_CONNECTIONS_TAKEN: usize = 402;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.

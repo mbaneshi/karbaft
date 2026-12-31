@@ -4,7 +4,9 @@
 use karb_core::auth::{Actor, create_user};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
-use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
+use karb_core::module::{
+    Capabilities, Entitled, Entitlements, Module, ModuleBuilder, ModuleRegistry,
+};
 use karb_core::module_db::Read;
 use karb_core::sdk::{Column, Entity, Find, NamedRead, SideTable};
 use karb_core::{db, policy::RolePolicy, settings::Registry};
@@ -138,12 +140,33 @@ struct Site {
     owner: Actor,
 }
 
+/// The site has paid for everything but this feature.
+struct Unpaid(&'static str);
+
+#[async_trait::async_trait]
+impl Entitlements for Unpaid {
+    fn entitled(&self, feature: &str) -> Entitled {
+        if feature != self.0 {
+            return Entitled::Free;
+        }
+        let unit = "month".to_owned();
+        Entitled::No {
+            unit,
+            expired: true,
+        }
+    }
+}
+
 async fn site(modules: Vec<Box<dyn Module>>) -> anyhow::Result<Site> {
+    site_unpaid(modules, "").await
+}
+
+async fn site_unpaid(modules: Vec<Box<dyn Module>>, unpaid: &'static str) -> anyhow::Result<Site> {
     let dir = tempfile::tempdir()?;
     let pool = db::open(dir.path()).await?;
     let owner = create_user(&pool, "owner", "pw-123456", "admin").await?;
     let mut commands = Commands::new(Arc::new(RolePolicy));
-    let modules = ModuleRegistry::build(
+    let modules = ModuleRegistry::build_gated(
         vec![],
         modules,
         pool.clone(),
@@ -153,6 +176,7 @@ async fn site(modules: Vec<Box<dyn Module>>) -> anyhow::Result<Site> {
         Arc::new(karb_core::clock::SystemClock),
         Arc::new(karb_core::ids::UuidV7),
         karb_core::events::Bus::new(),
+        Arc::new(Unpaid(unpaid)),
     )
     .await?;
     let s = Site {
@@ -357,7 +381,7 @@ const ITSELF: &str =
     "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['desk.day']";
 
 /// Whose pages show the owner's rows is answered when the owner is off by
-/// hand; that it is not when locked is held by the server's `entitlement`.
+/// hand.
 #[tokio::test]
 async fn off_by_hand_still_answers_whose_pages_show_its_rows() {
     let s = site(vec![Box::new(People(good)), Box::new(Desk(SHOWS))]);
@@ -370,6 +394,17 @@ async fn off_by_hand_still_answers_whose_pages_show_its_rows() {
         .unwrap();
     let none = json!({"first": null, "all": []});
     assert_eq!(s.ask(json!({"name": "a"})).await.unwrap(), Some(none));
+}
+
+/// A locked owner answers nobody, also not whose pages show its rows.
+#[tokio::test]
+async fn a_locked_owner_answers_nobody() {
+    for asker in [SHOWS, ASKS] {
+        let all: Vec<Box<dyn Module>> = vec![Box::new(People(good)), Box::new(Desk(asker))];
+        let s = site_unpaid(all, "module:people").await.unwrap();
+        assert!(!s.modules.is_enabled("people") && s.modules.is_enabled("desk"));
+        assert_eq!(s.ask(json!({"name": "a"})).await.unwrap(), None, "{asker}");
+    }
 }
 
 #[tokio::test]
