@@ -61,7 +61,7 @@
     }
   ],
   "accepts": "nothing",
-  "reads": "daftar.browse",
+  "reads": "records",
   "fixtures": [
     {
       "id": "leads",

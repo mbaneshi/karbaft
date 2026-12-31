@@ -1,8 +1,12 @@
 //! `RecordHook`'s calls, a module's public read and `site()`; nothing names this file.
 
 use crate::command::CommandError;
+use crate::jobs::Once;
 use crate::module_db::{Read, Tx};
+use crate::records::Find;
+use crate::side_table::SideTable;
 use crate::site_facts::{Site, site_in};
+use serde_json::Value;
 
 use crate::settings::SettingsGroup;
 
@@ -47,6 +51,20 @@ impl Tx {
     }
 }
 
+impl Tx {
+    /// The handle a hook of `type_`, one of this module's, gets: for a pass
+    /// that runs the hook's own rule. What it writes is no event and is not
+    /// counted as unlogged, so [`Tx::commit`] refuses a transaction that
+    /// holds nothing else.
+    pub fn hook<'a>(
+        &'a mut self,
+        ctx: &'a crate::ctx::Ctx,
+        type_: &str,
+    ) -> Result<crate::record_hook::RecordHook<'a>, CommandError> {
+        self.hooked(ctx, type_)
+    }
+}
+
 impl crate::module::ModuleRegistry {
     /// A read of `module`'s own records on `pool`, for its public pages.
     pub async fn read(
@@ -59,14 +77,98 @@ impl crate::module::ModuleRegistry {
         let reads = self.inner.reads.clone();
         let own = of.map(|_| reads.own(module));
         read.hand = (own.unwrap_or_default(), Some((reads, module.to_owned())));
+        // A public page is anyone's.
+        read.sees = crate::record_type::Sees::Nothing;
         Ok(read)
     }
 }
 
 impl crate::record_hook::RecordHook<'_> {
-    /// The module's own records, as this write sees them.
+    /// The records of every type of the module, as this write sees them;
+    /// read only.
     pub fn records(&mut self) -> crate::records::Records<'_> {
-        crate::records::Records::new(self.conn, [self.own])
+        let sees = crate::module_db::sees(self.ctx);
+        let own = self.kin.iter().map(|k| k.record_type());
+        crate::records::Records::new(self.conn, own, sees)
+    }
+
+    /// The row of one of the module's side tables under `key`.
+    pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
+        t.row(self.conn, self.tables, key).await
+    }
+
+    /// The side rows `find` names.
+    pub async fn rows(&mut self, t: &SideTable, find: &Find) -> Result<Vec<Value>, CommandError> {
+        t.rows(self.conn, self.tables, find).await
+    }
+
+    /// Adds a side row; `false` when one of this key is there.
+    pub async fn add_row(
+        &mut self,
+        t: &SideTable,
+        key: &str,
+        values: &[(&str, Value)],
+    ) -> Result<bool, CommandError> {
+        t.add(self.conn, self.tables, key, values).await
+    }
+
+    /// How many of `rows` were added: FEWER THAN ASKED MEANS SOME ARE WRITTEN
+    /// AND SOME ARE NOT, so the caller must fail, and the write goes back.
+    /// Not like `add_row`, whose `false` means nothing was written.
+    ///
+    /// One statement for all, each row with its key and the same columns in
+    /// the same order. A row is not added when one of its key is there, in
+    /// the table or earlier in `rows`.
+    pub async fn add_rows(
+        &mut self,
+        t: &SideTable,
+        rows: &[(&str, Vec<(&str, Value)>)],
+    ) -> Result<u64, CommandError> {
+        t.add_all(self.conn, self.tables, rows).await
+    }
+
+    /// Sets columns of a side row; `false` when there is none.
+    pub async fn set_row(
+        &mut self,
+        t: &SideTable,
+        key: &str,
+        values: &[(&str, Value)],
+    ) -> Result<bool, CommandError> {
+        let one = t.keyed(self.tables, key)?;
+        Ok(self.set_rows(t, &one, values).await? == 1)
+    }
+
+    /// Sets columns of every side row `find` names; how many.
+    pub async fn set_rows(
+        &mut self,
+        t: &SideTable,
+        find: &Find,
+        values: &[(&str, Value)],
+    ) -> Result<u64, CommandError> {
+        t.set(self.conn, self.tables, find, values).await
+    }
+
+    /// Takes away every side row `find` names; how many.
+    pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
+        t.drop_rows(self.conn, self.tables, find).await
+    }
+
+    /// [`crate::jobs::at`] for a job of this module, with this write: set
+    /// exactly when the record is saved. Returns the job's id.
+    ///
+    /// Module, key and command are this module's: another's command is an
+    /// error. A job stays when its record goes, unless a hook cancels it: its command ends
+    /// quietly on a row that is not there.
+    pub async fn at(&mut self, once: Once<'_>) -> anyhow::Result<String> {
+        let mine = self.commanded.get();
+        let mine = mine.is_some_and(|(_, names)| names.iter().any(|n| n == once.command));
+        anyhow::ensure!(mine, "{}: not a command of this module", once.command);
+        crate::jobs::at(self.conn, self.ctx, self.module, once).await
+    }
+
+    /// [`crate::jobs::cancel_key`] for this module's pending job under `key`.
+    pub async fn cancel_key(&mut self, key: &str) -> anyhow::Result<bool> {
+        crate::jobs::cancel_key(self.conn, self.ctx, self.module, key).await
     }
 
     /// The site's facts, as this write sees them.

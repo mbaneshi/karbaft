@@ -15,6 +15,8 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
 use crate::record_type::RecordType;
+use crate::record_type::{Commanded, Kin};
+use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -143,6 +145,17 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
+    /// [`Entity::on_deleted`] with a [`RecordHook`], run after it; a type
+    /// writes one. It gets the id alone, so that erasing a person never reads
+    /// their data back. Side rows that go with the record are gone by now.
+    fn deleted(
+        _hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        _id: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
     /// Deleting a row needs `<type>:delete`; `<type>:write` creates and
     /// updates only.
     const DELETE_APART: bool = false;
@@ -160,6 +173,13 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+type OnDeleted = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
 type OnCreated = for<'a> fn(
     &'a EntityDef,
     &'a mut SqliteConnection,
@@ -167,9 +187,6 @@ type OnCreated = for<'a> fn(
     &'a str,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
-
-type OnDeleted =
-    for<'a> fn(&'a mut SqliteConnection, &'a Ctx, &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
 
 fn on_updated_of<'a, E: Entity>(
     def: &'a EntityDef,
@@ -180,17 +197,20 @@ fn on_updated_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_updated(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::updated(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::updated(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
 fn on_deleted_of<'a, E: Entity>(
+    def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
     id: &'a str,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
-    Box::pin(E::on_deleted(tx, ctx, id))
+    Box::pin(async move {
+        E::on_deleted(tx, ctx, id).await?;
+        E::deleted(&mut def.hook(tx, ctx), ctx, id).await
+    })
 }
 
 fn on_created_of<'a, E: Entity>(
@@ -202,8 +222,7 @@ fn on_created_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::created(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::created(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
@@ -266,6 +285,11 @@ pub struct EntityDef {
     on_deleted: OnDeleted,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
+    /// The side tables its module declared, for its hooks.
+    pub(crate) tables: Vec<SideTable>,
+    /// Its module's record types and commands, for its hooks.
+    pub(crate) kin: Arc<[Kin]>,
+    pub(crate) commanded: Arc<Commanded>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -282,6 +306,22 @@ impl EntityDef {
             name: &self.type_,
             table: &self.table,
             schema: &self.schema,
+            owner: self.customer.map(|Customer::GoesWith { field, .. }| field),
+        }
+    }
+
+    pub(crate) fn hook<'a>(
+        &'a self,
+        conn: &'a mut SqliteConnection,
+        ctx: &'a Ctx,
+    ) -> RecordHook<'a> {
+        RecordHook {
+            conn,
+            ctx,
+            kin: &self.kin,
+            commanded: &self.commanded,
+            module: &self.module,
+            tables: &self.tables,
         }
     }
 
@@ -378,6 +418,9 @@ impl EntityDef {
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
             side: Vec::new(),
+            tables: Vec::new(),
+            kin: Arc::default(),
+            commanded: Arc::default(),
         }
     }
 
@@ -960,7 +1003,7 @@ impl EntityStore {
         )
         .await?;
         crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
-        (def.on_deleted)(&mut tx, ctx, id).await?;
+        (def.on_deleted)(def, &mut tx, ctx, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
         Ok(true)
@@ -1330,7 +1373,7 @@ pub(crate) async fn delete_in(
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     crate::side_rows::drop_of(tx, &def.side, id).await?;
-    (def.on_deleted)(tx, ctx, id).await?;
+    (def.on_deleted)(def, tx, ctx, id).await?;
     Ok(())
 }
 

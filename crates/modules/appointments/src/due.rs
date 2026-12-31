@@ -11,15 +11,16 @@
 //! `appointment.low_slots`, the owner's alert, every five minutes.
 
 use crate::hold::drop_code;
-use crate::messages::{location_tz, queue_reminder, reminder_note};
+use crate::messages::{queue_reminder, reminder_note};
 use crate::occupancy::db_time;
+use crate::own::zone_of_place;
 use crate::schedule::{self, REMINDED};
 use crate::sql::due::{to_remind, wants_a_job};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, SqliteConnection, Tx,
-    Value, anyhow, async_trait, base_lang_in,
+    Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, Tx, Value, anyhow,
+    async_trait, base_lang_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -209,12 +210,8 @@ async fn expire_one(
 }
 
 /// Whether the booking's day is tomorrow in its location's timezone.
-pub(crate) async fn is_eve(
-    conn: &mut SqliteConnection,
-    booking: &Value,
-    now: DateTime<Utc>,
-) -> bool {
-    let tz = location_tz(conn, booking["location"].as_str().unwrap_or_default()).await;
+pub(crate) async fn is_eve(tx: &mut Tx, booking: &Value, now: DateTime<Utc>) -> bool {
+    let tz = zone_of_place(tx, booking["location"].as_str().unwrap_or_default()).await;
     let tomorrow = now.with_timezone(&tz).date_naive() + Duration::days(1);
     booking["local_date"]
         .as_str()
@@ -257,9 +254,8 @@ async fn remind_one(
     if !eff.reminder {
         return Ok(false);
     }
-    let tz = location_tz(tx.conn(), data["location"].as_str().unwrap_or_default()).await;
-    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour)
-        || !is_eve(tx.conn(), &data, now).await
+    let tz = zone_of_place(tx, data["location"].as_str().unwrap_or_default()).await;
+    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour) || !is_eve(tx, &data, now).await
     {
         return Ok(false);
     }
@@ -272,14 +268,7 @@ async fn remind_one(
 
 /// The booking `id`'s data and version, if it still exists.
 pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
-    let Some(mut row) = tx.records().get("booking", id).await? else {
-        return Ok(None);
-    };
-    let version = row["version"].as_i64().unwrap_or_default();
-    match row["data"].take() {
-        Value::Null => Err(other(anyhow::anyhow!("booking {id}: its data is not JSON"))),
-        data => Ok(Some((data, version))),
-    }
+    crate::own::booking(&mut tx.records(), id).await
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -426,7 +415,7 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     let Some((_, service, location)) = shortest else {
         return Ok(0);
     };
-    let tz = crate::own::zone_of_place(tx, &location).await;
+    let tz = zone_of_place(tx, &location).await;
     let today = now.with_timezone(&tz).date_naive();
     let key = today.format("%Y-%m-%d").to_string();
     if tx.row(&alerts(), &key).await?.is_some() {

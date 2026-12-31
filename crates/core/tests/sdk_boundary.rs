@@ -25,7 +25,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// Libraries that were the kernel's or the server's: a module reaches what they
 /// hold through `sdk`, or not at all.
-const NOT_FOR_MODULES: [&str; 3] = ["karb_base", "karb_files", "karb_packs"];
+const NOT_FOR_MODULES: [&str; 4] = ["karb_base", "karb_files", "karb_packs", "karb_tree"];
 
 /// Every `karb_core` path in `src` that does not go through `sdk`, as
 /// `line: text`. Comments are skipped.
@@ -119,5 +119,33 @@ fn no_module_builds_an_actor() {
             l.contains("Actor {") && !l.starts_with("//") && !l.contains("-> ")
         });
         assert_eq!(built, None, "{} builds an actor", f.display());
+    }
+}
+
+/// A connection passes by the owner of a row: a module with a customer's
+/// record type takes none and names no `sqlx`.
+#[test]
+fn a_module_with_a_customers_type_takes_no_connection() {
+    let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
+    for module in std::fs::read_dir(modules).unwrap() {
+        let src = module.unwrap().path().join("src");
+        if !src.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        files.retain(|f| !f.ends_with("tests.rs"));
+        let read = |f: &PathBuf| std::fs::read_to_string(f).unwrap();
+        let code: Vec<String> = files.iter().map(read).collect();
+        if !code.iter().any(|c| c.contains("const CUSTOMER: Option<")) {
+            continue;
+        }
+        for (f, c) in files.iter().zip(&code) {
+            let c = c.split("#[cfg(test)]\nmod ").next().unwrap_or("");
+            for word in [".conn()", "::conn", "sqlx", "SqliteConnection"] {
+                let f = f.display();
+                assert!(!c.contains(word), "{f} takes a connection: {word}");
+            }
+        }
     }
 }

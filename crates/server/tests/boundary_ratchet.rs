@@ -46,10 +46,10 @@ const BASELINE: &str = include_str!("boundary_ratchet.json");
 
 const WHY: &str = "Why this test exists: a module that the server names, or that holds a raw database connection, cannot be added, switched off or replaced on its own, so every such line makes the next module harder to build.";
 
-/// Bookkeeping the server writes by design (visit counts, idempotency keys,
-/// the heartbeat); L5 does not count these. Paths are relative to
+/// Bookkeeping the server writes by design (idempotency keys, the
+/// heartbeat); L5 does not count these. Paths are relative to
 /// `crates/server/src`.
-const BOOKKEEPING: &[&str] = &["bazdid/", "analytics.rs", "api/keyed.rs", "health.rs"];
+const BOOKKEEPING: &[&str] = &["api/keyed.rs", "health.rs"];
 
 /// What one leak found: file key -> line numbers.
 type Found = BTreeMap<String, Vec<usize>>;

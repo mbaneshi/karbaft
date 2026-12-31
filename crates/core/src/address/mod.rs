@@ -243,6 +243,7 @@ impl Request {
         let mut read = Read::begin(&self.reads).await?;
         read.hand.clone_from(&self.own);
         read.inbox.clone_from(&self.inbox);
+        read.sees = crate::module_db::sees(&self.ctx);
         Ok(read)
     }
 

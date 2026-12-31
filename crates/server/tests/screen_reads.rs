@@ -92,7 +92,23 @@ async fn the_sales_numbers_are_read_by_name() {
 
     let (_, _, views) = get("/v1/views", &boss).await;
     let listed = views["reads"].as_array().unwrap();
-    assert!(listed.iter().any(|r| r["name"] == "crm.sales_numbers"));
+    let one = listed.iter().find(|r| r["name"] == "crm.sales_numbers");
+    // How each field is shown comes with it, in the words a record has.
+    let parts = &one.unwrap()["parts"];
+    let money = &parts["numbers"]["schema"]["properties"]["collected_rial"];
+    assert_eq!(
+        (&money["x-money"], &parts["numbers"]["list"]),
+        (&json!(true), &json!(false))
+    );
+    assert!(money["x-label"].is_string());
+    let stage = &parts["stages"]["schema"]["properties"]["stage"];
+    assert_eq!(parts["stages"]["list"], true);
+    assert_eq!(
+        stage["enum"].as_array().unwrap().len(),
+        stage["x-labels"].as_array().unwrap().len()
+    );
+    let browse = listed.iter().find(|r| r["name"] == "daftar.browse");
+    assert!(browse.unwrap().get("parts").is_none());
 
     // A read without a screen is not there, nor is a name nobody declared.
     for uri in ["/v1/reads/licenses.one", "/v1/reads/crm.nothing"] {

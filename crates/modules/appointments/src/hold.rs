@@ -10,12 +10,13 @@ use crate::confirm::{CancelLink, finalize, hook_error, sha256_hex};
 use crate::engine::Span;
 use crate::model::{Booking, Question};
 use crate::occupancy::{OCCUPYING, cells, db_time, is_free};
+use crate::own::{booking_of_key, versioned};
 use crate::switches::{Assignment, Effective, Payment, resolve};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::jalali::latin_digits;
 use karb_core::sdk::{
     ActorKind, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, PHONE,
-    SideTable, SqliteConnection, Tx, Value, anyhow, async_trait, json, sqlx,
+    Records, SideTable, SqliteConnection, Tx, Value, anyhow, async_trait, json, sqlx,
 };
 use rand::RngExt;
 use schemars::JsonSchema;
@@ -250,17 +251,9 @@ async fn future_of_mobile(
 /// Sets every `held` booking of `mobile` to `expired` (one live hold per
 /// mobile) and drops its code; the update hook frees its cells.
 async fn expire_holds_of(tx: &mut Tx, ctx: &Ctx, mobile: &str) -> Result<(), CommandError> {
-    let rows: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT id, data, version FROM appointments_booking
-         WHERE json_extract(data, '$.mobile') = ?
-           AND json_extract(data, '$.status') = 'held'",
-    )
-    .bind(mobile)
-    .fetch_all(tx.conn())
-    .await
-    .map_err(other)?;
-    for (id, text, version) in rows {
-        let mut data: Value = serde_json::from_str(&text).map_err(other)?;
+    let held = Find::all().eq("mobile", mobile).eq("status", "held");
+    for row in tx.records().find("booking", &held).await? {
+        let (id, mut data, version) = versioned(row)?;
         data["status"] = Value::from("expired");
         tx.update(ctx, "booking", &id, data, version).await?;
         drop_code(tx, &id).await?;
@@ -271,23 +264,14 @@ async fn expire_holds_of(tx: &mut Tx, ctx: &Ctx, mobile: &str) -> Result<(), Com
 /// The answer for a retry: the booking an earlier call made with `key`, if
 /// any. Another mobile's key is refused rather than revealed.
 async fn replay(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     key: &str,
     mobile: &str,
     now: &str,
 ) -> Result<Option<Held>, CommandError> {
-    let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT id, data FROM appointments_booking
-         WHERE json_extract(data, '$.idempotency_key') = ?",
-    )
-    .bind(key)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(other)?;
-    let Some((id, text)) = row else {
+    let Some((id, data)) = booking_of_key(records, key).await? else {
         return Ok(None);
     };
-    let data: Value = serde_json::from_str(&text).map_err(other)?;
     if data["mobile"].as_str() != Some(mobile) {
         return Err(root(
             "idempotency.conflict",
@@ -359,7 +343,7 @@ impl Command for Hold {
 
         let mut tx = self.db.write(Self::NAME).await?;
         if let Some(k) = &key
-            && let Some(held) = replay(tx.conn(), k, &mobile, &now_db).await?
+            && let Some(held) = replay(&mut tx.records(), k, &mobile, &now_db).await?
         {
             return Ok(held);
         }

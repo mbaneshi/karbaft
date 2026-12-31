@@ -114,23 +114,33 @@ impl CrudCommand {
         let Some(Customer::GoesWith { field, .. }) = self.def.customer else {
             return Ok(());
         };
-        let set = |v: &Value| !v.is_null() && v.as_str() != Some("");
         let row = match id {
             Some(id) => self.store.get(&self.def, id).await?,
             None => None,
         };
-        let was = row.and_then(|r| r["data"].get(field).cloned()).filter(set);
-        if set(&data[field]) && Some(&data[field]) != was.as_ref() {
-            let mut errors = FieldErrors::default();
-            let message = format!("{field} is not written by hand");
-            errors.insert(format!("/data/{field}"), "field.locked".into(), message);
-            return Err(CommandError::Invalid(errors));
-        }
-        if let (Some(was), Some(data)) = (was, data.as_object_mut()) {
-            data.insert(field.to_owned(), was);
-        }
-        Ok(())
+        keep_owner(field, row, data)
     }
+}
+
+/// The owner in `data` is the one `row` has: one left out or empty is filled
+/// in from it, any other is refused. With no `row`, none may be given.
+pub(crate) fn keep_owner(
+    field: &str,
+    row: Option<Value>,
+    data: &mut Value,
+) -> Result<(), CommandError> {
+    let set = |v: &Value| !v.is_null() && v.as_str() != Some("");
+    let was = row.and_then(|r| r["data"].get(field).cloned()).filter(set);
+    if set(&data[field]) && Some(&data[field]) != was.as_ref() {
+        let mut errors = FieldErrors::default();
+        let message = format!("{field} is not written by hand");
+        errors.insert(format!("/data/{field}"), "field.locked".into(), message);
+        return Err(CommandError::Invalid(errors));
+    }
+    if let (Some(was), Some(data)) = (was, data.as_object_mut()) {
+        data.insert(field.to_owned(), was);
+    }
+    Ok(())
 }
 
 #[async_trait]

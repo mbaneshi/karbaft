@@ -12,15 +12,16 @@ use crate::hold::{field, other};
 use crate::model::{
     AvailabilityOverride, AvailabilityRule, Booking, Location, OverrideKind, Provider, Weekday,
 };
+use crate::own::{stored_settings, versioned};
 use chrono::{DateTime, Datelike, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, async_trait, json, sqlx, zone_in,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Read, Records, Tx,
+    async_trait, json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use sqlx::SqliteConnection;
 use std::collections::BTreeMap;
 
 const WEEK: [Weekday; 7] = [
@@ -76,18 +77,20 @@ pub struct Get {
     pub(crate) db: Db,
 }
 
-async fn load<T: DeserializeOwned>(
-    conn: &mut SqliteConnection,
-    table: &'static str,
-) -> Result<Vec<(String, i64, T)>, CommandError> {
-    let sql = format!("SELECT id, version, data FROM {table} ORDER BY created_at, id");
-    let rows: Vec<(String, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?;
-    rows.into_iter()
-        .map(|(id, v, d)| serde_json::from_str(&d).map(|t| (id, v, t)).map_err(other))
-        .collect()
+/// A record with its id and version.
+type Stored<T> = (String, i64, T);
+
+/// Every record of a type, the oldest first; one that can't be read as `T` is
+/// an error.
+async fn load<T: Entity + DeserializeOwned>(
+    records: &mut Records<'_>,
+) -> Result<Vec<Stored<T>>, CommandError> {
+    let rows = records.find(T::TYPE, &Find::all()).await?;
+    let typed = |row| {
+        let (id, data, version) = versioned(row)?;
+        Ok((id, version, serde_json::from_value(data).map_err(other)?))
+    };
+    rows.into_iter().map(typed).collect()
 }
 
 fn dated(r: &AvailabilityRule) -> bool {
@@ -120,7 +123,7 @@ fn week_of(provider: &str, rules: &[(String, i64, AvailabilityRule)]) -> Vec<Day
 
 /// Dated rules and "open" overrides still in force on or after `today`.
 async fn extra_openings(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     today: &str,
     rules: &[(String, i64, AvailabilityRule)],
 ) -> Result<usize, CommandError> {
@@ -129,7 +132,7 @@ async fn extra_openings(
         .iter()
         .filter(|(_, _, r)| r.provider.is_some() && dated(r) && !over(&r.valid_until))
         .count();
-    let opened = load::<AvailabilityOverride>(conn, "appointments_availability_override").await?;
+    let opened = load::<AvailabilityOverride>(records).await?;
     let opened = opened
         .iter()
         .filter(|(_, _, o)| o.kind == OverrideKind::Open && o.until.as_str() >= today)
@@ -137,9 +140,9 @@ async fn extra_openings(
     Ok(rules + opened)
 }
 
-async fn read_hours(conn: &mut SqliteConnection, today: &str) -> Result<Hours, CommandError> {
-    let providers = load::<Provider>(conn, "appointments_provider").await?;
-    let rules = load::<AvailabilityRule>(conn, "appointments_availability_rule").await?;
+async fn read_hours(records: &mut Records<'_>, today: &str) -> Result<Hours, CommandError> {
+    let providers = load::<Provider>(records).await?;
+    let rules = load::<AvailabilityRule>(records).await?;
     let inactive_with_hours = providers
         .iter()
         .filter(|(id, _, p)| !p.active && !week_of(id, &rules).is_empty())
@@ -159,7 +162,7 @@ async fn read_hours(conn: &mut SqliteConnection, today: &str) -> Result<Hours, C
         .collect();
     let same = providers.windows(2).all(|w| w[0].days == w[1].days);
     Ok(Hours {
-        extra_openings: extra_openings(conn, today, &rules).await?,
+        extra_openings: extra_openings(records, today, &rules).await?,
         providers,
         same,
         inactive_with_hours,
@@ -186,9 +189,15 @@ impl Command for Get {
                 reason: "visitors may not read the schedule".to_owned(),
             });
         }
-        let mut read = self.db.read().await?;
-        let today = ctx.clock.now().with_timezone(&zone_in(read.conn()).await?);
-        read_hours(read.conn(), &today.format("%Y-%m-%d").to_string()).await
+        Get::answer(&mut self.db.read().await?, ctx.clock.now()).await
+    }
+}
+
+impl Get {
+    /// The command's answer, and a dashboard page's (`reads.rs`).
+    pub(crate) async fn answer(read: &mut Read, now: DateTime<Utc>) -> Result<Hours, CommandError> {
+        let today = now.with_timezone(&zone_in(read.conn()).await?);
+        read_hours(&mut read.records(), &today.format("%Y-%m-%d").to_string()).await
     }
 }
 
@@ -303,7 +312,7 @@ impl Command for Set {
             .collect();
 
         let mut tx = self.db.write(Self::NAME).await?;
-        let providers = load::<Provider>(tx.conn(), "appointments_provider").await?;
+        let providers = load::<Provider>(&mut tx.records()).await?;
         let targets: Vec<(String, Provider)> = match input.provider.as_deref().map(str::trim) {
             Some(id) => {
                 let found = providers.into_iter().find(|(p, _, _)| p == id);
@@ -321,7 +330,7 @@ impl Command for Set {
         if targets.is_empty() {
             return Err(field("/provider", "none", "the site has no active doctor"));
         }
-        let rules = load::<AvailabilityRule>(tx.conn(), "appointments_availability_rule").await?;
+        let rules = load::<AvailabilityRule>(&mut tx.records()).await?;
         let is_target = |r: &AvailabilityRule| {
             r.provider
                 .as_deref()
@@ -336,9 +345,9 @@ impl Command for Set {
             .iter()
             .filter(|(_, _, r)| is_target(r) && dated(r))
             .count();
-        let bookings_outside = outside(tx.conn(), ctx.clock.now(), &targets, &days, &spans).await?;
+        let bookings_outside = outside(&mut tx, ctx.clock.now(), &targets, &days, &spans).await?;
         // A day the settings keep closed would save and then offer nothing.
-        let site = crate::browse::settings(tx.conn()).await?;
+        let site = stored_settings(&mut tx.records()).await?;
         let closed_for = |p: &Provider| {
             p.switches
                 .closed_weekdays
@@ -390,19 +399,22 @@ impl Command for Set {
 }
 
 /// How many bookings still to come, of these doctors, lie outside the hours.
+/// SQL still: with `Find` it reads every coming booking whole and takes twice
+/// as long (19 ms against 11 at 2,000 bookings). It runs inside the write, so
+/// `src/sql`, which takes a `Read`, is not its place yet.
 async fn outside(
-    conn: &mut SqliteConnection,
+    tx: &mut Tx,
     now: DateTime<Utc>,
     targets: &[(String, Provider)],
     days: &[Weekday],
     spans: &[(u32, u32)],
 ) -> Result<usize, CommandError> {
-    let zones: BTreeMap<String, Tz> = load::<Location>(conn, "appointments_location")
+    let zones: BTreeMap<String, Tz> = load::<Location>(&mut tx.records())
         .await?
         .into_iter()
         .filter_map(|(id, _, l)| l.timezone.parse().ok().map(|tz| (id, tz)))
         .collect();
-    let site = zone_in(conn).await?;
+    let site = zone_in(tx.conn()).await?;
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT data FROM appointments_booking
          WHERE json_extract(data, '$.status') IN
@@ -412,7 +424,7 @@ async fn outside(
                     AND COALESCE(json_extract(data, '$.hold_expires_at'), '') < ?1)",
     )
     .bind(now.to_rfc3339())
-    .fetch_all(&mut *conn)
+    .fetch_all(tx.conn())
     .await
     .map_err(other)?;
     // Ranges that touch are one stretch of free time.

@@ -15,15 +15,29 @@
 //!
 //! No person's right is asked: the owner chose what leaves, the reader said
 //! in its manifest that it takes it. What it then shows, it answers for.
-//! One with `screen` is a dashboard read too: `GET /v1/reads/{name}`.
+//! One with `screen` is a dashboard read too: `GET /v1/reads/{name}`. A page
+//! must know how each field is shown, so its parts say `of` a type with the
+//! words a record has, in place of `gives`:
+//!
+//! ```ignore
+//! #[derive(Serialize, JsonSchema)]
+//! struct Owing {
+//!     #[schemars(extend("x-label" = "مانده", "x-money" = true))]
+//!     owed_rial: i64,
+//! }
+//! // .rows("owing").of::<Owing>()
+//! ```
 
 use crate::command::CommandError;
+use crate::definition::check_schema;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
 use crate::module_db::{Answers, Own, Read};
+use crate::record_type::{Commanded, Kin};
 use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
-use serde_json::{Map, Value};
+use schemars::JsonSchema;
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::{future::Future, pin::Pin};
@@ -40,11 +54,19 @@ type Fields = &'static [&'static str];
 
 pub struct NamedRead {
     name: &'static str,
-    /// The key of each part, whether it is rows, and the fields given.
-    parts: Vec<(&'static str, bool, Fields)>,
+    parts: Vec<Part>,
     narrow: Fields,
     load: Option<Load>,
     screen: Option<(&'static str, &'static str)>,
+}
+
+struct Part {
+    key: &'static str,
+    rows: bool,
+    /// The fields given.
+    fields: Vec<String>,
+    /// How each is shown, where the part is `of` a type.
+    schema: Option<Value>,
 }
 
 impl NamedRead {
@@ -62,24 +84,51 @@ impl NamedRead {
     }
 
     /// A part that is one object.
-    pub fn value(mut self, key: &'static str) -> NamedRead {
-        self.parts.push((key, false, &[]));
-        self
+    pub fn value(self, key: &'static str) -> NamedRead {
+        self.part(key, false)
     }
 
     /// A part that is rows.
-    pub fn rows(mut self, key: &'static str) -> NamedRead {
-        self.parts.push((key, true, &[]));
+    pub fn rows(self, key: &'static str) -> NamedRead {
+        self.part(key, true)
+    }
+
+    fn part(mut self, key: &'static str, rows: bool) -> NamedRead {
+        let (fields, schema) = (Vec::new(), None);
+        self.parts.push(Part {
+            key,
+            rows,
+            fields,
+            schema,
+        });
         self
     }
 
     /// The fields of the part before it that another module gets, whatever
-    /// else `load` answers.
+    /// else `load` answers. A read with a screen says [`NamedRead::of`].
     pub fn gives(mut self, fields: Fields) -> NamedRead {
-        let part = self.parts.last_mut().expect("gives follows a part");
-        assert!(part.2.is_empty(), "{}: {} gives twice", self.name, part.0);
-        part.2 = fields;
+        self.last().fields = fields.iter().map(|f| (*f).to_owned()).collect();
         self
+    }
+
+    /// The fields of the part before it are `T`'s, with the words that say how
+    /// each is shown. What `load` answers for the part is a `T`. A field whose
+    /// type is an enum needs `#[schemars(inline)]` on that enum, as in a record,
+    /// or it is "not one plain value".
+    pub fn of<T: JsonSchema>(mut self) -> NamedRead {
+        let schema = serde_json::to_value(schemars::schema_for!(T)).expect("schema serializes");
+        let part = self.last();
+        let fields = schema["properties"].as_object().into_iter().flatten();
+        part.fields = fields.map(|(name, _)| name.clone()).collect();
+        part.schema = Some(schema);
+        self
+    }
+
+    fn last(&mut self) -> &mut Part {
+        let part = self.parts.last_mut().expect("gives and of follow a part");
+        let (name, key) = (self.name, part.key);
+        assert!(part.fields.is_empty(), "{name}: {key} gives twice");
+        part
     }
 
     /// What a reader may narrow by, each to one text, number or yes/no.
@@ -106,9 +155,23 @@ impl NamedRead {
         let Some((label, right)) = self.screen else {
             return Ok(None);
         };
-        let one = self.parts.iter().filter(|p| !p.1).count() <= 1;
+        let one = self.parts.iter().filter(|p| !p.rows).count() <= 1;
         ensure!(one, "named read {}: two values", self.name);
-        let of = |p: &(&'static str, bool, Fields)| if p.1 { vec![p.0] } else { p.2.to_vec() };
+        let mut parts = Map::new();
+        for p in &self.parts {
+            let shown = p.schema.as_ref();
+            let shown = shown.context("shown on a screen: say `of` a type, not `gives`");
+            let shown = shown.and_then(|s| words(s).map(|()| s));
+            let shown = shown.with_context(|| format!("named read {}: {}", self.name, p.key))?;
+            parts.insert(p.key.to_owned(), json!({"list": p.rows, "schema": shown}));
+        }
+        let of = |p: &Part| {
+            if p.rows {
+                vec![p.key.to_owned()]
+            } else {
+                p.fields.clone()
+            }
+        };
         Ok(Some(ScreenRead {
             owner: owner.to_owned(),
             name: self.name,
@@ -116,16 +179,17 @@ impl NamedRead {
             right,
             fields: self.parts.iter().flat_map(of).collect(),
             filters: self.narrow,
+            parts: parts.into(),
         }))
     }
 
     /// What is given of `answer`. A given field that is not there is an error.
     fn given(&self, answer: &Value) -> anyhow::Result<Value> {
         let mut out = Map::new();
-        for &(key, rows, gives) in &self.parts {
+        for p in &self.parts {
+            let (key, rows, gives) = (p.key, p.rows, &p.fields);
             let cut = |v: &Value| -> anyhow::Result<Value> {
-                let of =
-                    |f: &&str| Some(((*f).to_owned(), v.get(*f).filter(|v| plain(v))?.clone()));
+                let of = |f: &String| Some((f.clone(), v.get(f).filter(|v| plain(v))?.clone()));
                 let cut: Map<_, _> = gives.iter().filter_map(of).collect();
                 ensure!(
                     cut.len() == gives.len(),
@@ -151,8 +215,34 @@ pub struct ScreenRead {
     pub name: &'static str,
     pub label: &'static str,
     pub right: &'static str,
-    pub fields: Vec<&'static str>,
+    pub fields: Vec<String>,
     pub filters: Fields,
+    /// By key: `{list, schema}`, the schema with a record's words.
+    pub parts: Value,
+}
+
+/// Each field of a shown part is one plain value and has its label, and the
+/// words are those a record may use.
+fn words(schema: &Value) -> anyhow::Result<()> {
+    if let Some(e) = check_schema(schema).first() {
+        bail!("{e}");
+    }
+    for (name, field) in schema["properties"].as_object().into_iter().flatten() {
+        let types = match &field["type"] {
+            Value::Array(all) => all.clone(),
+            one => vec![one.clone()],
+        };
+        let single = |t: &Value| t.is_string() && t != "object" && t != "array";
+        ensure!(types.iter().all(single), "{name}: not one plain value");
+        let label = field["x-label"].as_str().unwrap_or_default().trim();
+        ensure!(!label.is_empty(), "{name}: no x-label");
+        // The page would get the value all the same: leave the field out.
+        ensure!(
+            field.get("x-hidden").is_none(),
+            "{name}: x-hidden in a read"
+        );
+    }
+    Ok(())
 }
 
 pub(crate) type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
@@ -200,7 +290,7 @@ impl Reads {
         for (m, reads, (records, tables)) in modules {
             for r in reads {
                 let name = r.name;
-                let gives = !r.parts.is_empty() && r.parts.iter().all(|p| !p.2.is_empty());
+                let gives = !r.parts.is_empty() && r.parts.iter().all(|p| !p.fields.is_empty());
                 ensure!(
                     name.split('.').next() == Some(&m.id),
                     "named read {name}: not of {}",
@@ -220,8 +310,14 @@ impl Reads {
                 let shown = m.reads.iter().any(|r| r == owner);
                 asks.insert((m.id.clone(), name.clone()), shown);
             }
-            let records = records.into_iter().map(Arc::new).collect();
-            own.insert(m.id.clone(), (records, tables, Default::default()));
+            let kin: Arc<[Kin]> = records.iter().map(|d| Kin::of(d.record_type())).collect();
+            let commanded: Arc<Commanded> = Arc::default();
+            let records = records.into_iter().map(|mut def| {
+                def.kin = kin.clone();
+                def.commanded = commanded.clone();
+                Arc::new(def)
+            });
+            own.insert(m.id.clone(), (records.collect(), tables, commanded));
         }
         for (asker, name) in asks.keys() {
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
@@ -266,6 +362,8 @@ impl Reads {
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let mut read = Read::begin(pool).await?;
         read.hand.0 = self.own(owner);
+        // The server has asked the person's right.
+        read.sees = crate::record_type::Sees::All;
         let answer = r.load.expect("checked at the start")(&mut read, narrow).await?;
         Ok(r.given(&answer).context(r.name)?)
     }
@@ -289,6 +387,11 @@ fn plain(v: &Value) -> bool {
 
 #[async_trait::async_trait]
 impl Answers for Reads {
+    fn public(&self, type_: &str) -> Option<bool> {
+        let mut defs = self.own.values().flat_map(|own| &own.0);
+        defs.find(|d| d.type_ == type_).map(|d| d.public.is_some())
+    }
+
     async fn answer(
         &self,
         read: &mut Read,

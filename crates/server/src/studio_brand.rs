@@ -7,8 +7,8 @@ use axum::http::StatusCode;
 use karb_core::{
     settings::site::SiteSettings,
     site::theme::{FaceId, ThemeSettings},
-    storage::Scope,
 };
+use karb_files::Scope;
 use karb_module_studio::{Brand, Composition, Face, Ground, Plate};
 use karb_theme::{Mode, scale};
 
