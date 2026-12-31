@@ -200,3 +200,19 @@ The whole workspace was not run.
 - Planted faults: red for statements without a transaction, a trigger left out, the old id forgotten, the text
   changed, a lock with nothing to make, only the table looked for, a type skipped, the call removed.
   **No test sees** the write lock taken late (`pool.begin()` for `begin_write_in`).
+
+## The assistant's move (74ca87ed0 against 69621b8cd, E): what stands, no verdict
+
+Handed to steward worker 1 by session 5. Invented data, the tests' fake model, whole app in one test binary with `mcp`
+built in, chat engine switched off and on. The base is train D's head, so the difference is the move alone; **not run
+against dev f47975323**.
+
+- **No difference but response times** in every answer, every row of every table and every model request: a chat turn,
+  a tool call with its proposal, approval (twice) and rejection, unknown tools and bad arguments, roles without the
+  right and on another's chat, a model error at once and after a tool call, the cap of 6 model calls, text limits, 22
+  proposals in a row, the Bale door (no wallet, repeat of a turn, failure and retry), history, the 90-day deletion.
+- MCP's tool list and two unknown calls: identical. Alerts (every kind, twice, with and without a channel): identical.
+  No alert for a failed run exists on either side.
+- Planted faults: **none judged.** Only the untouched tree ran (220 tests passed).
+- Not tried: a money or token limit being reached, a cap on waiting proposals actually refusing.
+- The same scenarios on e3806ee79 against a26f48e6a (before the trains were joined): no difference either.
