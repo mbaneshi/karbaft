@@ -20,7 +20,10 @@ use tower::ServiceExt;
 /// Every read of one's own in the build. Each has a test with two people, who
 /// get their own rows and nothing of the other's; a new one is added here
 /// with that test.
-const WITH_TWO_PEOPLE: &[&str] = &[];
+const WITH_TWO_PEOPLE: &[&str] = &[
+    #[cfg(feature = "mcp")]
+    "mcp.keys",
+];
 
 static LOADS: AtomicUsize = AtomicUsize::new(0);
 
@@ -105,4 +108,55 @@ async fn every_read_of_ones_own_is_listed_with_its_test() {
     let mut mine: Vec<&str> = reads.iter().filter(|r| r.mine).map(|r| r.name).collect();
     mine.sort_unstable();
     assert_eq!(mine, WITH_TWO_PEOPLE);
+}
+
+/// Two people's keys: each reads their own, with the fields `mcp.key.list`
+/// gives and neither the key nor its hash.
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn mcp_keys_are_read_by_their_own_person() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let (app, state) = build_app_with(config, karb_modules::all(), Default::default())
+        .await
+        .unwrap();
+    let call = async |cookie: &str, method: &str, uri: &str, body: Value| {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        body
+    };
+    let mut people = Vec::new();
+    for name in ["one", "two"] {
+        let secret = karb_core::sdk::Secret::generate().text;
+        create_user(&state.pool, name, &secret, "admin")
+            .await
+            .unwrap();
+        let token = login(&state.pool, name, &secret).await.unwrap();
+        let cookie = format!("karb_session={token}");
+        let input = json!({"label": name});
+        let made = call(&cookie, "POST", "/v1/commands/mcp.key.create", input).await;
+        people.push((name, cookie, made["key"].as_str().unwrap().to_owned()));
+    }
+    for (name, cookie, key) in &people {
+        let read = call(cookie, "GET", "/v1/reads/mcp.keys", json!({})).await;
+        let rows = read["keys"].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "{read}");
+        assert_eq!(rows[0]["label"], *name);
+        assert!(!read.to_string().contains(key.as_str()), "the key is given");
+        let listed = call(cookie, "POST", "/v1/commands/mcp.key.list", json!({})).await;
+        let listed = listed["keys"][0].as_object().unwrap();
+        let fields: Vec<&String> = rows[0].as_object().unwrap().keys().collect();
+        assert_eq!(fields, listed.keys().collect::<Vec<_>>());
+        assert_eq!(rows[0]["id"], listed["id"]);
+    }
 }

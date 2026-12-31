@@ -1731,6 +1731,7 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+mcp.keys keys: id label created_at expires_at last_used_at types unpublished api
 public asks kernel.sitemap
 public asks seo.head
 public asks seo.hidden
