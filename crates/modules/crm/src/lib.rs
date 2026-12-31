@@ -11,7 +11,8 @@
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, JobDecl, Lane, Module,
-    ModuleBuilder, Records, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
+    ModuleBuilder, RecordHook, Records, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
+    zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -550,26 +551,27 @@ impl Entity for Opportunity {
         "first_draft_at",
     ];
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(tx, id, data).await?;
-        history::record(tx, ctx, id, data).await
+        assess::hold(hook, data)?;
+        history::record(hook, ctx, id, data).await
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(tx, id, data).await?;
-        history::record(tx, ctx, id, data).await
+        assess::hold(hook, data)?;
+        history::record(hook, ctx, id, data).await
     }
 
+    /// Still with a connection: a deal's offers are no records yet.
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         assess::forget(tx, id).await?;
         offer::forget_deal(tx, id).await?;
@@ -851,34 +853,30 @@ impl Entity for OutreachDraft {
         "decided_at",
     ];
 
-    /// The outreach guard (`guard.rs`): created only undecided unless an
-    /// outreach command sealed the write.
-    async fn on_created(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    /// The outreach guard (`guard.rs`): created only undecided unless one of the
+    /// outreach commands writes it.
+    async fn created(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        guard::draft_created(tx, id, data).await
+        guard::draft_created(hook, id, data).await
     }
 
     /// Edited through the form only while it stays undecided.
-    async fn on_updated(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        guard::draft_updated(tx, id, data).await
+        guard::draft_updated(hook, id, data).await
     }
 
     /// A decided draft is kept.
-    async fn on_deleted(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
-        id: &str,
-    ) -> anyhow::Result<()> {
-        guard::draft_deleted(tx, id).await
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        guard::draft_deleted(hook, id).await
     }
 }
 
@@ -1063,30 +1061,26 @@ impl Entity for OutreachSettings {
     }
 
     /// Written only by `crm.outreach.settings_set` (the outreach guard).
-    async fn on_created(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn created(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+        guard::settings_written(hook)
     }
 
-    async fn on_updated(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+        guard::settings_written(hook)
     }
 
-    async fn on_deleted(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
-        _id: &str,
-    ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::settings_written(hook)
     }
 }
 
@@ -1387,9 +1381,12 @@ impl Module for Crm {
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
-        m.setup(guard::followup_opportunity_table());
+        m.setup(guard::draft_guard());
+        m.setup(guard::pins());
+        m.setup(guard::old_reasons());
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
+        m.setup(history::change_table());
         m.setup(history::seen_table());
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
