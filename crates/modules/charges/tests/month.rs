@@ -237,6 +237,28 @@ async fn a_reminder_is_sent_to_who_owes_once_a_week_and_not_at_night() {
         "{sent:?}"
     );
     assert!(!sent[0].contains("مستأجر"), "{sent:?}");
+    // One row for one message, the sender named by `sub`.
+    let kept = st
+        .text("SELECT by_user || ' ' || lease_id FROM charges_reminder")
+        .await;
+    assert_eq!(kept, [format!("{} {}", st.s.owner().sub, st.leases[0])]);
+    assert!(
+        st.view()
+            .await
+            .to_string()
+            .contains("\"reminded_at\":\"2027-")
+    );
+
+    // Due again a week later, and counted from that row.
+    let week = noon() + chrono::Duration::days(7) - chrono::Duration::minutes(1);
+    let out = st.s.run_at(st.s.owner(), send, remind(0), week).await;
+    assert_eq!(code(out), "too_soon");
+    let due = noon() + chrono::Duration::days(7) + chrono::Duration::minutes(1);
+    let out = st.s.run_at(st.s.owner(), send, remind(0), due).await;
+    out.unwrap();
+    assert_eq!(st.text("SELECT body FROM outbox").await.len(), 2);
+    let rows = st.text("SELECT at FROM charges_reminder").await;
+    assert_eq!(rows.len(), 2);
 }
 
 #[tokio::test]
