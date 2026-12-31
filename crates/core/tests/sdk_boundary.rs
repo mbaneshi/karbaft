@@ -29,8 +29,9 @@ fn violations(src: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (n, line) in src.lines().enumerate() {
         let code = line.split("//").next().unwrap_or("");
-        // `karb-base` lies under the kernel: a module reaches it through `sdk` too.
-        if code.contains("karb_base") {
+        // `karb-base` and `karb-tree` lie under the kernel: a module reaches
+        // them through `sdk` too.
+        if code.contains("karb_base") || code.contains("karb_tree") {
             out.push(format!("{}: {}", n + 1, line.trim()));
             continue;
         }
@@ -92,6 +93,7 @@ fn the_scanner_catches_what_it_should() {
     assert_eq!(violations("use karb_core::sdkx::Ctx;").len(), 1);
     assert_eq!(violations("use karb_core;").len(), 1);
     assert_eq!(violations("use karb_base::text::Lang;").len(), 1);
+    assert_eq!(violations("use karb_tree::node::Node;").len(), 1);
     assert_eq!(
         violations("x(karb_core::sdk::json!({}), karb_core::db::open)").len(),
         1

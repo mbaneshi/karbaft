@@ -7,7 +7,7 @@
 use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, style_of};
 use super::composition::{self, Region};
 use super::page::{Block, PageDoc, Section, Spacing};
-use crate::command::FieldErrors;
+use karb_base::field_errors::FieldErrors;
 use karb_theme::palette::Surface;
 use karb_theme::scale::{
     Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
@@ -156,7 +156,7 @@ pub use crate::stored_shapes::{
 
 /// The style keys a stored block may hold that the editor keeps and can
 /// remove, but offers no control for.
-pub(crate) fn kept_keys() -> &'static [&'static str] {
+pub fn kept_keys() -> &'static [&'static str] {
     if WRITES_PLACE_KEYS { &[] } else { &PLACE_STYLE }
 }
 
@@ -202,7 +202,7 @@ impl Style {
 
 /// A block's stored children, read leniently: a child that does not read is
 /// skipped alone, with a warning; a `children` that is not a list reads as none.
-pub(crate) fn lenient_children<'de, D>(d: D) -> Result<Vec<Block>, D::Error>
+pub fn lenient_children<'de, D>(d: D) -> Result<Vec<Block>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -224,7 +224,7 @@ where
 /// A block's stored style, read leniently. A style that reads whole is read
 /// as before; otherwise it is read key by key: each key that reads alone is
 /// kept, each that does not is dropped alone, with a warning.
-pub(crate) fn lenient_style<'de, D>(d: D) -> Result<Option<Style>, D::Error>
+pub fn lenient_style<'de, D>(d: D) -> Result<Option<Style>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -635,7 +635,7 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
 }
 
 /// A stored block and its children as nodes.
-pub(crate) fn block_node(b: &Block) -> Node {
+pub fn block_node(b: &Block) -> Node {
     let mut n = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
     n.version = b.version;
     n.style = b.style.filter(|s| *s != Style::default());

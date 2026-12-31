@@ -188,13 +188,16 @@ fn f21_no_industry_terms_in_core() {
     let root = repo_root().join("crates/core/src");
     let base = repo_root().join("crates/base/src");
     // What left the kernel for `karb-base` stays as free of trade names.
+    let tree = repo_root().join("crates/tree/src");
     let mut sources = core_sources();
     files(&base, "rs", &mut sources);
+    files(&tree, "rs", &mut sources);
     let mut found = Vec::new();
     for path in sources {
         let rel = path
             .strip_prefix(&root)
             .or_else(|_| path.strip_prefix(&base))
+            .or_else(|_| path.strip_prefix(&tree))
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
@@ -299,7 +302,7 @@ fn f22_module_dependencies_are_allow_listed() {
 /// The crates that are neither a module nor a shared program, each with its own
 /// place. A new crate is in one of the two lists, so that the guards which
 /// read the modules read it from its first day.
-const OTHER_CRATES: [&str; 18] = [
+const OTHER_CRATES: [&str; 19] = [
     "agent",
     "base",
     "contract",
@@ -316,6 +319,7 @@ const OTHER_CRATES: [&str; 18] = [
     "modules",
     "providers",
     "server",
+    "tree",
     "views",
     "words",
 ];
@@ -610,7 +614,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 18_199;
+const LINES_IN_A_CIRCLE: usize = 14_149;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

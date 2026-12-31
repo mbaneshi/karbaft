@@ -25,7 +25,9 @@ impl Secret {
     }
 }
 
-pub(crate) use karb_base::hash::{hex, sha256_hex};
+#[cfg(test)]
+use karb_base::hash::hex;
+pub(crate) use karb_base::hash::sha256_hex;
 
 #[cfg(test)]
 mod tests {
