@@ -70,9 +70,8 @@ pub(crate) async fn steps(read: &mut Read) -> Result<(bool, bool, bool, bool), C
 
 /// For the owner's first-steps list: whether the site has booking hours at
 /// all, whether any provider or any of those hours is still as a pack wrote
-/// it (`system` made it), and whether it has a provider. A direct call from
-/// the server, like [`crate::first_missing_step`]; the same whether the
-/// module is on or off.
+/// it (`system` made it), and whether it has a provider. The module's owner
+/// step is judged from it.
 pub async fn hours_as_seeded(read: &mut Read) -> Result<(bool, bool, bool), CommandError> {
     Ok(sqlx::query_as(SEEDED)
         .fetch_one(read.conn())

@@ -26,6 +26,20 @@ pub async fn migration_status(pool: &SqlitePool) -> anyhow::Result<(i64, i64)> {
     Ok((applied, MIGRATOR.iter().count() as i64))
 }
 
+/// The newest successful migration: its number and when it ran (SQLite's
+/// `CURRENT_TIMESTAMP` text, UTC).
+///
+/// In the kernel because outside it someone would know the shape of the
+/// database's version table and give a wrong answer when it changes.
+pub async fn last_migration(pool: &SqlitePool) -> sqlx::Result<Option<(i64, String)>> {
+    sqlx::query_as(
+        "SELECT version, installed_on FROM _sqlx_migrations \
+         WHERE success = 1 ORDER BY version DESC LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await
+}
+
 /// Opens an existing site database read-only: no migrations, no create.
 /// For inspection commands (`karb status`, #58).
 pub async fn open_read_only(data_dir: &Path) -> anyhow::Result<SqlitePool> {

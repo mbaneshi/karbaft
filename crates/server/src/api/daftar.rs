@@ -34,7 +34,9 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use karb_core::{auth::Actor, ctx::Ctx, entity::EntityDef, policy::Decision};
+use karb_core::{
+    auth::Actor, command::Command, ctx::Ctx, entitlement, entity::EntityDef, policy::Decision,
+};
 use karb_daftar::{self as daftar, DaftarError, TableSpec, browse, catalogue, history, query};
 use std::sync::Arc;
 
@@ -115,8 +117,10 @@ const PERM_TABLES: &str = "data:read";
 /// for `data:read`. The query box (`data:query`) has its own permission.
 fn may_open(state: &AppState, user: &Actor, table: &str, of_a_record_type: bool) -> bool {
     match table {
+        // A feature's price is for someone who may pay it.
         "wallet_price_list" => {
-            allowed(state, user, "wallet:read") && super::wallet::may_spend(state, user)
+            let pays = <entitlement::Purchase as Command>::PERMISSION;
+            allowed(state, user, "wallet:read") && allowed(state, user, pays)
         }
         "ledger_entry" => allowed(state, user, "wallet:read"),
         _ => of_a_record_type || allowed(state, user, PERM_TABLES),

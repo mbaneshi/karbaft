@@ -530,6 +530,11 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
         "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
     ),
     (
+        "screen_reads.rs",
+        1,
+        "puts a module's dashboard read into the views' registry and reads its declaration; `view.rs` goes with the tree, and this goes where it goes",
+    ),
+    (
         "translation.rs",
         2,
         "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",

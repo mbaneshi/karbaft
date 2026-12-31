@@ -1,7 +1,9 @@
 //! What waits for the owner here (today's bookings, for the brief) and what
 //! booking still lacks before its pages open.
 
-use karb_core::sdk::{Db, Missing, Readiness, WaitingCount, WaitingCounts, anyhow, async_trait};
+use karb_core::sdk::{
+    Db, Missing, OwnerStep, Readiness, WaitingCount, WaitingCounts, anyhow, async_trait,
+};
 
 pub(crate) struct Bookings {
     pub(crate) db: Db,
@@ -37,6 +39,21 @@ impl Readiness for Bookings {
         Ok(crate::readiness::first_missing_step(&mut read)
             .await?
             .map_or(Missing::Nothing, Missing::Step))
+    }
+
+    /// A pack's providers and hours take bookings from the first minute, so
+    /// the owner is asked to check them. With providers and no hours the step
+    /// is open until some are set. No step where there is neither.
+    async fn owner_steps(&self) -> anyhow::Result<Vec<OwnerStep>> {
+        let mut read = self.db.read().await?;
+        let (hours, seeded, providers) = crate::sql::readiness::hours_as_seeded(&mut read).await?;
+        let said = match (hours, seeded) {
+            (false, _) if providers => OwnerStep::open,
+            (false, _) => return Ok(Vec::new()),
+            (true, true) => OwnerStep::seeded,
+            (true, false) => OwnerStep::done,
+        };
+        Ok(vec![said("booking_hours", "/appointments/settings")])
     }
 }
 

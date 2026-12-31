@@ -11,7 +11,7 @@ use axum::{
     routing::get,
 };
 use karb_core::command::FieldErrors;
-use karb_core::policy::Decision;
+use karb_core::screen_reads::{self, Refused};
 use karb_core::site::source::{self, Bind};
 use karb_core::view;
 use serde::Deserialize;
@@ -38,29 +38,22 @@ async fn list(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Jso
 }
 
 /// A module's dashboard read (`NamedRead::screen`): signed in, the name, the
-/// module on, the person's right, then the load.
+/// kernel's checks ([`screen_reads::may_ask`]), then the load.
 async fn screen_read(
     State(state): State<AppState>,
     CurrentUser(actor): CurrentUser,
     Path(name): Path<String>,
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<([(HeaderName, &'static str); 1], Json<Value>), Problem> {
-    let found = view::read(&name).filter(|d| d.route == crate::views::MODULE_READ);
+    let found = view::read(&name).filter(|d| d.route == screen_reads::ROUTE);
     let decl = found.ok_or_else(not_found)?;
-    let owner = name.split('.').next().unwrap_or_default();
-    if !state.modules.is_enabled(owner) && !state.modules.open_to_read(owner) {
-        return Err(Problem::module_disabled());
-    }
-    if let Decision::Deny { .. } = state.policy.check(&actor, decl.permission) {
-        return Err(Problem::forbidden());
-    }
-    if let Some(k) = query.keys().find(|k| !decl.filters.contains(&k.as_str())) {
-        return Err(Problem::invalid_field(
-            k,
-            "bind.where",
-            "a filter of the read",
-        ));
-    }
+    let asked = query.keys().map(String::as_str);
+    let (modules, policy) = (&state.modules, state.policy.as_ref());
+    screen_reads::may_ask(decl, modules, policy, &actor, asked).map_err(|no| match no {
+        Refused::ModuleOff => Problem::module_disabled(),
+        Refused::Forbidden => Problem::forbidden(),
+        Refused::Filter(k) => Problem::invalid_field(k, "bind.where", "a filter of the read"),
+    })?;
     let load = state
         .modules
         .screen_reads()
