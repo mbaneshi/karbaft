@@ -119,9 +119,7 @@ async fn broken(before: Before, data: &str, day: &str) -> (Site, String, String)
 
 #[tokio::test]
 async fn an_unreadable_contact_goes_only_when_its_no_is_safe() {
-    let twice = format!(
-        r#"{{"business":"x","name":"ن","phone":"{PHONE}","do_not_contact":true,"do_not_contact":false}}"#
-    );
+    let twice = format!(r#"{{"name":"ن","phone":"{PHONE}","phone":""}}"#);
     for (before, goes) in [
         (Before::SaidNo, true),
         (Before::SaidNothing, true),
@@ -170,6 +168,12 @@ async fn when_it_has_gone_the_others_get_their_message_and_its_business_none() {
             .execute(s.pool())
             .await
             .unwrap();
+        // Its deal has been still for as long, or that alone would keep it.
+        sqlx::query("UPDATE crm_crm_opportunity SET updated_at = ?")
+            .bind(OLD)
+            .execute(s.pool())
+            .await
+            .unwrap();
         assert_eq!(feed(&s).await, 0, "{before:?}");
         assert_eq!(sweep(&s).await, u64::from(goes));
         assert_eq!(feed(&s).await, i64::from(goes), "{before:?}");
@@ -208,4 +212,129 @@ async fn sound_contacts_go_as_before() {
     left.sort();
     want.sort();
     assert_eq!(left, want);
+}
+
+/// What the row itself still says is heard too: a hand that broke it may have
+/// written what the log doesn't know. And a business that moved lately keeps
+/// it, as it keeps a sound contact.
+#[tokio::test]
+async fn what_the_row_says_and_a_business_that_moves_keep_it() {
+    let own = |s: &str, business: &str| s.replace("OWN", business);
+    for (what, data, said_nothing, said_no) in [
+        // (the row, does it go when the log knows of no "no", and when the
+        // business is closed)
+        (
+            "a number twice",
+            r#"{"business":"OWN","phone":"1","phone":"2"}"#,
+            true,
+            true,
+        ),
+        (
+            "its own no",
+            r#"{"business":"OWN","do_not_contact":true,"phone":"1","phone":"2"}"#,
+            false,
+            true,
+        ),
+        (
+            "no, then false",
+            r#"{"do_not_contact":true,"do_not_contact":false}"#,
+            false,
+            true,
+        ),
+        (
+            "false, then no",
+            r#"{"do_not_contact":false,"do_not_contact":true}"#,
+            false,
+            true,
+        ),
+        (
+            "false twice",
+            r#"{"do_not_contact":false,"do_not_contact":false}"#,
+            true,
+            true,
+        ),
+        (
+            "an odd no",
+            r#"{"do_not_contact":"","phone":"1","phone":"2"}"#,
+            false,
+            true,
+        ),
+        (
+            "a letter as a number",
+            r#"{"do_not_contac\u0074":true,"phone":"1","phone":"2"}"#,
+            false,
+            true,
+        ),
+        (
+            "another business",
+            r#"{"business":"other","phone":"1","phone":"2"}"#,
+            false,
+            false,
+        ),
+        (
+            "its own and another",
+            r#"{"business":"OWN","business":"other"}"#,
+            false,
+            false,
+        ),
+        (
+            "no business in it",
+            r#"{"business":null,"phone":"1","phone":"2"}"#,
+            false,
+            false,
+        ),
+        ("a list with the word", r#"["do_not_contact"]"#, true, true),
+        (
+            "cut off after the word",
+            r#"{"do_not_contact":tr"#,
+            false,
+            true,
+        ),
+        (
+            "cut off after it, a letter as a number",
+            r#"{"do_not_contac\u0074":tr"#,
+            false,
+            true,
+        ),
+        ("cut off", r#"{"phone":"1"#, true, true),
+    ] {
+        for (before, goes) in [
+            (Before::SaidNothing, said_nothing),
+            (Before::SaidNo, said_no),
+        ] {
+            for moved in [None, Some("deal"), Some("activity")] {
+                let (s, contact, business) = broken(before, "null", OLD).await;
+                let deal = json!({"business": business, "title": "x"});
+                let id = s.create("crm_opportunity", deal.clone()).await.unwrap();
+                let note = json!({"opportunity": id, "kind": "note", "summary": "x",
+                                  "occurred_at": "2026-12-01T09:00:00Z"});
+                let note_id = s.create("crm_activity", note.clone()).await.unwrap();
+                let day = |is: &str| if moved == Some(is) { YOUNG } else { OLD };
+                put(
+                    &s,
+                    "crm_crm_opportunity",
+                    &id,
+                    &deal.to_string(),
+                    day("deal"),
+                )
+                .await;
+                put(
+                    &s,
+                    "crm_crm_activity",
+                    &note_id,
+                    &note.to_string(),
+                    day("activity"),
+                )
+                .await;
+                // Its index refuses what is no JSON.
+                sqlx::raw_sql("DROP INDEX crm_crm_contact_business_ref")
+                    .execute(s.pool())
+                    .await
+                    .unwrap();
+                put(&s, "crm_crm_contact", &contact, &own(data, &business), OLD).await;
+                let want = u64::from(goes && moved.is_none());
+                assert_eq!(sweep(&s).await, want, "{what}, {before:?}, moved {moved:?}");
+            }
+        }
+    }
 }

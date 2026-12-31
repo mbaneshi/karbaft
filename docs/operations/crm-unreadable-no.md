@@ -72,6 +72,12 @@ A contact goes 24 months after anything about its business moved. One nobody can
 1. **Is it written in the same moment?** By every write of a contact since v0.18.26, creation and change alike. The older versions with a "no" (v0.18.11 to 25) wrote it on the contact alone; the first start of a newer one carried those over, once, where the contact could be read and its business was there. Not covered: a business that was lifted by a person since, or is gone.
 2. **Can the program tell, for a row it can't read?** Yes. The log holds the business and the "no" of each write of a contact, since the "no" exists, and is never shortened.
 
-So an unreadable contact goes at 24 months only when the log's last word names a business that stands, and either that business says "no" itself or the contact had said none. Every other stays, and holds the messages, until a person has decided: no line in the log, no business, a "no" the business doesn't hold, a business that can't be read either. **This deletes less than before, never more.** What goes with it is its own number, as with a sound contact.
+So an unreadable contact goes at 24 months only when all of this is so:
 
-Sound contacts: old rule and new on 5,000 and 20,000 made-up ones, with deals, activities and the log: the same 2,179 and 8,572, in 5 and 10 ms, 23 and 42 ms. Eight histories, three kinds of broken row, old and young, in `server/tests/crm_contact_retention.rs`; seven planted faults, each red. It goes out only with a release the founder has said yes to.
+- the log's last word names a business that stands, and the row itself names none other;
+- nothing of that business moved lately, no deal and no activity, as for a sound contact;
+- the business says "no" itself, or nobody had said one: not the log, and not the row, which a hand may have written (F2).
+
+Every other stays, and holds the messages, until a person has decided. **It deletes less than before.** The first form of this did not in one case, and said it did: a record that says a key twice, whose business has a live deal, would have gone (F2 found it). What goes with a contact is its own number: under another business it is open again, as after a sound contact; the founder has accepted that (F2's window, 31 December).
+
+Sound contacts: old rule and new on 5,000 and 20,000 made-up ones, with deals, activities and the log: the same 2,179 and 8,572, in 5 and 10 ms, 23 and 42 ms. Eight histories by three kinds of broken row, old and young, and fourteen broken rows by what the log and the business say and by what moved, in `server/tests/crm_contact_retention.rs`; eight planted faults, each red. It goes out only with a release the founder has said yes to.
