@@ -1,9 +1,9 @@
 //! Layout rules a schema cannot state (UI primitives stage 5b, #670).
 
 use super::node::{Node, doc_pointer};
-use crate::theme::Band;
-use crate::theme::palette::Surface;
-use crate::theme::scale::Responsive;
+use karb_theme::Band;
+use karb_theme::palette::Surface;
+use karb_theme::scale::Responsive;
 use serde_json::Value;
 
 /// `{"base": s}` with neither `tablet` nor `desktop`: one meaning, one form (B21).

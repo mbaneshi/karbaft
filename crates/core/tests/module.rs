@@ -538,17 +538,128 @@ impl karb_core::settings::SettingsGroup for NoteSettings {
     const LABEL: &'static str = "یادداشت";
 }
 
-#[tokio::test]
-async fn module_settings_group_fails_build() {
+/// A registry with `notes` and its settings group, and the store over it.
+async fn with_group() -> (
+    T,
+    karb_core::settings::SettingsStore,
+    Arc<Registry>,
+    ModuleRegistry,
+) {
+    let (dir, pool, admin) = pool().await;
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut registry = Registry::new();
     let m: Box<dyn Module> = Box::new(Notes {
         manifest: NOTES,
         entity: |m| m.settings::<NoteSettings>(),
     });
+    let modules = ModuleRegistry::build(
+        vec![],
+        vec![m],
+        pool.clone(),
+        &mut registry,
+        &mut commands,
+        &Capabilities::default(),
+        clock(),
+        ids(),
+        karb_core::events::Bus::new(),
+    )
+    .await
+    .unwrap();
+    let registry = Arc::new(registry);
+    let bus = karb_core::events::Bus::new();
+    let store = karb_core::settings::SettingsStore::new(pool.clone(), registry.clone(), bus);
+    store.register_commands(&mut commands);
+    let t = T {
+        _dir: dir,
+        pool,
+        commands,
+        admin,
+    };
+    (t, store, registry, modules)
+}
+
+#[tokio::test]
+async fn a_group_of_a_module_that_is_off_is_closed_and_its_row_stays() {
+    let (t, store, registry, _) = with_group().await;
+    let listed = |r: &Registry| r.schemas()["groups"].as_array().unwrap().len();
+    let save = json!({"group": "notes", "version": 0, "value": {"footer": "x"}});
+    t.commands
+        .run(&t.admin, "settings.update", save)
+        .await
+        .unwrap();
+    assert_eq!(listed(&registry), 1);
+
+    let off = json!({"module": "notes", "enabled": false});
+    t.commands
+        .run(&t.admin, "modules.set_enabled", off)
+        .await
+        .unwrap();
+    assert_eq!(listed(&registry), 0);
+    assert!(store.get("notes").await.is_err());
+    let again = json!({"group": "notes", "version": 1, "value": {"footer": "y"}});
+    let refused = t.commands.run(&t.admin, "settings.update", again).await;
+    assert!(refused.is_err());
+    let row: String = sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'notes'"#)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(row, r#"{"footer":"x"}"#);
+}
+
+#[tokio::test]
+async fn a_module_reads_its_own_group_typed() {
+    let (t, _, _, modules) = with_group().await;
+    let read = async |module: &str| {
+        let mut read = modules.read(module, &t.pool).await.unwrap();
+        read.settings::<NoteSettings>().await.map(|s| s.footer)
+    };
+    let row = async |value: &str| {
+        sqlx::query(
+            r#"INSERT OR REPLACE INTO settings ("group", value, version) VALUES ('notes', ?, 1)"#,
+        )
+        .bind(value)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    };
+    assert_eq!(read("notes").await.unwrap(), "");
+    row(r#"{"footer":"x"}"#).await;
+    assert_eq!(read("notes").await.unwrap(), "x");
+    assert!(read("other").await.is_err(), "not another module's to read");
+    row("not json").await;
+    assert!(read("notes").await.is_err());
+    // The snapshot's other reads do not care.
+    let mut other = modules.read("notes", &t.pool).await.unwrap();
+    other.site().await.unwrap();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+struct Elsewhere {
+    footer: String,
+}
+
+impl karb_core::settings::SettingsGroup for Elsewhere {
+    const GROUP: &'static str = "site";
+    const LABEL: &'static str = "سایت";
+}
+
+#[tokio::test]
+async fn a_module_cannot_take_a_group_not_named_for_it() {
+    let m: Box<dyn Module> = Box::new(Notes {
+        manifest: NOTES,
+        entity: |m| m.settings::<Elsewhere>(),
+    });
     let (_t, r) = try_build(vec![m], &Capabilities::default()).await;
     let msg = format!("{:#}", r.err().expect("must fail"));
-    assert!(msg.contains("notes"), "{msg}");
-    assert!(msg.contains("settings"), "{msg}");
-    assert!(msg.contains("enablement"), "{msg}");
+    assert!(msg.contains("notes") && msg.contains("site"), "{msg}");
+}
+
+#[test]
+#[should_panic(expected = "two settings groups named notes")]
+fn two_groups_of_one_name_stop_the_start() {
+    let mut registry = Registry::new();
+    registry.register::<NoteSettings>();
+    registry.register::<NoteSettings>();
 }
 
 async fn module_events(

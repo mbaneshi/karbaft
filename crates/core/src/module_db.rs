@@ -15,8 +15,8 @@
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
 use crate::capability::Capabilities;
-use crate::clock::is_db_time;
-use crate::command::CommandError;
+use crate::clock::{Clock, is_db_time, to_db};
+use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
@@ -27,7 +27,7 @@ use anyhow::anyhow;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 struct Inner {
     pool: SqlitePool,
@@ -160,12 +160,19 @@ pub(crate) trait Answers: Send + Sync {
     ) -> Result<Option<Value>, CommandError>;
 }
 
-/// What is a module's own: its record types and the names of its side tables.
-pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<&'static str>);
+/// A module's own record types, side tables, and (once built) commands with the site's clock.
+pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<&'static str>, Arc<Commanded>);
+pub(crate) type Commanded = OnceLock<(Arc<dyn Clock>, Vec<String>)>;
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).
 pub(crate) type Hand = (Own, Option<(Arc<dyn Answers>, String)>);
+
+/// Says once which commands are a module's, with the clock an expiry is read by.
+pub(crate) fn commanded(own: &Own, clock: &Arc<dyn Clock>, built: &[Box<dyn ErasedCommand>]) {
+    let names = built.iter().map(|c| c.name().to_owned()).collect();
+    own.2.get_or_init(|| (clock.clone(), names));
+}
 
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
@@ -210,6 +217,28 @@ impl Read {
         reads.answer(self, &me, name, narrow).await
     }
 
+    /// Each `input.id` for which a run of `command`, one of this module's own,
+    /// waits for a person. Nothing else of an input is answered, ids only.
+    pub async fn proposed(&mut self, command: &str) -> Result<Vec<String>, CommandError> {
+        let own = self.hand.0.2.get();
+        let own = own.filter(|(_, mine)| mine.iter().any(|c| c == command));
+        let Some(now) = own.map(|(clock, _)| to_db(clock.now())) else {
+            let reason = format!("{command}: not a command of this module");
+            return Err(CommandError::Forbidden { reason });
+        };
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT json_extract(input, '$.id') FROM proposal
+             WHERE status = 'pending' AND expires_at > ? AND command = ?
+               AND json_type(input, '$.id') = 'text' ORDER BY 1",
+        )
+        .bind(now)
+        .bind(command)
+        .fetch_all(self.conn())
+        .await
+        .map_err(anyhow::Error::from)?;
+        Ok(ids.into_iter().filter(|id| is_id(id)).collect())
+    }
+
     /// For `sqlx::query(..).fetch_*(read.conn())`.
     pub fn conn(&mut self) -> &mut SqliteConnection {
         &mut self.tx
@@ -228,11 +257,14 @@ pub struct Audit<'a> {
     pub changed: &'a [&'static str],
 }
 
+fn is_id(s: &str) -> bool {
+    s.len() == 36 && uuid::Uuid::try_parse(s).is_ok()
+}
+
 /// Whether `values` may stand in the log: an object with no key outside
 /// `keys` and no text but an id, a day, a moment or one of `words`. The error names
 /// the key, never the value.
 fn only_plain(values: &Value, keys: &[&str], words: &[&'static str]) -> anyhow::Result<()> {
-    let id = |s: &str| s.len() == 36 && uuid::Uuid::try_parse(s).is_ok();
     // One form only: what the parsed day writes back.
     let day = |s: &str| {
         chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
@@ -247,7 +279,7 @@ fn only_plain(values: &Value, keys: &[&str], words: &[&'static str]) -> anyhow::
             "K6: a logged value under an undeclared key"
         );
         let plain = match value {
-            Value::String(s) => id(s) || day(s) || is_db_time(s) || words.contains(&s.as_str()),
+            Value::String(s) => is_id(s) || day(s) || is_db_time(s) || words.contains(&s.as_str()),
             Value::Array(_) | Value::Object(_) => false,
             Value::Null | Value::Bool(_) | Value::Number(_) => true,
         };

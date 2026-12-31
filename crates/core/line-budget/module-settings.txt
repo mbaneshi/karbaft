@@ -1,0 +1,6 @@
+# `m.settings::<G>()` for a module: its group is listed, read and written only
+# while the module is on, and two groups of one name stop the start. Kernel,
+# because the switch and the settings are the kernel's. `messages_go_out` left the
+# sdk as `SettingsGroup` came in. With it, a broken stored fact of the site now
+# fails only who asks for it.
+28

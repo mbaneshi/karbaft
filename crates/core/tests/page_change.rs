@@ -615,7 +615,7 @@ fn style_ops_set_and_clear_steps() {
     let set = apply(&h, &style("section-1", json!({"gap": "l"})), None).unwrap();
     assert_eq!(
         set.doc.sections[0].gap,
-        Some(karb_core::theme::scale::SpaceStep::L)
+        Some(karb_theme::scale::SpaceStep::L)
     );
     let cleared = apply(&set, &style("section-1", json!({"gap": null})), None).unwrap();
     assert_eq!(cleared.doc.sections[0].gap, None);
@@ -710,7 +710,7 @@ fn a_full_width_is_set_and_cleared_by_a_style_op() {
     let full = apply(&h, &style("section-1", json!({"width": "full"})), None).unwrap();
     assert_eq!(
         full.doc.sections[0].width,
-        Some(karb_core::theme::scale::WidthStep::Full)
+        Some(karb_theme::scale::WidthStep::Full)
     );
     let v = serde_json::to_value(&full).unwrap();
     assert_eq!(v["doc"]["sections"][0]["width"], "full");

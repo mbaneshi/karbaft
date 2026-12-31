@@ -30,8 +30,6 @@ pub mod inbound_work;
 pub mod language;
 pub mod live;
 pub mod maintenance;
-pub mod markdown;
-pub mod mathml;
 pub mod module_pages;
 pub mod opening;
 pub mod origin;
@@ -68,5 +66,3 @@ pub mod views;
 pub mod whats_new;
 pub mod wording;
 mod wording_pt;
-#[cfg(feature = "work")]
-pub mod work_rules;
