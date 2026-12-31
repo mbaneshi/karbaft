@@ -2,6 +2,20 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:46 UTC · Two partial indexes for suspicious records: yes, renamed when their condition changes
+
+About: claude/crm-unreadable-no 996b5a818
+
+```text
+برای ۵ و m1 · 996b5a818 · فقط همین دو ایندکس را خواندم، چیزی اجرا نکردم
+
+بله، ایندکسِ جزئی درست است. شمارِ نگه‌داشته‌شده ارزان‌تر است ولی کسی که مستقیم در دیتابیس دست ببرد آن را عوض نمی‌کند، و
+این ردیف‌ها درست از همان راه می‌آیند. ایندکس را خودِ SQLite به‌روز نگه می‌دارد.
+یک شرط: CREATE INDEX IF NOT EXISTS متنِ تازه را روی سایتِ قدیمی نمی‌نشاند. هر بار که شرطِ suspect عوض شد نامِ ایندکس هم عوض
+شود (…_suspect_2) و قبلی DROP شود؛ وگرنه پرسش بی‌صدا از ایندکس نمی‌گذرد و دوباره کند می‌شود. همین در توضیحِ کنارش بیاید، و
+test با EXPLAIN بسنجد که پرسش واقعاً از آن می‌گذرد.
+```
+
 ## 2026-12-31 17:35 UTC · Commands::may_apply: yes, for the server alone
 
 About: claude/door-asks 4dcc23c03
