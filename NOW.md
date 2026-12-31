@@ -1,6 +1,8 @@
 # Now
 
-**Updated: 2026-12-31 08:25 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 08:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+
+**BATCH 1 IS IN (31 December, 08:52): `dev` = `87636e632`** (#1560: POST, PUT and DELETE for modules, the row Tasks, theme and markdown out of the kernel; 22 of 22, three repeats agree). Rows of 20 still to leave: 16. Lines still to leave: 56,583 (60,329 before). Kernel 43,375, server 42,807. **Batch 2 = #1562, `train/2`:** its head `38581dc10` is red in three test files (`role_reads.rs`, `roles.rs`, `views.rs`), repairs are ready, `13` pushes one new head with `dev` inside. Order after it: the grey look alone, batch 3 (moves), the page tree alone (`engine-spec`), batch 4 (dashboard pages). Nobody but `engine-spec` touches `core/site` until the tree is moved.
 
 **TRAIN B IS IN (07:45): `dev` = `f47975323`** (#1556: a module gives data, side tables, the named read, `site()`; 22 of 22, 11,467 tests). `train/b2` is history: every branch takes `dev` in and stands on it from now on. **v0.18.55 is on karbaft.ir since 08:00:29** (the founder's yes; 73 requests from outside, none unanswered; the way back not used). **BATCHES (the founder's choice, 07:51):** each batch is ONE head with ONE whole run; `13` joins and small-checks the next while one runs; `1` merges each when it is whole. **1:** a module's other methods (POST, PUT, DELETE), the row Tasks, D (theme, Markdown and three small ones). **2:** booking closed when it is off, the assistant (E), settings and facts, crm and booking with less SQL, the page's form with shop's forms, sales numbers, the line budget that only prints, Bale. **3:** wide cards, ask before sending. **Alone always:** signed-in customer, money, stored shape, a new look. A red: the piece it belongs to goes out, the rest runs again.
 
@@ -10,12 +12,12 @@
 
 | Row or front | Owner | State |
 |---|---|---|
-| The line into `dev`; merges | `13`; `1` | batch 1 on the machines (#1560) |
+| The line into `dev`; merges | `13`; `1` | batch 1 is in; batch 2 (#1562) gets its new head |
 | Tasks | `contract-file` | in batch 1: 0 lines left |
 | Search engines | `r1` | 0 lines left on its branch, joins batch 2 |
 | Packs and samples 5,741 | `k1` | 258 left on its branch |
 | Visitor numbers 2,935 | `r1` | next |
-| Page builder and look 18,564 (15,094 after batch 1) | `engine-spec` and `cell-spec` | table of pieces first |
+| Page builder and look 18,564 (15,094 after batch 1) | `engine-spec` (pure tree under the kernel), `cell-spec` (brand, forms, style), `contract-file` (`crates/pages`: settings) | begun |
 | Dashboard shell 5,772: view descriptions 3,286 | `contract-file` | the move is being written |
 | MCP and keys 1,453 | `mcp` | step 1 of 3 |
 | Files 4,233, then Studio 619 | `k1` | after Packs |
