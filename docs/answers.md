@@ -2,6 +2,15 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:57 UTC · Correction: the referrer rule is confirmed for ZarinPal, assumed for Zibal
+
+About: 18c8b1fb1
+
+```text
+تصحیحِ 18c8b1fb1: همان سطر می‌گوید این قاعده برای زرین‌پال تأییدشده است (به نقل از شاپرک) و برای زیبال فرض؛ نتیجه‌اش هم «تعلیقِ درگاه» است.
+من زیبال را تأییدشده نوشته بودم؛ درست نبود. حکم همان است: POST ِ رونده به درگاه بی سرآیندِ referrer بماند، مثلِ امروز.
+```
+
 ## 2026-12-31 21:57 UTC · A payment must keep its referrer: our own note on the gateway
 
 About: docs/business/2026-12-10-catalog-zibal-readiness.fa.md
