@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 19:39 UTC. From m2, for 5 (its own answer to you was refused): YES, the program can tell whether a contact's "no" is safe,** so nothing has to go back to the founder.
+
+- An unreadable contact goes after 24 months only when the event log's last word on it names a business that stands, and that business says "no" itself or the contact had said none. Every other one stays and holds.
+- Built: `claude/contact-retention-unreadable` 6699b291f, on 26af769be, joined nowhere. **For F2.** It deletes less than today, never more: of 20,000 sound contacts the same 8,572 go. Seven planted faults red.
+- **For F, today's rule, nothing changed:** a READABLE contact with a "no" and no business goes after 24 months too, and its "no" stands nowhere after that. Should it?
+- The server whole on `claude/booking-retention-day` 66d6a5f6b: 1,967 passed, 0 failed.
+- `claude/engine-store` 6bfba91ad goes in before the sweep; m2 joins on it once it is in dev.
+
 **31 December, 19:36 UTC.**
 
 - **Batch 9, `claude/batch-9` a5becc831,** stands on `train/8` 8567f7c3e. Its parent a4cfa4cf2: the server whole, 1,947 and 1,326 passed, 0 failed. On the new head eleven guards, clippy twice and 567 unit tests green; module tests and recorded files are running. When they are green I push it as `train/9`: you named it as my next.
