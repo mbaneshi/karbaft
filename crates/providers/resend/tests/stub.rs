@@ -45,12 +45,16 @@ async fn emails(State(s): State<Stub>, headers: HeaderMap, Json(b): Json<Value>)
             tokio::time::sleep(Duration::from_millis(800)).await;
             Json(json!({"id": "late"})).into_response()
         }
+        "moved" => (StatusCode::TEMPORARY_REDIRECT, [("location", "/emails")]).into_response(),
+        "huge" => Json(json!({"id": "x".repeat(70 * 1024)})).into_response(),
         _ => err(400, "validation_error"),
     }
 }
 
 async fn serve(stub: Stub) -> url::Url {
-    let app = Router::new().route("/emails", post(emails)).with_state(stub);
+    let app = Router::new()
+        .route("/emails", post(emails))
+        .with_state(stub);
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -141,6 +145,21 @@ async fn answers_map_to_the_kinds() {
 }
 
 #[tokio::test]
+async fn a_redirect_is_not_followed() {
+    let (r, stub, _) = client(Duration::from_secs(5)).await;
+    let e = r.send(&mail("moved", "x@y.pt"), "k").await.unwrap_err();
+    assert!(matches!(e, SendError::Rejected(_)), "{e:?}");
+    assert_eq!(stub.seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_oversized_answer_is_not_read() {
+    let (r, _, _) = client(Duration::from_secs(5)).await;
+    let e = r.send(&mail("huge", "x@y.pt"), "k").await.unwrap_err();
+    assert!(matches!(e, SendError::Unknown(_)), "{e:?}");
+}
+
+#[tokio::test]
 async fn a_slow_answer_is_unknown_not_a_failure() {
     let (r, _, _) = client(Duration::from_millis(100)).await;
     let e = r.send(&mail("slow", "x@y.pt"), "k").await.unwrap_err();
@@ -204,7 +223,10 @@ async fn no_key_address_or_body_text_reaches_an_error_or_debug() {
         let e = r.send(&mail(s, "x@y.pt"), "k").await.unwrap_err();
         let shown = format!("{e} {e:?}");
         assert!(!shown.contains(&key), "{s}");
-        assert!(!shown.contains("x@y.pt") && !shown.contains("a@b.pt"), "{s}: {shown}");
+        assert!(
+            !shown.contains("x@y.pt") && !shown.contains("a@b.pt"),
+            "{s}: {shown}"
+        );
         assert!(!shown.contains("text with"), "{s}: {shown}");
     }
     // A name with odd characters is not echoed.
@@ -216,11 +238,22 @@ async fn no_key_address_or_body_text_reaches_an_error_or_debug() {
 fn setup_refuses_a_bad_key_or_base() {
     let base = url::Url::parse("http://127.0.0.1:1/").unwrap();
     let t = Duration::from_secs(1);
-    assert_eq!(Resend::new("".into(), base.clone(), t).unwrap_err(), SetupError::Key);
+    assert_eq!(
+        Resend::new("".into(), base.clone(), t).unwrap_err(),
+        SetupError::Key
+    );
     assert_eq!(
         Resend::new("a b".into(), base.clone(), t).unwrap_err(),
         SetupError::Key
     );
     let mailto = url::Url::parse("mailto:a@b.pt").unwrap();
-    assert_eq!(Resend::new("k".into(), mailto, t).unwrap_err(), SetupError::Base);
+    assert_eq!(
+        Resend::new("k".into(), mailto, t).unwrap_err(),
+        SetupError::Base
+    );
+    let ftp = url::Url::parse("ftp://127.0.0.1/").unwrap();
+    assert_eq!(
+        Resend::new("k".into(), ftp, t).unwrap_err(),
+        SetupError::Base
+    );
 }

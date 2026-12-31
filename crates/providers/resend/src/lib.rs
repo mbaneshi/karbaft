@@ -107,11 +107,13 @@ impl Resend {
         if key.is_empty() || key.chars().any(|c| c.is_control() || c.is_whitespace()) {
             return Err(SetupError::Key);
         }
-        if base.cannot_be_a_base() {
+        if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
             return Err(SetupError::Base);
         }
         let client = reqwest::Client::builder()
             .timeout(timeout)
+            // The message goes to the configured address and nowhere else.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| SetupError::Client)?;
         Ok(Resend { key, base, client })
@@ -146,7 +148,7 @@ impl Resend {
             .await;
         let resp = match sent {
             Ok(r) => r,
-            Err(e) if e.is_connect() => {
+            Err(e) if e.is_connect() || e.is_builder() => {
                 return Err(SendError::Unavailable("could not connect".into()));
             }
             Err(e) if e.is_timeout() => {
@@ -205,16 +207,20 @@ fn plausible_address(a: &str) -> bool {
     }
 }
 
-async fn read_json(resp: reqwest::Response) -> Option<Value> {
+/// Reads at most [`MAX_ANSWER_BYTES`], whether or not a length is stated.
+async fn read_json(mut resp: reqwest::Response) -> Option<Value> {
     if resp
         .content_length()
         .is_some_and(|n| n as usize > MAX_ANSWER_BYTES)
     {
         return None;
     }
-    let bytes = resp.bytes().await.ok()?;
-    if bytes.len() > MAX_ANSWER_BYTES {
-        return None;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await.ok()? {
+        if bytes.len() + chunk.len() > MAX_ANSWER_BYTES {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&bytes).ok()
 }
