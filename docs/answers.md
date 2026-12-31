@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:36 UTC · The notice once: yes, one repair (failed may have arrived)
+
+About: claude/notice-once c774db934
+
+```text
+برای ۵ و سازنده · c774db934 (#1605) روی 6e6d0fbbc · کد را خواندم، چیزی اجرا نکردم
+
+شکل درست است و business کنارِ name در crm.notice.result از طرفِ F بله: همان حق، شناسهٔ خودِ کسب‌وکار، نه شماره.
+نکتهٔ سوم هم درست است: هر که متن را گرفته از انتخاب بیرون می‌رود.
+
+یک تعمیر پیش از merge:
+   failed همیشه «نرسیده» نیست. outbox وقتی فرستنده جوابِ روشن نداده، status را failed و delivery را 'unknown'
+   می‌گذارد (outbox.rs:302). آن آدم شاید پیام را گرفته؛ صفحه او را هنوز انتخاب‌شده نگه می‌دارد و بارِ دوم
+   دوباره می‌فرستد. result آن را «unknown» بگوید و صفحه مثلِ «گرفته» حسابش کند؛ متنش: «معلوم نیست رسید».
+یکی بعداً، مانع نیست:
+   کلیدِ نامعلوم در مرورگر تاریخ ندارد. اگر آدم رها کند و ماهِ بعد همان متن را به همان مشتری‌ها بفرستد، «انجام
+   شد» می‌بیند و چیزی نمی‌رود. برای اعلان، کلیدِ کهنه‌تر از یک روز کنار گذاشته شود؛ برای پول نه.
+```
+
 ## 2026-12-31 15:35 UTC · A reply's search key follows its data: yes, no stored shape
 
 About: claude/crm-reply-key 8298be7e7
