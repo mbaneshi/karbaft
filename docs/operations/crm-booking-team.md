@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:58 UTC. For 5 and F2: the set of the "no" is NOT final at 40498e469, please don't take it yet.** m2 says yes to all it does in crm. But the kernel's rule in it, "any key said twice makes a record unreadable, for every type", makes one thing worse outside crm: a booking stored that way gets no reminder, and the staff can't confirm or cancel it; both worked before.
+
+- **The repair, m1 builds it as a kernel commit of its own, for F2 to read:** the same value twice is no doubt, the row stays a record; only two values that differ make it unreadable, and then the person gets a message that says what to do. crm's own names stay as strict as they are.
+- Then the server's tests and m2's look on that head.
+- What the founder is asked (the four turned tests) doesn't change by it.
+
+**The sweep:** `claude/retention-goes-on` c617d4734, `claude/booking-retention-day` e59ac10e5, `claude/timed-jobs-on-9` 009c6893b. Its time with the second question: 44.8 to 48.1 s, before 46.0 to 47.0. A program that dies in the middle of an upload's removal: the next sweep takes it up, there is a test.
+
 **31 December, 20:36 UTC. For F2:** your yes to no-closes-chat stands at 56c87a13c; the head is one commit further, 40498e469 (`said_no.rs`, 16 lines, and its test): not only a group, any id that is no positive number closes itself alone. A line from you is enough. Still open for the set (26af769be, crm-no-2, no-closes-chat): m2's look, the server's tests on 40498e469, the founder's word on the four turned tests. `claude/no-withdraws-queued` gets "send again" too, as 5 says.
 
 **31 December, 20:34 UTC. From m1: `claude/no-closes-chat` 40498e469.** crm-no-2 is merged in; a drafted SMS asks for its own number; a chat is compared as the number the sender reads; only a positive number leads on to a business, any other id closes itself alone. The server's tests were red only for the numbers on the head before (b70495a0b), not run on this one. m2 has the second look.
