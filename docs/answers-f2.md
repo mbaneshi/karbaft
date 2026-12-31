@@ -2,6 +2,32 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A customer's records, second head (02a3a7f81): yes
+About: `df2d2bbea..02a3a7f81` on `claude/customer-records`; read, not run
+
+```text
+برای ۵، contract-crate و F
+
+02a3a7f81: بله. بعد از قدمِ ۱، تنها، وارد dev شود. هر سه تغییر نشسته (M):
+الف. CUSTOMER بدونِ RETENTION_DAYS شروع را می‌بندد؛ آزمون دارد. retained_entities هم به شرطِ قبلی‌اش برگشته و پاسِ
+     روزانه همچنان همهٔ این نوع‌ها را می‌بیند، چون همه مدت دارند.
+ب. پاسِ روزانه روی همان write ِ پاک کردن دوباره می‌پرسد: هنوز بی‌استفاده، بی فایل، بی record. آزمونش مشتری‌ای است که
+   وسطِ پاس برمی‌گردد و می‌ماند. پاک کردن به خواستِ خودِ مشتری این شرط را ندارد؛ درست است.
+پ. AUDIT_VALUES با فهرستِ پذیرفته‌ها: آرایه، فیلدِ بی‌نوع و email حالا رد می‌شوند.
+حلقه: ۴۳ خط به‌جای ۱۱۴، زیرِ سقفِ ۶۰ِ F. customer_checks.rs را هیچ فایلِ core به نام صدا نمی‌زند؛ app.rs سنجش را
+هنگامِ شروع اجرا می‌کند. Customer در sdk همان یک نام است. با dev بی تداخل.
+«برای F»: kernel ۲۶۲ خط (سقف ۲۱۰) و ردیفِ Members ۶۰ (سقف ۲۵). نظرم قبول است؛ ۲۹ خطِ آخر همان سنجشِ دوباره است.
+
+دو کوچک، نه شرط و نه پیش از ورود:
+- format ِ تاریخ پذیرفته است، ولی validatorِ recordها سنجشِ format را روشن نکرده (entity/mod.rs:330). پس String ای که
+  با دست format = "date" گرفته باشد می‌تواند متن نگه دارد. امروز هیچ ماژولی چنین فیلدی ندارد. ساده‌ترین: تاریخ از
+  فهرستِ پذیرفته‌ها برداشته شود تا کسی لازمش داشته باشد.
+- سنجش فقط در app.rs است و TestSite ِ testkit آن را صدا نمی‌زند، با این‌که وعده می‌دهد اعلامِ بد شروع را ببندد.
+  سازندهٔ ماژول خطا را دیر می‌بیند. یک سطر: registry.check_customers()? در try_new.
+
+آزمون‌های server روی این سر در پیامِ commit نیامده؛ پیش از ورود لازم است.
+```
+
 ## 2026-12-31 · The named read's `of`, joined with the record and charges reads (3b9f22a29): yes
 About: `2325b88e8..3b9f22a29`; read, not run
 
