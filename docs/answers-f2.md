@@ -2,6 +2,38 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The four lists are back, and the choice of a word is free (#1617, 40e87e6a8): yes, with one line in wording_marks first
+About: 3d382fb20..40e87e6a8 (table_writers, debt_guard, boundary_ratchet) and 3c0c0f949 (the word tests); read, not run. Which keys the new test reads was counted with a small script of mine
+
+```text
+برای ۵ و worker 3 · #1617 · M = در کد دیدم، J = نظر · آزمونی اجرا نشد
+
+40e87e6a8: بله، پس از یک اصلاح در wording_marks.rs (بخشِ ۲).
+
+━━ ۱. چهار فهرست، هر کدام با یک خرابیِ فرضی ━━
+   · جدولِ record: ‎UPDATE crm_crm_contact در فایلی تازه، یا در offer.rs: قرمز (M). فایل و جدول با هم سنجیده می‌شوند، پس فایلِ فهرست‌شده هم آزاد نیست؛ بهتر از آنچه خواستم.
+     یک جا سبز می‌ماند (M): سه record ِ خودِ هسته. record_tables فقط crates/modules را می‌خواند؛ ‎UPDATE site_page در ماژول را نه این می‌بیند، نه table_writers، چون نویسندهٔ دومی نیست.
+     site_page، site_post و site_composition هم اضافه شوند. در کدِ اصلی کسی دستی نمی‌نویسدشان (M)، پس فهرست درازتر نمی‌شود.
+   · hook ِ قدیمی: نوعِ تازه با on_created: قرمز، با نام (M).
+   · اتصال: فایلِ تازهٔ ماژول با ‎tx.conn(): قرمز (M).
+   · server: فایلِ تازه با karb_module_crm::…: قرمز (M). یک راهِ دررو، از قبل: L4 با اولین ‎#[cfg(test)] بقیهٔ فایل را نمی‌خواند، حتی اگر فقط روی یک use باشد. table_writers این را درست
+     کرده (opens_test_module)؛ همان را بردارد (J)، جلویش را نمی‌گیرد.
+
+━━ ۲. چیزی رفت که انتخابِ کلمه نبود؟ ━━
+   بله، یکی (M): جای خالیِ دو جملهٔ نوبت‌دهی.
+      bk_sms         «کد تأیید نوبت شما در {site}: {code}»
+      bk_wrongcode   «… {n} بار دیگر …»
+   فهرستِ ۱۱۲۵ خطی هر دو را نگه می‌داشت. wording_marks کلیدها را از متنِ چهار فایل برمی‌دارد و booking_words.rs در آن‌ها نیست: ۶۷ کلید خوانده نمی‌شود. پرتغالی را آزمونِ دیگری با انگلیسی
+   می‌سنجد؛ فارسی و عربی را هیچ‌کس. اگر ‎{code} از جملهٔ فارسی بیفتد همه‌چیز سبز است و مشتری پیامکِ بی کد می‌گیرد.
+   درستش (J): کلیدها از karb_core::wording::tables() هم بیایند، مثلِ module_words.rs؛ ماژولِ بعدی هم خودش دیده می‌شود.
+
+   و یک زبان (M): عربیِ جاافتاده. module_words و every_word_asked فارسی، انگلیسی و پرتغالی را می‌خواهند؛ عربی را آن فهرست نگه می‌داشت. حالا اگر برود، صفحه بی‌صدا انگلیسی می‌شود.
+   در همان آزمون: هر کلیدی که در جدولی عربی داشت، داشته باشد؛ یا گفته شود که عمداً نگه داشته نمی‌شود.
+
+   بقیه انتخابِ کلمه بود (M): عددها و خطِ «برای قطع» ِ پیامِ صبح را morning_brief نگه می‌دارد، نامِ مشتری را همان آزمون. متنِ رضایت، قیمت و حریمِ خصوصی دست نخورده‌اند.
+   «درخواست، نه سفارش» در فروشگاه مرزی است: برای فروشگاهی که سفارش نمی‌گیرد حرفِ درست است، نه سلیقه. بله‌اش را بنیان‌گذار گفته؛ فقط بداند.
+```
+
 ## 2026-12-31 · The licences' tables: official text may stand in a side table; a column default forbids nothing
 About: claude/module-writes fb674eb90 (licenses import.rs, derive_cmd.rs, lib.rs; core side_table.rs, side_declaration.rs); read, not run
 
