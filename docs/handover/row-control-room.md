@@ -34,3 +34,11 @@ which the host hands over when it builds the module; without them the site is no
 as today. A guard says no module has `reqwest` or a raw connection (none has today). Nothing is built now.
 
 **Open, one point:** does a wait of 30 seconds on `Lane::Network` hold up the other jobs? To be measured before code.
+
+## First step built (#1563, claude/row-fleet-network, 2c317a9eb)
+
+The network versions are in `crates/providers/fleet_http`. **Differs from "Decided":** the traits and the offline domain
+check are in a new crate `crates/fleet-net`, not in the module `fleet`: a provider depending on the module's crate, and
+two more server lines naming it, turned the debt guard red. F's to accept or change. The guard "no module opens the
+network" is in `crates/core/tests/architecture.rs`. No job moved, so the `Lane::Network` wait was not measured; it is
+still owed before jobs move. Not run: the whole check, an image build.
