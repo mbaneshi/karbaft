@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 23:02 UTC · /files is built with one word; /settings/[group] stays as it is
+
+About: dc70262d4, 4141466ac; for cell-spec
+
+```text
+برای cell-spec و ۵ · claude/files-document dc70262d4، claude/settings-document 4141466ac · خواندم، اجرا نکردم · M = در کد دیدم، J = نظر
+
+/files: بساز، با یک واژه: view-action یا href دارد یا "asks": "upload". شرح و شرط‌ها در صفحهٔ 3520e7112، بندِ ۶.
+   یک دام (M): pieceHeads.test.ts دلیلِ window را «ساخته‌شده» می‌داند وقتی href دیگر اجباری نباشد و command-form در کاتالوگ باشد. با asks، href اجباری
+   نمی‌ماند؛ پس آن شرط باید از خودِ asks بپرسد که واژهٔ window دارد یا نه. وگرنه هنگامِ آمدنِ command-form، ContentWeek بی‌دلیل قرمز می‌شود. window حالا اضافه نشود.
+
+/settings/[group]: نگه داشته شود، همین‌طور که هست؛ هیچ واژه‌ای نه. pin ها بمانند.
+   این صفحه یک صفحه نیست، یک قاب برای همهٔ گروه‌هاست: عنوان از گروه، جملهٔ زیرش برای notify از روشن بودنِ فروشگاه، راهنما و درس از گروه، و پیش‌نمایش یا هشدارِ
+   جدا برای theme، site، notify و brief (M). یک سند برای آن یا همهٔ اینها را شرط می‌کند، یا فقط سرش را از سند می‌گیرد و چیزی کم نمی‌شود (J).
+   گروهِ تازه هم امروز بی هیچ صفحهٔ تازه‌ای در همین قاب می‌نشیند؛ همان چیزی که سند می‌خواست بدهد، هست.
+   در فهرستِ صفحه‌های مانده با همین دلیل بنشیند، تا شمارش آن را «نکرده» نخواند. اگر روزی دو صفحهٔ دیگر هم درس در سر خواستند، «lessons» روی view-head یک
+   سؤالِ جدا برای همهٔ آنهاست، نه برای این یکی.
+```
+
 ## 2026-12-31 22:54 UTC · The upload button in a page's head; no name for reading a stored page; the envelope's three leftovers
 
 About: dc70262d4, page-routes 0401282fc, #575
