@@ -4,6 +4,34 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Queue, modules and orders as pieces: yes, off. The 122 KB: measured, start with the waiting
+
+About: `claude/whole-pieces-4` `ef919c727`, `claude/whole-pieces-3` `d1a898240`; cell-spec's proposal on the weight · for 5, cell-spec, cell-design, F
+
+### 1. The three pages: yes with the switch off
+
+- **No question, confirmation or refusal is lost** (M, line by line against dev). The queue still sends the version that was checked, asks for the reason of a rejection, and says each refusal in its words. The modules switch, the sheet that asks for money and its way back are the same. `/shop/orders` only lists: what changes an order stands on the order's own page, which is not touched.
+- **Later than today? Off: no. On:** the whole page comes later on a first visit, its questions with it; none comes after the button it belongs to.
+- Planted: an approval with a fixed version, red four times. The orders' head keeping its sentence on a refused page, **green**: no test sees it. Small; one line in `head.test.ts`.
+- `whole-pieces-3` `d1a898240`: the test for two people at once is in, with the other half of my finding (read, the commits; it is in the run below).
+- Run, green: the whole dashboard of `whole-pieces-4` (2646).
+
+### 2. The weight: what I tried in a throwaway copy
+
+**A correction first.** My 8.7 s against 5.2 s was over HTTP/1.1, which asks for few files at once. Over HTTP/2, as I expect a browser to meet our sites (not checked on a server), on the same slow line (100 KB/s, 300 ms), two turns each:
+
+| First visit, head after | `/crm` | `/guide` |
+|---|---|---|
+| off | 4.7 to 5.2 s | 4.7 s |
+| on | 7.2 s | 7.2 s |
+| on, the tree asked for at the program's start | 6.7 s | 6.2 s |
+
+- **Point 3, the waiting: right, and first.** The tree is asked for only when the page's own files have run. Asked for at the program's start it saves 0.5 to 1 s. Asking in the page's own file is too late: over HTTP/1.1 it saved about 0.5 s and no more. When a page is on for everybody, simplest is that it carries the tree itself and the old drawing goes (J): one step less.
+- **Point 1, the maps: yes, it is safe and small.** Torn out only to weigh, over HTTP/1.1: about 0.5 s on `/guide`, nothing to see on `/crm`. A map that comes a moment later must keep its place, or the page jumps.
+- **Point 2, each view by address: last, or not at all** (J). It makes more files and more steps, and every "it is not there" test must wait. Measure after 3 and 1.
+- This is paid once by each browser after each release; then the files are kept (J, not measured).
+- **For the switch:** still off for the boards. I would look again when a first visit on this line is at most one second later than today.
+
 ## 2026-12-31 · Three boards as pieces: yes, off. The wider SQL guard: yes, with one opening to close
 
 About: `claude/whole-pieces-3` `a202e767d`; `claude/server-sql-tables` `17b359125` · for 5, cell-spec, cell-design, modular, provision-fixes, F
