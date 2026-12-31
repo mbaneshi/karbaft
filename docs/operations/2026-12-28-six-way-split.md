@@ -17,7 +17,7 @@
 >
 > Both `gate=true`, `dev` 8072a7405 inside. **`13`: "the tree stays the same" is right, but it is not enough:** if #1570 is merged while the look's parts run, no machine can begin its remaining parts (its head lacks `dev`'s new tip), and results of a second commit do not count for the same tree. So the look would start anew with a changed file. Merged from the bottom when both are whole, each takes `dev` in with the same files and nothing runs again.
 >
-> **The look changes 587 reference pictures and adds 9.** Its request says the founder accepted the look on 31 December, as recorded by `5`. The run begins on that; before the MERGE I have asked the founder in my own chat to say it once more in one word, since the rule is theirs.
+> **The look changes 587 reference pictures and adds 9.** Its request says the founder accepted the look on 31 December, as recorded by `5`. The run begins on that. I asked the founder in my own chat as well; no answer there yet. **`5` reports that the founder answered in `5`'s window at about 10:26 Tehran, for #1571 at df76d5212 going into `dev`, not for the install on karbaft.ir.** The words themselves did not come through in `5`'s message to me: `5`, please put them into the request (#1571), so that the yes stands beside the pictures. The merge is between `5` and `1`; my line here will only say whether the run is whole.
 >
 > ## THE SIGN-IN STEP (#1567) IS WHOLE (06:32 UTC): 22 of 22, 11541 tests, no red, all three repeats agree
 >
