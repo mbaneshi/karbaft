@@ -601,6 +601,117 @@ async fn bad_subjects_and_cross_subject_access_are_refused() {
     );
 }
 
+/// Every file under the store's objects.
+fn objects(t: &T) -> usize {
+    fn count(dir: &std::path::Path) -> usize {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        entries
+            .map(|e| match e.path() {
+                p if p.is_dir() => count(&p),
+                _ => 1,
+            })
+            .sum()
+    }
+    count(&t._dir.path().join("blobs/objects"))
+}
+
+/// Starts an upload of one picture and sends its part.
+async fn picture_sent(t: &T, ctx: &Ctx) -> (String, Vec<CompletedPart>) {
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(700, 300))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let mut req = start("user-1", png.len() as u64);
+    req.content_type = "image/png".into();
+    let plan = t.s.start_upload(ctx, req).await.unwrap();
+    let url = query(&plan.parts[0].url);
+    let (k, u, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+    let etag = t.disk.write_part(&k, &u, n, &png).await.unwrap();
+    let part = CompletedPart {
+        part_number: n,
+        etag,
+    };
+    (plan.file.id, vec![part])
+}
+
+/// Polls `done` by hand until the row's first small size is written.
+async fn until_a_size_is_made<F: Future>(t: &T, id: &str, mut done: std::pin::Pin<&mut F>) {
+    let sizes = "SELECT COUNT(*) FROM storage_variant WHERE object_id = ?";
+    loop {
+        let ready =
+            std::future::poll_fn(|cx| std::task::Poll::Ready(done.as_mut().poll(cx).is_ready()));
+        assert!(!ready.await, "finished before it could be interrupted");
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        let n: i64 = sqlx::query_scalar(sizes)
+            .bind(id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+        if n > 0 {
+            break;
+        }
+    }
+}
+
+/// Only an open upload becomes a file: one deleted while it is finished
+/// stays deleted, with none of its bytes and no charge.
+#[tokio::test]
+async fn an_upload_deleted_while_it_is_finished_stays_deleted() {
+    let t = setup().await;
+    let ctx = human();
+    let (id, parts) = picture_sent(&t, &ctx).await;
+    let mut done = Box::pin(t.s.complete_upload(&ctx, &id, Scope::All, &parts));
+    until_a_size_is_made(&t, &id, done.as_mut()).await;
+    t.s.delete(&ctx, &id, Scope::All).await.unwrap();
+
+    assert!(matches!(done.await, Err(StorageError::NotFound)));
+    let state: String = sqlx::query_scalar("SELECT state FROM storage_object")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "deleted");
+    assert_eq!(objects(&t), 0);
+    for (what, none) in [
+        ("event_log WHERE event = 'storage.uploaded'", 0),
+        ("storage_variant", 0),
+        ("wallet_hold WHERE state != 'released'", 0),
+    ] {
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {what}")))
+                .fetch_one(&t.pool)
+                .await
+                .unwrap();
+        assert_eq!(n, none, "{what}");
+    }
+}
+
+/// Finished by two at once: one file, one event, one charge, and both are
+/// told of it.
+#[tokio::test]
+async fn an_upload_finished_twice_at_once_is_counted_once() {
+    let t = setup().await;
+    let ctx = human();
+    let (id, parts) = picture_sent(&t, &ctx).await;
+    let mut done = Box::pin(t.s.complete_upload(&ctx, &id, Scope::All, &parts));
+    until_a_size_is_made(&t, &id, done.as_mut()).await;
+    // The other one has been here meanwhile.
+    sqlx::query("UPDATE storage_object SET state = 'ready', size_bytes = 5, upload_id = NULL")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    let f = done.await.unwrap();
+    assert_eq!((f.state.as_str(), f.size_bytes), ("ready", Some(5)));
+    assert!(objects(&t) > 1);
+    let counted = "SELECT (SELECT COUNT(*) FROM event_log WHERE event = 'storage.uploaded')
+                        + (SELECT COUNT(*) FROM wallet_hold WHERE state = 'captured')";
+    let n: i64 = sqlx::query_scalar(counted)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
 /// A process that dies while the bytes are being written leaves a row with
 /// no upload id beside a whole object: aborting it takes both.
 #[tokio::test]
