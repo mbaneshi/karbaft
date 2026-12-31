@@ -70,6 +70,11 @@ impl Db {
         self.inner.caps.has(name)
     }
 
+    /// The agent's door, for a command that must know what it would offer.
+    pub fn agent(&self) -> ModuleAgent<'_> {
+        ModuleAgent(&*self.inner.reads)
+    }
+
     /// The module this handle belongs to.
     pub fn module(&self) -> &str {
         &self.inner.module
@@ -159,6 +164,20 @@ pub(crate) trait Answers: Send + Sync {
         name: &str,
         narrow: Value,
     ) -> Result<Option<Value>, CommandError>;
+
+    /// Whether the record type has a public rule; `None`: no such type.
+    fn public(&self, type_: &str) -> Option<bool>;
+}
+
+/// The agent's door from inside a module's command ([`Db::agent`]).
+pub struct ModuleAgent<'a>(&'a dyn Answers);
+
+impl ModuleAgent<'_> {
+    /// Whether this record type has a public rule; `None`: no such type. A key
+    /// that sees published records only never reads a type without one.
+    pub fn published(&self, type_: &str) -> Option<bool> {
+        self.0.public(type_)
+    }
 }
 
 /// A module's own record types, side tables, and (once built) commands with the site's clock.

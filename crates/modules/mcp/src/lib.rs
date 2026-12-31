@@ -280,6 +280,20 @@ impl Command for CreateKey {
                 reason: "only a signed-in person makes an access key".to_owned(),
             });
         }
+        // A type with no public rule is read only by a key that also sees
+        // what is not published: refused as the key is made, and at the call.
+        let never = |name: &String| {
+            name.split_once('.')
+                .filter(|(_, verb)| matches!(*verb, "read" | "find"))
+                .is_some_and(|(type_, _)| self.db.agent().published(type_) == Some(false))
+        };
+        if !input.unpublished && input.api.iter().flatten().any(never) {
+            return Err(invalid(
+                "/api",
+                "mcp.api_unpublished",
+                "a read of a record type with no published state needs unpublished".to_owned(),
+            ));
+        }
         let label = input.label.trim();
         if label.is_empty() || label.chars().count() > MAX_LABEL_CHARS {
             return Err(invalid(

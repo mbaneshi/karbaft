@@ -793,3 +793,98 @@ async fn no_note_of_ours_leaves_by_the_api_or_by_mcp() {
         assert!(!said.contains("x-sample-text"), "{said}");
     }
 }
+
+/// The door itself holds its caller to what it offers, whether or not the
+/// caller asked first.
+#[tokio::test]
+async fn the_door_files_only_what_it_offers() {
+    use karb_core::{
+        agent_door::{Ask, Refused},
+        auth::{Actor, ActorKind},
+        ctx::Ctx,
+        proposal::{Provenance, Submitted, Why},
+    };
+    let t = setup().await;
+    let (category, _) = a_product(&t, "چای").await;
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: ActorKind::Agent,
+        },
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
+    let limited = ["shop_category".to_owned()];
+    let door = t.state.agent_door();
+    let ask = async |command: &str, input: Value, types, published_only| {
+        let why = Why {
+            origin: "mcp",
+            key: "k",
+            summary: "s",
+            provenance: Provenance::Untrusted,
+        };
+        let ask = Ask {
+            command,
+            input: &input,
+            why,
+            types,
+            also: &[],
+            published_only,
+            share: None,
+        };
+        door.submit(&ctx, ask).await
+    };
+    for (command, types) in [
+        ("settings.update", None),
+        ("shop_product.find", Some(&limited[..])),
+    ] {
+        let said = ask(command, json!({}), types, false).await;
+        assert!(matches!(said, Err(Refused::NotOffered)), "{command}");
+    }
+    // Anyone else would change at once what an agent only proposes.
+    for kind in [ActorKind::Human, ActorKind::System, ActorKind::Visitor] {
+        let mut not_an_agent = ctx.clone();
+        not_an_agent.actor.kind = kind;
+        let why = Why {
+            origin: "mcp",
+            key: "k",
+            summary: "s",
+            provenance: Provenance::Untrusted,
+        };
+        let ask = Ask {
+            command: "shop_product.find",
+            input: &json!({}),
+            why,
+            types: None,
+            also: &[],
+            published_only: true,
+            share: None,
+        };
+        let said = door.submit(&not_an_agent, ask).await;
+        assert!(matches!(said, Err(Refused::NotOffered)), "{kind:?}");
+    }
+    let said = ask("shop_product.find", json!({"rows": "all"}), None, true).await;
+    assert!(matches!(said, Err(Refused::OthersAsked)));
+    // Nothing said about rows: the door says it, and the draft stays unseen.
+    let found = async |published_only| match ask(
+        "shop_product.find",
+        json!({}),
+        None,
+        published_only,
+    )
+    .await
+    {
+        Ok(Submitted::Ran(value)) => value["items"].as_array().unwrap().len(),
+        _ => panic!("a read runs"),
+    };
+    assert_eq!((found(true).await, found(false).await), (1, 1));
+    let mut draft = product(&category, "قهوه", "coffee");
+    draft["data"]["published"] = false.into();
+    let (status, body) = call(&t, "POST", "/v1/commands/shop_product.create", Some(draft)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!((found(true).await, found(false).await), (1, 2));
+}
