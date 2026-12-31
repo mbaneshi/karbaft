@@ -1,0 +1,190 @@
+//! Asks: the words of every message about a booking, in Persian and Portuguese, with names, zones and phones missing: cancel links, status changes, approvals, reminders.
+
+use karb_core::auth::Actor;
+use karb_core::sdk::{Value, json, sqlx, testkit::TestSite as Site};
+use karb_module_appointments::{Appointments, switches};
+use sha2::{Digest, Sha256};
+use std::fmt::Write;
+use std::time::Instant;
+#[tokio::test]
+async fn msgs() {
+    let mut out = String::new();
+    let mut n = std::collections::BTreeMap::<String, u32>::new();
+    for base in ["fa", "pt"] {
+        let _ = writeln!(out, "== site {base}");
+        let s = Site::new(vec![Box::new(karb_module_crm::Crm), Box::new(Appointments)]).await;
+        let _ = s
+            .run(
+                "crm.outreach.settings_set",
+                json!({"optout_line":"لغو ۱۱","daily_cap":200}),
+            )
+            .await
+            .unwrap();
+        sqlx::query(r#"INSERT INTO settings ("group", value, version, updated_by, updated_at) VALUES ('notify','{"bale_chat_id":"77","sms_phone":"09350000001"}',1,'x','2026'),('languages',?,1,'x','2026') ON CONFLICT("group") DO UPDATE SET value=excluded.value"#).bind(json!({"base":base,"enabled":[]}).to_string()).execute(s.pool()).await.unwrap();
+        let now: chrono::DateTime<chrono::Utc> = "2026-12-15T09:00:00Z".parse().unwrap();
+        let mut w = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        macro_rules! put { ($t:literal,$id:expr,$d:expr) => { sqlx::query(concat!("INSERT INTO appointments_", $t, " (id,search_key,version,data,created_by,created_at,updated_at) VALUES (?,'',1,?,'x','2026','2026')")).bind($id).bind($d.to_string()).execute(&mut *w).await.unwrap(); } }
+        for (i, d) in [
+            json!({"name":"L","phone":"071-1","timezone":"Asia/Tehran"}),
+            json!({"name":"L","phone":" ","timezone":"Europe/Lisbon"}),
+            json!({"name":"L","timezone":""}),
+            json!({"name":"L","phone":null}),
+            json!({"name":"L","phone":"5","timezone":"nope"}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            put!("location", format!("l{i}"), d);
+        }
+        for (i, d) in [
+            json!({"name":"ویزیت","location":"l0"}),
+            json!({"location":"l1"}),
+            json!({"name":null}),
+            json!({"name":"Limpeza"}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            put!("service", format!("s{i}"), d);
+            put!(
+                "provider",
+                format!("p{i}"),
+                json!({"name":format!("دکتر {i}"),"location":"l0"})
+            );
+        }
+        put!("provider", "p9", json!({"location":"l0"}));
+        let mut eff = serde_json::to_value(switches::resolve(
+            &Default::default(),
+            &Default::default(),
+            None,
+            30,
+        ))
+        .unwrap();
+        let st = [
+            "booked",
+            "confirmed",
+            "pending_approval",
+            "booked",
+            "attended",
+        ];
+        let mut ids = vec![];
+        for i in 0..160u32 {
+            eff["self_cancel"] = json!(i % 3 != 0);
+            eff["cancel_window_hours"] = json!(if i % 4 == 0 { 48 } else { 2 });
+            eff["reminder"] = json!(true);
+            eff["reminder_hour"] = json!(9);
+            eff["owner_alert"] = json!(["bale", "sms", "both", "none"][(i % 4) as usize]);
+            let k = if i % 5 == 2 { i / 10 * 10 + 1 } else { i };
+            let t = now + chrono::Duration::minutes(30 * (k as i64 * 7 % 200) + 60);
+            let f =
+                |t: chrono::DateTime<chrono::Utc>| t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+            let tok = format!("{i:064x}");
+            let h: String = Sha256::digest(tok.as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let d = json!({"service":format!("s{}",k%5),"provider":(if k%7==0 || i%5==2 {Value::Null} else {json!(format!("p{}",k%11))}),"location":format!("l{}",k%6),"location_mode":"in_person","start_at":f(t),"end_at":f(t+chrono::Duration::minutes(30)),"local_date":(t+chrono::Duration::minutes(210)).format("%Y-%m-%d").to_string(),"status":st[(i%5) as usize],"tracking_code":(if i%2==0 && i%5!=2 {format!("N-1405-{i:05}")} else {String::new()}),"name":"n","mobile":format!("0912{i:07}"),"source":(["web","staff"][(i%2) as usize]),"switches":eff,"idempotency_key":format!("k{i}"),"cancel_token_hash":h,"answers":{},"unit_ids":[],"hold_expires_at":null,"reminded_at":null});
+            let id = format!("b{i:04}");
+            put!("booking", id.clone(), d);
+            ids.push((id, tok));
+        }
+        w.commit().await.unwrap();
+        let sys = Actor {
+            perms: vec!["appointment:system".into()],
+            ..Actor::system()
+        };
+        let vis = Actor::visitor(vec!["appointment:visit".to_owned()]);
+        let owner = s.owner().clone();
+        let mut took = vec![];
+        macro_rules! ask {
+            ($a:expr,$c:expr,$i:expr) => {{
+                let t = Instant::now();
+                let o = s.run_at($a, $c, $i, now).await;
+                took.push(t.elapsed().as_micros());
+                let l = match &o {
+                    Ok(v) => v.to_string(),
+                    Err(e) => format!("{e:?}").chars().take(160).collect(),
+                };
+                let _ = writeln!(out, "{} {l}", $c);
+                *n.entry(format!("{} {}", $c, o.is_ok())).or_default() += 1;
+                o
+            }};
+        }
+        for (_, tok) in &ids {
+            let _ = ask!(&vis, "appointment.cancel_by_link", json!({"token":tok}));
+        }
+        let _ = ask!(
+            &vis,
+            "appointment.cancel_by_link",
+            json!({"token":"0".repeat(64)})
+        );
+        for (i, (id, tok)) in ids.iter().enumerate() {
+            match i % 5 {
+                0 => {
+                    let _ = ask!(
+                        &vis,
+                        "appointment.cancel_by_link",
+                        json!({"token":tok,"cancel":true})
+                    );
+                }
+                1 => {
+                    let _ = ask!(
+                        &owner,
+                        "appointment.set_status",
+                        json!({"booking":id,"status":"cancelled"})
+                    );
+                }
+                2 if i % 10 == 7 => {}
+                2 => {
+                    let _ = ask!(
+                        &owner,
+                        "appointment.set_status",
+                        json!({"booking":id,"status":"booked"})
+                    );
+                    let body: Option<String> = sqlx::query_scalar(
+                        "SELECT body FROM outbox WHERE recipient = ? ORDER BY rowid DESC LIMIT 1",
+                    )
+                    .bind(format!("0912{i:07}"))
+                    .fetch_optional(s.pool())
+                    .await
+                    .unwrap();
+                    if i % 10 == 2 {
+                        for b in [body.unwrap_or_default(), "دیگر".into()] {
+                            let _ = ask!(
+                                &owner,
+                                "appointment.approve_and_tell",
+                                json!({"booking":ids[i+5].0,"body":b})
+                            );
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let sent: Vec<(String,)> = sqlx::query_as("SELECT body FROM outbox ORDER BY rowid")
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+        let _ = writeln!(out, "sent {}", sent.len());
+        // the exact words, asked for a waiting booking without a code of its own
+        for h in [0i64, 24, 48] {
+            let o = s
+                .run_at(
+                    &sys,
+                    "appointment.run_due",
+                    json!({}),
+                    now + chrono::Duration::hours(h),
+                )
+                .await;
+            let _ = writeln!(out, "due {o:?}");
+        }
+        for (c, to, b) in s.outbox().await {
+            let _ = writeln!(out, "out {c} {to} {b}");
+            *n.entry(format!("out {c}")).or_default() += 1;
+        }
+        took.sort();
+        println!("{base}: median {} us", took[took.len() / 2]);
+    }
+    println!("{n:?} us");
+    std::fs::write(std::env::var("OUT").unwrap(), out).unwrap();
+}

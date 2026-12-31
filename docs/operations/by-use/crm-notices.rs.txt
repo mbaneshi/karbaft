@@ -1,0 +1,474 @@
+//! Asks: who gets a notice or an offer's reminder, by which channel, with which words; stops, repeated and odd keys, demo links, deletions of deals and marked drafts, and the rows left behind.
+
+use karb_core::auth::Actor;
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use karb_module_crm::{Crm, NUDGE_TEXT};
+use std::fmt::Write;
+struct R(u64);
+impl R {
+    fn n(&mut self, m: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) % m
+    }
+    fn of<'a>(&mut self, a: &[&'a str]) -> &'a str {
+        a[self.n(a.len() as u64) as usize]
+    }
+}
+fn sys() -> Actor {
+    Actor {
+        perms: vec!["crm:system".into()],
+        ..Actor::system()
+    }
+}
+#[tokio::test]
+async fn who() {
+    let mut out = String::new();
+    let mut tally = std::collections::BTreeMap::<String, u32>::new();
+    for seed in 1..=24u64 {
+        let s = Site::new(vec![Box::new(Crm)]).await;
+        let mut r = R(seed * 7919);
+        s.run("crm.outreach.settings_set", json!({"optout_line": if seed % 6 == 0 {""} else {"لغو ۱۱"}, "daily_cap": if seed % 5 == 0 { 7 } else { 200 }, "quiet_from_hour": 21, "quiet_to_hour": 8})).await.unwrap();
+        let now: chrono::DateTime<chrono::Utc> = "2026-12-20T09:00:00Z".parse().unwrap();
+        let mut w = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        macro_rules! put { ($t:expr,$id:expr,$d:expr,$at:expr) => { let d: String = $d; sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO crm_{} (id,search_key,version,data,created_by,created_at,updated_at) VALUES (?,'',1,?,'system',?,?)", $t))).bind($id).bind(d).bind($at).bind($at).execute(&mut *w).await.unwrap(); } }
+        // drop: takes a field away now and then
+        fn thin(r: &mut R, mut v: Value, one_in: u64) -> Value {
+            let keys: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
+            for k in keys {
+                match r.n(one_in) {
+                    0 => {
+                        v.as_object_mut().unwrap().remove(&k);
+                    }
+                    1 => {
+                        v[k] = Value::Null;
+                    }
+                    _ => {}
+                }
+            }
+            v
+        }
+        let phones = [
+            "09120000001",
+            "۰۹۱۲۰۰۰۰۰۰۲",
+            "+98 912 000 0003",
+            "02112345678",
+            "071-32300001",
+            "0912-000-0004",
+            "09120000005; 02188888888",
+            "",
+            "09350000006",
+            "09350000007",
+            "09350000008",
+            "09350000009",
+            "09350000010",
+            "09350000011",
+            "09350000012",
+            "09350000013",
+        ];
+        let stages = [
+            "discovered",
+            "qualified",
+            "contacted",
+            "meeting",
+            "proposal",
+            "proposal",
+            "proposal",
+            "proposal",
+            "negotiation",
+            "payment_received",
+            "onboarding",
+            "delivered",
+            "active",
+            "active",
+            "won",
+            "lost",
+            "demo",
+        ];
+        for i in 0..40 {
+            let at = format!("2026-11-{:02}T0{}:00:00.000Z", 1 + r.n(28), r.n(3));
+            let d = json!({"name":format!(" کسب {i} "),"category":r.of(&["دندان","رستوران",""]),"phone":(if r.n(5)==0 { r.of(&phones).to_owned() } else { format!("0936{:07}", r.n(9_999_999)) }),"do_not_contact":r.n(40)==0,"notes":""});
+            put!(
+                "crm_business",
+                format!("b{i:02}"),
+                thin(&mut r, d, 30).to_string(),
+                &at
+            );
+            for k in 0..r.n(4) {
+                let at = format!("2026-11-{:02}T0{}:00:00.000Z", 1 + r.n(5), r.n(2));
+                let d = json!({"business":format!("b{i:02}"),"name":"ن","phone":(if r.n(5)==0 { r.of(&phones).to_owned() } else { format!("0936{:07}", r.n(9_999_999)) }),"bale_id":r.of(&["","","","",""," ","771","772"]),"offers_ok":r.n(2)==0,"do_not_contact":r.n(70)==0});
+                put!(
+                    "crm_contact",
+                    format!("c{:02}-{i:02}{k}", r.n(90)),
+                    thin(&mut r, d, 14).to_string(),
+                    &at
+                );
+            }
+            for k in 0..1 + r.n(2) {
+                let st = r.of(&stages);
+                let deal = format!("d{i:02}{k}");
+                let d = json!({"business": if r.n(30)==0 { "gone".to_owned() } else { format!("b{i:02}") },"title":"x","stage":st,"source":"unknown","demo_tag": if r.n(3)==0 { format!("{:012x}", (seed * 100_000 + i as u64 * 10 + k)) } else { String::new() },"demo_url":r.of(&["https://a.example.test/x","https://b.example.test/","nope",""]) });
+                let text = if r.n(60) == 0 {
+                    r.of(&["7", "[]", "null", "\"x\""]).to_owned()
+                } else {
+                    thin(&mut r, d, 40).to_string()
+                };
+                put!("crm_opportunity", deal.clone(), text, &at);
+                for a in 0..r.n(2) {
+                    let d = json!({"opportunity":deal,"business":format!("b{i:02}"),"kind":r.of(&["reply","meeting","note","call","note"]),"occurred_at":format!("2026-12-{:02}T08:00:00.000Z",1+r.n(18)),"summary":"s","body":""});
+                    put!(
+                        "crm_activity",
+                        format!("a{deal}{a}"),
+                        thin(&mut r, d, 14).to_string(),
+                        &at
+                    );
+                }
+                if r.n(3) == 0 {
+                    let d = json!({"opportunity":deal,"state":r.of(&["draft","approved","sent","rejected","expired"]),"channel":"sms","body":"b"});
+                    put!(
+                        "crm_outreach_draft",
+                        format!("o{deal}"),
+                        thin(&mut r, d, 6).to_string(),
+                        &at
+                    );
+                }
+                let id = (i * 10 + k as i64 as i32) as i64;
+                sqlx::query("INSERT INTO crm_offer (id,opportunity_id,business_id,state,token,what_we_do,included,not_included,price_rial,payment_terms,valid_days,valid_until,sent_at,interested_at) VALUES (?,?,?,?,?,'','','',1,'',10,?,?,?)")
+                    .bind(id).bind(&deal).bind(format!("b{i:02}")).bind(if r.n(14)==0 {"draft"} else {"ready"}).bind(format!("t{id}")).bind(if r.n(14)==0 {"2026-12-19"} else {"2026-12-25"}).bind((r.n(14)!=0).then_some("2026-12-10T08:00:00.000Z")).bind((r.n(9)==0).then_some("2026-12-11T08:00:00.000Z")).execute(&mut *w).await.unwrap();
+                if r.n(9) != 0 {
+                    sqlx::query("INSERT INTO crm_offer_seen (offer,opened_at,nudged_at) VALUES (?, '2026-12-12T08:00:00.000Z', ?)").bind(id).bind((r.n(9)==0).then_some("2026-12-13T08:00:00.000Z")).execute(&mut *w).await.unwrap();
+                }
+            }
+        }
+        for t in [
+            "INSERT INTO crm_outreach_draft_guard (id, undecided) SELECT id, substr(id,4,1) <> '0' FROM crm_crm_outreach_draft",
+            "INSERT INTO crm_outreach_followup (id, reason) SELECT id, 'پیگیری خودکار: x' FROM crm_crm_outreach_draft WHERE substr(id,4,1) IN ('5','7')",
+            "INSERT OR IGNORE INTO crm_stage_seen SELECT id, 'proposal' FROM crm_crm_opportunity WHERE substr(id,3,1) <> '3'",
+            "INSERT INTO crm_stage_change (opportunity_id, from_stage, to_stage, at, actor, actor_kind) SELECT id,'discovered','proposal','2026-12-01T00:00:00.000Z','x','human' FROM crm_crm_opportunity WHERE substr(id,2,1) <> '1'",
+            "INSERT INTO crm_outreach_followup_opportunity (id, opportunity) SELECT id, substr(id,2) FROM crm_crm_outreach_draft WHERE substr(id,4,1) IN ('1','2','5')",
+        ] {
+            sqlx::query(t)
+                .execute(&mut *w)
+                .await
+                .unwrap_or_else(|e| panic!("{t}: {e}"));
+        }
+        w.commit().await.unwrap();
+        let _ = writeln!(out, "== site {seed}");
+        let owner = s.owner().clone();
+        let all: Vec<String> = (0..40).map(|i| format!("b{i:02}")).collect();
+        macro_rules! ask {
+            ($k:expr,$a:expr,$c:expr,$i:expr,$t:expr) => {{
+                let o = s.run_at($a, $c, $i, $t).await;
+                let line = match &o {
+                    Ok(v) => v.to_string(),
+                    Err(e) => {
+                        let e = format!("{e:?}");
+                        if e.contains("Other(") {
+                            "ERROR".into()
+                        } else {
+                            e
+                        }
+                    }
+                };
+                let _ = writeln!(out, "{} {line}", $k);
+                o
+            }};
+        }
+        for (n, kind) in ["service", "offer"].iter().enumerate() {
+            let l = ask!(
+                "clients",
+                &owner,
+                "crm.notice.clients",
+                json!({"kind":kind}),
+                now
+            )
+            .unwrap();
+            for c in l["clients"].as_array().unwrap() {
+                *tally
+                    .entry(format!(
+                        "{kind} {}",
+                        c["channel"].as_str().or(c["why"].as_str()).unwrap()
+                    ))
+                    .or_default() += 1;
+            }
+            let body = "سلام {نام}، خبر تازه";
+            let _ = ask!(
+                "preview",
+                &owner,
+                "crm.notice.preview",
+                json!({"kind":kind,"body":body,"businesses":all,"sms_part_rial":900}),
+                now
+            );
+            let _ = ask!(
+                "send",
+                &owner,
+                "crm.notice.send",
+                json!({"key":format!("k{n}"),"kind":kind,"body":body,"businesses":all,"confirmed": if seed % 4 == 0 { 3 } else { 400 }}),
+                now + chrono::Duration::seconds(n as i64)
+            );
+        }
+        // the same key again, with other words, odd keys, and one that is stopped
+        for (key, kind, body, conf) in [
+            ("k0", "service", "سلام {نام}، خبر تازه", 400),
+            ("k0", "service", "دیگر", 400),
+            ("k0", "offer", "سلام {نام}، خبر تازه", 400),
+            ("a key\n", "service", "الف", 2),
+            ("کلید", "offer", "ب {name}", 400),
+            ("stop me", "service", "ج", 400),
+            ("", "service", "د", 1),
+            (
+                "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+                "service",
+                "د",
+                1,
+            ),
+            ("none", "service", "ه", 0),
+        ] {
+            let _ = ask!(
+                format!("again {key:?}"),
+                &owner,
+                "crm.notice.send",
+                json!({"key":key,"kind":kind,"body":body,"businesses":all.iter().chain(&all).collect::<Vec<_>>(),"confirmed":conf}),
+                now + chrono::Duration::seconds(5)
+            );
+        }
+        for k in ["stop me", "stop me", "nobody"] {
+            let _ = ask!("stop", &owner, "crm.notice.stop", json!({"key":k}), now);
+        }
+        // a no, a changed channel and a deal gone back, between the confirmation and the sending
+        for (sql, k) in [
+            (
+                "UPDATE crm_crm_contact SET data = json_set(data,'$.do_not_contact',json('true')) WHERE id IN (SELECT id FROM crm_crm_contact ORDER BY id LIMIT 3)",
+                "no",
+            ),
+            (
+                "UPDATE crm_crm_contact SET data = json_set(data,'$.bale_id','999') WHERE id IN (SELECT id FROM crm_crm_contact ORDER BY id DESC LIMIT 2)",
+                "bale",
+            ),
+            (
+                "UPDATE crm_crm_opportunity SET data = json_set(data,'$.stage','lost') WHERE json_type(data)='object' AND id IN (SELECT id FROM crm_crm_opportunity WHERE json_type(data)='object' AND json_extract(data,'$.stage')='active' ORDER BY id LIMIT 2)",
+                "lost",
+            ),
+        ] {
+            let n = sqlx::query(sql)
+                .execute(s.pool())
+                .await
+                .unwrap()
+                .rows_affected();
+            let _ = writeln!(out, "{k} {n}");
+        }
+        for h in [0, 0, 0, 14, 0, 0, 0] {
+            let _ = ask!(
+                "feed",
+                &sys(),
+                "crm.notice.feed",
+                json!({}),
+                now + chrono::Duration::hours(h)
+            );
+        }
+        let _ = ask!("stop", &owner, "crm.notice.stop", json!({"key":"k1"}), now);
+        for k in ["k0", "k1", "a key\n", "کلید", "stop me", "none"] {
+            let _ = ask!("result", &owner, "crm.notice.result", json!({"key":k}), now);
+        }
+        let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM crm_offer ORDER BY id")
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+        for twice in 0..2 {
+            for id in &ids {
+                let o = ask!(
+                    format!("nudge {id}"),
+                    &owner,
+                    "crm.offer.nudge",
+                    json!({"id":id,"body":NUDGE_TEXT}),
+                    now
+                );
+                if twice == 0 {
+                    let k = match &o {
+                        Ok(_) => "sent".to_owned(),
+                        Err(e) => {
+                            let e = format!("{e:?}");
+                            [
+                                "stale",
+                                "draft_waiting",
+                                "needs_mobile",
+                                "do_not_contact",
+                                "optout",
+                                "daily",
+                                "limit",
+                                "quiet",
+                            ]
+                            .iter()
+                            .find(|w| e.contains(**w))
+                            .map_or(e.chars().take(60).collect(), |w| (*w).to_string())
+                        }
+                    };
+                    *tally.entry(format!("nudge {k}")).or_default() += 1;
+                }
+            }
+        }
+        for (c, to, b) in s.outbox().await {
+            let _ = writeln!(out, "out {c} {to} {b}");
+            *tally.entry(format!("outbox {c}")).or_default() += 1;
+        }
+        let acts: Vec<(String,)> = sqlx::query_as("SELECT json_extract(data,'$.opportunity') || ' ' || json_extract(data,'$.summary') FROM crm_crm_activity WHERE json_extract(data,'$.summary') <> 's' ORDER BY 1").fetch_all(s.pool()).await.unwrap();
+        let _ = writeln!(out, "acts {acts:?}");
+        let tags: Vec<String> = sqlx::query_scalar("SELECT json_extract(data,'$.demo_tag') FROM crm_crm_opportunity WHERE json_type(data)='object' AND json_extract(data,'$.demo_tag') <> '' ORDER BY id").fetch_all(s.pool()).await.unwrap();
+        for tag in tags
+            .iter()
+            .map(String::as_str)
+            .chain(["", "ffffffffffff", " "])
+        {
+            for (rec, m) in [(true, 0), (true, 1), (false, 2), (true, 120)] {
+                let o = ask!(
+                    format!("demo {tag}"),
+                    &owner,
+                    "crm.demo_link.open",
+                    json!({"tag":tag,"record":rec}),
+                    now + chrono::Duration::minutes(m)
+                );
+                *tally
+                    .entry(format!(
+                        "demo {}",
+                        if o.is_ok() { "opened" } else { "none" }
+                    ))
+                    .or_default() += 1;
+            }
+        }
+        for (t, del) in [("crm_outreach_draft", 12), ("crm_opportunity", 25)] {
+            let ids: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT id, version FROM crm_{t} ORDER BY id DESC LIMIT {del}"
+            )))
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+            for (id, v) in ids {
+                let o = ask!(
+                    format!("delete {t} {id}"),
+                    &owner,
+                    &format!("{t}.delete"),
+                    json!({"id":id,"version":v}),
+                    now
+                );
+                *tally
+                    .entry(format!("delete {t} {}", o.is_ok()))
+                    .or_default() += 1;
+            }
+        }
+        for q in [
+            "SELECT id||'|'||kind||'|'||body||'|'||created_at||'|'||(created_by<>'') FROM crm_notice ORDER BY id",
+            "SELECT notice_id||'|'||business_id||'|'||channel||'|'||state||'|'||coalesce(why,'-')||'|'||(outbox_id IS NULL)||'|'||coalesce((SELECT recipient FROM outbox o WHERE o.id=outbox_id),'-') FROM crm_notice_to ORDER BY rowid",
+            "SELECT offer||'|'||opened_at||'|'||coalesce(nudged_at,'-') FROM crm_offer_seen ORDER BY offer",
+            "SELECT opportunity_id||'|'||stage FROM crm_stage_seen ORDER BY 1",
+            "SELECT opportunity_id||'|'||coalesce(from_stage,'-')||'|'||to_stage||'|'||at FROM crm_stage_change ORDER BY 1",
+            "SELECT id||'|'||opportunity FROM crm_outreach_followup_opportunity ORDER BY 1",
+            "SELECT id||'' FROM crm_outreach_draft_guard ORDER BY 1",
+            "SELECT id||'|'||opportunity_id FROM crm_offer ORDER BY id",
+            "SELECT json_extract(data,'$.opportunity')||'|'||json_extract(data,'$.kind')||'|'||coalesce(json_extract(data,'$.occurred_at'),'-') FROM crm_crm_activity ORDER BY 1",
+            "SELECT entity_type||'|'||event||'|'||count(*) FROM event_log GROUP BY entity_type,event ORDER BY 1",
+        ] {
+            let rows: Vec<Option<String>> = sqlx::query_scalar(q)
+                .fetch_all(s.pool())
+                .await
+                .unwrap_or_else(|e| panic!("{q}: {e}"));
+            *tally
+                .entry(format!(
+                    "rows {}",
+                    q.split(" FROM ")
+                        .nth(q.matches(" FROM ").count())
+                        .unwrap()
+                        .split(' ')
+                        .next()
+                        .unwrap()
+                ))
+                .or_default() += rows.len() as u32;
+            for x in rows {
+                let _ = writeln!(out, "row {x:?}");
+            }
+        }
+        // one broken row of each kind, one after the other
+        for (t, id) in [
+            ("crm_contact", ""),
+            ("crm_opportunity", ""),
+            ("crm_business", "b05"),
+            ("crm_activity", ""),
+            ("crm_outreach_draft", ""),
+        ] {
+            let pick: Option<String> = if id.is_empty() {
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT id FROM crm_{t} ORDER BY id LIMIT 1"
+                )))
+                .fetch_optional(s.pool())
+                .await
+                .unwrap()
+            } else {
+                Some(id.into())
+            };
+            let Some(pick) = pick else { continue };
+            let before: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT data FROM crm_{t} WHERE id = ?"
+            )))
+            .bind(&pick)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+            let q = sqlx::AssertSqlSafe(format!("UPDATE crm_{t} SET data = ? WHERE id = ?"));
+            let ok = sqlx::query(q)
+                .bind("{")
+                .bind(&pick)
+                .execute(s.pool())
+                .await
+                .is_ok();
+            let _ = writeln!(out, "broken {t} stored {ok}");
+            if !ok {
+                continue;
+            }
+            let mut errs = 0;
+            for kind in ["service", "offer"] {
+                if ask!(
+                    "clients",
+                    &owner,
+                    "crm.notice.clients",
+                    json!({"kind":kind}),
+                    now
+                )
+                .is_err()
+                {
+                    errs += 1;
+                }
+            }
+            let _ = sqlx::query("UPDATE crm_offer_seen SET nudged_at = NULL")
+                .execute(s.pool())
+                .await;
+            for id in &ids {
+                if ask!(
+                    format!("nudge {id}"),
+                    &owner,
+                    "crm.offer.nudge",
+                    json!({"id":id,"body":NUDGE_TEXT}),
+                    now + chrono::Duration::days(1)
+                )
+                .is_err()
+                {
+                    errs += 1;
+                }
+            }
+            *tally
+                .entry(format!("broken {t}: stored; refused or error"))
+                .or_default() += errs;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE crm_{t} SET data = ? WHERE id = ?"
+            )))
+            .bind(before)
+            .bind(&pick)
+            .execute(s.pool())
+            .await
+            .unwrap();
+        }
+    }
+    println!("{tally:?}\nlines {}", out.lines().count());
+    std::fs::write(std::env::var("OUT").unwrap(), out).unwrap();
+}

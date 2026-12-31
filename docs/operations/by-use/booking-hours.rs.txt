@@ -1,0 +1,161 @@
+//! Asks: the working hours read and set, for one and for all, and how many coming bookings lie outside them.
+
+use karb_core::sdk::{Value, json, sqlx, testkit::TestSite as Site};
+use karb_module_appointments::{Appointments, switches};
+use std::fmt::Write;
+use std::time::Instant;
+struct R(u64);
+impl R {
+    fn n(&mut self, m: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) % m
+    }
+}
+#[tokio::test]
+async fn hours() {
+    let mut out = String::new();
+    for total in [300u32, 2000, 20000] {
+        let _ = writeln!(out, "== site {total}");
+        let s = Site::new(vec![Box::new(Appointments)]).await;
+        let mut r = R(total as u64);
+        let now: chrono::DateTime<chrono::Utc> = "2026-12-15T12:00:00Z".parse().unwrap();
+        let mut w = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        macro_rules! put { ($t:literal,$id:expr,$d:expr,$at:expr) => { sqlx::query(concat!("INSERT INTO appointments_", $t, " (id,search_key,version,data,created_by,created_at,updated_at) VALUES (?,'',1,?,'x',?,'2026')")).bind($id).bind($d.to_string()).bind($at).execute(&mut *w).await.unwrap(); } }
+        let z = ["Asia/Tehran", "Europe/Lisbon", "", "America/New_York"];
+        for i in 0..4 {
+            put!(
+                "location",
+                format!("l{i}"),
+                json!({"name":"L","address":"","phone":"","timezone":(z[i])}),
+                "2026"
+            );
+        }
+        for i in 0..6 {
+            put!(
+                "provider",
+                format!("p{i}"),
+                json!({"name":format!("P{i}"),"title":"","location":"l0","active":(i!=4)}),
+                format!("{}", 9 - i)
+            );
+        }
+        let wd = ["sat", "sun", "mon", "tue", "wed", "thu", "fri"];
+        for i in 0..60 {
+            put!(
+                "availability_rule",
+                format!("r{i:02}"),
+                json!({"provider":(if r.n(9)==0 {Value::Null} else {json!(format!("p{}",r.n(6)))}),"unit":null,"weekday":(wd[r.n(7) as usize]),"start":format!("{:02}:00",8+r.n(4)),"end":format!("{:02}:00",13+r.n(8)),"valid_from":(if r.n(6)==0 {json!("2026-11-01")} else {Value::Null}),"valid_until":(if r.n(7)==0 {json!(format!("2026-12-{:02}",10+r.n(12)))} else {Value::Null})}),
+                format!("{}", r.n(99))
+            );
+        }
+        for i in 0..8 {
+            put!(
+                "availability_override",
+                format!("o{i}"),
+                json!({"location":"l0","provider":(if i%3==0 {Value::Null} else {json!("p1")}),"unit":null,"kind":(["open","closed"][i%2]),"from":"2026-12-10","until":format!("2026-12-{}",11+i),"start":"09:00","end":"10:00","note":""}),
+                "2026"
+            );
+        }
+        let eff = serde_json::to_value(switches::resolve(
+            &Default::default(),
+            &Default::default(),
+            None,
+            30,
+        ))
+        .unwrap();
+        let st = [
+            "held",
+            "held",
+            "booked",
+            "confirmed",
+            "attended",
+            "no_show",
+            "pending_approval",
+            "pending_payment",
+            "cancelled",
+            "expired",
+        ];
+        for i in 0..total {
+            let t = now
+                + chrono::Duration::minutes(
+                    if i % 3 == 0 {
+                        r.n(60 * 24 * 20) as i64
+                    } else {
+                        -(r.n(60 * 24 * 500) as i64)
+                    } / 10
+                        * 10,
+                );
+            let f =
+                |t: chrono::DateTime<chrono::Utc>| t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+            let s = st[r.n(10) as usize];
+            let d = json!({"service":"s","provider":(if r.n(12)==0 {Value::Null} else {json!(format!("p{}",r.n(7)))}),"location":format!("l{}",r.n(5)),"location_mode":"in_person","start_at":f(t),"end_at":f(t+chrono::Duration::minutes(30)),"local_date":"2026-12-16","status":s,"tracking_code":format!("N{i}"),"name":"n","mobile":"09120000000","source":"web","hold_expires_at":(if r.n(5)==0 {Value::Null} else {json!(f(now + chrono::Duration::minutes(r.n(40) as i64 - 20)))}),"switches":eff,"idempotency_key":format!("k{i}")});
+            put!("booking", format!("b{i:06}"), d, "2026");
+        }
+        w.commit().await.unwrap();
+        macro_rules! ask {
+            ($c:expr,$i:expr) => {{
+                let t = Instant::now();
+                let o = s.run_at(s.owner(), $c, $i, now).await;
+                let e = t.elapsed().as_micros();
+                let _ = writeln!(
+                    out,
+                    "{} {}",
+                    $c,
+                    match o {
+                        Ok(v) => v.to_string(),
+                        Err(e) => format!("{e:?}"),
+                    }
+                );
+                e
+            }};
+        }
+        let mut g = vec![];
+        for _ in 0..9 {
+            g.push(ask!("appointment.hours.get", json!({})));
+        }
+        g.sort();
+        let mut c = vec![];
+        for i in 0..30u64 {
+            let days: Vec<&str> = wd
+                .iter()
+                .enumerate()
+                .filter(|(k, _)| (i + *k as u64) % 3 != 0 && *k != 6)
+                .map(|x| *x.1)
+                .collect();
+            let ranges = if i % 2 == 0 {
+                json!([{"start":"09:00","end":"13:00"}])
+            } else {
+                json!([{"start":"08:00","end":"12:00"},{"start":"12:00","end":"20:00"}])
+            };
+            c.push(ask!("appointment.hours.set", json!({"provider": if i%4==0 {Value::Null} else {json!(format!("p{}",i%7))},"days":days,"ranges":ranges,"check_only":true})));
+        }
+        c.sort();
+        println!("{total}: get {} us, check {} us", g[4], c[15]);
+        for p in [json!("p2"), Value::Null] {
+            let _ = ask!(
+                "appointment.hours.set",
+                json!({"provider":p,"days":["sat","mon"],"ranges":[{"start":"10:00","end":"14:00"}]})
+            );
+            let _ = ask!("appointment.hours.get", json!({}));
+        }
+        if total == 300 {
+            sqlx::query("UPDATE appointments_booking SET data = json_remove(data,'$.location') WHERE id = (SELECT id FROM appointments_booking WHERE json_extract(data,'$.status')='booked' AND json_extract(data,'$.start_at') > '2026-12-16' LIMIT 1)").execute(s.pool()).await.unwrap();
+            let _ = ask!(
+                "appointment.hours.set",
+                json!({"days":["sat"],"ranges":[{"start":"10:00","end":"14:00"}],"check_only":true})
+            );
+            sqlx::query("UPDATE appointments_location SET data='{' WHERE id='l3'")
+                .execute(s.pool())
+                .await
+                .unwrap();
+            let _ = ask!(
+                "appointment.hours.set",
+                json!({"days":["sat"],"ranges":[{"start":"10:00","end":"14:00"}],"check_only":true})
+            );
+            let _ = ask!("appointment.hours.get", json!({}));
+        }
+    }
+    std::fs::write(std::env::var("OUT").unwrap(), out).unwrap();
+}
