@@ -585,6 +585,11 @@
             "x-description": "Heading shown when there are no rows.",
             "x-label": "عنوان فهرست خالی"
           },
+          "filter": {
+            "type": "string",
+            "x-description": "For a screen document that binds entities.list: the name of one record field with a list of choices, or a yes/no with its two words. A choice box over the table, all first; the choice stays in the address. Any other field is an error.",
+            "x-label": "پالایش با یک خانه"
+          },
           "label": {
             "type": "string",
             "x-label": "نام جدول"
@@ -632,7 +637,8 @@
           "emptyText",
           "emptyIcon",
           "offText",
-          "search"
+          "search",
+          "filter"
         ]
       },
       "slots": [],

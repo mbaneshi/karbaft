@@ -135,6 +135,18 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 				cells: cellsOf(known, r.data, undefined, true)
 			}))
 		);
+	const loader =
+		(only: { by?: string; is?: string[] } = {}): RecordsSource['load'] =>
+		(q, search) =>
+			refused(
+				listEntities(type, {
+					q: search || fixed || undefined,
+					after: q.after,
+					limit: q.limit,
+					...only,
+					...(q.sort === 'updated_at' ? { sort: 'updated_at' as const, desc: !!q.desc } : {})
+				})
+			).then((p) => ({ rows: p.items.map((r) => toRow(r, p.ref_titles ?? {})), next: p.next }));
 	const source: RecordsSource = {
 		searches: 'names',
 		locked: readOnly(home),
@@ -146,15 +158,14 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 			schema: known.schema,
 			commands: writes ? { create: `${type}.create`, update: `${type}.update`, delete: `${type}.delete` } : {}
 		},
-		load: (q, search) =>
-			refused(
-				listEntities(type, {
-					q: search || fixed || undefined,
-					after: q.after,
-					limit: q.limit,
-					...(q.sort === 'updated_at' ? { sort: 'updated_at' as const, desc: !!q.desc } : {})
-				})
-			).then((p) => ({ rows: p.items.map((r) => toRow(r, p.ref_titles ?? {})), next: p.next })),
+		load: loader(),
+		narrow: (field) => {
+			const f = known.schema.properties?.[field];
+			const yesNo = f && [f.type ?? []].flat().includes('boolean') && f['x-labels'];
+			if (!f || !(f.enum || yesNo)) return undefined;
+			const options = f.enum ? enumOptions(f) : [true, false].map((v, i) => ({ value: String(v), label: f['x-labels']![i] }));
+			return { field, label: f['x-label'] ?? field, options, load: (value) => loader({ by: field, is: [value] }) };
+		},
 		loadHistory,
 		loadValue: writes ? (row) => refused(getEntity(type, row.key)).then((e) => ({ id: e.id, version: e.version, value: e.data })) : undefined,
 		run: writes ? commandRunner : undefined

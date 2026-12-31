@@ -345,6 +345,7 @@ fn closed(view: &str) -> &'static [&'static str] {
             "emptyIcon",
             "offText",
             "search",
+            "filter",
         ],
         _ => &[],
     }

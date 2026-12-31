@@ -535,3 +535,28 @@ fn a_table_s_search_field_is_the_read_s_own_q() {
         assert!(read.filters.contains(&"q"), "{from}");
     }
 }
+
+/// A table's one-field filter is the entity route's `by`: on no other read.
+#[test]
+fn a_table_s_filter_is_the_entity_route_s() {
+    fn walk(node: &Value, out: &mut Vec<Value>) {
+        if node["type"] == "data-table" && !node["props"]["filter"].is_null() {
+            out.push(node.clone());
+        }
+        for c in node["children"].as_array().into_iter().flatten() {
+            walk(c, out);
+        }
+    }
+    for (stem, lang, doc) in documents() {
+        let mut found = vec![];
+        walk(&doc["root"], &mut found);
+        for node in found {
+            assert_eq!(
+                node["bind"]["from"],
+                "entities.list",
+                "{}",
+                name(&stem, &lang)
+            );
+        }
+    }
+}
