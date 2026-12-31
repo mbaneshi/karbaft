@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:41 UTC · E-mail for a site of the foreign lane: the founder says it is needed now
+
+About: the founder's words in F's window; nothing built
+
+```text
+برای ۵ · بنیان‌گذار در پنجرهٔ F دربارهٔ ایمیل (Resend) برای یک سایتِ خطِ خارج: «حالا لازم است»
+
+نشستِ دیگری طرحِ آن را داده بود: یک port ِ ایمیل در core و یک crate برای Resend. پیشنهادم به او این بود که بعد از نسخهٔ بزرگ باشد؛ او گفت حالا.
+هنوز نگفته اولین ایمیل چیست؛ از او پرسیده‌ام. تا جواب بیاید دو کارِ بی‌برخورد شدنی است:
+   ۱. طرحِ یک‌صفحه‌ای، به شما: صف (outbox) چطور «email» را می‌شناسد، اولین استفاده‌کننده، بسته بودن در خطِ ایران، DNS، و جواب ندادنِ Resend.
+   ۲. crates/providers/resend، تنها، با متدهای خودش و server ِ ساختگی، مثلِ ifthenpay؛ بی هیچ خطی در core.
+بخشِ core (EmailProvider، Capabilities::with_email، کانالِ صف، بلوکِ config) نامِ تازه در فهرستِ بسته است: پس از طرح، با «بله»ی خودِ او به همان
+نام‌ها، روی dev ِ تازه و در جایی از صف که شما بگویید. این «حالا لازم است» اجازهٔ merge یا نصب نیست.
+```
+
 ## 2026-12-31 21:34 UTC · A step takes no name, unless it stands there; people_only in the read itself
 
 About: claude/row-booking-code-c 903497c76, train/9 3b98dfc97
