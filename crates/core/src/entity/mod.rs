@@ -1328,7 +1328,7 @@ fn keep_program_fields(
         if sent && data[field] != kept {
             errors.insert(
                 format!("/data/{field}"),
-                "program_field".to_owned(),
+                "field.locked".to_owned(),
                 "the program fills this field".to_owned(),
             );
         } else if !sent {

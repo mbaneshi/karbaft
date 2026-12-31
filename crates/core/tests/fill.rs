@@ -161,7 +161,7 @@ async fn a_program_field_is_the_modules_to_change() {
     let s = TestSite::new(vec![Box::new(Cards)]).await;
     let refused = |out: Result<Value, CommandError>| match out {
         Err(CommandError::Invalid(e)) => {
-            assert_eq!(e.codes.get("/data/length").unwrap(), "program_field");
+            assert_eq!(e.codes.get("/data/length").unwrap(), "field.locked");
         }
         other => panic!("not refused: {other:?}"),
     };

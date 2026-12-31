@@ -828,7 +828,7 @@ async fn a_ready_demo_without_the_intake_header_at_its_next_check_is_not_linked(
 fn refused_as_the_programs<T: std::fmt::Debug>(out: Result<T, CommandError>) {
     match out {
         Err(CommandError::Invalid(e)) => {
-            assert!(e.codes.values().all(|c| c == "program_field"), "{e:?}");
+            assert!(e.codes.values().all(|c| c == "field.locked"), "{e:?}");
         }
         other => panic!("not refused: {other:?}"),
     }
