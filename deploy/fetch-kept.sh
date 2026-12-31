@@ -17,8 +17,8 @@
 #   says how much has come, so that crawling can be told from hanging.
 # - After the seconds given, the step ends red and says what it waited for
 #   and how much of the file it has. The wait is long on purpose (90 minutes):
-#   a release makes its tag before this build, so giving up early leaves a
-#   tagged version that cannot be built again without a hand.
+#   a release waits for this build and makes its tag after it, and one that
+#   gives up early has to be started again by hand.
 # - A fetched file with a wrong sum is red and removed. Only the one url.
 set -eu
 [ $# -ge 3 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }

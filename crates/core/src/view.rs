@@ -332,7 +332,8 @@ pub fn offers() -> Vec<(Arc<ViewDecl>, Arc<Offer>)> {
             for key in ["enum", "x-labels"] {
                 let mut keep = was.iter().map(|v| only.contains(v));
                 let list = f.get_mut(key).and_then(Value::as_array_mut);
-                list.map(|a| a.retain(|_| keep.next() == Some(true)));
+                list.into_iter()
+                    .for_each(|a| a.retain(|_| keep.next() == Some(true)));
             }
         }
         Some((d, o))
