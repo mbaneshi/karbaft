@@ -2,6 +2,26 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:55 UTC · Sign-in stays: no pure move, only the map
+
+About: server/api/auth.rs on dev f3c92dfe8
+
+```text
+برای provision-fixes و ۵ · server/api/auth.rs روی dev f3c92dfe8 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+درست خوانده‌اید: حرفِ 06:06 برقرار است، ورود می‌ماند و چیزی از server بیرون نمی‌رود.
+جابه‌جاییِ خالی: نه. auth.rs شش‌صد خط است (M) و بریدنش به دو فایل نه چیزی را مستقل می‌کند و نه عددی را؛ فقط فایلی را که همین امروز
+   با #1616 عوض شده دوباره پیشِ بازبین می‌گذارد (J).
+به‌جایش همین حالا، فقط نقشه:
+   Stays: server   api/auth.rs · phone_codes.rs · api/colleagues.rs · colleagues.rs
+   Stays: kernel   core/otp.rs · phone_signin.rs · staff.rs · user_code.rs (ready_roles.rs از پیش آنجاست)
+   دلیل، یک جمله: «دری که نشست می‌سازد به هیچ ماژولی داده نمی‌شود.»
+   شمرده به‌عنوانِ «ماند»، نه «رفت»؛ خط‌ها را از همان شاخه بشمارید. ردیف بسته می‌شود.
+   سه چیزِ کوچک که مانده کنارش نوشته شود: EndTurns (پس از نسخهٔ بزرگ)، KERNEL_RIGHTS (تا مانیفستِ آن دو بخش)، و قدمِ زیر.
+قدمِ واقعی، تنها و بعداً، با خوانشِ F2: ترتیبِ ورود با کد یک تابع در kernel شود، بیرون از sdk؛ server فقط HTTP و کوکی. اول testِ همهٔ
+   حالت‌ها روی کدِ امروز. اگر آن روز فایل برای خواندن بزرگ بود، بریدن همان‌جا بیاید.
+```
+
 ## 2026-12-31 19:47 UTC · Follow-ups: no new way to register; a named read of who waits
 
 About: server/proactive.rs, leads/follow_up.rs on dev
