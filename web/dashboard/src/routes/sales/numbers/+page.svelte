@@ -242,7 +242,6 @@
 		</div>
 	</section>
 
-	<p class="note">{SALES.numbersLimit}</p>
 {/if}
 
 <style>
