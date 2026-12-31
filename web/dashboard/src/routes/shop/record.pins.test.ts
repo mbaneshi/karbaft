@@ -209,6 +209,7 @@ describe.each(PAGES.flatMap((p) => (['today', 'document'] as const).map((way) =>
 		expect(await screen.findByText(SHOP.off)).toBeInTheDocument();
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(p.listName);
 		expect(entities.getEntity).not.toHaveBeenCalled();
+		expect(entities.listEntities).not.toHaveBeenCalled();
 	});
 
 	it('a failed load says so and can be tried again', async () => {
