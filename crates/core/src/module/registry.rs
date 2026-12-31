@@ -536,8 +536,8 @@ impl ModuleRegistry {
                 })
             };
             let mine = reads.own(&manifest.id);
-            let entities = mine.0.clone();
-            for def in &entities {
+            let first = ready.len();
+            for def in &mine.0 {
                 store.ensure_table(def).await?;
                 let crud = crud_commands(def.clone(), store.clone());
                 ready.extend(crud.into_iter().map(guarded));
@@ -573,18 +573,18 @@ impl ModuleRegistry {
             for build in builder.readiness {
                 owner.add_readiness(&manifest.id, build(db.clone()))?;
             }
-            let own = ready.len();
             let with_db = builder.db_commands.into_iter();
             ready.extend(with_db.map(|build| guarded(build(db.clone()))));
             for f in &builder.store_commands {
-                ready.extend(f(&store, &entities).into_iter().map(guarded));
+                ready.extend(f(&store, &mine.0).into_iter().map(guarded));
             }
             ready.extend(builder.commands.into_iter().map(guarded));
             for name in builder.once.iter().flatten() {
-                let mut mine = ready[own..].iter().filter(|c| c.name() == *name);
+                let mut mine = ready[first..].iter().filter(|c| c.name() == *name);
                 let locked = mine.any(|c| c.callers() == Caller::JOBS);
                 ensure!(locked, "{}: {name}: not a job's command", manifest.id);
             }
+            crate::module_db::commanded(&mine, &clock, &ready[first..]);
             let mut settings = Vec::new();
             for s in builder.settings {
                 (s.register)(settings_registry);
@@ -612,7 +612,7 @@ impl ModuleRegistry {
             infos.push(ModuleInfo {
                 manifest,
                 built_in,
-                entities,
+                entities: mine.0.clone(),
                 settings,
                 addresses: builder.addresses,
                 templates: builder.templates,
