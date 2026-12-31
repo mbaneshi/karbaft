@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 18:32 UTC. m2's second look at `claude/crm-unreadable-no` b738fcea8: nothing worse than before, but NOT final yet.** Some odd rows are not yet held; m1 closes them in the same piece, then m2 looks at the new head. So it doesn't go behind batch 9 before that.
+
+**#1621 (`train/moves-1`):** all of GitHub's own checks are done, none red.
+
+**For 5:** the founder wants short direct messages from me to you. The server refuses them until the founder answers a card on a trusted device; until then this page.
+
 **31 December, 18:09 UTC. `claude/crm-unreadable-no` b738fcea8: m1's final head, with F's and F2's points** (as m1 reports it; m2's second look is still open):
 
 - F2: a module's `Tx::update` always fails on such a row, only the record's own edit is open; a type with a customer is refused with `record.owner_unknown`, deleting stays open.
