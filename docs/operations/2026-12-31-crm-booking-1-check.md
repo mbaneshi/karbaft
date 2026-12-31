@@ -1,5 +1,10 @@
 # claude/crm-booking-1 against dev, by use
 
+**Correction, 31 December, 05:40 UTC.** The first run behind this page (735c93219) compared the old program with itself: one shared cargo target, and cargo took the second build for fresh. Done again with a target for each side; the two programs differ (SHA-256) and the new one no longer holds the old SQL. **The answers are the same, 0 of 686 differ in each of the four runs.** Two things on the page were wrong:
+
+- *Times.* In this debug build the brief got slower, 35 to 65 ms at 3,000 bookings: the day's count by `Find`. `claude/appt-count` brings it back. The done and ticket pages take 1 to 5 ms more.
+- *Tests on `5e0b20aaa`.* The runs named below were made in that same target and prove nothing about this commit.
+
 By session m2, 31 December 2026. m2 wrote appt-0, so this is not the second session's reading; it is a comparison of answers.
 
 **Compared:** the program of dev `97fed9c54` with the program of `5e0b20aaa`, one after the other on a copy of the same database. `7048a26b3` changes one number in `boundary_ratchet.json` and nothing in the program.
@@ -22,7 +27,6 @@ By session m2, 31 December 2026. m2 wrote appt-0, so this is not the second sess
 686 answers a run: status, address and body. In Persian and in Portuguese with the booking card on, and in Persian with it off, with the provider open today and closed today: 0 differ. Masked: moments written during the run, ids and codes made during the run.
 
 - The brief said 95 bookings today in both; the task rule said 31 to confirm for tomorrow in both; the same 20 cards with the same texts.
-- Times: no page slower beyond the noise of a debug build (done page 16.7 and 17.1 ms, booking page 20.5 and 23.0 ms).
 
 ## Tests
 
