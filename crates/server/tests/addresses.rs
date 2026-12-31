@@ -2864,3 +2864,132 @@ async fn a_switched_off_address_answers_by_whom_it_is_for() {
         assert_eq!(body["code"], code, "{who} {cookie:.12}");
     }
 }
+
+/// Says what query it got and whether its read holds the inbox.
+struct Peek(&'static str, Who, Arc<OnceLock<String>>);
+
+#[async_trait]
+impl Address for Peek {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    async fn key(
+        &self,
+        _db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        Ok(Some(KeyHolder {
+            person: self.2.get().expect("a person").clone(),
+            id: token.to_owned(),
+            cause: format!("peek:{token}"),
+            types: None,
+            unpublished: false,
+            commands: None,
+            also: Vec::new(),
+            share: false,
+        }))
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let held = req.read().await?.inbox(&req).await.is_ok();
+        let body = json!({"held": held, "query": req.query});
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Peeks(Arc<OnceLock<String>>);
+
+impl Module for Peeks {
+    fn manifest(&self) -> &'static str {
+        "id = \"peek\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let person = &self.0;
+        let of = |path, who| Peek(path, who, person.clone());
+        m.address(of("/peek-page", Who::Anyone));
+        m.address(of("/v1/peek/person", Who::Person(&["modules:manage"])));
+        m.address(of("/v1/peek/staff", Who::Staff));
+        m.address(of("/v1/peek/key", Who::Key));
+        m.address(of("/v1/peek/anyone", Who::Anyone));
+        m.address(of("/v1/peek/visitor", Who::Visitor("peek:see")));
+    }
+}
+
+/// The inbox is handed to a signed-in member of staff's call and to no other; a
+/// query key that comes twice is refused by name under `/v1/`, and at a page's
+/// address the last one counts.
+#[tokio::test]
+async fn only_staff_are_handed_the_inbox_and_a_doubled_query_key_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let person = Arc::new(OnceLock::new());
+    let mut all = modules();
+    all.push(Box::new(Peeks(person.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    person.set(id).unwrap();
+    let asked = async |who: &str, query: &str| {
+        let mut req = Request::get(format!("/v1/peek/{who}{query}"));
+        req = match who {
+            "key" => req.header(header::AUTHORIZATION, "Bearer k"),
+            _ => req.header(header::COOKIE, &admin),
+        };
+        let (status, _, body) = send(&t, req.body(Body::empty()).unwrap()).await;
+        (status, serde_json::from_str::<Value>(&body).unwrap())
+    };
+    for (who, held) in [
+        ("person", true),
+        ("staff", true),
+        ("key", false),
+        ("anyone", false),
+        ("visitor", false),
+    ] {
+        let (status, body) = asked(who, "?by=a&is=b").await;
+        assert_eq!(status, StatusCode::OK, "{who}: {body}");
+        assert_eq!(
+            body,
+            json!({"held": held, "query": {"by": "a", "is": "b"}}),
+            "{who}"
+        );
+        let (status, body) = asked(who, "?limit=1&limit=2").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{who}: {body}");
+        assert_eq!(body["code"], "validation.failed", "{who}");
+        assert!(
+            body["errors"].to_string().contains("/limit"),
+            "{who}: {body}"
+        );
+    }
+    let page = Request::get("/peek-page?utm_source=a&utm_source=b");
+    let (status, _, body) = send(&t, page.body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["query"], json!({"utm_source": "b"}));
+}
+
+#[tokio::test]
+async fn a_link_with_a_tag_twice_still_opens() {
+    let t = site(false).await;
+    let demo = format!("/d/{}", demo_link(&t).await);
+    for (uri, expected) in [
+        ("/robots.txt", StatusCode::OK),
+        ("/rss.xml", StatusCode::OK),
+        (demo.as_str(), StatusCode::FOUND),
+    ] {
+        let twice = format!("{uri}?utm_source=a&utm_source=b");
+        let (status, _, body) = call(&t, Method::GET, &twice, "").await;
+        assert_eq!(status, expected, "{uri}: {body}");
+    }
+}
