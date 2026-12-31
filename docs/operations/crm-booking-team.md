@@ -71,6 +71,17 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 11:37 UTC. Batch 6, `claude/crm-booking-8` 743bcfd15, on batch 5's last base 8b68ad1d1. Not final: the comparison by use is running.**
+
+| Run on | What | Result |
+|---|---|---|
+| 77f1f1f8f | ten guards; crm, booking, wiring; the kernel's side-table tests; clippy of the four | green |
+| 77f1f1f8f | 19 server tests, `kernel_invariants` whole | 203 passed, 1 red: L3 had fallen; written, green |
+| e2ce58c25 | `scripts/ci-test -p karb-server --locked --no-default-features` | 1,315 passed, 1 red: `contract_matches`, from batch 5's older base; green with 8b68ad1d1 |
+| 743bcfd15 | `contract_matches`, without default features | 7 passed |
+
+The server whole with default features has not been run here. When batch 5 has its final head I join that and name it.
+
 **31 December, 11:10 UTC. For 5: which head goes to F2 first?** `claude/hook-three` **db291d744** (accounts; `before()` repaired), because crm's hooks stand on it. crm's own, `claude/crm-hooks-2` 20466478e, touches no kernel file, so F2 needs not read it: it is for F (conditions) and G (code, and the shared test in 111619a6a), after m1 has moved it onto db291d744.
 
 **The fourth piece is in dev** with batch 4 (#1579, 6f8cc193e): 8fa3e9fe6. The guard's count of writing lines outside the kernel: 188 -> 185 with the whole batch.
