@@ -3,9 +3,10 @@
 
 use crate::book;
 use crate::{other, person, refused};
+use karb_core::sdk::sqlx::{Sqlite, query::QueryScalar, sqlite::SqliteArguments};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane, RecordHook,
-    SqliteConnection, Value, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane, Read,
+    RecordHook, SqliteConnection, Value, anyhow, async_trait, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -344,6 +345,10 @@ async fn blank(
         return Err(CommandError::EntityNotFound);
     };
     let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+    // Data that is no object holds no name to put the word in.
+    if !data.is_object() {
+        return Err(anyhow::anyhow!("tenant.unreadable").into());
+    }
     data["name"] = Value::from(ERASED);
     data["phone"] = Value::Null;
     tx.update(ctx, Tenant::TYPE, id, data, version).await?;
@@ -418,34 +423,92 @@ impl Command for Retention {
         let cutoff = (ctx.clock.now() - chrono::Duration::days(RETENTION_DAYS))
             .date_naive()
             .to_string();
+        // One write a tenant: a record that is refused is left out alone and
+        // takes nobody's place. An error that isn't the row's stops the round.
         let mut tx = self.db.write(Self::NAME).await?;
-        // The last day anything of theirs ran to; a lease with no end keeps.
-        // The `+` lets SQLite use the leases' index by tenant.
-        let due: Vec<String> = sqlx::query_scalar(
-            "SELECT t.id FROM charges_charges_tenant t
-             LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.tenant') = +t.id
-             WHERE json_extract(t.data, '$.name') <> ?2
-             GROUP BY t.id
-             HAVING MAX(CASE
-                       WHEN l.id IS NULL THEN
-                           coalesce(nullif(json_extract(t.data, '$.until'), ''), t.created_at)
-                       ELSE coalesce(nullif(json_extract(l.data, '$.until'), ''), '9999-12-31')
-                    END) < ?1
-                AND coalesce((SELECT SUM(amount_rial) FROM charges_line
-                              WHERE tenant_id = t.id), 0) = 0
-             LIMIT 500",
-        )
-        .bind(cutoff)
-        .bind(ERASED)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
-        for id in &due {
-            blank(&mut tx, ctx, id, "charges_tenant.retention").await?;
+        let ids = due(&mut tx, &cutoff, None).await?;
+        drop(tx);
+        let (mut done, mut left) = (0, 0);
+        for id in &ids {
+            if done == AT_ONCE {
+                break;
+            }
+            let mut tx = self.db.write(Self::NAME).await?;
+            // Asked again in this write: a lease or a line may be newer.
+            if due(&mut tx, &cutoff, Some(id)).await?.is_empty() {
+                continue;
+            }
+            match blank(&mut tx, ctx, id, "charges_tenant.retention").await {
+                Ok(()) => {
+                    tx.commit().await?;
+                    done += 1;
+                }
+                Err(e) => {
+                    let Some(reason) = e.row_fault() else {
+                        return Err(e);
+                    };
+                    tracing::warn!(tenant = %id, %reason, "retention: a tenant was left out");
+                    left += 1;
+                }
+            }
         }
-        tx.commit().await?;
-        Ok(karb_core::sdk::json!({"erased": due.len()}))
+        // Not one went: that is no odd record, the job failed.
+        if done == 0 && left > 0 {
+            let failed = anyhow::anyhow!("no tenant could be blanked; left out: {left}");
+            return Err(failed.into());
+        }
+        Ok(karb_core::sdk::json!({"erased": done, "left_out": left}))
     }
+}
+
+/// The most tenants one round blanks.
+const AT_ONCE: usize = 500;
+
+/// The tenants whose name and phone are due to go, or `one` of them.
+async fn due(
+    tx: &mut karb_core::sdk::Tx,
+    cutoff: &str,
+    one: Option<&str>,
+) -> Result<Vec<String>, CommandError> {
+    let all = due_query(cutoff, one).fetch_all(tx.conn()).await;
+    all.map_err(other)
+}
+
+/// Tenants who should have gone a week ago and are still there, whether a
+/// round left them or no round ran.
+pub(crate) async fn left_behind(
+    read: &mut Read,
+    day: chrono::NaiveDate,
+) -> Result<i64, CommandError> {
+    let cutoff = (day - chrono::Duration::days(RETENTION_DAYS + 7)).to_string();
+    let all = due_query(&cutoff, None).fetch_all(read.conn()).await;
+    Ok(all.map_err(other)?.len() as i64)
+}
+
+fn due_query<'q>(
+    cutoff: &'q str,
+    one: Option<&'q str>,
+) -> QueryScalar<'q, Sqlite, String, SqliteArguments> {
+    // The last day anything of theirs ran to; a lease with no end keeps.
+    // The `+` lets SQLite use the leases' index by tenant.
+    sqlx::query_scalar(
+        "SELECT t.id FROM charges_charges_tenant t
+         LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.tenant') = +t.id
+         WHERE (json_type(t.data) <> 'object' OR json_extract(t.data, '$.name') <> ?2)
+           AND (?3 IS NULL OR t.id = ?3)
+         GROUP BY t.id
+         HAVING MAX(CASE
+                   WHEN l.id IS NULL THEN
+                       coalesce(nullif(json_extract(t.data, '$.until'), ''), t.created_at)
+                   ELSE coalesce(nullif(json_extract(l.data, '$.until'), ''), '9999-12-31')
+                END) < ?1
+            AND coalesce((SELECT SUM(amount_rial) FROM charges_line
+                          WHERE tenant_id = t.id), 0) = 0
+         ORDER BY t.id",
+    )
+    .bind(cutoff)
+    .bind(ERASED)
+    .bind(one)
 }
 
 pub(crate) fn retention_job() -> JobDecl {
