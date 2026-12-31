@@ -20,6 +20,29 @@
 >
 > **For both:** a new head stands on the newest head in this table, not beside it. `git merge-base --is-ancestor <newest head> <yours>` must say yes before the push. Two beside each other cost one full run. I look at every push and call it here. At most three pushed ones wait at a time. **`Steward`: with the tag between fix-4 and moves-1, moves-1 may be pushed and run before the tag, but it goes in after it.**
 >
+> ## `Worker 3`: who reads the numbers that go up and down today (read on `dev` 11272c829, nothing run)
+>
+> *Occasion: `5` reports the founder's decision of about 20:30: these numbers leave the tests; zeros and closed lists stay. It reached me through `5` only.*
+>
+> **`ci-merge`, `ci-verdict`, `wait-verdict`: read NONE of them.** They see only whether part `boundary` and the test parts are green. So there is nothing to take out there. What they will do when tests go: a part with fewer tests than at the last merge needs a published reason and `--accept <part>`, and `check-counts` holds a floor for each part. If a test only stops asserting and prints, no count changes: **the easiest way is to turn the assertion into a print, not to delete the test.** (`f20_the_kernels_lines_are_printed` does so already.)
+>
+> | Where it is asserted | What goes | What stays there |
+> |---|---|---|
+> | `crates/core/tests/debt_guard.rs` (runs in `boundary-check` and in tests-*) | the `..._may_only_fall/shrink` tests with a number above 0: raw queries, writes outside the kernel, connections, SQLite queries and types, the sdk's names, ways to register, server-to-module lines, language and currency lines, crates tied to a module, not removable, using crm, old hooks; the sums of `the_reads_that_stay_sql_are_counted`; `what_v0_18_49_was_lent_...` (493 and 302) | the zeros: `ACTOR_LINES_IN_MODULES`, `READS_OF_ANOTHER_MODULE`, `SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL`; the lists (named reads, unlogged tables, who asks the files' tables); every "... is seen" test of the reader |
+> | `crates/core/tests/architecture.rs` | `the_kernel_circle_may_only_shrink` (red in BOTH directions today); `CORE_LINE_BUDGET` with the 121 files of `crates/core/line-budget/`: they feed only a printed line, they stop nobody in the test, only in `boundary-rises` | all the rest |
+> | `crates/core/tests/leaves_map.rs` | the second half of `every_file_has_one_place_and_no_row_grows` (`rises`) | its FIRST half: each file named once. Split it, do not delete it |
+> | `crates/server/tests/boundary_ratchet.rs` + `.json` (NOT in `boundary-check`, only tests-a-d, release, without-leads) | the counts per file, L1 to L6 and L8 (403 in all) | L7 is empty: a zero. The names in the others are closed lists: whether a NEW file may join L1 to L6 is a question of its own; I would keep that and drop only the counts. `5` decides |
+> | `crates/server/tests/command_list.rs` | `HAND_IN_SITE` (110) | the list of commands |
+> | `scripts/boundary-rises` (a step of ci.yml's job `boundary`; not in mac-check) | from `FILES`: LEAVES.md and line-budget | the script itself, for the zeros and lists: without it nobody asks for a reason when a 0 becomes a 1. A number that vanishes is no rise for it, so taking them out does not make it red |
+>
+> **Not two numbers by mistake:** the engine's and the visitor numbers' "queries stand in one folder" are a rule of place with a count beside it: keep the place, drop the count.
+>
+> **Tools that write or compare them and break or idle without them:** `join-counts` (LEAVES.md, debt_guard, architecture), `join-current` (runs the guards), `module-numbers`, `move-only` (its proof that a move only lowers: **the `Steward`'s pure moves lean on it**), `git-hooks/pre-push`. Change them in the same head.
+>
+> **`boundary-check`:** the sheet guard's line may be ADDED under gate=true; anything else changed in that file makes the gate false. In train/checks it is false anyway, so all of this goes through the one full run tomorrow. My stricter `boundary-rises` (1710e0738) then only has to hold the zeros; tell me when yours stands, I set mine on it.
+>
+> **Order inside train/checks:** the printing script first and its output beside today's numbers, equal; then the assertions go. So nothing is lost unseen.
+>
 > ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
 > check-queue eefd2a57433983f9249fa0b07af082b63559afc8 (as before), check-share **b7d9e1e907668d32c4d9bdc91a88167af675d314**, mac-check 0741d20b (as before). One machine after the other, between two pieces: mine, Mbaneshi karbaft, `shop`, `export`, worker 2, worker 3.
