@@ -8,8 +8,8 @@ use crate::browse::load_all;
 use crate::model::Service;
 use karb_core::sdk::{
     BlockData, BlockDef, BlockRead, Lang, Layout, ModuleBlock, ModuleBuilder, PageError,
-    PageFuture, Read, Slot, SourceDecl, SourceQuery, SqliteConnection, Value, Variant, anyhow,
-    jalali::persian_digits, json, sqlx,
+    PageFuture, Read, Slot, SourceDecl, SourceQuery, Value, Variant, anyhow, base_lang_in,
+    jalali::persian_digits, json,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -117,7 +117,8 @@ fn services<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
         let conn = read.conn();
         let lang = match q.lang {
             Some(l) => l,
-            None => base_lang(conn).await.map_err(PageError::Failed)?,
+            // A query carries no language for a base-language page.
+            None => base_lang_in(conn).await.map_err(PageError::Failed)?,
         };
         let all = load_all::<Service>(conn, "appointments_service", "", None)
             .await
@@ -130,23 +131,6 @@ fn services<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
             .map(|s| card(s, lang))
             .collect();
         Ok(Value::Array(items))
-    })
-}
-
-/// The site's base language (`languages.base`), Persian when unset: a query
-/// carries no language for a base-language page.
-async fn base_lang(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
-    let base: Option<String> = sqlx::query_scalar(
-        r#"SELECT json_extract(value, '$.base') FROM settings WHERE "group" = 'languages'"#,
-    )
-    .fetch_optional(conn)
-    .await?
-    .flatten();
-    Ok(match base.as_deref() {
-        Some("ar") => Lang::Ar,
-        Some("en") => Lang::En,
-        Some("pt") => Lang::Pt,
-        _ => Lang::Fa,
     })
 }
 

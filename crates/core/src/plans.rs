@@ -34,7 +34,7 @@ use crate::capability::Verified;
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
-use crate::payment::{NewIntent, Payments, Purpose};
+use crate::payment::{NewIntent, Payments, PurchaseSink, Purpose};
 use crate::{clock::to_db, module_db::Read};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -482,6 +482,7 @@ pub async fn checkout(
         .await?
         .ok_or_else(|| CommandError::NotFound(format!("plan {slug}")))?;
     payments.provider_id()?;
+    payments.can_grant()?;
     let id = ctx.ids.new_id();
     let intent_id = ctx.ids.new_id();
     let reference = format!("purchase:{id}");
@@ -554,6 +555,27 @@ struct Unpaid {
     duration_days: i64,
     quotas: String,
     paid_at: Option<String>,
+}
+
+/// The plans a site sells, as what [`Payments`] grants a purchase with.
+pub struct PlanGrants;
+
+#[async_trait]
+impl PurchaseSink for PlanGrants {
+    async fn grant_tx(
+        &self,
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        intent_id: &str,
+        verified: &Verified,
+    ) -> anyhow::Result<()> {
+        grant_tx(tx, ctx, intent_id, verified).await
+    }
+
+    async fn page(&self, pool: &SqlitePool, intent_id: &str) -> anyhow::Result<Option<String>> {
+        let bought = purchase_for_intent(pool, intent_id).await?;
+        Ok(bought.map(|p| format!("/plans/receipt/{p}")))
+    }
 }
 
 /// Grants the purchase paid by intent `intent_id`, inside the transaction

@@ -10,14 +10,18 @@
 //! finding in the message is one of this file's fixed sentences, chosen by
 //! the audit's flags: no text from the looked-at site is stored or sent.
 
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, create_draft, fetch, no_visitors, other};
+use crate::outreach::{create_draft, no_visitors};
+use crate::rows;
 use crate::said_no::business_said_no;
-use crate::{Business, Opportunity, OutreachChannel, Priority, Source, Stage, Verification};
+use crate::{
+    Activity, Business, Opportunity, OutreachChannel, OutreachDraft, Priority, Source, Stage,
+    Verification,
+};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Tx, Value,
-    async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Records, Tx, Value,
+    async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -494,79 +498,102 @@ enum Known {
     New,
 }
 
-async fn known(conn: &mut SqliteConnection, b: &FoundBusiness) -> Result<Known, CommandError> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM crm_crm_business")
-        .fetch_all(conn)
-        .await
-        .map_err(other)?;
+/// What two records of one business share.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Seen {
+    source_ref: Value,
+    name: Value,
+    city: Value,
+    phone: Value,
+    website: Value,
+}
+
+/// Oldest first, by id. Two reads, because only the business with the same
+/// `source_ref` is wanted by id: every other one is read as [`Seen`] alone.
+async fn known(records: &mut Records<'_>, b: &FoundBusiness) -> Result<Known, CommandError> {
+    let oldest = Find::all().order_by("id");
+    let same = oldest.clone().eq("source_ref", b.source_ref.as_str());
+    let same = records.find(Business::TYPE, &same.limit(1)).await?;
+    if let Some(id) = same.first().and_then(|row| row["id"].as_str()) {
+        return Ok(Known::Same(id.to_owned()));
+    }
     let mine = keys(&b.name, &b.city, &b.phone, &b.website);
-    let mut like = None;
-    for (id, data) in rows {
-        let v: Value = serde_json::from_str(&data).map_err(other)?;
-        let s = |k: &str| v[k].as_str().unwrap_or("");
-        if s("source_ref") == b.source_ref {
-            return Ok(Known::Same(id));
-        }
-        let theirs = keys(s("name"), s("city"), s("phone"), s("website"));
-        let shared = |a: &str, b: &str| !a.is_empty() && a == b;
-        if like.is_none()
-            && (shared(&mine.phone, &theirs.phone)
-                || shared(&mine.domain, &theirs.domain)
-                || shared(&mine.name_city, &theirs.name_city))
+    let shared = |a: &str, b: &str| !a.is_empty() && a == b;
+    for v in rows::typed::<Seen>(records, Business::TYPE, &oldest).await? {
+        let s = |v: &Value| v.as_str().unwrap_or("").to_owned();
+        let theirs = keys(&s(&v.name), &s(&v.city), &s(&v.phone), &s(&v.website));
+        if shared(&mine.phone, &theirs.phone)
+            || shared(&mine.domain, &theirs.domain)
+            || shared(&mine.name_city, &theirs.name_city)
         {
-            like = Some(s("source_ref").to_owned());
+            return Ok(Known::Like(s(&v.source_ref)));
         }
     }
-    Ok(like.map_or(Known::New, Known::Like))
+    Ok(Known::New)
 }
 
 // ---------------------------------------------------------------- the rule
 
+/// The activities that say someone was in touch.
+const CONTACT_KINDS: [&str; 5] = ["outreach_sent", "message", "call", "meeting", "reply"];
+
+/// Whether an activity on one of these deals says someone was in touch.
+async fn contacted(records: &mut Records<'_>, deals: &[String]) -> Result<bool, CommandError> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Did {
+        kind: Value,
+    }
+    for deal in deals {
+        let of_deal = Find::all().eq("opportunity", deal.as_str());
+        let did = rows::typed::<Did>(records, Activity::TYPE, &of_deal).await?;
+        let touch = |d: &Did| d.kind.as_str().is_some_and(|k| CONTACT_KINDS.contains(&k));
+        if did.iter().any(touch) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether a stage is one the finder may still write to.
+fn untouched(stage: &str) -> bool {
+    stage == "discovered" || stage == "qualified"
+}
+
 /// Why this business gets no first message, if anything says so. The order
 /// is fixed: a "no" comes before everything else.
-async fn no_draft(
-    conn: &mut SqliteConnection,
-    business: &str,
-) -> Result<Option<&'static str>, CommandError> {
-    let (biz, _) = fetch(conn, SQL_BUSINESS, business)
+async fn no_draft(tx: &mut Tx, business: &str) -> Result<Option<&'static str>, CommandError> {
+    let (biz, _) = rows::record(&mut tx.records(), Business::TYPE, business)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
-    let n = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).bind(business.to_owned());
-    if business_said_no(&mut *conn, business).await? {
+    if business_said_no(tx.conn(), business).await? {
         return Ok(Some("do_not_contact"));
     }
-    let in_talks = n("SELECT COUNT(*) FROM crm_crm_opportunity
-         WHERE json_extract(data, '$.business') = ?
-           AND COALESCE(json_extract(data, '$.stage'), 'discovered')
-               NOT IN ('discovered', 'qualified')")
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if in_talks > 0 {
+    let mut records = tx.records();
+    let of_business = Find::all().eq("business", business);
+    let mut ids = Vec::new();
+    let mut in_talks = false;
+    let mut drafted = !biz["first_draft_at"].as_str().unwrap_or("").is_empty();
+    for mut row in records.find(Opportunity::TYPE, &of_business).await? {
+        let deal = rows::data(&mut row)?;
+        in_talks |= !untouched(rows::text_or(&deal["stage"], "discovered")?);
+        // One first message per business, ever: the stamp on its deal
+        // outlives a draft that was rejected and then erased.
+        drafted |= !rows::text_or(&deal["first_draft_at"], "")?.is_empty();
+        ids.push(row["id"].as_str().unwrap_or_default().to_owned());
+    }
+    if in_talks {
         return Ok(Some("already_in_talks"));
     }
-    let contacted = n("SELECT COUNT(*) FROM crm_crm_activity a
-         JOIN crm_crm_opportunity o ON o.id = json_extract(a.data, '$.opportunity')
-         WHERE json_extract(o.data, '$.business') = ?
-           AND json_extract(a.data, '$.kind') IN ('outreach_sent', 'message', 'call', 'meeting', 'reply')")
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if contacted > 0 {
+    if contacted(&mut records, &ids).await? {
         return Ok(Some("already_contacted"));
     }
-    // One first message per business, ever: the stamp on its deal outlives a
-    // draft that was rejected and then erased.
-    let drafted = n("SELECT COUNT(*) FROM crm_crm_opportunity o
-         WHERE json_extract(o.data, '$.business') = ?
-           AND (COALESCE(json_extract(o.data, '$.first_draft_at'), '') != ''
-             OR EXISTS (SELECT 1 FROM crm_crm_outreach_draft d
-                         WHERE json_extract(d.data, '$.opportunity') = o.id))")
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    let stamped = !biz["first_draft_at"].as_str().unwrap_or("").is_empty();
-    Ok((stamped || drafted > 0).then_some("already_drafted"))
+    for deal in &ids {
+        let of_deal = Find::all().eq("opportunity", deal.as_str());
+        drafted |= records.count(OutreachDraft::TYPE, &of_deal).await? > 0;
+    }
+    Ok(drafted.then_some("already_drafted"))
 }
 
 /// Writes `first_draft_at` on the deal and on the business, where it holds
@@ -578,11 +605,8 @@ async fn stamp_first_draft(
     opportunity: &str,
 ) -> Result<(), CommandError> {
     let at = json!(to_db(ctx.clock.now()));
-    for (sql, kind, id) in [
-        (SQL_OPPORTUNITY, Opportunity::TYPE, opportunity),
-        (SQL_BUSINESS, Business::TYPE, business),
-    ] {
-        let (mut data, version) = fetch(tx.conn(), sql, id)
+    for (kind, id) in [(Opportunity::TYPE, opportunity), (Business::TYPE, business)] {
+        let (mut data, version) = rows::record(&mut tx.records(), kind, id)
             .await?
             .ok_or(CommandError::EntityNotFound)?;
         if data["first_draft_at"].as_str().unwrap_or("").is_empty() {
@@ -593,39 +617,41 @@ async fn stamp_first_draft(
     Ok(())
 }
 
+/// The newest look at the business's site, if there was one.
+pub(crate) async fn newest_look(
+    records: &mut Records<'_>,
+    business: &str,
+) -> Result<Option<Value>, CommandError> {
+    let newest = Find::all()
+        .eq("business", business)
+        .order_by("checked_at")
+        .descending()
+        .limit(1);
+    let row = records.find(SiteAudit::TYPE, &newest).await?.pop();
+    row.map(|mut row| rows::data(&mut row)).transpose()
+}
+
 /// What the newest look says is the heaviest thing missing on the business's
 /// site, if that look still speaks for it; else why it does not.
-async fn latest_finding(
-    conn: &mut SqliteConnection,
-    business: &str,
+fn latest_finding(
+    look: Option<&Value>,
     website: &str,
     now: DateTime<Utc>,
-) -> Result<Result<Option<&'static str>, &'static str>, CommandError> {
-    let look: Option<(String,)> = sqlx::query_as(
-        "SELECT data FROM crm_crm_site_audit WHERE json_extract(data, '$.business') = ?
-         ORDER BY json_extract(data, '$.checked_at') DESC, created_at DESC LIMIT 1",
-    )
-    .bind(business)
-    .fetch_optional(conn)
-    .await
-    .map_err(other)?;
-    let Some((look,)) = look else {
-        return Ok(Err("look_stale"));
-    };
-    let look: Value = serde_json::from_str(&look).map_err(other)?;
+) -> Result<Option<&'static str>, &'static str> {
+    let look = look.ok_or("look_stale")?;
     if !fresh(look["checked_at"].as_str().unwrap_or(""), now) {
-        return Ok(Err("look_stale"));
+        return Err("look_stale");
     }
     let flag = |k: &str| look[k] == json!(true);
-    Ok(Ok(if look["status"] == json!(AuditStatus::NoSite) {
+    Ok(if look["status"] == json!(AuditStatus::NoSite) {
         if !website.is_empty() {
-            return Ok(Err("site_changed"));
+            return Err("site_changed");
         }
         Some("no_site")
     } else {
         let looked_at = look["site"].as_str().unwrap_or("");
         if website.is_empty() || !is_front_page(website) || domain_key(website) != looked_at {
-            return Ok(Err("site_changed"));
+            return Err("site_changed");
         }
         findings(
             flag("mobile"),
@@ -635,63 +661,59 @@ async fn latest_finding(
         )
         .first()
         .map(|(code, _)| *code)
-    }))
+    })
 }
 
 /// The sentence a message may say about the site today, if any.
 pub(crate) async fn current_sentence(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     business: &str,
     website: &str,
     now: DateTime<Utc>,
 ) -> Result<Option<&'static str>, CommandError> {
-    let code = latest_finding(conn, business, website.trim(), now).await?;
+    let look = newest_look(records, business).await?;
+    let code = latest_finding(look.as_ref(), website.trim(), now);
     Ok(code.ok().flatten().and_then(sentence))
 }
 
-/// Why a waiting message that carries a finding may no longer be approved,
-/// read again at approval: the business or the look may have changed since.
-/// `None` when the draft is not the client loop's and holds no finding.
-pub(crate) async fn finding_refusal(
-    conn: &mut SqliteConnection,
-    business: &str,
-    reason: &str,
-    body: &str,
-    now: DateTime<Utc>,
-) -> Result<Option<&'static str>, CommandError> {
+/// The findings a message says, or `None` when it is not the client loop's
+/// and says none: then no look is asked.
+pub(crate) fn findings_said(reason: &str, body: &str) -> Option<Vec<&'static str>> {
     let said: Vec<&str> = FINDING_CODES
         .into_iter()
         .filter(|code| sentence(code).is_some_and(|s| body.contains(s)))
         .collect();
-    if reason != PROSPECT_REASON && said.is_empty() {
-        return Ok(None);
-    }
-    let (biz, _) = fetch(conn, SQL_BUSINESS, business)
-        .await?
-        .ok_or(CommandError::EntityNotFound)?;
-    if biz["verification"] == json!(Verification::Rejected) {
-        return Ok(Some("business_rejected"));
-    }
-    let website = biz["website"].as_str().unwrap_or("").trim();
-    let current = match latest_finding(conn, business, website, now).await? {
+    (reason == PROSPECT_REASON || !said.is_empty()).then_some(said)
+}
+
+/// Why a waiting message that says these findings may no longer be approved:
+/// the business or the look may have changed since it was written.
+pub(crate) fn finding_refusal(
+    said: &[&str],
+    business: &Value,
+    look: Option<&Value>,
+    now: DateTime<Utc>,
+) -> Option<&'static str> {
+    let website = business["website"].as_str().unwrap_or("").trim();
+    let current = match latest_finding(look, website, now) {
         Ok(current) => current,
-        Err(code) => return Ok(Some(code)),
+        Err(code) => return Some(code),
     };
     let holds = current.is_some() && said.iter().all(|code| Some(*code) == current);
-    Ok((!holds).then_some("finding_changed"))
+    (!holds).then_some("finding_changed")
 }
 
 /// The address the approval card links to for a draft that carries a
 /// finding: the business's website, only as a web address.
 pub(crate) async fn finding_site(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     business: &str,
     reason: &str,
 ) -> Result<Option<String>, CommandError> {
     if reason != PROSPECT_REASON {
         return Ok(None);
     }
-    let Some((biz, _)) = fetch(conn, SQL_BUSINESS, business).await? else {
+    let Some((biz, _)) = rows::record(records, Business::TYPE, business).await? else {
         return Ok(None);
     };
     Ok(web_address(biz["website"].as_str().unwrap_or("")))
@@ -834,11 +856,11 @@ async fn file_one(
         let now = to_db(ctx.clock.now());
         let mut tx = db.write(command).await?;
 
-        let found = known(tx.conn(), b).await?;
+        let found = known(&mut tx.records(), b).await?;
         // For a business already filed, what is stored is the truth: a website
         // a person added wins, and one a person cleared does not come back.
         let stored_website = match &found {
-            Known::Same(id) => fetch(tx.conn(), SQL_BUSINESS, id)
+            Known::Same(id) => rows::record(&mut tx.records(), Business::TYPE, id)
                 .await?
                 .map(|(data, _)| data["website"].as_str().unwrap_or("").trim().to_owned()),
             _ => None,
@@ -876,7 +898,7 @@ async fn file_one(
                 );
             }
             Known::Same(id) => {
-                let (mut data, version) = fetch(tx.conn(), SQL_BUSINESS, &id)
+                let (mut data, version) = rows::record(&mut tx.records(), Business::TYPE, &id)
                     .await?
                     .ok_or(CommandError::EntityNotFound)?;
                 if data["verification"] == json!(Verification::Rejected) {
@@ -925,23 +947,21 @@ async fn file_one(
 
         // One deal per business; a business whose every deal is closed gets
         // no new one from the finder.
-        let deals: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, COALESCE(json_extract(data, '$.stage'), 'discovered')
-             FROM crm_crm_opportunity WHERE json_extract(data, '$.business') = ?
-             ORDER BY created_at",
-        )
-        .bind(&business)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
-        let open = |stage: &str| stage == "discovered" || stage == "qualified";
-        let opportunity = match deals.iter().find(|(_, stage)| open(stage)) {
+        let of_business = Find::all().eq("business", business.as_str());
+        let mut deals: Vec<(String, String)> = Vec::new();
+        for mut row in tx.records().find(Opportunity::TYPE, &of_business).await? {
+            let deal = rows::data(&mut row)?;
+            let stage = rows::text_or(&deal["stage"], "discovered")?.to_owned();
+            deals.push((row["id"].as_str().unwrap_or_default().to_owned(), stage));
+        }
+        let opportunity = match deals.iter().find(|(_, stage)| untouched(stage)) {
             Some((id, _)) => {
                 // A person's words stay: the plan fills only what is empty.
                 if let Some(plan) = &input.plan {
-                    let (mut data, version) = fetch(tx.conn(), SQL_OPPORTUNITY, id)
-                        .await?
-                        .ok_or(CommandError::EntityNotFound)?;
+                    let (mut data, version) =
+                        rows::record(&mut tx.records(), Opportunity::TYPE, id)
+                            .await?
+                            .ok_or(CommandError::EntityNotFound)?;
                     if plan.fill(&mut data) {
                         tx.update(ctx, Opportunity::TYPE, id, data, version).await?;
                     }
@@ -975,25 +995,16 @@ async fn file_one(
         // The same look is stored once; "no site" is stored once, not per run.
         let checked_at = audit.map_or(now, |a| a.checked_at.clone());
         if let Some(score) = reading.score {
+            let of_business = Find::all().eq("business", business.as_str());
             let same = match audit {
-                Some(_) => "json_extract(data, '$.checked_at') = ?2",
+                Some(_) => of_business.eq("checked_at", checked_at.as_str()),
                 // Stored once while it is fresh, so an old one is renewed.
-                None => {
-                    "json_extract(data, '$.status') = 'no_site' AND json_extract(data, '$.checked_at') >= ?2"
-                }
+                None => of_business.eq("status", "no_site").ge(
+                    "checked_at",
+                    to_db(ctx.clock.now() - Duration::days(MAX_LOOK_AGE_DAYS)),
+                ),
             };
-            let seen: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-                "SELECT COUNT(*) FROM crm_crm_site_audit
-             WHERE json_extract(data, '$.business') = ?1 AND {same}"
-            )))
-            .bind(&business)
-            .bind(match audit {
-                Some(_) => checked_at.clone(),
-                None => to_db(ctx.clock.now() - Duration::days(MAX_LOOK_AGE_DAYS)),
-            })
-            .fetch_one(tx.conn())
-            .await
-            .map_err(other)?;
+            let seen = tx.records().count(SiteAudit::TYPE, &same).await?;
             if seen == 0 {
                 let a = audit;
                 tx.create(
@@ -1012,7 +1023,7 @@ async fn file_one(
         let min = input.min_score.unwrap_or(DEFAULT_MIN_SCORE);
         let finding = reading.codes.first().and_then(|c| sentence(c));
         let skip = |code: &str| json!({ "skipped": code });
-        let draft = if let Some(code) = no_draft(tx.conn(), &business).await? {
+        let draft = if let Some(code) = no_draft(&mut tx, &business).await? {
             skip(code)
         } else if reading.score.is_none() {
             skip("not_audited")

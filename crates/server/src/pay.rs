@@ -95,9 +95,9 @@ async fn callback(
         }
     };
     if let Some(i) = intent.filter(|i| i.purpose == Purpose::Purchase)
-        && let Ok(Some(purchase)) = karb_core::plans::purchase_for_intent(&state.pool, &i.id).await
+        && let Ok(Some(page)) = state.payments.purchase_page(&i.id).await
     {
-        return Redirect::to(&crate::plans::receipt_path(&purchase, status));
+        return Redirect::to(&format!("{page}?pay={status}"));
     }
     Redirect::to(&format!("{RETURN_PATH}?topup={status}"))
 }
@@ -154,6 +154,7 @@ pub(crate) fn payments(
     let back = config.base_url.join("pay/callback")?;
     let payments = Payments::new(pool.clone(), caps.payments(), back);
     payments.set_wallet(std::sync::Arc::new(CoreWallet));
+    payments.set_purchases(std::sync::Arc::new(karb_core::plans::PlanGrants));
     Ok(payments)
 }
 

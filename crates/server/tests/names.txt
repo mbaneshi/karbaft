@@ -480,6 +480,7 @@ job crm crm.notice.feed crm.notice.feed
 job crm crm.pulse crm.pulse.run
 job mcp mcp.api_sweep mcp.api.sweep
 job shop shop.order_retention shop_order.retention
+job work work.rules work.rules
 permission alias:read
 permission alias:write
 permission appointment:system

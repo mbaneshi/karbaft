@@ -1,43 +1,33 @@
 pub mod action;
 pub mod addresses;
 pub mod admin;
-pub mod analytics;
 pub mod api;
 pub mod app;
 pub mod app_mounts;
-pub mod bazdid;
 pub mod booking;
 pub mod booking_facts;
 pub mod brand;
 pub mod brief;
-pub mod carried;
 mod chat_files;
 pub mod colleagues;
 pub mod contract;
-mod dates;
+use karb_words::dates;
 pub mod end_users;
 mod engine;
-mod engine_alerts;
 mod flash;
 pub mod fleet;
 pub mod forms;
 pub mod header_ui;
 pub mod health;
-pub mod home;
-mod home_links;
 pub mod hooks;
 pub mod inbound_work;
 pub mod language;
+pub mod limiter;
 pub mod live;
 pub mod maintenance;
-pub mod markdown;
-pub mod mathml;
 pub mod module_pages;
-pub mod opening;
+mod module_reads;
 pub mod origin;
-pub mod pack;
-pub mod pack_demo;
-pub mod pack_demo_remove;
 pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;
@@ -48,12 +38,9 @@ pub mod proactive;
 pub mod problem;
 pub mod public;
 pub mod readiness;
-pub mod recipe;
 pub mod render;
 pub mod sample_site;
-pub mod sample_text;
 pub mod send_once;
-pub mod seo;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;
@@ -64,9 +51,20 @@ pub mod supervise;
 pub mod tokens;
 pub mod translations_import;
 pub mod translations_view;
-pub mod views;
+pub mod views {
+    pub use crate::module_reads::*;
+    pub use karb_views::*;
+}
 pub mod whats_new;
-pub mod wording;
-mod wording_pt;
-#[cfg(feature = "work")]
-pub mod work_rules;
+
+/// The packs crate, under the names it had here.
+pub use karb_packs::{home, opening, pack, pack_demo, pack_demo_remove, recipe, sample_text};
+
+/// The library's words, with the modules' own from the kernel.
+pub mod wording {
+    pub use karb_words::wording::lang_of;
+
+    pub fn t(lang: karb_core::text::Lang, key: &str) -> &'static str {
+        karb_words::wording::t(lang, key, karb_core::wording::text)
+    }
+}

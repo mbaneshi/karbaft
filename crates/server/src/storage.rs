@@ -7,7 +7,7 @@
 //! - `GET /s/{token}`: a share link; spends one download, then redirects to
 //!   a short-lived download URL;
 //! - `GET /media/{id}?w=640`: site media, redirected to the closest variant
-//!   (WebP, or JPEG for photos; see `karb_core::storage::media`).
+//!   (WebP, or JPEG for photos; see `karb_files::media`).
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
 //! [`SubjectResolver`] is the seam it plugs into. The app attaches
@@ -16,7 +16,7 @@
 //! signed-in site users (with `storage:*`) reach the API.
 
 use crate::app::AppState;
-use crate::forms::RateLimiter;
+use crate::limiter::RateLimiter;
 use crate::problem::Problem;
 use async_trait::async_trait;
 use axum::{
@@ -29,10 +29,9 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use karb_core::config::Config;
-use karb_core::storage::{
-    Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
-};
 use karb_core::wallet::PriceList;
+use karb_files::{Backend, BlobError, Limits, Storage, StorageError, content};
+use karb_provider_disk::LocalDisk;
 use karb_provider_s3::S3Store;
 use rand::Rng;
 use sqlx::SqlitePool;
@@ -111,9 +110,8 @@ impl Files {
     /// unfinished uploads, over every subject and kind. One scan of
     /// `storage_object`, only when an upload is attempted.
     pub async fn site_used(&self, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
-        let since = karb_core::clock::to_db(
-            now - chrono::Duration::hours(karb_core::storage::UPLOAD_HOURS),
-        );
+        let since =
+            karb_core::clock::to_db(now - chrono::Duration::hours(karb_files::UPLOAD_HOURS));
         let used: i64 = sqlx::query_scalar(
             "SELECT COALESCE(SUM(CASE WHEN state = 'ready' THEN size_bytes
                                       WHEN state = 'uploading' AND created_at > ? THEN declared_bytes
@@ -296,7 +294,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
     let c = &config.storage;
     c.validate()?;
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
-    let (blob, local): (Arc<dyn karb_core::storage::BlobStore>, _) = match c.backend {
+    let (blob, local): (Arc<dyn karb_files::BlobStore>, _) = match c.backend {
         Backend::Local => {
             let dir = local_dir(config);
             let disk = Arc::new(LocalDisk::new(
@@ -534,8 +532,8 @@ async fn local_get(
         }
     });
     let mut r = Body::from_stream(stream).into_response();
-    let inline = g.disposition == karb_core::storage::Disposition::Inline
-        && content::inline_safe(&g.content_type);
+    let inline =
+        g.disposition == karb_files::Disposition::Inline && content::inline_safe(&g.content_type);
     safe_headers(
         r.headers_mut(),
         &g.content_type,

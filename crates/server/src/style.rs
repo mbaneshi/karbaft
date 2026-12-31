@@ -9,11 +9,11 @@
 
 use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{Band, Section, Style, Surface};
-use karb_core::theme::scale::{
+use karb_theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
     Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
 };
-use karb_core::theme::{css_name, palette};
+use karb_theme::{css_name, palette};
 use std::collections::BTreeSet;
 
 pub use karb_look::StyleUse;

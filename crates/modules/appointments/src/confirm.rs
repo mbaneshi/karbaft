@@ -4,6 +4,7 @@
 //! tracing or error text (K6).
 
 use crate::due::load;
+use crate::hold::{codes, drop_code};
 use crate::messages;
 use crate::occupancy::db_time;
 use crate::switches::{Confirmation, Effective, Payment};
@@ -13,7 +14,7 @@ use karb_core::sdk::FieldErrors;
 use karb_core::sdk::jalali::{latin_digits, to_jalali};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Lang, Tx, Value, anyhow,
-    async_trait, base_lang_in, sqlx,
+    async_trait, base_lang_in,
 };
 use rand::Rng;
 use schemars::JsonSchema;
@@ -122,7 +123,7 @@ pub(crate) async fn finalize(
     } else {
         to_jalali(day.year(), day.month(), day.day()).0
     };
-    let tracking_code = unused_tracking_code(tx.conn(), year).await?;
+    let tracking_code = unused_tracking_code(&mut tx.records(), year).await?;
 
     let cancel_url = match cancel {
         CancelLink::New(base) if eff.self_cancel => {
@@ -147,11 +148,7 @@ pub(crate) async fn finalize(
     tx.update(ctx, "booking", booking_id, data.clone(), version)
         .await
         .map_err(hook_error)?;
-    sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
-        .bind(booking_id)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+    drop_code(tx, booking_id).await?;
     messages::queue_booked(tx, ctx, &data, cancel_url.as_deref(), notify_patient).await?;
     Ok(Finalized {
         status: status.to_owned(),
@@ -209,11 +206,7 @@ async fn expire(
 ) -> Result<(), CommandError> {
     data["status"] = Value::from("expired");
     tx.update(ctx, "booking", id, data, version).await?;
-    sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
-        .bind(id)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+    drop_code(tx, id).await?;
     Ok(())
 }
 
@@ -237,14 +230,9 @@ impl Command for Confirm {
             return Err(unknown());
         }
         let id = input.booking.trim().to_owned();
-        let code_row: Option<(String, i64)> = sqlx::query_as(
-            "SELECT code_hash, attempts FROM appointments_hold_code WHERE booking_id = ?",
-        )
-        .bind(&id)
-        .fetch_optional(tx.conn())
-        .await
-        .map_err(other)?;
-        let (hash, attempts) = code_row.ok_or_else(unknown)?;
+        let code = tx.row(&codes(), &id).await?.ok_or_else(unknown)?;
+        let hash = code["code_hash"].as_str().unwrap_or_default();
+        let attempts = code["attempts"].as_i64().unwrap_or_default();
 
         let lapsed = data["hold_expires_at"]
             .as_str()
@@ -258,19 +246,17 @@ impl Command for Confirm {
         let typed = latin_digits(&input.code);
         let typed = typed.trim();
         let wanted = sha256_hex(&format!("appointment-code\n{id}\n{typed}"));
-        if !ct_eq(&wanted, &hash) {
+        if !ct_eq(&wanted, hash) {
             let attempts = attempts + 1;
             if attempts >= MAX_ATTEMPTS {
                 expire(&mut tx, ctx, &id, data, version).await?;
                 tx.commit().await?;
                 return Err(root("code.burnt", "too many wrong codes".to_owned()));
             }
-            sqlx::query("UPDATE appointments_hold_code SET attempts = ? WHERE booking_id = ?")
-                .bind(attempts)
-                .bind(&id)
-                .execute(tx.conn())
-                .await
-                .map_err(other)?;
+            let misses = [("attempts", attempts.into())];
+            if !tx.set_row(&codes(), &id, &misses).await? {
+                return Err(other(anyhow::anyhow!("the hold has no code to count on")));
+            }
             tx.audit(
                 ctx,
                 Audit {

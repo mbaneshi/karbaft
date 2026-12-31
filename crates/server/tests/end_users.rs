@@ -779,7 +779,7 @@ const LIVE_FILES: &str = "SELECT COUNT(*) FROM storage_object WHERE state != 'de
 const ACCOUNTS: &str = "SELECT COUNT(*) FROM end_user";
 
 fn blob_path(t: &T, id: &str) -> std::path::PathBuf {
-    let key = karb_core::storage::BlobKey::object(id).unwrap();
+    let key = karb_files::BlobKey::object(id).unwrap();
     t.state.files.local.as_ref().unwrap().object_path(&key)
 }
 
@@ -845,7 +845,7 @@ async fn erasing_a_subject_with_no_account_touches_no_files() {
         .put_small(
             &ctx,
             "site",
-            karb_core::storage::Kind::File,
+            karb_files::Kind::File,
             "a",
             "text/plain",
             b"a".to_vec(),
@@ -905,7 +905,7 @@ async fn inactive_member_with_files_is_kept() {
     put_file(&t, &a).await;
     let alice = subject(&t, &a).await;
     let later = t.state.clock.now() + chrono::Duration::days(end_user::INACTIVE_DAYS + 1);
-    let swept = end_user::sweep(&t.state.pool, later).await.unwrap();
+    let swept = end_user::sweep(&t.state.pool, &[], later).await.unwrap();
     assert_eq!(swept.accounts, 1);
     let left: Vec<String> = sqlx::query_scalar("SELECT id FROM end_user")
         .fetch_all(&t.state.pool)
@@ -1201,7 +1201,7 @@ fn own_text(body: &str) -> String {
 fn member_wording() -> Vec<(String, &'static str, &'static str, &'static str)> {
     use karb_core::text::Lang;
     use karb_server::wording::t;
-    let keys: Vec<String> = include_str!("../src/wording.rs")
+    let keys: Vec<String> = include_str!("../../words/src/wording.rs")
         .lines()
         .filter_map(|l| l.trim_start().strip_prefix("\"member_"))
         .filter_map(|l| l.split_once("\" =>"))

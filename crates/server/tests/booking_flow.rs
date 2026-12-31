@@ -22,7 +22,7 @@ async fn pack_with_booking_block_refused_without_appointments_module() {
     )
     .await
     .unwrap();
-    let mut p = pack::by_name("professional").unwrap();
+    let mut p = pack::by_name("professional").unwrap().unwrap();
     p.posts.clear();
     p.plans.clear();
     // This build has no modules at all; the booking block is what is refused.
@@ -143,10 +143,10 @@ mod flow {
             (format!("notice.{id}"), "from:unknown"),
         ] {
             let mut t = setup(Setup::default()).await;
-            t.app = t
-                .app
-                .clone()
-                .layer(axum::middleware::from_fn(karb_server::carried::keep));
+            t.app = t.app.clone().layer(axum::middleware::from_fn_with_state(
+                karb_core::came_from::word as karb_visits::carried::Knows,
+                karb_visits::carried::keep,
+            ));
             let (_, _, html) = get(&t, &format!("/book?from={link}")).await;
             let hidden = format!(r#"<input type="hidden" name="from" value="{link}">"#);
             assert_eq!(main_of(&html).contains(&hidden), link == "search", "{html}");
@@ -1111,6 +1111,76 @@ mod cancel_link {
         assert!(main.contains(">۰۷۱-۳۲۲۲ ۲۲۲۲</bdi>"), "{main}");
         let (_, _, _) = post(&t, &path, &[]).await;
         assert_eq!(booking_rows(&t).await[0]["status"], "booked");
+    }
+}
+
+/// The module's switch: no new booking while it is off, and an appointment
+/// already booked is still shown.
+#[cfg(feature = "appointments")]
+mod switched_off {
+    use crate::booking_common::*;
+    use axum::http::StatusCode;
+    use serde_json::json;
+
+    async fn switch(t: &T, enabled: bool) {
+        let input = json!({"module": "appointments", "enabled": enabled});
+        t.state
+            .commands
+            .run(&owner(), "modules.set_enabled", input)
+            .await
+            .unwrap();
+    }
+
+    /// "switched off: no new booking": the block, hold, code and confirm steps.
+    #[tokio::test]
+    async fn no_new_booking() {
+        let t = setup(Setup {
+            settings: json!({"sms_code": true}),
+            ..Setup::default()
+        })
+        .await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        let (_, code, _) = hold(&t, &token, MOBILE, &[]).await;
+        let code = code.expect("the code page");
+        let before = get(&t, &code).await;
+        assert_eq!(before.0, StatusCode::OK);
+
+        switch(&t, false).await;
+        let (_, _, html) = get(&t, &format!("/book?s={}", t.svc)).await;
+        assert!(!main_of(&html).contains(r#"<button name="p""#), "{html}");
+        let closed = post(&t, "/b/book/bk/confirm", &[]).await;
+        assert_eq!(closed.0, StatusCode::NOT_FOUND);
+        assert_eq!(hold(&t, &token, MOBILE, &[]).await, closed);
+        assert_eq!(get(&t, &code).await, closed);
+        assert_eq!(booking_rows(&t).await.len(), 1);
+
+        switch(&t, true).await;
+        assert_eq!(get(&t, &code).await, before);
+    }
+
+    /// "switched off: a held appointment is still shown": the done page and
+    /// the ticket. The cancel link answers closed.
+    #[tokio::test]
+    async fn a_held_appointment_is_still_shown() {
+        let t = setup(Setup::default()).await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        let (_, done, _) = hold(&t, &token, MOBILE, &[]).await;
+        let done = done.expect("the done page");
+        let pages = [done.clone(), done.replace("/done/", "/ticket/")];
+        let mut before = vec![];
+        for uri in &pages {
+            let page = get(&t, uri).await;
+            assert_eq!(page.0, StatusCode::OK, "{uri}");
+            before.push(page);
+        }
+
+        switch(&t, false).await;
+        for (uri, was) in pages.iter().zip(&before) {
+            assert_eq!(&get(&t, uri).await, was, "{uri}");
+        }
+        let closed = post(&t, "/b/book/bk/confirm", &[]).await;
+        assert_eq!(get(&t, "/b/cancel/made-up").await, closed);
+        assert_eq!(post(&t, "/b/cancel/made-up", &[]).await, closed);
     }
 }
 

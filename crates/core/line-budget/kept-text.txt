@@ -1,0 +1,3 @@
+# A text a reader may keep (Answer::Text keep), closed list, door 1: the
+# field and its words. The server makes the tag and the 304.
+4

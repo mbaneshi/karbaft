@@ -35,6 +35,18 @@ const RECORDS: Record<string, RecordsSource> = {
 	'daftar.browse:leads-empty': lead(emptyLoader),
 	'daftar.browse:leads-error': lead(failing),
 	'daftar.row:sales-form': { entity: FORM_SALES_NEW.entity, load: SALES.load, run: FORM_SALES_NEW.run },
+	// `record-view`'s fixture: a new purchase request, so nothing is asked for.
+	'entities.row': {
+		entity: {
+			label: 'درخواست خرید',
+			labelPlural: 'درخواست‌های خرید',
+			columns: [],
+			titleColumn: 'name',
+			commands: {},
+			schema: { type: 'object', required: ['name'], properties: { name: { type: 'string', 'x-label': 'نام', 'x-widget': 'text' }, message: { type: 'string', 'x-label': 'پیام', 'x-widget': 'textarea' } } }
+		},
+		load: emptyLoader
+	},
 	'daftar.row:case-form:1': {
 		entity: FORM_CASE_EDIT.entity,
 		load: CASES.load,

@@ -195,7 +195,6 @@ export const SALES = {
 	commercialBasis:
 		'Each number comes from the present stage of an opportunity or from a recorded activity. A lost opportunity is counted only under "Lost". "Unknown" means there was no data to count.',
 	activityTitle: 'Activities',
-	numbersLimit: 'These numbers are worked out in the browser from every activity; that suits a few hundred opportunities.',
 	numbersNoActivities: 'Activities could not be read; only the opportunity numbers are right.',
 	activitiesFailed: 'Activities could not be read; the "Last activity" column is empty.',
 	businessesFailed: 'Businesses could not be read; city and phone are empty.'

@@ -372,6 +372,14 @@ impl Proposals {
         }
     }
 
+    /// The filer's key of a proposal, when there is one of this id.
+    pub(crate) async fn key_of(&self, id: &str) -> sqlx::Result<Option<String>> {
+        sqlx::query_scalar("SELECT key FROM proposal WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+    }
+
     /// A pending proposal past its expiry reports `Expired`, though its row
     /// still says `pending` until something settles it.
     pub async fn status(&self, id: &str) -> anyhow::Result<ProposalStatus> {

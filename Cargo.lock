@@ -1846,6 +1846,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-base"
+version = "0.1.0"
+dependencies = [
+ "jsonschema",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "karb-contract"
 version = "0.1.0"
 dependencies = [
@@ -1866,15 +1877,22 @@ dependencies = [
  "chrono-tz",
  "hmac",
  "icu_calendar",
- "image",
  "jsonschema",
+ "karb-base",
  "karb-core",
+ "karb-countries",
  "karb-look",
+ "karb-media",
  "karb-module-blocks",
+ "karb-pages",
+ "karb-public",
+ "karb-theme",
+ "karb-tree",
  "rand",
  "schemars",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "sha2 0.11.3",
  "sqlx",
  "tempfile",
@@ -1884,6 +1902,13 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "karb-countries"
+version = "0.1.0"
+dependencies = [
+ "toml",
 ]
 
 [[package]]
@@ -1927,6 +1952,8 @@ dependencies = [
  "chrono-tz",
  "karb-core",
  "karb-module-blocks",
+ "karb-pages",
+ "karb-theme",
  "schemars",
  "serde",
  "serde_json",
@@ -1936,6 +1963,36 @@ dependencies = [
  "thiserror",
  "tokio",
  "toml",
+ "tracing",
+]
+
+[[package]]
+name = "karb-files"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "image",
+ "karb-core",
+ "karb-media",
+ "karb-provider-disk",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "karb-fleet-net"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "serde",
+ "tempfile",
  "tracing",
 ]
 
@@ -1981,6 +2038,21 @@ dependencies = [
 [[package]]
 name = "karb-look"
 version = "0.1.0"
+
+[[package]]
+name = "karb-markdown"
+version = "0.1.0"
+dependencies = [
+ "pulldown-cmark",
+]
+
+[[package]]
+name = "karb-media"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "thiserror",
+]
 
 [[package]]
 name = "karb-module-aliases"
@@ -2161,6 +2233,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2223,6 +2296,7 @@ dependencies = [
 name = "karb-module-work"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "schemars",
  "serde",
@@ -2262,6 +2336,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-notices"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+]
+
+[[package]]
+name = "karb-packs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "karb-core",
+ "karb-files",
+ "karb-pages",
+ "karb-words",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "url",
+]
+
+[[package]]
+name = "karb-pages"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "karb-theme",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "karb-provider-bale"
 version = "0.1.0"
 dependencies = [
@@ -2273,6 +2384,39 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "karb-provider-disk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "hmac",
+ "karb-core",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "karb-provider-fleet-http"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "chrono",
+ "karb-core",
+ "karb-fleet-net",
+ "karb-fleet-proto",
+ "reqwest",
+ "ring",
  "tokio",
  "url",
 ]
@@ -2343,6 +2487,7 @@ dependencies = [
  "chrono",
  "hmac",
  "karb-core",
+ "karb-files",
  "reqwest",
  "sha2 0.11.3",
  "tempfile",
@@ -2410,6 +2555,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-public"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "karb-core",
+ "karb-theme",
+ "serde_json",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "karb-server"
 version = "0.1.0"
 dependencies = [
@@ -2431,8 +2589,11 @@ dependencies = [
  "karb-daftar",
  "karb-docs",
  "karb-engine",
+ "karb-files",
+ "karb-fleet-net",
  "karb-fleet-proto",
  "karb-look",
+ "karb-markdown",
  "karb-module-appointments",
  "karb-module-channels",
  "karb-module-crm",
@@ -2440,7 +2601,12 @@ dependencies = [
  "karb-module-shop",
  "karb-module-studio",
  "karb-modules",
+ "karb-notices",
+ "karb-packs",
+ "karb-pages",
  "karb-provider-bale",
+ "karb-provider-disk",
+ "karb-provider-fleet-http",
  "karb-provider-ifthenpay",
  "karb-provider-kavenegar",
  "karb-provider-mellipayamak",
@@ -2450,10 +2616,14 @@ dependencies = [
  "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
+ "karb-public",
+ "karb-theme",
+ "karb-views",
+ "karb-visits",
+ "karb-words",
  "lopdf",
  "mime_guess",
  "minijinja",
- "pulldown-cmark",
  "rand",
  "reqwest",
  "ring",
@@ -2471,6 +2641,70 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "zip",
+]
+
+[[package]]
+name = "karb-theme"
+version = "0.1.0"
+dependencies = [
+ "karb-look",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "karb-tree"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jsonschema",
+ "karb-base",
+ "karb-theme",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "karb-views"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "karb-core",
+ "serde_json",
+]
+
+[[package]]
+name = "karb-visits"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "futures-util",
+ "hmac",
+ "karb-core",
+ "rand",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
+name = "karb-words"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "karb-core",
 ]
 
 [[package]]

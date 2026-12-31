@@ -498,7 +498,7 @@ fn layout_css_uses_logical_properties_only() {
     use karb_server::style::{StyleUse, node_css};
     let scales = ThemeSettings::default().scales();
     let mut uses = vec![];
-    let space = karb_core::theme::scale::SPACE_STEPS;
+    let space = karb_theme::scale::SPACE_STEPS;
     let keys: [(&str, &str, &[&str]); 11] = [
         ("stack", "direction", &["column", "row"]),
         ("grid", "columns", &["1", "2", "3", "4", "5", "6"]),
@@ -634,6 +634,7 @@ fn words(html: &str) -> Vec<String> {
 
 #[tokio::test]
 async fn two_sites_with_the_same_content_and_different_layouts_differ() {
+    karb_server::brand::install_own().unwrap();
     use karb_server::pack::{self, PackVars};
     // Today's pack files, frozen before the packs moved to version 2 (stage
     // 5d-2): the stored pages this test means.
@@ -879,14 +880,14 @@ async fn a_brand_button_takes_the_brand_pair_and_swaps_it_on_a_brand_band() {
         assert_eq!(css.matches(rule).count(), 1, "{rule} in {css}");
     }
     // A swap keeps the ratio, so one check holds both ways.
-    for p in karb_core::theme::PRESETS {
-        let i = karb_core::theme::Input::with_colors(p.primary, p.accent);
-        let d = karb_core::theme::derive(&i).unwrap();
-        for mode in karb_core::theme::Mode::ALL {
+    for p in karb_theme::PRESETS {
+        let i = karb_theme::Input::with_colors(p.primary, p.accent);
+        let d = karb_theme::derive(&i).unwrap();
+        for mode in karb_theme::Mode::ALL {
             let band = &d.bands[&(karb_core::site::Band::Brand, mode)].colors;
             assert_eq!(band["color.surface.page"], p.primary);
             let ratio =
-                karb_core::theme::contrast(band["color.surface.page"], band["color.text.default"]);
+                karb_theme::contrast(band["color.surface.page"], band["color.text.default"]);
             assert!(ratio >= 4.5, "{mode:?}: {ratio}");
         }
     }

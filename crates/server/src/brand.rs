@@ -10,7 +10,7 @@
 
 use anyhow::Context as _;
 use karb_core::config::{Config, Lane};
-use karb_core::theme::{Rgb, contrast};
+use karb_theme::{Rgb, contrast};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -50,8 +50,8 @@ struct Colors {
 const PRIMARY: &str = "#006b70";
 /// The dashboard surfaces the colour is read on, then the text written on it,
 /// light and dark. A test keeps them equal to the dashboard's tokens.
-const LIGHT: [&str; 4] = ["#fff8ed", "#ffffff", "#f9f1e4", "#ffffff"];
-const DARK: [&str; 4] = ["#0a181d", "#11262d", "#061115", "#0a181d"];
+const LIGHT: [&str; 4] = ["#f6f7f8", "#ffffff", "#eef1f3", "#ffffff"];
+const DARK: [&str; 4] = ["#0e1114", "#161a1e", "#090b0d", "#0e1114"];
 
 /// The theme's pairs for a brand hue: 4.5 to 1 as text on the page surfaces
 /// and under the button's text, which also covers the focus ring's 3 to 1.
@@ -98,6 +98,9 @@ pub const ICONS: [&str; 4] = [
 ];
 
 impl Brand {
+    /// The light page surface: the colour of a splash screen.
+    pub(crate) const PAGE: &str = LIGHT[0];
+
     pub fn built_in() -> Brand {
         Brand {
             sheet: parse(BUILT_IN).expect("the built-in brand reads"),
@@ -333,7 +336,14 @@ static CURRENT: OnceLock<Brand> = OnceLock::new();
 pub fn install_for(config: &Config) -> anyhow::Result<()> {
     install(Brand::of_site(config)?)?;
     karb_modules::install_brand_name(current().in_texts("fa"));
-    Ok(())
+    karb_packs::install_brand_name(current().in_texts("fa"))
+}
+
+/// Where no site is open: our own brand, said aloud, so that a pack can be
+/// read. A site that is opened after this must have the same brand.
+pub fn install_own() -> anyhow::Result<()> {
+    install(Brand::built_in())?;
+    karb_packs::install_brand_name(current().in_texts("fa"))
 }
 
 /// Keep this brand. Another one already in use is an error, never ignored:

@@ -1,0 +1,18 @@
+[package]
+name = "karb-pages"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+# The page builder and the look, a shared program (docs/architecture/LEAVES.md).
+[dependencies]
+karb-core = { path = "../core" }
+karb-theme = { path = "../theme" }
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tracing = "0.1.44"
+
+[lints.rust]
+unsafe_code = "forbid"

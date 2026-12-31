@@ -1,0 +1,4 @@
+# The assistant's chat loop (agent/) leaves the kernel for crates/engine. The
+# room it leaves is taken back, so that nothing grows into it. command_tools
+# stays, beside the command list.
+-1763

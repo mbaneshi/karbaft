@@ -22,10 +22,8 @@ use karb_core::{
     config::Config,
     proposal::content_hash,
 };
-use karb_server::{
-    api::keyed::{API_VERSION, surface},
-    app::build_app,
-};
+use karb_modules::{MCP_API_ALSO, MCP_API_VERSION as API_VERSION, mcp_surface};
+use karb_server::app::build_app;
 use serde_json::{Map, Value, json};
 
 #[tokio::test]
@@ -38,13 +36,15 @@ async fn a_changed_input_moves_the_version() {
         perms: vec!["*:*".into()],
         kind: ActorKind::Agent,
     };
-    let commands: Map<String, Value> = surface(&state, &agent, true)
-        .keys()
-        .map(|name| {
-            // As a door offers it.
-            let schema = state.commands.input_schema(name).unwrap();
-            let schema = karb_server::api::partial::door_schema(&state, name, schema);
-            (name.clone(), content_hash(name, &schema).into())
+    let offered = state
+        .agent_door()
+        .offered(&agent, None, true, &MCP_API_ALSO());
+    let commands: Map<String, Value> = mcp_surface(offered, None)
+        .into_iter()
+        // As a door offers it.
+        .map(|(name, g)| {
+            let hash = content_hash(&name, &g.takes).into();
+            (name, hash)
         })
         .collect();
     let now = json!({"version": API_VERSION, "commands": commands});
@@ -56,7 +56,7 @@ async fn a_changed_input_moves_the_version() {
     if kept["version"] == API_VERSION {
         assert_eq!(
             kept["commands"], now["commands"],
-            "an input changed: move API_VERSION in api/keyed.rs, then update the file"
+            "an input changed: move API_VERSION in modules/mcp/src/http.rs, then update the file"
         );
     }
     assert_eq!(kept, now, "update tests/api_contract.json");

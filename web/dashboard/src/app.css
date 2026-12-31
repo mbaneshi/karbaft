@@ -21,6 +21,8 @@
 body {
 	margin: 0;
 	font-family: var(--font-body);
+	font-size: var(--font-size-md);
+	line-height: 1.6;
 	background: var(--bg);
 	color: var(--color-text-default);
 }
@@ -35,13 +37,33 @@ body {
    their plain controls the kit's look (tokens only, 44 px targets, focus
    ring). New screens use `$lib/components` instead. */
 :where(main) h1 {
-	color: var(--color-text-brand);
 	font-size: var(--font-size-xl);
 	margin-block: 0.5rem var(--space-gap-stack);
 }
 
 :where(main) a {
 	color: var(--color-text-brand);
+}
+
+/* A link in a list or a table is a row or a button, never an underlined word
+   (a link inside a sentence keeps its underline, from `Link`). */
+:where(main li, main td, main th) > a {
+	color: var(--color-text-default);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+:where(main li, main td, main th) > a:hover {
+	color: var(--color-text-brand);
+}
+
+:where(main li, main td) a:where([href^='tel:']) {
+	margin-block: 0.25rem;
+	padding-inline: 0.75rem;
+	border: 1px solid var(--color-border-default);
+	border-radius: var(--radius-control);
+	background: var(--color-surface-raised);
+	text-decoration: none;
 }
 
 :where(main) :is(a, button, input, select, textarea, summary):focus-visible {

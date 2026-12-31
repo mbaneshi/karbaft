@@ -8,7 +8,7 @@ use karb_core::site::change::{ChangeOp, apply_tree};
 use karb_core::site::node::{
     PLACE_STYLE, STYLE_KEYS, Style, WRITES_PLACE_KEYS, page_accepts, style_allowed, style_schema,
 };
-use karb_core::theme::scale::{Responsive, Span, SpanRows, Stay};
+use karb_theme::scale::{Responsive, Span, SpanRows, Stay};
 use serde_json::Value;
 
 fn style(v: Value) -> Result<Style, serde_json::Error> {

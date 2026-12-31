@@ -717,14 +717,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         } => {
             if let Some(recipe) = recipe {
                 let config = load_site(&config)?;
-                return karb_server::recipe::apply_cli(
-                    config,
-                    &recipe,
-                    dry_run,
-                    demo,
-                    public_sample,
-                )
-                .await;
+                return apply_recipe(config, &recipe, dry_run, demo, public_sample).await;
             }
             pack_apply(
                 load_site(&config)?,
@@ -1315,6 +1308,49 @@ async fn pages_flatten(
     Ok(())
 }
 
+/// `karb pack apply --recipe <file>`: the recipe is read and resolved
+/// before the site is opened, so a bad file changes nothing.
+async fn apply_recipe(
+    config: Config,
+    path: &Path,
+    dry_run: bool,
+    demo: bool,
+    public_sample: bool,
+) -> anyhow::Result<()> {
+    let recipe = karb_server::recipe::Recipe::from_file(path)?;
+    let (pack, vars) = (recipe.pack()?, recipe.vars()?);
+    // The named pack's sample data, on the recipe's look and business.
+    let sample = match demo {
+        true => karb_server::pack_demo::Demo::of(&pack)?,
+        false => None,
+    };
+    if demo && sample.is_none() {
+        println!("pack {} has no demo data", pack.id);
+    }
+    let sample = demo.then(|| sample.unwrap_or_default());
+    if let Some(d) = &recipe.direction {
+        println!("direction {d}");
+    }
+    let caps = karb_server::app::capabilities(&config)?;
+    let state = karb_server::app::build_state(config, karb_modules::all(), caps).await?;
+    let changes =
+        karb_server::pack_demo::apply(&state, &pack, &vars, sample.as_ref(), dry_run).await?;
+    for change in changes {
+        println!("{change}");
+    }
+    // After the recipe: a refused apply switches nothing.
+    if public_sample {
+        println!(
+            "{}",
+            karb_server::sample_site::apply_switch(&state, dry_run).await?
+        );
+    }
+    if dry_run {
+        eprintln!("dry run: nothing written");
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)] // one argument per flag of the command
 async fn pack_apply(
     config: Config,
@@ -1437,7 +1473,10 @@ async fn pack_demo_remove(
     let caps = karb_server::app::capabilities(&config)?;
     let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let pack = pack.or_else(|| karb_server::pack_demo_remove::marked_pack(&state));
+    let pack = match pack {
+        Some(pack) => Some(pack),
+        None => karb_server::pack_demo_remove::marked_pack(&state)?,
+    };
     karb_server::pack_demo_remove::run(&state, pack.as_ref(), opts, &mut |line| println!("{line}"))
         .await?;
     if opts.dry_run {
@@ -1449,6 +1488,8 @@ async fn pack_demo_remove(
 /// `karb pack directions`: the choices, for a person or for a form.
 fn pack_directions(name: &str, json: bool) -> anyhow::Result<()> {
     use karb_server::pack;
+    // No site is named here, so there is no brand of a site to ask.
+    karb_server::brand::install_own()?;
     let pack = pack::load(name)?;
     // Refuses a pack whose directions are not well formed.
     pack::directed(&pack, None)?;

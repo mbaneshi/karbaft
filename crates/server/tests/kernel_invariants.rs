@@ -30,8 +30,8 @@ use karb_core::{
     notify, outbox,
     site::SiteModule,
 };
-use karb_server::analytics::Visit;
 use karb_server::app::{AppState, build_state};
+use karb_visits::analytics::Visit;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, SqlitePool};
@@ -1398,9 +1398,14 @@ async fn waiting_booking(w: &World) -> Value {
         .fetch_one(&w.state.pool)
         .await
         .unwrap();
-    let mut conn = w.state.pool.acquire().await.unwrap();
+    let mut read = w
+        .state
+        .modules
+        .read("appointments", &w.state.pool)
+        .await
+        .unwrap();
     let body =
-        karb_module_appointments::approval_text(&mut conn, &serde_json::from_str(&data).unwrap())
+        karb_module_appointments::approval_text(&mut read, &serde_json::from_str(&data).unwrap())
             .await
             .unwrap();
     json!({"booking": id, "body": body})
@@ -3254,6 +3259,23 @@ async fn carried(part: usize) {
 }
 in_parts!(k1_every_change_carries_the_callers_cause, super::carried);
 
+/// A site that is let go leaves nothing behind. Its messenger stands in every
+/// module's `Db`, so it is gone only when they are.
+#[tokio::test]
+async fn a_dropped_site_is_gone() {
+    let w = world().await;
+    let kept = std::sync::Arc::downgrade(&w.messenger);
+    drop(w);
+    // A job of the site may still be ending.
+    for _ in 0..100 {
+        if kept.upgrade().is_none() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("something still holds the site");
+}
+
 /// A listed name that no command has any more is stale too: no part meets it.
 #[tokio::test]
 async fn the_commands_without_a_cause_to_check_exist() {
@@ -3542,7 +3564,7 @@ async fn k2_heartbeat_and_analytics_never_change_business_state() {
 
     let now = w.state.clock.now();
     w.state.bazdid.view(
-        &karb_server::bazdid::View {
+        &karb_visits::bazdid::View {
             path: "/",
             source: None,
             user_agent: Some("Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"),

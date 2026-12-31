@@ -21,8 +21,9 @@ use crate::action::{self, field_message};
 use crate::app::AppState;
 use crate::booking_facts::BookingNames;
 use crate::dates;
-use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
+use crate::forms::BODY_LIMIT;
 use crate::language;
+use crate::limiter::{ClientKey, RateLimiter};
 use crate::public::{FormState, base_ctx, load_page, server_error};
 use crate::wording::t;
 use axum::{
@@ -55,7 +56,7 @@ use std::collections::HashMap;
 pub const MODULE: &str = "appointments";
 
 /// The permission the visitor actor carries.
-const VISIT: &str = "appointment:visit";
+pub(crate) const VISIT: &str = "appointment:visit";
 
 /// The longest name accepted (the form's `maxlength`).
 const MAX_NAME: usize = 80;
@@ -845,7 +846,9 @@ pub async fn hold(
         "cancel_base": state.config.base_url.as_str(),
     });
     // Where this visitor came from: it stands on the booking's first log line.
-    let came = fields.iter().find(|(k, _)| k == crate::carried::FIELD);
+    let came = fields
+        .iter()
+        .find(|(k, _)| k == karb_visits::carried::FIELD);
     let ctx = Ctx {
         cause: Some(karb_core::came_from::cause(came.map(|(_, v)| v.as_str()))),
         ..visitor(&state)
@@ -1098,8 +1101,8 @@ pub async fn code_page(
         return res;
     }
     let (page, block) = match booking_block(&state, &slug, &block_id).await {
-        Ok(Some(found)) => found,
-        Ok(None) => return closed(&state).await,
+        Ok(Some(found)) if state.modules.is_enabled(MODULE) => found,
+        Ok(_) => return closed(&state).await,
         Err(res) => return res,
     };
     let Some(row) = booking_row(&state, &booking).await else {

@@ -476,9 +476,9 @@ async fn a_row_is_found_in_whatever_spelling_it_was_saved() {
     let (app, state, cookie, _dir) = site_and_state().await;
     const BARE: &str = "<html><head><title>x</title></head><body></body></html>";
     let head = async |path: &str| {
-        let origin = "https://example.test";
-        let html = BARE.to_owned();
-        karb_modules::seo_inject(&state.modules, &state.pool, origin, path, None, html).await
+        let mut read = state.modules.read("public", &state.pool).await.unwrap();
+        let head = karb_public::page_head(&mut read, path).await.unwrap();
+        head.unwrap().put_in(BARE)
     };
     let before = head("/plain").await;
     for (i, (stored, asked)) in [

@@ -758,3 +758,73 @@ async fn a_signed_in_member_buys_end_to_end() {
 fn urlencode(s: &str) -> String {
     s.replace(':', "%3A").replace('~', "%7E")
 }
+
+#[tokio::test]
+async fn a_receipt_says_confirmed_only_of_a_purchase_that_is_paid() {
+    let sms = Arc::new(Sms::default());
+    let t = setup_with(Some(sms.clone())).await;
+    create_plan(&t).await;
+    let me = member_sign_in(&t, &sms, "09121234567").await;
+    let track = member_buy(&t, &me).await;
+    t.gateway.pay(&track);
+    let called = format!("trackId={track}&success=1&status=2");
+    let receipt = callback_with(&t, &called).await;
+    let shown = async || text(send(&t, "GET", &receipt, &[("cookie", &me)], None).await).await;
+    let confirmed = "خرید شما ثبت و فعال شد";
+    assert!(shown().await.contains(confirmed));
+
+    let (purchase, _) = receipt.split_once('?').unwrap();
+    let id = purchase.rsplit('/').next().unwrap();
+    let (s, out) = owner(
+        &t,
+        "POST",
+        &format!("/v1/plans/purchases/{id}/refund"),
+        Some(json!({"amount_rial": 1_500_000, "note": "x"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{out}");
+
+    // The gateway's address opened again leads to the same receipt.
+    assert_eq!(callback_with(&t, &called).await, receipt);
+    let html = shown().await;
+    assert!(html.contains(r#"data-status="refunded""#), "{html}");
+    assert!(!html.contains(confirmed), "{html}");
+}
+
+#[tokio::test]
+async fn a_receipt_says_only_what_fits_the_purchase() {
+    let sms = Arc::new(Sms::default());
+    let t = setup_with(Some(sms.clone())).await;
+    create_plan(&t).await;
+    let me = member_sign_in(&t, &sms, "09121234567").await;
+    let shown = async |path: &str, said: &str| {
+        let uri = format!("{path}?pay={said}");
+        text(send(&t, "GET", &uri, &[("cookie", &me)], None).await).await
+    };
+    let sentences = [
+        ("ok", "خرید شما ثبت و فعال شد"),
+        ("pending", "خودکار بررسی می‌شود"),
+        ("failed", "مبلغی کسر نشده است"),
+        ("mismatch", "با این سفارش جور نبود"),
+    ];
+    let fit = async |path: &str, fits: &[&str]| {
+        for (said, sentence) in sentences {
+            let html = shown(path, said).await;
+            assert_eq!(
+                html.contains(sentence),
+                fits.contains(&said),
+                "{said}: {html}"
+            );
+        }
+    };
+
+    let track = member_buy(&t, &me).await;
+    t.gateway.pay(&track);
+    let receipt = callback_with(&t, &format!("trackId={track}&success=1&status=2")).await;
+    fit(receipt.split('?').next().unwrap(), &["ok"]).await;
+
+    let cancelled = member_buy(&t, &me).await;
+    t.gateway.with(&cancelled, |p| p.status = 3);
+    let receipt = callback_with(&t, &format!("trackId={cancelled}&success=0&status=3")).await;
+    fit(receipt.split('?').next().unwrap(), &["failed", "mismatch"]).await;
+}

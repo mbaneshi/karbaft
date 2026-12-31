@@ -117,7 +117,7 @@ impl T {
 }
 
 fn views_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/views")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../views/src/views")
 }
 
 #[tokio::test]
@@ -125,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 18);
+    assert_eq!(views.len(), 21);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -142,6 +142,8 @@ async fn the_views_route_lists_every_view_as_a_definition() {
         .as_array()
         .unwrap()
         .iter()
+        // A module's own are listed in core's `debt_guard` (NAMED_READS).
+        .filter(|r| r["route"] != "GET /v1/reads/{name}")
         .map(|r| r["name"].as_str().unwrap())
         .collect();
     assert_eq!(
@@ -155,6 +157,8 @@ async fn the_views_route_lists_every_view_as_a_definition() {
             "bazdid.sources",
             "daftar.browse",
             "daftar.row",
+            "entities.list",
+            "entities.row",
             "fleet.requests",
             "fleet.status",
             "inbox.waiting",
@@ -266,13 +270,17 @@ async fn a_public_source_reads_for_a_signed_in_person() {
 }
 
 /// `(method, path)` of every `/v1` route, read from `api/mod.rs` and the
-/// group files (as `bot_api.rs` does).
+/// group files (as `bot_api.rs` does), and the addresses of the shared program
+/// of notices, which is built in.
 fn v1_routes() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let registry = std::fs::read_to_string(root.join("api/mod.rs")).unwrap();
     let groups = registry.split("const GROUPS").nth(1).unwrap();
     let groups = groups.split("];").next().unwrap();
-    let mut out = vec![];
+    let notices = include_str!("../../notices/src/lib.rs").lines();
+    let own = notices.filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix('"'));
+    let own = own.filter(|p| p.starts_with("/v1/"));
+    let mut out: Vec<(String, String)> = own.map(|p| ("GET".into(), p.into())).collect();
     for entry in groups.split(',').map(str::trim) {
         let Some(path) = entry
             .strip_suffix("routes")
@@ -342,14 +350,18 @@ fn boots_at_the_same_moment_register_each_view_once() {
             });
         }
     });
-    assert_eq!(karb_core::view::views_json().len(), 18);
+    assert_eq!(karb_core::view::views_json().len(), 21);
 }
 
-#[test]
-fn the_dashboard_copy_of_the_views_is_current() {
-    karb_server::views::install().unwrap();
-    let body =
-        json!({"views": karb_core::view::views_json(), "reads": karb_core::view::reads_json()});
+#[tokio::test]
+async fn the_dashboard_copy_of_the_views_is_current() {
+    // A module's reads are listed when a site starts: without one this test
+    // would say what another test of this program happened to start before it.
+    let _t = setup().await;
+    // And the server's own reads only: the modules' depend on the build.
+    let mut reads = karb_core::view::reads_json();
+    reads.retain(|r| r["route"] != "GET /v1/reads/{name}");
+    let body = json!({"views": karb_core::view::views_json(), "reads": reads});
     let text = serde_json::to_string_pretty(&body).unwrap() + "\n";
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/views.json");
@@ -417,4 +429,42 @@ async fn a_visit_read_names_only_what_its_route_answers() {
         checked += 1;
     }
     assert_eq!(checked, 6);
+}
+
+/// The browser tests draw the shop from `e2e/fixtures/shop.json`: each type's
+/// schema as the site serves it today, not as somebody copied it once.
+#[tokio::test]
+async fn the_dashboard_copy_of_the_shop_schemas_is_current() {
+    let t = setup().await;
+    let served = t.json("/v1/modules").await;
+    let shop = served
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "shop")
+        .expect("the shop module");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/shop.json");
+    let on_disk: serde_json::Map<String, Value> =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let now: serde_json::Map<String, Value> = on_disk
+        .keys()
+        .map(|kind| {
+            let entity = shop["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["type"] == *kind)
+                .unwrap_or_else(|| panic!("the shop has no {kind}"));
+            (kind.clone(), entity["schema"].clone())
+        })
+        .collect();
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
+        return;
+    }
+    assert!(
+        on_disk == now,
+        "web/dashboard/e2e/fixtures/shop.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
+    );
 }

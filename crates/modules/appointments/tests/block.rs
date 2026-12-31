@@ -2,7 +2,7 @@
 
 use karb_core::sdk::source::{self, Bind};
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{Lang, Read, Value, json};
+use karb_core::sdk::{Lang, Read, Value, json, sqlx};
 use karb_module_appointments::{Appointments, services_section};
 
 async fn clinic() -> (Site, String) {
@@ -105,6 +105,32 @@ async fn the_duration_is_arabic_on_an_arabic_page() {
 #[tokio::test]
 async fn the_duration_is_english_on_an_english_page() {
     assert_eq!(duration_on_a_page_in(Lang::En).await, "30 minutes");
+}
+
+/// A page whose query names no language is in the site's own.
+#[tokio::test]
+async fn the_duration_follows_the_sites_language_when_the_page_names_none() {
+    let (s, l) = clinic().await;
+    add(&s, &l, "visit", json!({})).await;
+    for (languages, said) in [
+        (None, "۳۰ دقیقه"),
+        (Some(r#"{"base":"ar"}"#), "30 دقيقة"),
+        (Some(r#"{"base":"en"}"#), "30 minutes"),
+        (Some(r#"{"base":"pt"}"#), "30 min"),
+        (Some(r#"{"base":"fa"}"#), "۳۰ دقیقه"),
+        (Some(r#"{"base":"xx"}"#), "۳۰ دقیقه"),
+        (Some("{}"), "۳۰ دقیقه"),
+    ] {
+        if let Some(value) = languages {
+            let sql = r#"INSERT INTO settings ("group", value, version, updated_at)
+                VALUES ('languages', ?1, 1, '2026-12-17T09:00:00.000Z')
+                ON CONFLICT ("group") DO UPDATE SET value = ?1"#;
+            let row = sqlx::query(sql).bind(value);
+            row.execute(s.pool()).await.unwrap();
+        }
+        let got = read(&s, None).await;
+        assert_eq!(got[0]["duration"], said, "{languages:?}");
+    }
 }
 
 #[tokio::test]

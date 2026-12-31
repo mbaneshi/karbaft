@@ -23,9 +23,11 @@ pub mod occupancy;
 mod own;
 mod owner;
 pub mod readiness;
+mod reads;
 mod release;
 pub mod rows;
 mod schedule;
+mod sql;
 mod staff;
 pub mod switches;
 pub mod tracking;
@@ -34,13 +36,15 @@ mod upcoming;
 pub use approve::approval_text;
 pub use block::{services_section, services_source};
 pub use counts::{
-    BookingContact, HoursRow, PendingBooking, booking_contact, booking_data, day_screen_bookings,
-    has_any_hours, pending_approvals, provider_hours, unconfirmed_bookings,
+    BookingContact, HoursRow, PendingBooking, booking_contact, booking_data, has_any_hours,
+    pending_approvals, provider_hours,
 };
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
-pub use readiness::{first_missing_step, hours_as_seeded};
+pub use readiness::first_missing_step;
 pub use rows::{BookingNames, booking_names};
+pub use sql::counts::{day_screen_bookings, unconfirmed_bookings};
+pub use sql::readiness::hours_as_seeded;
 use std::time::Duration;
 
 /// The id in the manifest: what the server reads this module's records by.
@@ -54,6 +58,7 @@ impl Module for Appointments {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.wording(booking_words::BOOKING_WORDS);
+        reads::register(m);
         m.waiting(|db| karb_core::sdk::Waits::counts(owner::Bookings { db }));
         m.readiness(|db| owner::Bookings { db });
         m.wording(owner::WORDS);
@@ -105,9 +110,13 @@ impl Module for Appointments {
             lane: Lane::Default,
         });
         m.setup(occupancy::SETUP);
+        m.setup(occupancy::grid());
+        m.setup(hold::codes());
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
+        m.setup(due::alerts());
         m.setup(schedule::SETUP);
+        m.setup(schedule::jobs());
         block::register(m);
     }
 }

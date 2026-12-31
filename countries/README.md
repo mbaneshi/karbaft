@@ -6,6 +6,9 @@ A country is data plus adapters, not branches in the program (spec: `docs/superp
 phone code, languages, legal footer fields and mail recipe. A customer's own details (name, host, brand,
 pack) go in a customer file kept outside the repository; see `customer.toml.example`.
 
+The program also reads `[country]` and `[phone]` at build time (`crates/countries`): how a typed number is
+read. A new or changed file takes effect with a release; a file that lacks a key stops the build.
+
 ## What a profile may hold
 
 Data only. **Never** a key, a password, a person's name, a company number, an address or an e-mail. Those

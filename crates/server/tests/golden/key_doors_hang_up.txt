@@ -1,0 +1,11 @@
+== asked again
+202
+headers: cache-control content-length content-type
+content-type: application/json
+{"proposal_id":"<id 1>","status":"waiting","status_url":"/v1/api/proposals/<id 1>"}
+
+== stored: proposals
+api | <id 2>:<hash 1> | درخواست «program» از بیرون: shop_product.create | untrusted
+== stored: events with a cause
+shop_product.find | agent | shop_product | shop_product.found | api:<id 2>
+ | agent | proposal | proposal.proposed | api:<id 2>

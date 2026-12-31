@@ -23,7 +23,7 @@ closed, kept. Kept by the [Repository Steward](operations/REPOSITORY_STEWARD_MAN
 
 | Subject | Where | What to know |
 |---|---|---|
-| Page layout as data (page builder) | `crates/core/src/settings/layout.rs`, `crates/core/src/theme/`; [#651](https://github.com/mbaneshi/karbaft/issues/651) (page model), spec for uneven grids [#898](https://github.com/mbaneshi/karbaft/pull/898) | in dev, off by default |
+| Page layout as data (page builder) | `crates/pages/src/settings/layout.rs`, `crates/theme/src/`; [#651](https://github.com/mbaneshi/karbaft/issues/651) (page model), spec for uneven grids [#898](https://github.com/mbaneshi/karbaft/pull/898) | in dev, off by default |
 | What a site may use (feature gate) | `crates/core/src/entitlement.rs`, from [#946](https://github.com/mbaneshi/karbaft/pull/946) and [#1369](https://github.com/mbaneshi/karbaft/pull/1369) | built, although the open design [#829](https://github.com/mbaneshi/karbaft/pull/829) still says nothing is built |
 | What a site can do, readable by programs | `crates/core/src/capability/`, `crates/contract` (`karb contract export`), [`SYSTEM_MAP.md`](architecture/SYSTEM_MAP.md) (generated, checked by a test) | ask these before writing an inventory by hand |
 | Demo sites and provisioning | `packs/`, `showcases/`, host agent (`crates/agent`); [#935](https://github.com/mbaneshi/karbaft/pull/935), [#1187](https://github.com/mbaneshi/karbaft/pull/1187), [#1387](https://github.com/mbaneshi/karbaft/pull/1387) | works through packs and the host agent; there is no second system to build |

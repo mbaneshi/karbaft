@@ -4,9 +4,10 @@
 
 use karb_core::settings::SettingsGroup;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
-use karb_core::theme::palette::{self, Palette, Stops, Surface};
-use karb_core::theme::scale::{Blend, Stop, Tone};
-use karb_core::theme::{Input, Mode, Oklch, PAIRS, Rgb, contrast};
+use karb_pages::settings::theme::ThemeGroup;
+use karb_theme::palette::{self, Palette, Stops, Surface};
+use karb_theme::scale::{Blend, Stop, Tone};
+use karb_theme::{Input, Mode, Oklch, PAIRS, Rgb, contrast};
 use serde_json::{Value, json};
 
 fn hex(c: Rgb) -> String {
@@ -210,7 +211,7 @@ fn a_blend_no_text_reads_across_is_refused_with_its_pair() {
         palette: site.palette.clone(),
         ..Default::default()
     };
-    let e = theme.check().unwrap_err();
+    let e = ThemeGroup(theme).check().unwrap_err();
     assert_eq!(
         e.codes
             .get("/palette/blends/blend-1/from")
@@ -271,7 +272,7 @@ fn a_ground_keeps_every_pair() {
             let mut own = site.clone();
             own.palette.ground = Some(hex(ground));
             assert_eq!(palette::ground(&own), Some(ground), "{ground}");
-            let d = karb_core::theme::derive(&own).unwrap();
+            let d = karb_theme::derive(&own).unwrap();
             assert!(d.all_pass(), "{ground}");
             assert_eq!(d.modes[&Mode::Light].colors["color.surface.page"], ground);
         }
@@ -280,10 +281,14 @@ fn a_ground_keeps_every_pair() {
 
 #[test]
 fn the_ground_stays_within_the_paper_range() {
-    assert!(theme_with(json!({"ground": "#FFF8ED"})).check().is_ok());
+    assert!(
+        ThemeGroup(theme_with(json!({"ground": "#FFF8ED"})))
+            .check()
+            .is_ok()
+    );
     for outside in ["#2855A6", "#F2B84B", "#808080", "#FFD0D0"] {
         let t = theme_with(json!({"ground": outside}));
-        let e = t.check().unwrap_err();
+        let e = ThemeGroup(t.clone()).check().unwrap_err();
         assert_eq!(
             e.codes.get("/palette/ground").map(String::as_str),
             Some("palette.ground"),
@@ -296,7 +301,9 @@ fn the_ground_stays_within_the_paper_range() {
             "{outside}"
         );
         assert!(
-            theme_with(json!({"ground": hex(near)})).check().is_ok(),
+            ThemeGroup(theme_with(json!({"ground": hex(near)})))
+                .check()
+                .is_ok(),
             "{near}"
         );
         // Ignored at render: the site draws as if it had none.
@@ -381,7 +388,7 @@ fn a_tone_or_a_blend_is_one_scheme_for_both_modes() {
     // mode. The root differs by mode, and a ground changes the light root
     // only; neither reaches a palette scheme.
     for site in sites() {
-        let root = karb_core::theme::derive(&site).unwrap();
+        let root = karb_theme::derive(&site).unwrap();
         assert_ne!(root.modes[&Mode::Light], root.modes[&Mode::Dark]);
         let mut own = site.clone();
         own.palette.ground = Some("#FFF8ED".to_owned());

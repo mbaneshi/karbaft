@@ -59,6 +59,13 @@ fn seed_version(seed: &str) -> i64 {
         .unwrap()
 }
 
+/// Who each line says, and what it says of the record.
+async fn log_words(pool: &SqlitePool) -> Vec<String> {
+    let words = "SELECT actor || '|' || actor_kind || '|' || COALESCE(before, '') || '|' \
+                 || COALESCE(after, '') FROM event_log ORDER BY seq";
+    sqlx::query_scalar(words).fetch_all(pool).await.unwrap()
+}
+
 /// A fresh file database migrated only up to `version`.
 async fn open_at(dir: &std::path::Path, version: i64) -> SqlitePool {
     let options = SqliteConnectOptions::new()
@@ -97,6 +104,7 @@ async fn the_fixture_database_survives_every_later_migration() {
         .execute(&pool)
         .await
         .expect("the seed loads at its own schema version");
+    let words = log_words(&pool).await;
 
     // The seed must cover every table the schema had at its version.
     let at_version = table_names(&pool).await;
@@ -127,6 +135,11 @@ async fn the_fixture_database_survives_every_later_migration() {
     let v = el::verify(&pool).await.unwrap();
     assert_eq!(v.first_bad_seq, None, "the event-log chain broke");
     assert_eq!(v.rows, EVENTS);
+    assert_eq!(
+        log_words(&pool).await,
+        words,
+        "an old line reads differently"
+    );
 
     // All migrations are recorded, and the data is still there.
     let (applied, carried) = db::migration_status(&pool).await.unwrap();

@@ -159,7 +159,7 @@
 						{#each threads ?? [] as t (t.id)}
 							<li>
 								<button type="button" class:current={open === t.id} onclick={() => (open = t.id)}>
-									<strong>{t.contact_name ?? CHANNELS.unknownContact}</strong>
+									<strong>{#if t.contact_name}{t.contact_name}{:else}<bdi dir="ltr">{t.address_masked}</bdi>{/if}</strong>
 									<small>{CHANNELS.channels[t.channel] ?? t.channel} · {jalali(t.last_at ?? undefined)}</small>
 									{#if t.last_preview_masked}<small>{previewLine(t.last_preview_masked)}</small>{/if}
 									{#if t.unread > 0}<Badge tone="info">{CHANNELS.unread(t.unread)}</Badge>{/if}

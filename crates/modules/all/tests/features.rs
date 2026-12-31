@@ -56,7 +56,9 @@ async fn the_mcp_door_is_in_the_build_only_with_its_feature() {
         .any(|name| name.starts_with("mcp."));
     assert_eq!(has_keys, cfg!(feature = "mcp"));
     // Without the module no key resolves, whatever it looks like.
-    let key = karb_modules::mcp_key_user(site.pool(), chrono::Utc::now(), "karb_mcp_x")
+    // Never asked for: no key is found.
+    let read = async { Ok(site.read_as("mcp").await) };
+    let key = karb_modules::mcp_key_user(chrono::Utc::now(), "karb_mcp_x", read)
         .await
         .unwrap();
     assert_eq!(key, None);

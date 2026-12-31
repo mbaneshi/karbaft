@@ -327,14 +327,14 @@ fn day_in(lang: &str, s: &str) -> String {
 /// the start of its first paragraph, as plain text; empty when neither.
 fn summary_filter(body: &str) -> String {
     crate::posts_source::excerpt_of(body)
-        .unwrap_or_else(|| crate::markdown::first_paragraph(body, 200))
+        .unwrap_or_else(|| karb_markdown::first_paragraph(body, 200))
 }
 
 /// `{{ href|safe_url }}`: the allow-listed link (empty when refused),
 /// escaped for a quoted attribute. Unlike autoescape it leaves `/` alone,
 /// so `/about` stays `/about` in the markup.
 fn safe_url_filter(url: &str) -> Value {
-    let href = crate::markdown::safe_href(url);
+    let href = karb_markdown::safe_href(url);
     let mut out = String::with_capacity(href.len());
     for c in href.chars() {
         match c {
@@ -409,7 +409,7 @@ fn brand_value() -> Value {
 }
 
 fn markdown_filter(src: &str) -> Value {
-    Value::from_safe_string(crate::markdown::markdown_to_html(src))
+    Value::from_safe_string(karb_markdown::markdown_to_html(src))
 }
 
 fn load_templates(env: &mut Environment<'static>, theme_override: Option<&Path>) {

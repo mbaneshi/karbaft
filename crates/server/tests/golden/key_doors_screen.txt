@@ -1,0 +1,88 @@
+== on=true no session: /v1/mcp/types
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
+== on=true without the right: /v1/mcp/types
+403
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.forbidden","detail":"you do not have permission","status":403,"title":"Forbidden","type":"/errors/auth.forbidden"}
+
+== an owner: /v1/mcp/types
+200
+headers: cache-control content-length content-type
+content-type: application/json
+
+== on=true no session: /v1/api/names
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
+== on=true without the right: /v1/api/names
+403
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.forbidden","detail":"you do not have permission","status":403,"title":"Forbidden","type":"/errors/auth.forbidden"}
+
+== an owner: /v1/api/names
+200
+headers: cache-control content-length content-type
+content-type: application/json
+
+== on=false no session: /v1/mcp/types
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
+== on=false without the right: /v1/mcp/types
+404
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"module.disabled","detail":"this module is disabled","status":404,"title":"Not Found","type":"/errors/module.disabled"}
+
+== off, an owner: /v1/mcp/types
+404
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"module.disabled","detail":"this module is disabled","status":404,"title":"Not Found","type":"/errors/module.disabled"}
+
+== on=false no session: /v1/api/names
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
+== on=false without the right: /v1/api/names
+404
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"module.disabled","detail":"this module is disabled","status":404,"title":"Not Found","type":"/errors/module.disabled"}
+
+== off, an owner: /v1/api/names
+404
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"module.disabled","detail":"this module is disabled","status":404,"title":"Not Found","type":"/errors/module.disabled"}
+
+== a key, no session: /v1/mcp/types
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
+== a key, no session: /v1/api/names
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
+== a key that could never read
+422
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/api":"mcp.api_unpublished"},"errors":{"/api":"a read of a record type with no published state needs unpublished"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+

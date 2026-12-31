@@ -24,9 +24,7 @@ async fn a_build_without_booking_answers_nothing_to_every_question() {
     .await
     .unwrap();
     let site = (&modules, &pool);
-    assert_eq!(hours_as_seeded(&pool).await.unwrap(), (false, false, false));
-    let count = unconfirmed_bookings(site, "2026-12-27").await.unwrap();
-    assert_eq!(count, 0);
+    assert_eq!(hours_as_seeded(site).await.unwrap(), (false, false, false));
     assert_eq!(booking_contact(site, Some("x")).await.unwrap(), None);
     assert_eq!(booking_data(site, "x").await.unwrap(), None);
     let waiting = pending_approvals(site, "2026-12-27").await.unwrap();

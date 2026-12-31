@@ -388,6 +388,29 @@ fn day_in(date: &str) -> Value {
     json!({"date": date})
 }
 
+/// A stored record without a field it should have reads as an empty one: the
+/// day still opens, the hour is in the site's own zone.
+#[tokio::test]
+async fn day_view_opens_with_a_place_without_a_zone_and_a_service_without_a_name() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    book(&s, book_input(&c, Some(&c.p1), &at(16, "09:00"), "a"))
+        .await
+        .unwrap();
+    for (table, field) in [("location", "timezone"), ("service", "name")] {
+        let sql = format!("UPDATE appointments_{table} SET data = json_remove(data, '$.{field}')");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql));
+        sql.execute(s.pool()).await.unwrap();
+    }
+    let out = s
+        .run_at(s.owner(), "appointment.day", day_in("2026-12-16"), now())
+        .await
+        .unwrap();
+    let row = &out["providers"][0]["bookings"][0];
+    assert_eq!(row["service"], "");
+    assert_eq!(row["start_label"], "۰۹:۰۰");
+}
+
 #[tokio::test]
 async fn day_view_groups_by_provider_in_local_time() {
     let s = site().await;

@@ -19,7 +19,7 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::country_in;
-use crate::types::phone::{Country, local_mobile};
+use crate::types::phone::local_mobile;
 use crate::{auth::ActorKind, auth::PasswordGate, hash::Secret};
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
@@ -324,15 +324,8 @@ impl Command for Add {
         let mut tx = self.0.begin(ctx).await?;
         // The site's country, as at sign-in, and its words for a bad number.
         let country = country_in(&mut tx).await.map_err(other)?;
-        let phone = local_mobile(&input.phone, country).ok_or_else(|| {
-            let says = match country {
-                Country::Ir => "not an Iranian mobile number",
-                Country::Pt => {
-                    "not a mobile number: enter it with its country code, like +351 912 345 678"
-                }
-            };
-            refused("phone", "phone", says)
-        })?;
+        let phone = local_mobile(&input.phone, country)
+            .ok_or_else(|| refused("phone", "phone", &country.refusal()))?;
         let role = role_id(&mut tx, &input.role).await?;
         for (field, sql, value) in [
             (

@@ -4,13 +4,16 @@
 //! kept, nothing about who opened it.
 
 use crate::offer::may_offer;
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
-use crate::{direct, said_no::closed};
+use crate::outreach::{activity, other};
+use crate::rows;
+use crate::said_no::closed;
+use crate::{Activity, Business, Contact, Opportunity, OutreachDraft, direct};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection,
-    Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find,
+    Read, Records, SideTable, SqliteConnection, Tx, Value, anyhow, async_trait, json,
+    normalize_ir_mobile, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -25,6 +28,18 @@ pub(crate) const SETUP: &str = "
         opened_at TEXT NOT NULL,
         nudged_at TEXT
     );";
+
+/// When an offer's page was first opened, and when it was reminded.
+/// [`SETUP`] makes the table first.
+pub(crate) fn seen_table() -> SideTable {
+    SideTable::new("crm_offer_seen")
+        .key("offer", Column::Number)
+        .required("opened_at", Column::Moment)
+        .optional("nudged_at", Column::Moment)
+        .kept_for_ever(
+            "until its offer goes: an offer is no record, so its deal's hook removes both",
+        )
+}
 
 /// Whom a reminder would go to.
 pub struct Nudge {
@@ -48,16 +63,57 @@ pub async fn unreminded_offers(conn: &mut SqliteConnection) -> sqlx::Result<Vec<
     .await
 }
 
-/// Whether offer `id` still waits for an answer and may be reminded at `now`:
-/// ready and in date, recorded as sent, its page opened after that, no press,
-/// no reply, the deal not moved on, no follow-up draft waiting on it, never
-/// reminded, and a mobile nobody said no on. `Err` holds the code of what is
-/// not so.
-pub async fn nudge_target(
+/// Three steps, because the offers and the do-not-contact rule are still asked
+/// on the connection, and the deal, its drafts and its people are records.
+macro_rules! nudge_target {
+    ($($(#[$doc:meta])* $vis:vis $name:ident on $side:ty;)+) => {$(
+        $(#[$doc])*
+        $vis async fn $name(
+            side: &mut $side,
+            id: i64,
+            now: DateTime<Utc>,
+        ) -> Result<Result<Nudge, &'static str>, CommandError> {
+            let Some(offer) = open_offer(side.conn(), id, now).await? else {
+                return Ok(Err("stale"));
+            };
+            let nudge = match unanswered(&mut side.records(), offer).await? {
+                Ok(nudge) => nudge,
+                Err(code) => return Ok(Err(code)),
+            };
+            if closed(side.conn()).await?.number(&nudge.phone) {
+                return Ok(Err("do_not_contact"));
+            }
+            Ok(Ok(nudge))
+        }
+    )+};
+}
+
+nudge_target! {
+    /// Whether offer `id` still waits for an answer and may be reminded at `now`:
+    /// ready and in date, recorded as sent, its page opened after that, no press,
+    /// no reply, the deal not moved on, no follow-up draft waiting on it, never
+    /// reminded, and a mobile nobody said no on. `Err` holds the code of what is
+    /// not so.
+    pub nudge_target on Read;
+    /// [`nudge_target`] in the write that then sends.
+    target_in_write on Tx;
+}
+
+/// A sent offer that was opened and not answered.
+struct Open {
+    opportunity: String,
+    business: String,
+    valid_until: String,
+    sent_at: String,
+}
+
+/// Offer `id` as the offers' own tables have it: ready, in date, sent, its
+/// page opened, no press, never reminded.
+async fn open_offer(
     conn: &mut SqliteConnection,
     id: i64,
     now: DateTime<Utc>,
-) -> Result<Result<Nudge, &'static str>, CommandError> {
+) -> Result<Option<Open>, CommandError> {
     let today = now
         .with_timezone(&zone_in(conn).await?)
         .date_naive()
@@ -75,12 +131,30 @@ pub async fn nudge_target(
     .await
     .map_err(other)?;
     let Some((opportunity, business, valid_until, sent_at, None)) = found else {
-        return Ok(Err("stale"));
+        return Ok(None);
     };
-    if !may_offer(conn, &opportunity).await.map_err(other)? {
-        return Ok(Err("stale"));
-    }
-    let Some((deal, _)) = fetch(conn, SQL_OPPORTUNITY, &opportunity).await? else {
+    let may = may_offer(conn, &opportunity).await.map_err(other)?;
+    Ok(may.then_some(Open {
+        opportunity,
+        business,
+        valid_until,
+        sent_at,
+    }))
+}
+
+/// Whom to remind, unless the deal has moved on, somebody answered, a draft
+/// waits on it or there is no mobile.
+async fn unanswered(
+    records: &mut Records<'_>,
+    offer: Open,
+) -> Result<Result<Nudge, &'static str>, CommandError> {
+    let Open {
+        opportunity,
+        business,
+        valid_until,
+        sent_at,
+    } = offer;
+    let Some((deal, _)) = rows::record(records, Opportunity::TYPE, &opportunity).await? else {
         return Ok(Err("stale"));
     };
     // Sending the offer leaves the deal at `proposal`; a deal anywhere else
@@ -88,41 +162,31 @@ pub async fn nudge_target(
     if deal["stage"] != "proposal" {
         return Ok(Err("stale"));
     }
-    let answered: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM crm_crm_activity
-         WHERE json_extract(data, '$.opportunity') = ?
-           AND json_extract(data, '$.kind') IN ('reply', 'meeting')
-           AND json_extract(data, '$.occurred_at') >= ?",
-    )
-    .bind(&opportunity)
-    .bind(&sent_at)
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if answered > 0 {
-        return Ok(Err("stale"));
+    let of_deal = Find::all().eq("opportunity", opportunity.as_str());
+    let since = of_deal.clone().ge("occurred_at", sent_at);
+    for kind in ["reply", "meeting"] {
+        let answered = since.clone().eq("kind", kind);
+        if records.count(Activity::TYPE, &answered).await? > 0 {
+            return Ok(Err("stale"));
+        }
     }
-    let waiting: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM crm_crm_outreach_draft
-         WHERE json_extract(data, '$.opportunity') = ?
-           AND COALESCE(json_extract(data, '$.state'), 'draft') IN ('draft', 'approved')",
-    )
-    .bind(&opportunity)
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if waiting > 0 {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Draft {
+        state: Value,
+    }
+    let drafts = rows::typed::<Draft>(records, OutreachDraft::TYPE, &of_deal).await?;
+    // A draft without a state is a `draft`.
+    let waits = |d: &Draft| d.state.is_null() || d.state == "draft" || d.state == "approved";
+    if drafts.iter().any(waits) {
         return Ok(Err("draft_waiting"));
     }
-    let Some((biz, _)) = fetch(conn, SQL_BUSINESS, &business).await? else {
+    let Some((biz, _)) = rows::record(records, Business::TYPE, &business).await? else {
         return Ok(Err("stale"));
     };
-    let Some(phone) = mobile_of(conn, &business, &biz).await? else {
+    let Some(phone) = mobile_of(records, &business, &biz).await? else {
         return Ok(Err("needs_mobile"));
     };
-    if closed(conn).await?.number(&phone) {
-        return Ok(Err("do_not_contact"));
-    }
     Ok(Ok(Nudge {
         phone,
         business: biz["name"].as_str().unwrap_or("").to_owned(),
@@ -134,24 +198,24 @@ pub async fn nudge_target(
 /// The business's own mobile, else the mobile of its one contact who has
 /// one. Two contacts with mobiles: nobody is guessed.
 async fn mobile_of(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     id: &str,
     business: &Value,
 ) -> Result<Option<String>, CommandError> {
     if let Some(m) = business["phone"].as_str().and_then(normalize_ir_mobile) {
         return Ok(Some(m));
     }
-    let phones: Vec<(Option<String>,)> = sqlx::query_as(
-        "SELECT json_extract(data, '$.phone') FROM crm_crm_contact
-         WHERE json_extract(data, '$.business') = ?",
-    )
-    .bind(id)
-    .fetch_all(conn)
-    .await
-    .map_err(other)?;
-    let mut mobiles = phones
-        .iter()
-        .filter_map(|(p,)| p.as_deref().and_then(normalize_ir_mobile));
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Line {
+        phone: Value,
+    }
+    let of_business = Find::all().eq("business", id);
+    let mut mobiles = Vec::new();
+    for contact in rows::typed::<Line>(records, Contact::TYPE, &of_business).await? {
+        mobiles.extend(normalize_ir_mobile(rows::text_or(&contact.phone, "")?));
+    }
+    let mut mobiles = mobiles.into_iter();
     Ok(match (mobiles.next(), mobiles.next()) {
         (Some(only), None) => Some(only),
         _ => None,
@@ -255,7 +319,7 @@ impl Command for SendNudge {
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let now = ctx.clock.now();
-        let target = nudge_target(tx.conn(), input.id, now)
+        let target = target_in_write(&mut tx, input.id, now)
             .await?
             .map_err(refuse)?;
         if let Err(code) =
@@ -263,12 +327,14 @@ impl Command for SendNudge {
         {
             return Err(refuse(code));
         }
-        sqlx::query("UPDATE crm_offer_seen SET nudged_at = ? WHERE offer = ?")
-            .bind(to_db(now))
-            .bind(input.id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+        let this = Find::all().eq("offer", input.id);
+        let sent = [("nudged_at", json!(to_db(now)))];
+        if tx.set_rows(&seen_table(), &this, &sent).await? != 1 {
+            return Err(other(anyhow::anyhow!(
+                "offer {}: no opening to mark",
+                input.id
+            )));
+        }
         activity(
             &mut tx,
             ctx,
@@ -289,7 +355,7 @@ impl Command for SendNudge {
         }
         let mut read = self.db.read().await?;
         let now = ctx.clock.now();
-        let target = nudge_target(read.conn(), input.id, now)
+        let target = nudge_target(&mut read, input.id, now)
             .await?
             .map_err(refuse)?;
         let mut preview = json!({

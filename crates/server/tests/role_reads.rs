@@ -57,6 +57,8 @@ const TABLE: &[Row] = &[
     ("/commands", "/commands", Yes, Yes, Yes, Yes),
     ("/views", "/views", Yes, Yes, Yes, Yes),
     ("/sources/{name}", "/sources/none", Yes, Yes, Yes, Yes),
+    // The deals, counted: for whoever may read the deals.
+    ("/reads/{name}", "/reads/crm.sales_numbers", Yes, No, No, No),
     ("/inbox", "/inbox", Yes, Yes, Yes, Yes),
     ("/bot/links", "/bot/links", Yes, Yes, Yes, Yes),
     ("/agent/tools", "/agent/tools", Yes, Yes, Yes, Yes),
@@ -74,6 +76,8 @@ const TABLE: &[Row] = &[
     ("/bazdid/live", "/bazdid/live", No, No, No, No),
     // Customers.
     ("/end-users", "/end-users", Yes, No, No, No),
+    // A module's declared read; this one asks for the deals right.
+    ("/reads/{name}", "/reads/crm.sales_numbers", Yes, No, No, No),
     // The shop's orders, what the order handler is for.
     ("/entities/{type}", "/entities/shop_order", Yes, Yes, No, No),
     ("/entities/{type}", "/entities/shop_payment_claim", Yes, Yes, No, No),
@@ -167,7 +171,8 @@ fn built(request: &str) -> bool {
         && (cfg!(feature = "shop") || !request.starts_with("/entities/shop_"))
 }
 
-/// The paths of the `GET` routes declared in `src/api`.
+/// The paths of the `GET` routes declared in `src/api`, and of the addresses
+/// of the shared program of notices, which is built in.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -194,6 +199,9 @@ fn declared() -> Vec<String> {
             }
         }
     }
+    let notices = include_str!("../../notices/src/lib.rs").lines();
+    let own = notices.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
     out.sort();
     out.dedup();
     out
@@ -332,6 +340,17 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
 #[rustfmt::skip]
 const ASKS: &[(&str, &str, &str)] = &[
     ("/end-users", "/end-users", "end_user:read"),
+    // Each named read asks its own right; one that is not declared is not there.
+    ("/reads/{name}", "/reads/crm.sales_numbers", "crm_opportunity:read"),
+    ("/reads/{name}", "/reads/crm.sales_activity", "crm_activity:read"),
+    #[cfg(feature = "appointments")]
+    ("/reads/{name}", "/reads/appointments.upcoming", "booking:read"),
+    #[cfg(feature = "charges")]
+    (
+        "/reads/{name}",
+        "/reads/charges.leases_ending",
+        "charges_ledger:read",
+    ),
     ("/entities/{type}", "/entities/shop_order", "shop_order:read"),
     ("/entities/{type}", "/entities/shop_payment_claim", "shop_payment_claim:read"),
     ("/entities/{type}", "/entities/lead", "lead:read"),
@@ -672,6 +691,33 @@ async fn a_public_source_holds_only_what_the_site_publishes() {
     .await;
     let (status, _) = site.read("/sources/shop.products", &nobody).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The one route `/reads/{name}` serves every read a module declared, so each
+/// is asked, not one example: refused without its right, not refused with it.
+#[tokio::test]
+async fn every_declared_read_asks_for_its_own_right() {
+    let site = Site::new().await;
+    let nobody = site.person("nothing", &[]).await;
+    let holder = site.person("probe", &[]).await;
+    let reads = site.state.modules.screen_reads().screens();
+    assert!(!reads.is_empty(), "no module declares a read");
+    for read in reads {
+        sqlx::query("UPDATE roles SET perms = ?1 WHERE name = 'probe'")
+            .bind(serde_json::to_string(&[read.right]).unwrap())
+            .execute(&site.state.pool)
+            .await
+            .unwrap();
+        let request = format!("/reads/{}", read.name);
+        let (without, _) = site.read(&request, &nobody).await;
+        assert_eq!(without, StatusCode::FORBIDDEN, "{request}");
+        let (with, _) = site.read(&request, &holder).await;
+        assert!(
+            with != StatusCode::FORBIDDEN && !with.is_server_error(),
+            "{request} with {}: {with}",
+            read.right
+        );
+    }
 }
 
 #[tokio::test]

@@ -4,3 +4,5 @@ label = "کارها"
 kernel = ">=0.0.1"
 requires = []
 provides = ["tasks"]
+# The task rules ask as this module (the server runs them until the row moves).
+asks = ["appointments.unconfirmed", "leads.new_since", "leads.one"]

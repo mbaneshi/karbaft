@@ -4,31 +4,38 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, ErrorPanel, PageHeader, Skeleton } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
+	import { screenRead } from '$lib/api/reads';
 	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '../messages';
-	import type { EntityInfo, EntityRow } from '$lib/types';
-	import { crmInfo, enumLabels, listAll, siteTz } from '../../crm/data';
+	import type { EntityInfo } from '$lib/types';
+	import { crmInfo, enumLabels } from '../../crm/data';
 	import { shownStages, stageLabel } from '../../crm/logic';
 	import { CRM } from '../../crm/messages';
-	import { listPayments, stageHistory, type Payment, type StageChange } from '$lib/api/crm';
-	import { DAYS, WEEKS, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekly, type Known } from './logic';
+	import { DAYS, WEEKS } from './logic';
+	import type { ActivityNumbers, DealNumbers } from './reads';
 	import { toman } from '../money';
 
 	/**
-	 * The sales numbers (#377): read-only counts from the CRM's activities and
-	 * opportunities, worked out in the browser. Fine for hundreds of deals; past
-	 * that it needs a read on the server.
+	 * The sales numbers (#377): read-only counts the CRM makes on the server, in
+	 * two reads, one by the right on deals and one by the right on activities. A
+	 * person who holds one of them sees that part.
 	 */
 	let info = $state<Record<string, EntityInfo> | null>(null);
 	let off = $state(false);
 	let failure = $state('');
-	let noActivities = $state(false);
-	let rows = $state<{ opps: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null; history: { since: string; changes: StageChange[] } | null } | null>(null);
+	// The deals could not be read: the activities stand beside the error.
+	let dealsFailure = $state('');
+	let read = $state<{ deals: DealNumbers | null; act: ActivityNumbers | null } | null>(null);
 	let attempt = $state(0);
+
+	const forbidden = (e: unknown) => e instanceof Problem && e.status === 403;
+
+	const why = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
 	async function load() {
 		failure = '';
+		dealsFailure = '';
 		try {
 			const i = await crmInfo();
 			if (!i) {
@@ -36,23 +43,21 @@
 				return;
 			}
 			info = i;
-			let missing = false;
-			const [opps, activities, payments, history] = await Promise.all([
-				listAll('crm_opportunity'),
-				listAll('crm_activity').catch(() => {
-					missing = true;
-					return { items: [] as EntityRow[] };
+			let refused: unknown = null;
+			let broken: unknown = null;
+			const [deals, act] = await Promise.all([
+				screenRead<DealNumbers>('crm.sales_numbers').catch((e) => {
+					if (forbidden(e)) refused = e;
+					else broken = e;
+					return null;
 				}),
-				listPayments().then(
-					(r) => r.payments,
-					() => null
-				),
-				stageHistory().catch(() => null)
+				screenRead<ActivityNumbers>('crm.sales_activity').catch(() => null)
 			]);
-			rows = { opps: opps.items, activities: activities.items, payments, history };
-			noActivities = missing;
+			if (!deals && !act) throw broken ?? refused;
+			if (broken) dealsFailure = why(broken);
+			read = { deals, act };
 		} catch (e) {
-			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			failure = why(e);
 		}
 	}
 
@@ -61,18 +66,19 @@
 		void load();
 	});
 
-	const now = new Date();
-	const tz = $derived(siteTz(info?.crm_opportunity));
-	const days = $derived(rows ? daily(rows.activities, lastDays(now, tz, DAYS), tz) : []);
-	const weeks = $derived(rows ? weekly(rows.activities, rows.opps, now, tz, WEEKS) : []);
-	const sum = $derived(rows ? totals(rows.opps, days) : null);
-	const com = $derived(rows ? commercial(rows.opps, noActivities ? null : rows.activities, rows.payments) : null);
-	const nowAt = $derived(rows ? atStage(rows.opps) : null);
-	const conv = $derived(rows?.history ? conversions(rows.history.changes) : null);
-	const sources = $derived(rows ? bySource(rows.opps, rows.payments) : []);
+	const deals = $derived(read?.deals ?? null);
+	const act = $derived(read?.act ?? null);
+	const sum = $derived(deals?.numbers ?? null);
+	const nowAt = $derived<Record<string, number>>(Object.fromEntries((deals?.stages ?? []).map((s) => [s.stage, s.count])));
+	// Most frequent first; equal counts in the Persian alphabet.
+	const lostReasons = $derived([...(deals?.lost_reasons ?? [])].sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason, 'fa')));
+	// The weeks of whichever read answered, with the won deals beside them.
+	const weeks = $derived(
+		(act?.weeks ?? deals?.weeks ?? []).map((w, i) => ({ week: w.week, counts: act?.weeks[i] ?? null, won: deals?.weeks[i]?.won ?? null }))
+	);
 	const sourceLabels = $derived(enumLabels(info?.crm_opportunity, 'acquisition_source'));
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
-	const known = (v: Known) => (v === null ? SALES.unknown : faDigits(v));
+	const known = (v: number | null | undefined) => (v === null || v === undefined ? SALES.unknown : faDigits(v));
 	const n = (v: number) => faDigits(v);
 </script>
 
@@ -86,42 +92,45 @@
 	<p class="note">{SALES.off}</p>
 {:else if failure}
 	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !sum || !com}
+{:else if !read}
 	<Skeleton lines={8} />
 {:else}
-	{#if noActivities}<p class="note" role="status">{SALES.numbersNoActivities}</p>{/if}
+	{#if !act}<p class="note" role="status">{SALES.numbersNoActivities}</p>{/if}
 
+	{#if dealsFailure}<ErrorPanel message={dealsFailure} onretry={() => void attempt++} />{/if}
+
+	{#if deals && sum}
 	<section aria-labelledby="sales-commercial">
 		<h2 id="sales-commercial">{SALES.commercialTitle}</h2>
 		<dl class="tiles" data-testid="commercial">
-			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{com.paying === null ? SALES.unknown : SALES.tileWonOf(com.paying, com.goal)}</dd></div>
-			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{com.collectedRial === null ? SALES.unknown : toman(com.collectedRial)}</dd></div>
-			<div data-tile="unverified"><dt>{SALES.paymentUnverified}</dt><dd>{known(com.unverified)}</dd></div>
-			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(com.qualified)}</dd></div>
-			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(com.conversations)}</dd></div>
-			<div data-tile="demos-prepared"><dt>{SALES.cDemosPrepared}</dt><dd>{n(com.demosPrepared)}</dd></div>
-			<div data-tile="demos-presented"><dt>{SALES.cDemosPresented}</dt><dd>{known(com.demosPresented)}</dd></div>
-			<div data-tile="proposals"><dt>{SALES.cProposals}</dt><dd>{n(com.proposals)}</dd></div>
-			<div data-tile="negotiations"><dt>{SALES.cNegotiations}</dt><dd>{n(com.negotiations)}</dd></div>
-			<div data-tile="lost-count"><dt>{SALES.cLost}</dt><dd>{n(com.lost)}</dd></div>
+			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{SALES.tileWonOf(sum.paying, sum.goal)}</dd></div>
+			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{toman(sum.collected_rial)}</dd></div>
+			<div data-tile="unverified"><dt>{SALES.paymentUnverified}</dt><dd>{n(sum.unverified)}</dd></div>
+			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(sum.qualified)}</dd></div>
+			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(act ? sum.conversations : null)}</dd></div>
+			<div data-tile="demos-prepared"><dt>{SALES.cDemosPrepared}</dt><dd>{n(sum.demos_prepared)}</dd></div>
+			<div data-tile="demos-presented"><dt>{SALES.cDemosPresented}</dt><dd>{known(act?.activity.demos_presented)}</dd></div>
+			<div data-tile="proposals"><dt>{SALES.cProposals}</dt><dd>{n(sum.proposals)}</dd></div>
+			<div data-tile="negotiations"><dt>{SALES.cNegotiations}</dt><dd>{n(sum.negotiations)}</dd></div>
+			<div data-tile="lost-count"><dt>{SALES.cLost}</dt><dd>{n(sum.lost)}</dd></div>
 		</dl>
 		<h3 id="sales-lost-reasons">{SALES.lostReasonsTitle}</h3>
-		{#if com.lostReasons.length === 0}
+		{#if lostReasons.length === 0}
 			<p class="note">{SALES.noLost}</p>
 		{:else}
 			<ul class="reasons" aria-labelledby="sales-lost-reasons" data-testid="lost-reasons">
-				{#each com.lostReasons as r (r.reason)}
+				{#each lostReasons as r (r.reason)}
 					<li><span class="count">{n(r.count)}</span> {r.reason || SALES.noReason}</li>
 				{/each}
 			</ul>
 		{/if}
 		<p class="note">{SALES.commercialBasis}</p>
 		<h3 id="sales-legacy">{SALES.legacyTitle}</h3>
-		{#if com.legacy.length === 0}
+		{#if deals.legacy.length === 0}
 			<p class="note" data-testid="legacy-none">{SALES.legacyNone}</p>
 		{:else}
 			<ul class="reasons" aria-labelledby="sales-legacy" data-testid="legacy">
-				{#each com.legacy as l (l.stage)}
+				{#each deals.legacy as l (l.stage)}
 					<li data-stage={l.stage}><span class="count">{n(l.count)}</span> {stageLabel(stageLabels, l.stage, CRM.legacyMark)}</li>
 				{/each}
 			</ul>
@@ -129,59 +138,57 @@
 		{/if}
 	</section>
 
-	{#if nowAt}
-		<section aria-labelledby="sales-now">
+	<section aria-labelledby="sales-now">
 			<h2 id="sales-now">{SALES.nowTitle}</h2>
 			<ul class="reasons" data-testid="now-at">
 				{#each shownStages((s) => nowAt[s]) as s (s)}
 					<li data-stage={s}><span class="count">{n(nowAt[s])}</span> {stageLabel(stageLabels, s, CRM.legacyMark)}</li>
 				{/each}
 			</ul>
-		</section>
-	{/if}
+	</section>
 
 	<section aria-labelledby="sales-conversion">
 		<h2 id="sales-conversion">{SALES.conversionTitle}</h2>
-		{#if !conv || !rows?.history}
-			<p class="note" data-testid="conversion-unknown">{SALES.unknown}</p>
-		{:else}
-			<p class="note">{SALES.conversionBasis(jalali(rows.history.since))}</p>
-			<ul class="reasons" data-testid="conversion">
-				{#each conv as c (c.from)}
-					<li data-step={c.from}>
-						{stageLabel(stageLabels, c.from, CRM.legacyMark)} ← {stageLabel(stageLabels, c.to, CRM.legacyMark)}:
-						<span class="count">{c.entered === 0 ? SALES.unknown : SALES.conversionOf(c.moved, c.entered)}</span>
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<p class="note">{SALES.conversionBasis(jalali(sum.since))}</p>
+		<ul class="reasons" data-testid="conversion">
+			{#each deals.conversion as c (c.from)}
+				<li data-step={c.from}>
+					{stageLabel(stageLabels, c.from, CRM.legacyMark)} ← {stageLabel(stageLabels, c.to, CRM.legacyMark)}:
+					<span class="count">{c.entered === 0 ? SALES.unknown : SALES.conversionOf(c.moved, c.entered)}</span>
+				</li>
+			{/each}
+		</ul>
 	</section>
 
 	{#if info?.crm_opportunity?.schema.properties?.acquisition_source}
 		<section aria-labelledby="sales-sources">
 			<h2 id="sales-sources">{SALES.sourceTitle}</h2>
 			<ul class="reasons" data-testid="sources">
-				{#each sources as r (r.source)}
+				{#each deals.sources as r (r.source)}
 					<li data-source={r.source}>{sourceLabels[r.source] ?? r.source}: {SALES.sourceLine(r.deals, r.paying)}</li>
 				{/each}
 			</ul>
 		</section>
 	{/if}
+	{/if}
 
 	<h2>{SALES.activityTitle}</h2>
 	<dl class="tiles" data-testid="tiles">
-		<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{n(sum.won)}</dd></div>
-		<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{toman(sum.wonValueRial)}</dd></div>
-		<div data-tile="open"><dt>{SALES.tileOpen}</dt><dd>{n(sum.open)}</dd></div>
-		<div data-tile="demo"><dt>{SALES.tileDemo}</dt><dd>{n(sum.withDemo)}</dd></div>
-		<div data-tile="lost"><dt>{SALES.tileLost}</dt><dd>{n(sum.lost)}</dd></div>
-		<div data-tile="contacts"><dt>{SALES.tileContacts(DAYS)}</dt><dd>{noActivities ? SALES.unknown : n(sum.contacts)}</dd></div>
+		{#if sum}
+			<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{n(sum.won)}</dd></div>
+			<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{toman(sum.won_value_rial)}</dd></div>
+			<div data-tile="open"><dt>{SALES.tileOpen}</dt><dd>{n(sum.open)}</dd></div>
+			<div data-tile="demo"><dt>{SALES.tileDemo}</dt><dd>{n(sum.with_demo)}</dd></div>
+			<div data-tile="lost"><dt>{SALES.tileLost}</dt><dd>{n(sum.lost)}</dd></div>
+		{/if}
+		<div data-tile="contacts"><dt>{SALES.tileContacts(DAYS)}</dt><dd>{known(act?.activity.contacts)}</dd></div>
 		<div data-tile="reply-rate">
 			<dt>{SALES.tileReplyRate(DAYS)}</dt>
-			<dd>{noActivities ? SALES.unknown : sum.replyRate === null ? SALES.noMessages : SALES.percent(sum.replyRate)}</dd>
+			<dd>{!act ? SALES.unknown : act.activity.reply_rate === null ? SALES.noMessages : SALES.percent(act.activity.reply_rate)}</dd>
 		</div>
 	</dl>
 
+	{#if act}
 	<section aria-labelledby="sales-daily">
 		<h2 id="sales-daily">{SALES.dailyTitle(DAYS)}</h2>
 		<div class="table-wrap">
@@ -196,7 +203,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each [...days].reverse() as d (d.day)}
+					{#each [...act.days].reverse() as d (d.day)}
 						<tr data-day={d.day}>
 							<th scope="row">{jalaliDay(d.day)}</th>
 							<td>{n(d.calls)}</td>
@@ -209,6 +216,7 @@
 			</table>
 		</div>
 	</section>
+	{/if}
 
 	<section aria-labelledby="sales-weekly">
 		<h2 id="sales-weekly">{SALES.weeklyTitle(WEEKS)}</h2>
@@ -230,11 +238,11 @@
 					{#each [...weeks].reverse() as w (w.week)}
 						<tr data-week={w.week}>
 							<th scope="row">{jalaliDay(w.week)}</th>
-							<td>{n(w.calls)}</td>
-							<td>{n(w.messages)}</td>
-							<td>{n(w.replies)}</td>
-							<td>{n(w.demos)}</td>
-							<td>{n(w.won)}</td>
+							<td>{known(w.counts?.calls)}</td>
+							<td>{known(w.counts?.messages)}</td>
+							<td>{known(w.counts?.replies)}</td>
+							<td>{known(w.counts?.demos)}</td>
+							<td>{known(w.won)}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -242,7 +250,6 @@
 		</div>
 	</section>
 
-	<p class="note">{SALES.numbersLimit}</p>
 {/if}
 
 <style>

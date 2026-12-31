@@ -8,7 +8,7 @@ use karb_core::site::node::{
 };
 use karb_core::site::translatable::page_fields;
 use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
-use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -446,7 +446,7 @@ fn no_walker_knows_the_two_levels_by_hand() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
     for p in [
-        "src/site/translatable.rs",
+        "../tree/src/translatable.rs",
         "../server/src/language.rs",
         "../server/src/booking.rs",
         "../server/src/forms.rs",

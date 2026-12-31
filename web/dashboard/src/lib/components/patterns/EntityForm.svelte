@@ -139,13 +139,13 @@
 	/**
 	 * A field already on screen but under the bar counts as visible to the
 	 * browser, so focusing it does not scroll: bring it clear ourselves. Not
-	 * a switch or button while it is being pressed: it would move away under
-	 * the pointer, and the press would do nothing.
+	 * a switch, tick box or button while it is being pressed: it would move away
+	 * under the pointer, and the press would do nothing.
 	 */
 	let pressing = false;
 	function clearOfBar(e: FocusEvent) {
 		const field = e.target as HTMLElement;
-		if (!actionRow || actionRow.contains(field) || (pressing && !field.matches('input, textarea'))) return;
+		if (!actionRow || actionRow.contains(field) || (pressing && !field.matches('textarea, input:not([type="checkbox"], [type="radio"])'))) return;
 		const box = field.getBoundingClientRect();
 		const top = actionRow.getBoundingClientRect().top;
 		if (box.bottom > top && box.top < top + actionRow.offsetHeight) field.scrollIntoView({ block: 'center' });

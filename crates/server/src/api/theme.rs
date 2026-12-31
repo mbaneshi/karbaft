@@ -20,12 +20,9 @@ use karb_core::command::{CommandError, FieldErrors};
 use karb_core::entity::Entity;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::Page;
-use karb_core::{
-    policy::Decision,
-    settings::SettingsError,
-    site::theme::ThemeSettings,
-    theme::{DeriveError, shown_ratio},
-};
+use karb_core::{policy::Decision, settings::SettingsError, site::theme::ThemeSettings};
+use karb_pages::settings::theme::ThemeGroup;
+use karb_theme::{DeriveError, shown_ratio};
 use minijinja::context;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -171,11 +168,14 @@ async fn preview(
     let theme: ThemeSettings = match b.theme {
         Some(v) => serde_json::from_value(state.settings.check("theme", v, lang)?)
             .map_err(|e| Problem::internal(&e.into()))?,
-        None => state
-            .settings
-            .get_typed::<ThemeSettings>()
-            .await
-            .unwrap_or_default(),
+        None => {
+            state
+                .settings
+                .get_typed::<ThemeGroup>()
+                .await
+                .unwrap_or_default()
+                .0
+        }
     };
     let site: Option<SiteSettings> = b
         .site

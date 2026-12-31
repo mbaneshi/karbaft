@@ -6,6 +6,7 @@
 use super::{EntityDef, EntityStore};
 use crate::command::{Autonomy, Caller, CommandError, ErasedCommand, FieldErrors};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -106,6 +107,42 @@ fn input_schema(def: &EntityDef, with_id: bool, with_version: bool, with_data: b
     schema
 }
 
+impl CrudCommand {
+    /// The customer's id is not written here: not on a new record, not changed
+    /// on an old one, and an update that leaves it out keeps it.
+    async fn customer_field(&self, id: Option<&str>, data: &mut Value) -> Result<(), CommandError> {
+        let Some(Customer::GoesWith { field, .. }) = self.def.customer else {
+            return Ok(());
+        };
+        let row = match id {
+            Some(id) => self.store.get(&self.def, id).await?,
+            None => None,
+        };
+        keep_owner(field, row, data)
+    }
+}
+
+/// The owner in `data` is the one `row` has: one left out or empty is filled
+/// in from it, any other is refused. With no `row`, none may be given.
+pub(crate) fn keep_owner(
+    field: &str,
+    row: Option<Value>,
+    data: &mut Value,
+) -> Result<(), CommandError> {
+    let set = |v: &Value| !v.is_null() && v.as_str() != Some("");
+    let was = row.and_then(|r| r["data"].get(field).cloned()).filter(set);
+    if set(&data[field]) && Some(&data[field]) != was.as_ref() {
+        let mut errors = FieldErrors::default();
+        let message = format!("{field} is not written by hand");
+        errors.insert(format!("/data/{field}"), "field.locked".into(), message);
+        return Err(CommandError::Invalid(errors));
+    }
+    if let (Some(was), Some(data)) = (was, data.as_object_mut()) {
+        data.insert(field.to_owned(), was);
+    }
+    Ok(())
+}
+
 #[async_trait]
 impl ErasedCommand for CrudCommand {
     fn name(&self) -> &str {
@@ -149,7 +186,8 @@ impl ErasedCommand for CrudCommand {
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
         match self.op {
             Op::Create => {
-                let i: CreateIn = parse(input)?;
+                let mut i: CreateIn = parse(input)?;
+                self.customer_field(None, &mut i.data).await?;
                 let (id, version) = self.store.create(ctx, &self.def, i.data, "create").await?;
                 Ok(json!({"id": id, "version": version}))
             }
@@ -160,7 +198,8 @@ impl ErasedCommand for CrudCommand {
                 Ok(json!({"id": id, "version": version}))
             }
             Op::Update => {
-                let i: UpdateIn = parse(input)?;
+                let mut i: UpdateIn = parse(input)?;
+                self.customer_field(Some(&i.id), &mut i.data).await?;
                 let version = self
                     .store
                     .update(ctx, &self.def, &i.id, i.data, i.version, None)
@@ -188,12 +227,14 @@ impl ErasedCommand for CrudCommand {
     async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
         let (before, after) = match self.op {
             Op::Create => {
-                let i: CreateIn = parse(input)?;
+                let mut i: CreateIn = parse(input)?;
+                self.customer_field(None, &mut i.data).await?;
                 let after = self.store.dry_create(ctx, &self.def, i.data).await?;
                 (Value::Null, after)
             }
             Op::Update => {
-                let i: UpdateIn = parse(input)?;
+                let mut i: UpdateIn = parse(input)?;
+                self.customer_field(Some(&i.id), &mut i.data).await?;
                 self.store
                     .dry_update(ctx, &self.def, &i.id, i.data, i.version)
                     .await?

@@ -424,6 +424,14 @@ async fn bale_that(how: &'static str) -> (String, Arc<std::sync::atomic::AtomicU
                         let half = b"HTTP/1.1 200 OK\r\ncontent-length: 500\r\n\r\n{\"ok\":tr";
                         let _ = stream.write_all(half).await;
                     }
+                    "is behind a gateway that answers 502" => {
+                        let bad = b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n";
+                        let _ = stream.write_all(bad).await;
+                    }
+                    "is behind a gateway that answers 504" => {
+                        let late = b"HTTP/1.1 504 Gateway Timeout\r\ncontent-length: 0\r\n\r\n";
+                        let _ = stream.write_all(late).await;
+                    }
                     other => panic!("{other}"),
                 }
             });
@@ -464,7 +472,11 @@ async fn sent_through_a_bale_that(how: &'static str) -> (Value, usize) {
 /// not known, can send it again by hand, and nothing sends it by itself.
 #[tokio::test]
 async fn a_bale_message_without_an_answer_is_shown_as_not_known_and_goes_out_once() {
-    for how in ["answers late", "cuts off"] {
+    for how in [
+        "answers late",
+        "cuts off",
+        "is behind a gateway that answers 504",
+    ] {
         let (list, took) = sent_through_a_bale_that(how).await;
         assert_eq!(took, 1, "{how}: the message went out {took} times");
         assert_eq!(
@@ -479,13 +491,37 @@ async fn a_bale_message_without_an_answer_is_shown_as_not_known_and_goes_out_onc
     }
 }
 
-/// Nobody answered the door: certainly not sent, so it stays queued.
+/// Nobody answered the door, or a gateway says the server behind it is down:
+/// it stays queued and goes out after the outage.
 #[tokio::test]
 async fn a_bale_message_that_never_left_waits_for_another_try() {
-    let (list, _) = sent_through_a_bale_that("is not there").await;
-    assert_eq!(
-        (&list["total"], &list["waiting"]),
-        (&json!(0), &json!(1)),
-        "{list}"
-    );
+    for how in ["is not there", "is behind a gateway that answers 502"] {
+        let (list, _) = sent_through_a_bale_that(how).await;
+        assert_eq!(
+            (&list["total"], &list["waiting"]),
+            (&json!(0), &json!(1)),
+            "{how}: {list}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_limit_in_the_address_is_read() {
+    let t = setup().await;
+    failed_message(&t, "111").await;
+    failed_message(&t, "222").await;
+    let owner = login(&t.app, "owner").await;
+    for (uri, shown) in [
+        ("/v1/outbox/failures", 2),
+        ("/v1/outbox/failures?limit=1", 1),
+    ] {
+        let (status, text) = call(&t.app, "GET", uri, &owner, None).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["items"].as_array().unwrap().len(), shown, "{uri}");
+        assert_eq!(v["total"], 2, "{uri}");
+    }
+    let uri = "/v1/outbox/failures?limit=many";
+    let (status, text) = call(&t.app, "GET", uri, &owner, None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
 }

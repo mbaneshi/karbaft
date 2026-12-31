@@ -26,13 +26,13 @@ use crate::run::{Lease, RUN_KIND, RunRow, RunStatus, RunStore};
 use crate::workflow::{FixedStep, WorkflowStore};
 use anyhow::Context as _;
 use chrono::Duration;
-use karb_core::agent::tools::{command_name, command_tools};
 use karb_core::auth::{self, Actor};
 use karb_core::capability::{
     AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use karb_core::clock::Clock;
 use karb_core::command::{Autonomy, CommandError, Commands};
+use karb_core::command_tools::{command_name, command_tools};
 use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
 use karb_core::wallet::WalletError;

@@ -4,10 +4,10 @@
 //! the token still matches, so a worker whose lease expired and was
 //! reclaimed can no longer change the run.
 
+use crate::agent::ASSISTANT_ORIGIN;
 use crate::config::EngineConfig;
 use anyhow::Context;
 use chrono::{DateTime, Duration, Utc};
-use karb_core::agent::ASSISTANT_ORIGIN;
 use karb_core::clock::{Clock, to_db};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};

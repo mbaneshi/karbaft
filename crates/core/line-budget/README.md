@@ -1,4 +1,8 @@
-# Kernel line claims
+# Kernel line claims: history
+
+**Since 31 December 2026 nobody writes a file here.** The founder decided that the kernel's line count stops nothing any more: the test F20 in `crates/core/tests/architecture.rs` prints the number and the difference to the sum of these files. What is here stays, as the record of what each change added and why.
+
+How it was until then:
 
 The kernel has a size limit (test F20 in `crates/core/tests/architecture.rs`). The limit is the base constant there plus every claim in this folder.
 

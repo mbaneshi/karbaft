@@ -69,10 +69,10 @@ impl Command for Send {
         if too_long(&i.body) {
             return Ok(refused_bare("body_too_long"));
         }
-        let mut tx = self.db.write(Self::NAME).await?;
-        if !crm_on(tx.conn()).await? {
+        if !crm_on(&self.db).await? {
             return Ok(refused_bare("crm_unavailable"));
         }
+        let mut tx = self.db.write(Self::NAME).await?;
         let Some(flags) = direct::contact_flags(tx.conn(), &i.contact_id).await? else {
             return Ok(refused_bare("no_contact"));
         };
@@ -230,16 +230,12 @@ pub(crate) fn address_key(channel: &str, address: &str) -> String {
     }
 }
 
-/// Whether the CRM is switched on for this site (not off by the owner, not
-/// locked by an entitlement). The SDK gives a module no view of another
-/// module's switch, so this reads the kernel's own `site_modules` row.
-pub(crate) async fn crm_on(conn: &mut SqliteConnection) -> Result<bool, CommandError> {
-    let row: Option<(i64,)> =
-        sqlx::query_as("SELECT enabled FROM site_modules WHERE module = 'crm'")
-            .fetch_optional(conn)
-            .await
-            .map_err(anyhow::Error::from)?;
-    Ok(row.is_some_and(|(e,)| e != 0))
+/// Whether the CRM is there and switched on (not off by the owner, not locked
+/// by an entitlement): somebody answers for a contact, known or not.
+pub(crate) async fn crm_on(db: &Db) -> Result<bool, CommandError> {
+    let mut read = db.read().await?;
+    let answer = read.ask("crm.contact", json!({"id": ""})).await?;
+    Ok(answer.is_some())
 }
 
 /// Whether the person has written into this thread: the Bale rule (spec

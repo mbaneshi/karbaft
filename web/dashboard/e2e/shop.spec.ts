@@ -8,10 +8,9 @@ import SCHEMAS from './fixtures/shop.json' with { type: 'json' };
  * photos in order, categories and purchase requests, at 360/1280 ×
  * light/dark, each axe clean; then search, the category filter, ordering
  * photos by keyboard and by dragging, and the menu with the shop on and off.
- * The API is mocked here, on top of `fixtures.ts`; the three schemas are the
- * shop module's own: `fixtures/shop.json` is `schemars::schema_for!` of
- * `Category`, `Product` and `Request`, as `GET /v1/modules` serves them,
- * copied on 2026-12-22 (no test refreshes it yet). Every name and number is made up.
+ * The API is mocked here, on top of `fixtures.ts`; the schemas are the
+ * shop module's own: `fixtures/shop.json` holds them as `GET
+ * /v1/modules` serves them, held current by karb-server's `views` test. Every name and number is made up.
  */
 const entity = (type: keyof typeof SCHEMAS, label: string, label_plural: string) => ({ type, label, label_plural, title_field: 'name', schema: SCHEMAS[type] });
 const BLOG = { id: 'blog', label: 'وبلاگ', enabled: true, entities: [{ type: 'post', label: 'نوشته', label_plural: 'وبلاگ', title_field: 'title', schema: { type: 'object', properties: {} } }] };
@@ -168,7 +167,7 @@ test('the menu has a shop section in place of the three generic lists; they stay
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await show(page, 'products', 'light');
 	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
-	await expect(nav.getByRole('button', { name: 'فروشگاه' })).toHaveAttribute('aria-expanded', 'true');
+	await expect(nav.getByRole('list', { name: 'فروشگاه' })).toBeVisible();
 	await expect(nav.getByRole('link', { name: 'کالاها' })).toHaveAttribute('href', '/admin/shop');
 	await expect(nav.getByRole('link', { name: 'کالاها' })).toHaveAttribute('aria-current', 'page');
 	await expect(nav.getByRole('link', { name: 'دسته‌های کالا' })).toHaveAttribute('href', '/admin/shop/categories');
@@ -187,7 +186,7 @@ test('with the shop off there is no shop section, and its address says so', asyn
 	await open(page, '/shop', 'light');
 	await expect(page.getByText('فروشگاه برای این سایت روشن نیست.')).toBeVisible();
 	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
-	await expect(nav.getByRole('button', { name: 'فروشگاه' })).toHaveCount(0);
+	await expect(nav.getByRole('link', { name: 'فروشگاه' })).toHaveCount(0);
 	await expect(nav.locator('a[href^="/admin/shop"]')).toHaveCount(0);
 });
 

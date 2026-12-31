@@ -118,6 +118,10 @@ fn map_status(code: StatusCode, description: &str) -> CapabilityError {
         400 if description.to_lowercase().contains("chat not found") => {
             CapabilityError::InvalidRecipient
         }
+        // A gateway passed the request on and waited in vain: as with a
+        // timeout, it may have arrived. A 502 stays "try again" until the
+        // outbox pauses after an unknown (docs/architecture/outbox-pause.md).
+        c @ 504 => CapabilityError::Unknown(format!("bale HTTP {c}")),
         c if code.is_server_error() => CapabilityError::Unavailable(format!("bale HTTP {c}")),
         c => CapabilityError::Other(anyhow::anyhow!("bale HTTP {c}: {description}")),
     }

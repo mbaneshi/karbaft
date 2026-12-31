@@ -743,6 +743,9 @@ for (const size of SIZES) {
 
 			// The last field, lying under the bar, is brought above it when the
 			// keyboard reaches it (Tab, or the jump to an error: both are focus()).
+			// The wide form is short: only in a window 700 px high does its last field
+			// still get under the bar.
+			if (size.width === 1280) await page.setViewportSize({ width: size.width, height: 700 });
 			const clear = await save.evaluate((b) => {
 				const bar = b.closest('.actions') as HTMLElement;
 				const controls = [...bar.closest('form')!.querySelectorAll<HTMLElement>('input, textarea, select, button')].filter(
@@ -1427,4 +1430,27 @@ test('page editor: update available opens one changeset for every page', async (
 	await expect(card).toBeVisible();
 	await expect(card.getByTestId('pin-pr1')).toContainText('نسخهٔ ۱ به ۲');
 	await expect(card.getByRole('link', { name: 'پیش‌نمایش' })).toHaveAttribute('href', '/v1/changesets/cs-adopt/preview/about');
+});
+
+test('page editor: a tick box partly under the save bar answers the press', async ({ page, external }) => {
+	void external;
+	await mock(page, {
+		'GET /v1/modules': withLayout(),
+		'GET /v1/settings/layout': { value: { enabled: true }, version: 1 }
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۲');
+	const section = page.getByRole('group', { name: 'بخش ۲' });
+	for (const more of await section.getByText('بیشتر: ظاهر و جابه‌جایی').all()) await more.click();
+	const pick = section.getByRole('checkbox', { name: 'انتخاب' }).first();
+	// The box's lower half goes under the bar.
+	await pick.evaluate((e) => {
+		const r = e.getBoundingClientRect();
+		window.scrollBy(0, r.top + r.height / 2 - document.querySelector('form .actions')!.getBoundingClientRect().top);
+	});
+	const box = (await pick.boundingBox())!;
+	await page.mouse.click(box.x + box.width / 2, box.y + 3);
+	await expect(pick).toBeChecked();
 });

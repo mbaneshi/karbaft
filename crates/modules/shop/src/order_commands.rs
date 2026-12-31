@@ -4,8 +4,8 @@
 //! allowed moves under them too.
 
 use crate::order::{
-    Order, OrderState, PaymentClaim, PaymentState, ShopSettings, Step, StepBack, moved, moving,
-    timestamp,
+    Order, OrderState, PaymentClaim, PaymentState, ShopSettings, Step, StepBack, claim_noted,
+    moved, moving, timestamp,
 };
 use chrono::{DateTime, NaiveDate};
 use karb_core::sdk::{
@@ -629,13 +629,7 @@ impl Command for NoteClaim {
             }
         };
         // The job may run twice: one line a claim, told by the claim's id.
-        let first = sqlx::query("INSERT OR IGNORE INTO shop_claim_noted (claim) VALUES (?)")
-            .bind(&input.entity_id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?
-            .rows_affected()
-            == 1;
+        let first = tx.add_row(&claim_noted(), &input.entity_id, &[]).await?;
         if !first {
             return Ok(Noted { noted: false });
         }

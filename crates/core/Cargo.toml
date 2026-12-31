@@ -8,25 +8,29 @@ homepage.workspace = true
 repository.workspace = true
 
 [dependencies]
+karb-base = { path = "../base" }
+karb-tree = { path = "../tree" }
 async-trait = "0.1.92"
 anyhow = "1.0.105"
 argon2 = "0.6.0"
 base64 = "0.23.1"
 chrono-tz = "0.10.4"
+karb-countries = { path = "../countries" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 jsonschema = { version = "0.66.1", default-features = false }
 rand = "0.10.4"
 schemars = "1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+serde_urlencoded = "0.7"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
 tracing = "0.1.44"
-hmac = "0.13.0"
 karb-look = { path = "../look" }
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+karb-media = { path = "../media" }
+karb-theme = { path = "../theme" }
 tempfile = { version = "3.27.0", optional = true }
 toml = "1.2.3"
 url = { version = "2.5.9", features = ["serde"] }
@@ -42,7 +46,10 @@ contract = []
 testkit = ["dep:tempfile"]
 
 [dev-dependencies]
+karb-pages = { path = "../pages" }
+karb-public = { path = "../public" }
 karb-core = { path = ".", features = ["contract", "testkit"] }
 karb-module-blocks = { path = "../modules/blocks" }
 tempfile = "3.27.0"
 icu_calendar = "2"
+hmac = "0.13.0"

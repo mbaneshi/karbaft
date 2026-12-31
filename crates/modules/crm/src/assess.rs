@@ -7,8 +7,9 @@
 //! update cannot choose a step. The table also remembers which deal's choice
 //! rejected a business.
 
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, fetch, withdraw_waiting};
+use crate::outreach::withdraw_waiting;
 use crate::payments::person;
+use crate::rows;
 use crate::{Business, NextStep, Opportunity, Verification};
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value, anyhow,
@@ -81,7 +82,7 @@ pub(crate) async fn choose(
     reason: &str,
     also: &[(&str, Value)],
 ) -> Result<String, CommandError> {
-    let (mut deal, version) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity)
+    let (mut deal, version) = rows::record(&mut tx.records(), Opportunity::TYPE, opportunity)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     let business = deal["business"].as_str().unwrap_or("").to_owned();
@@ -114,7 +115,9 @@ async fn set_verification(
     business: &str,
     to: impl FnOnce(&Value) -> Option<Verification>,
 ) -> Result<bool, CommandError> {
-    let Some((mut data, version)) = fetch(tx.conn(), SQL_BUSINESS, business).await? else {
+    let Some((mut data, version)) =
+        rows::record(&mut tx.records(), Business::TYPE, business).await?
+    else {
         return Ok(false);
     };
     let Some(to) = to(&data) else {

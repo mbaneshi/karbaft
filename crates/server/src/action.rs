@@ -7,10 +7,14 @@
 
 use crate::app::AppState;
 use crate::forms::{closed, rate_limited};
+use crate::module_pages::on_this_site;
 use crate::public::server_error;
 use crate::wording::t;
 use axum::response::Response;
+use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
+use karb_core::address::Declared;
+use karb_core::limits::{Limits, Refused, Used};
 use karb_core::site::action::{action_of, default_input, intake};
 use karb_core::site::{Page, acts_of};
 use karb_core::{
@@ -22,7 +26,7 @@ use karb_core::{
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 /// What a visitor's submit runs.
 pub(crate) struct VisitorAction {
@@ -38,8 +42,9 @@ pub(crate) struct VisitorAction {
     pub page: Option<String>,
     /// The form's own questions, in the base language; posted as `q0`…`q3`.
     pub questions: Vec<Question>,
-    /// A module page's own form, which a buyer's limits apply to.
-    pub module_page: bool,
+    /// A module page's own form: the page, and the path it was posted to. A
+    /// buyer's limits apply to such a form.
+    pub own: Option<(Declared, String)>,
 }
 
 pub(crate) struct Question {
@@ -112,14 +117,14 @@ pub(crate) enum Outcome {
     /// The honeypot was filled: answer as if it worked.
     Pretend,
     /// Stored. `next` is the record's own address, for a record that has
-    /// one ([`ADDRESSED`]).
+    /// one (`Address::then`).
     Created { next: Option<String> },
     /// Field errors and the posted values, both by posted field.
     Fields {
         errors: BTreeMap<String, String>,
         values: BTreeMap<String, String>,
     },
-    /// A buyer's send over a bound ([`crate::forms::BuyerLimits`]): nothing
+    /// A buyer's send over a bound ([`admit`]): nothing
     /// ran; `values` is what was typed, to be shown again.
     Limited { values: BTreeMap<String, String> },
     /// No turn at the database's write lock in time (`CommandError::Busy`):
@@ -147,7 +152,7 @@ pub(crate) fn of_block(page: &Page, block_id: &str) -> Option<VisitorAction> {
         records_consent: true,
         page: Some(page.slug.clone()),
         questions: questions_of(&node.props),
-        module_page: false,
+        own: None,
     })
 }
 
@@ -165,34 +170,19 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
             .iter()
             .any(|f| f == "page")
             .then(|| path.trim_start_matches('/').to_owned()),
-        module_page: true,
+        own: None,
     })
 }
-
-/// Records that get an address of their own when a visitor sends one:
-/// `(type, address prefix)`. The token in the address is made by the server
-/// and is not stored.
-///
-/// The server puts it into the data as `token`, whatever was posted there.
-/// The record's create hook keeps only a hash of it. It is derived from
-/// everything sent, so the same form sent twice has the same token: a hook
-/// that finds it has already stored that one refuses with the code `again`
-/// on `/data/token`, and the visitor lands where the first send did. A
-/// record without an address refuses a repeat the same way and the visitor
-/// sees what a sent form shows.
-const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
 
 /// The records that say where their sender came from, by name: any other
 /// intake says nothing until it is added here (a booking's hold says it in
 /// `booking.rs`).
 const SAYS_WHERE_FROM: &[&str] = &["lead"];
 
-/// Fields a visitor must choose: one that was not posted is sent empty.
-const CHOSEN: &[&str] = &["payment_method"];
-
 /// What a buyer sends on a module page: `(type, the field that names what it
 /// is about, whether it makes a new order or request)`. These are limited by
-/// [`crate::forms::BuyerLimits`] instead of the one limit of every other form.
+/// the limits their module declares instead of the one limit of every other
+/// form.
 const BUYER: &[(&str, &str, bool)] = &[
     ("shop_order", "items", true),
     ("shop_request", "product", true),
@@ -202,8 +192,11 @@ const BUYER: &[(&str, &str, bool)] = &[
 /// Made at process start and kept in memory only.
 static SECRET: LazyLock<[u8; 32]> = LazyLock::new(rand::random);
 
-/// 48 hex letters from everything in `data` but `token` itself.
-fn address_token(data: &Map<String, Value>) -> String {
+/// The key a page's `fill` is given: 48 hex letters from everything in `data`
+/// but `token`, a field the server writes. The same form sent twice has the
+/// same key, so a record that keeps it from being stored twice says `again`
+/// on `/data/token`, and the visitor lands where the first send did.
+fn address_key(data: &Map<String, Value>) -> String {
     let sent: BTreeMap<&String, &Value> = data.iter().filter(|(k, _)| *k != "token").collect();
     let mut mac = <Hmac<Sha256>>::new_from_slice(SECRET.as_slice()).expect("any key length");
     mac.update(json!(sent).to_string().as_bytes());
@@ -217,6 +210,26 @@ fn address_token(data: &Map<String, Value>) -> String {
 fn first(fields: &[(String, String)], name: &str) -> Option<String> {
     let (_, v) = fields.iter().find(|(k, _)| k == name)?;
     Some(v.trim().to_owned())
+}
+
+/// A buyer's send against the store's limits: `sends` counts it whatever
+/// follows; what comes back is given back when nothing was stored. `purchase`:
+/// the send makes a new order or request, not a note on one.
+fn admit<'a>(
+    limits: &Arc<Limits>,
+    client: &str,
+    subject: &str,
+    purchase: bool,
+    now: DateTime<Utc>,
+) -> Result<Used, Refused<'a>> {
+    // Kept counted: nothing gives a send back.
+    let _ = limits.take(&[("sends", client)], now)?;
+    let about = format!("{client} {subject}");
+    let mut asks = vec![("subjects", about.as_str())];
+    if purchase {
+        asks.push(("purchases", client));
+    }
+    limits.take(&asks, now)
 }
 
 /// The steps, in this order. `lang` is the language the page was shown in.
@@ -244,7 +257,7 @@ pub(crate) async fn run(
     // buyer's send is limited below, once what was typed is in hand.
     let buyer = BUYER
         .iter()
-        .find(|(type_, ..)| a.module_page && *type_ == a.target);
+        .find(|(type_, ..)| a.own.is_some() && *type_ == a.target);
     if buyer.is_none()
         && let Some(res) = rate_limited(state, client).await
     {
@@ -331,28 +344,38 @@ pub(crate) async fn run(
     if consent {
         values.insert("consent".to_owned(), "1".to_owned());
     }
-    // A way to pay is the buyer's to name: a send without one is refused
-    // under its field rather than given the record's default.
-    for field in CHOSEN {
-        if a.input.contains_key(*field) {
-            data.entry(*field).or_insert_with(|| json!(""));
+    let mut address = None;
+    if let Some((at, path)) = &a.own {
+        let key = address_key(&data);
+        let before = data.clone();
+        // Both of the page's methods get the path without its language.
+        let base = lang.and_then(|l| path.strip_prefix(&format!("/{}", l.as_str())));
+        let base = base.unwrap_or(path);
+        at.fill(&mut data, base, &key);
+        let foreign = data
+            .iter()
+            .any(|(k, v)| before.get(k) != Some(v) && !a.input.contains_key(k));
+        if foreign || before.keys().any(|k| !data.contains_key(k)) {
+            let why = "the page's fill writes what is no intake field";
+            return Outcome::Answer(server_error(state, at.path, &why));
         }
+        let to = at.then(&data, base);
+        if !on_this_site(&to) {
+            let why = "the page's then leaves the site";
+            return Outcome::Answer(server_error(state, at.path, &why));
+        }
+        address = Some(to);
     }
-    let address = ADDRESSED
-        .iter()
-        .find(|(type_, _)| *type_ == a.target)
-        .map(|(_, prefix)| {
-            let token = address_token(&data);
-            data.insert("token".to_owned(), json!(token));
-            format!("{prefix}{token}?placed=1")
-        });
-    let admitted = match buyer {
-        Some((_, subject, purchase)) => {
+    let admitted = match buyer.zip(a.own.as_ref()) {
+        Some(((_, subject, purchase), (at, _))) => {
             let subject = data.get(*subject).and_then(Value::as_str).unwrap_or("");
-            let now = state.clock.now();
-            match state.buyer_limits.admit(client, subject, *purchase, now) {
-                Some(admitted) => Some(admitted),
-                None => return Outcome::Limited { values },
+            match admit(at.limits(), client, subject, *purchase, state.clock.now()) {
+                Ok(used) => Some(used),
+                Err(Refused::Full(_)) => return Outcome::Limited { values },
+                Err(_) => {
+                    let why = "the module declares no such limit";
+                    return Outcome::Answer(server_error(state, "form limits", &why));
+                }
             }
         }
         None => None,
@@ -364,9 +387,9 @@ pub(crate) async fn run(
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: SAYS_WHERE_FROM
-            .contains(&a.target.as_str())
-            .then(|| karb_core::came_from::cause(first(fields, crate::carried::FIELD).as_deref())),
+        cause: SAYS_WHERE_FROM.contains(&a.target.as_str()).then(|| {
+            karb_core::came_from::cause(first(fields, karb_visits::carried::FIELD).as_deref())
+        }),
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);
@@ -380,7 +403,7 @@ pub(crate) async fn run(
     if done.is_err()
         && let Some(admitted) = admitted
     {
-        state.buyer_limits.release(admitted);
+        admitted.give_back();
     }
     match done {
         Ok(_) => Outcome::Created { next: address },
@@ -477,10 +500,10 @@ mod tests {
                 .unwrap()
                 .clone()
         };
-        let first = address_token(&data("a", ""));
+        let first = address_key(&data("a", ""));
         assert_eq!(first.len(), 48);
-        assert_eq!(first, address_token(&data("a", "chosen")));
-        assert_ne!(first, address_token(&data("b", "")));
+        assert_eq!(first, address_key(&data("a", "chosen")));
+        assert_ne!(first, address_key(&data("b", "")));
     }
 
     #[test]

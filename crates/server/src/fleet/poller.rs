@@ -5,7 +5,7 @@
 //! [`PROGRESS_EVERY`].
 
 use super::jobs::{Round, follow, follow_jobs};
-use super::transport::{Transport, TransportError};
+use super::{Transport, TransportError};
 use crate::app::AppState;
 use crate::supervise::supervise_on;
 use karb_core::capability::SmsSender;

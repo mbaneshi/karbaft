@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect, MODES, open, SIZES, test } from './fixtures';
+import READS from './sales-reads.json' with { type: 'json' };
 
 /**
  * The sales desk, a deal's "why, and what next", its payment fields and the numbers board (#377):
@@ -72,6 +73,11 @@ async function mock(page: Page) {
 	await page.route('**/v1/entities/**', (route) => {
 		const type = new URL(route.request().url()).pathname.split('/').pop() ?? '';
 		return route.fulfill({ json: { items: ENTITIES[type] ?? [], next: null, ref_titles: {} } });
+	});
+	// Made from the data above by `routes/sales/numbers/answer.ts`.
+	await page.route('**/v1/reads/*', (route) => {
+		const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+		return route.fulfill({ json: READS[name as keyof typeof READS] });
 	});
 	await page.route('**/v1/commands/crm.*', (route) => {
 		const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';

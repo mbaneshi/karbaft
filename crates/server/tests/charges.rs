@@ -2,6 +2,10 @@
 //! as the field it is about, not as a server error.
 #![cfg(feature = "charges")]
 
+mod read_site;
+#[path = "charges/reads.rs"]
+mod reads;
+
 use axum::{
     body::Body,
     http::{Request, StatusCode, header},

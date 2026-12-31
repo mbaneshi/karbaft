@@ -17,6 +17,7 @@ use axum::{
 };
 use karb_core::policy::Decision;
 use karb_module_fleet::{FleetStore, HostRow, SiteDay, SqliteFleetStore};
+use karb_provider_fleet_http::resolve;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -154,7 +155,7 @@ async fn domain_check(
     };
     let address = public_ipv4(&state.pool, &host_id).await;
     let [a, b] = domain::names(&host);
-    let found = [domain::resolve(&a).await, domain::resolve(&b).await];
+    let found = [resolve(&a).await, resolve(&b).await];
     let mut check = domain::judge(&host, address, found);
     domain::name_cdns(&mut check, &state.config.data_dir);
     Ok(Json(check))

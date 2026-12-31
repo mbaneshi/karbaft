@@ -49,15 +49,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
-use karb_core::{
-    auth::{Actor, ActorKind},
-    ctx::Ctx,
-    end_user,
-    policy::Decision,
-    storage::{
-        CHAT_SUBJECT, CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage,
-        StorageError, valid_subject,
-    },
+use karb_core::{auth::Actor, ctx::Ctx, end_user, policy::Decision};
+use karb_files::{
+    CHAT_SUBJECT, CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage,
+    StorageError, valid_subject,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -225,12 +220,7 @@ impl FromRequestParts<AppState> for StorageCaller {
                         || crate::app_mounts::member_storage_open(state)) =>
             {
                 Ok(StorageCaller {
-                    ctx: ctx(Actor {
-                        sub: format!("subject:{subject}"),
-                        username: "end-user".into(),
-                        perms: Vec::new(),
-                        kind: ActorKind::Visitor,
-                    }),
+                    ctx: ctx(karb_core::end_user::actor(&subject, Vec::new())),
                     own: Some(subject),
                     limits: resolver.limits(),
                     site_only: false,

@@ -11,7 +11,7 @@
 
 use std::{fs, path::Path};
 
-use karb_core::theme::{Input, Mode, PRESETS, Rgb, contrast, derive};
+use karb_theme::{Input, Mode, PRESETS, Rgb, contrast, derive};
 
 /// Words an `animation:` shorthand may hold besides its times and the name of its keyframes.
 const KEYWORDS: [&str; 6] = [

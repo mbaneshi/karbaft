@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, mount, unmount } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '/admin' }));
@@ -17,6 +17,7 @@ vi.mock('$lib/api/site', () => ({
 }));
 
 import Layout from './+layout.svelte';
+import ViewHead from '$lib/view/ViewHead.svelte';
 import { schema } from '$lib/api/settings';
 import { siteInfo } from '$lib/api/site';
 import { FLEET } from '$lib/messages/fleet';
@@ -33,12 +34,13 @@ describe('dashboard shell', () => {
 		const agent = nav.getByRole('link', { name: AGENT.nav });
 		expect(agent).toHaveAttribute('href', '/admin/agent');
 		expect(agent).toHaveAttribute('aria-current', 'page');
-		// Other sections start closed: their links are in the DOM but hidden.
-		expect(nav.getByRole('link', { name: 'نام و شعار سایت', hidden: true })).toHaveAttribute('href', '/admin/settings/site');
-		expect(nav.getAllByRole('link', { hidden: true })).toHaveLength(18); // home, the guide, one settings group, no entity types, fifteen screens (no fleet off the control room)
-		expect(nav.queryByRole('link', { name: FLEET.nav, hidden: true })).toBeNull();
-		expect(nav.getByRole('button', { name: SHELL.sections.assistant })).toHaveAttribute('aria-expanded', 'true');
-		expect(nav.getByRole('button', { name: SHELL.sections.site })).toHaveAttribute('aria-expanded', 'false');
+		// Flat: every other section is one row to its first screen, and nothing folds.
+		expect(nav.queryAllByRole('button')).toEqual([]);
+		expect(nav.getByRole('list', { name: SHELL.sections.assistant })).toContainElement(agent);
+		expect(nav.getByRole('link', { name: SHELL.sections.site })).toHaveAttribute('href', '/admin/settings/site');
+		expect(nav.getByRole('link', { name: SHELL.sections.money })).toBeInTheDocument();
+		expect(nav.queryByRole('link', { name: SHELL.sections.control })).toBeNull(); // no fleet off the control room
+		expect(nav.queryByRole('link', { name: FLEET.nav })).toBeNull();
 	});
 
 	it('shows breadcrumbs, the site name, the version and the account menu', async () => {
@@ -51,11 +53,25 @@ describe('dashboard shell', () => {
 		expect(screen.getByText('child')).toBeInTheDocument();
 	});
 
+	it('never names the tab after a record: a title may be a person’s name', async () => {
+		const record = { id: 'r1', version: 1, value: { name: 'خریدار نمونه' }, title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string' } } } };
+		const page = createRawSnippet(() => ({
+			render: () => '<div></div>',
+			setup: (target) => {
+				const head = mount(ViewHead, { target, props: { title: 'درخواست‌ها', record } });
+				return () => void unmount(head);
+			}
+		}));
+		render(Layout, { children: page });
+		expect(await screen.findByRole('heading', { level: 1, name: 'خریدار نمونه' })).toBeInTheDocument();
+		await waitFor(() => expect(document.title).toBe(`${AGENT.nav} · کافه نمونه`));
+	});
+
 	it('adds the fleet page on the control room', async () => {
 		vi.mocked(siteInfo).mockResolvedValueOnce({ site_name: 'اتاق فرمان', operator_name: 'x', bale_bot: false, control_room: true });
 		render(Layout, { children });
 		const nav = within(await screen.findByRole('navigation', { name: SHELL.menu }));
-		await waitFor(() => expect(nav.getByRole('link', { name: FLEET.nav, hidden: true })).toHaveAttribute('href', '/admin/fleet'));
+		await waitFor(() => expect(nav.getAllByRole('link').map((a) => a.getAttribute('href'))).toContain('/admin/fleet'));
 	});
 
 	it('shows a retryable error panel when the dashboard cannot load', async () => {
@@ -71,7 +87,8 @@ describe('dashboard shell', () => {
 		render(Layout, { children });
 		const nav = within(await screen.findByRole('navigation', { name: SHELL.menu }));
 		// Wallet, usage and plans (three entries) wait for a site known to be rial.
-		await waitFor(() => expect(nav.getAllByRole('link', { hidden: true })).toHaveLength(15));
-		expect(nav.queryByRole('link', { name: WALLET.nav, hidden: true })).toBeNull();
+		await waitFor(() => expect(nav.queryByRole('link', { name: SHELL.sections.money })).toBeNull());
+		expect(nav.queryByRole('link', { name: WALLET.nav })).toBeNull();
+		expect(nav.getByRole('link', { name: SHELL.sections.system })).toBeInTheDocument();
 	});
 });

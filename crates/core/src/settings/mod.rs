@@ -3,7 +3,6 @@
 
 pub mod commands;
 pub mod languages;
-pub mod layout;
 pub mod site;
 
 use crate::command::{CommandError, FieldErrors};
@@ -12,13 +11,14 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::money::Currency;
 use crate::text::Lang;
-use crate::types::phone::{Country, local_mobile};
+use crate::types::phone::Country;
 use crate::validate::{keyword_code, normalize_strings};
-use anyhow::{Context, anyhow};
+use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::any::TypeId;
 use std::sync::Arc;
 
 pub trait SettingsGroup:
@@ -100,9 +100,17 @@ struct Entry {
     typed_check: fn(&Value, Country) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
     tolerant_read: bool,
+    /// A module's group says here whether its module is on.
+    on: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    /// The type whose registration takes this entry's place (`keep_place`).
+    held: Option<TypeId>,
 }
 
 impl Entry {
+    fn shown(&self) -> bool {
+        self.on.as_ref().is_none_or(|on| on())
+    }
+
     /// A stored value as read here: when the group is tolerant, the top-level
     /// keys the schema does not know are left out (and named in the log);
     /// the rest is kept.
@@ -123,6 +131,8 @@ fn warn_left_out(group: &str, key: &str) -> bool {
 #[derive(Default)]
 pub struct Registry {
     entries: Vec<Entry>,
+    /// The entry registered last: the one `owned` speaks of.
+    last: usize,
     /// The config's `country`, for the groups that check a phone number.
     pub country: Country,
 }
@@ -132,11 +142,21 @@ impl Registry {
         Registry::default()
     }
 
+    /// Says where a program's group stands in the list: the module that declares `G`
+    /// registers it into this place.
+    pub fn keep_place<G: SettingsGroup>(&mut self) {
+        self.register::<G>();
+        self.entries[self.last].held = Some(TypeId::of::<G>());
+    }
+
     pub fn register<G: SettingsGroup>(&mut self) {
+        let at = self.entries.iter().position(|e| e.group == G::GROUP);
+        let free = at.is_none_or(|i| self.entries[i].held == Some(TypeId::of::<G>()));
+        assert!(free, "two settings groups named {}", G::GROUP);
         let schema = serde_json::to_value(schemars::schema_for!(G)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let default = serde_json::to_value(G::default()).expect("default serializes");
-        self.entries.push(Entry {
+        let entry = Entry {
             group: G::GROUP,
             label: G::LABEL,
             schema,
@@ -150,7 +170,27 @@ impl Registry {
             },
             upgrade: G::upgrade,
             tolerant_read: G::TOLERANT_READ,
-        });
+            on: None,
+            held: None,
+        };
+        self.last = at.unwrap_or(self.entries.len());
+        match at {
+            Some(i) => self.entries[i] = entry,
+            None => self.entries.push(entry),
+        }
+    }
+
+    /// A group whose place is kept and that no part has declared since.
+    pub(crate) fn unfilled(&self) -> Option<&'static str> {
+        let held = self.entries.iter().find(|e| e.held.is_some());
+        held.map(|e| e.group)
+    }
+
+    /// The last group is a module's: closed while `on` says no; its row stays.
+    pub(crate) fn owned(&mut self, on: impl Fn() -> bool + Send + Sync + 'static) {
+        if let Some(e) = self.entries.get_mut(self.last) {
+            e.on = Some(Box::new(on));
+        }
     }
 
     /// `{ "groups": [ { "group", "label", "schema" } ] }` in registration order.
@@ -158,18 +198,19 @@ impl Registry {
         let groups: Vec<Value> = self
             .entries
             .iter()
-            .filter(|e| e.listed)
+            .filter(|e| e.listed && e.shown())
             .map(|e| json!({ "group": e.group, "label": e.label, "schema": e.schema }))
             .collect();
         json!({ "groups": groups })
     }
 
     fn entry(&self, group: &str) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.group == group)
+        self.entries.iter().find(|e| e.group == group && e.shown())
     }
 }
 
 pub use crate::base_lang::base_lang_in;
+pub use crate::site_facts::{country_in, currency_in, messages_go_out, mobile_in, zone_in};
 
 /// Whether the page builder is on (the `layout` group, UI primitives stage
 /// 5b-2): false without a row or when it cannot be read.
@@ -217,21 +258,6 @@ pub async fn store_country(pool: &SqlitePool, country: Country, sms: bool) -> an
     Ok(())
 }
 
-async fn country_row(conn: &mut SqliteConnection) -> anyhow::Result<Option<Value>> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row.map(|v| serde_json::from_str(&v).unwrap_or_default()))
-}
-
-pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> {
-    Ok(match country_row(conn).await? {
-        Some(v) => serde_json::from_value(v["code"].clone()).context("unknown stored country")?,
-        None => Country::Ir,
-    })
-}
-
 /// The config's `timezone`, copied into the database at start like the
 /// country. No row means Tehran, the config's own default.
 pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Result<()> {
@@ -251,18 +277,6 @@ pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Resul
     Ok(())
 }
 
-/// The site's time zone: what a record that names none of its own is read in.
-pub async fn zone_in(conn: &mut SqliteConnection) -> anyhow::Result<chrono_tz::Tz> {
-    let row: Option<String> = sqlx::query_scalar(
-        r#"SELECT json_extract(value, '$.name') FROM settings WHERE "group" = 'timezone'"#,
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(row
-        .and_then(|z| z.parse().ok())
-        .unwrap_or(chrono_tz::Asia::Tehran))
-}
-
 /// What [`store_currency`] did, for the caller to log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CurrencyNote {
@@ -278,21 +292,6 @@ pub enum CurrencyNote {
         stored: Currency,
         wanted: Option<Currency>,
     },
-}
-
-async fn stored_currency(conn: &mut SqliteConnection) -> anyhow::Result<Option<Currency>> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'currency'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row
-        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
-        .and_then(|v| v["code"].as_str()?.parse().ok()))
-}
-
-/// The site's currency: the stored one, rial while there is no row.
-pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency> {
-    Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
 }
 
 /// [`crate::site_facts::Site::ensure_rial`], reading the currency itself.
@@ -330,7 +329,7 @@ pub async fn store_currency(
     wanted: Option<Currency>,
 ) -> anyhow::Result<CurrencyNote> {
     let mut conn = pool.acquire().await?;
-    let stored = match stored_currency(&mut conn).await? {
+    let stored = match crate::site_facts::stored_currency(&mut conn).await? {
         Some(stored) => stored,
         None if database_is_new(&mut conn).await? => {
             let value = wanted.unwrap_or(Currency::IRR);
@@ -356,18 +355,6 @@ pub async fn store_currency(
         },
         _ => CurrencyNote::Unchanged,
     })
-}
-
-/// [`local_mobile`] under the site's country.
-pub async fn mobile_in(conn: &mut SqliteConnection, s: &str) -> anyhow::Result<Option<String>> {
-    Ok(local_mobile(s, country_in(conn).await?))
-}
-
-/// Whether a confirmation or reminder is worth queueing. An Iranian site
-/// queues with or without a provider, as it always has; elsewhere a site
-/// without one queues nothing.
-pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
-    Ok(country_row(conn).await?.is_none_or(|v| v["sms"] == true))
 }
 
 #[derive(Clone)]

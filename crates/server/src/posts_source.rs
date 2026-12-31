@@ -62,13 +62,7 @@ fn with_ready_fields(p: Post, lang: Option<Lang>, portuguese: bool) -> Result<Va
     Ok(v)
 }
 
-/// The summary a post's first line may carry, as the storefront theme reads it.
-pub(crate) fn excerpt_of(body: &str) -> Option<String> {
-    let first = body.lines().next()?.trim();
-    let inner = first.strip_prefix("<!--excerpt:")?;
-    let text = inner.strip_suffix("-->").unwrap_or(inner).trim();
-    (!text.is_empty()).then(|| text.to_owned())
-}
+pub(crate) use karb_public::excerpt_of;
 
 /// Owner "site", record "post", key "posts", the fields the posts block
 /// shows plus the three ready-made ones, no filters, at most 12 (the

@@ -9,18 +9,24 @@ use axum::{
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
+use karb_core::sdk::{
+    Address, AgentRefused, Answer, Audit, Autonomy, Caller, Column, Command, CommandError, Db,
+    Entity, KeyHolder, ModuleBuilder, PublicPage, Refuse, SideTable, Submitted, Tx, Who,
+    async_trait,
+};
 use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     config::Config,
     ctx::Ctx,
+    end_user,
     module::Module,
     wallet::{self, PriceList, UnitPrice, WalletCtx},
 };
 use karb_server::app::{AppState, build_app_with};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use tower::ServiceExt;
 
 fn modules() -> Vec<Box<dyn Module>> {
@@ -149,14 +155,34 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Visitor(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Anyone => None,
+            Who::Person(_) | Who::Staff | Who::Anyone | Who::Member(_) | Who::Key => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
-    // Anyone's addresses are the pages, which `h0_safety` lists one by one.
+    let customers: Vec<(&str, &str)> = all
+        .iter()
+        .filter_map(|(_, a)| match a.who {
+            Who::Member(right) => Some((a.path, right)),
+            Who::Person(_) | Who::Staff | Who::Anyone | Who::Visitor(_) | Who::Key => None,
+        })
+        .collect();
+    assert_eq!(customers, [] as [(&str, &str); 0]);
+    // Open to any person signed in, with no right asked.
+    let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
+    let staff: Vec<_> = staff.map(|(_, a)| a.path).collect();
+    assert_eq!(staff, ["/v1/inbox"]);
+    // The failed messages are asked of a person with the right.
+    let failed = all.iter().find(|(_, a)| a.path == "/v1/outbox/failures");
+    let failed = failed.map(|(_, a)| a.who);
+    assert_eq!(failed, Some(Who::Person(&["outbox:retry"])));
+    // Anyone's addresses are the pages, which `h0_safety` lists one by one,
+    // and these texts of the shared program for the public side.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
-    assert!(anyone.clone().all(|(_, a)| a.page.is_some()));
-    assert_eq!(anyone.count(), t.state.modules.public_pages().len());
+    let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
+    assert_eq!(pages.len(), t.state.modules.public_pages().len());
+    let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
+    let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml"];
+    assert_eq!(texts, ours.map(|path| ("public", path)));
     let writes: Vec<(&str, &[&str])> = all
         .iter()
         .filter(|(_, a)| !a.writes_on_get().is_empty())
@@ -322,6 +348,23 @@ impl Address for Turns {
     }
 }
 
+/// A visitor's address that takes one use a minute of each caller.
+struct Once(&'static str);
+
+#[async_trait]
+impl Address for Once {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("probe:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let _counted = req.limit(&[("once", req.caller())])?;
+        Err(Refuse::NotFound)
+    }
+}
+
 struct Probes;
 
 impl Module for Probes {
@@ -331,6 +374,9 @@ impl Module for Probes {
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(Probe);
         m.address(Turns(AtomicUsize::new(0)));
+        m.address(Once("/v1/once"));
+        m.address(Once("/once"));
+        m.limit("once", 1, std::time::Duration::from_secs(60));
     }
 }
 
@@ -492,15 +538,26 @@ async fn a_page_is_told_who_asks() {
             .unwrap();
         let (status, headers, body) = send(&t, req).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_private(&headers, agent);
+        // It has a form, so it names itself to this site only.
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{agent}");
+        assert_eq!(headers[header::REFERRER_POLICY], "same-origin", "{agent}");
+        assert_eq!(headers["x-robots-tag"], "noindex", "{agent}");
         let want = format!("asked-by-{by}");
         assert!(body.contains(&want), "{agent}: {body}");
     }
-    // A refused send draws the page again: it too is told who asks.
+    // A refused send draws the page again: it too is told who asks. A private
+    // page draws it where the send is sent back to.
+    let robot = "TelegramBot (like TwitterBot)";
     let req = Request::post("/seen/k3y")
-        .header(header::USER_AGENT, "TelegramBot (like TwitterBot)")
+        .header(header::USER_AGENT, robot)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(""))
+        .unwrap();
+    let (status, headers, body) = send(&t, req).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let req = Request::get(headers[header::LOCATION].to_str().unwrap())
+        .header(header::USER_AGENT, robot)
+        .body(Body::empty())
         .unwrap();
     let (status, _, body) = send(&t, req).await;
     assert!(body.contains("asked-by-robot"), "{status}: {body}");
@@ -573,6 +630,115 @@ async fn a_private_address_is_counted_by_its_pattern() {
     assert!(counted > 0, "the private address was counted nowhere");
 }
 
+/// A page that answers in the way its address names.
+struct Ways;
+
+static WAYS: PublicPage = PublicPage {
+    path: "/ways/{as}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "ways/page.html",
+    intake: None,
+};
+
+#[async_trait]
+impl Address for Ways {
+    fn path(&self) -> &'static str {
+        WAYS.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&WAYS)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        if req.param("as") == "unknown" {
+            return Err(CommandError::EntityNotFound.into());
+        }
+        let mut read = req.read().await?;
+        let write = sqlx::query("CREATE TABLE ways_left (n INTEGER)");
+        let wrote = write.execute(read.conn()).await.is_ok();
+        Ok(Answer::Published {
+            template: WAYS.template,
+            data: json!({ "wrote": wrote }),
+        })
+    }
+}
+
+impl Module for Ways {
+    fn manifest(&self) -> &'static str {
+        "id = \"ways\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Ways);
+        m.templates(&[(
+            "ways/page.html",
+            "wrote-{% if data.wrote %}yes{% else %}no{% endif %}",
+        )]);
+    }
+}
+
+async fn with(module: impl Module + 'static) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(module));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        _dir: dir,
+    }
+}
+
+/// The server itself counts a module's page, with no help from the browser:
+/// once for each view, and neither what was not found nor a robot's.
+#[tokio::test]
+async fn a_modules_page_is_counted_as_a_visit() {
+    let t = with(Ways).await;
+    let person = "Mozilla/5.0 (Android 14) Firefox/130.0";
+    for (uri, agent) in [
+        ("/ways/here", person),
+        ("/ways/here", person),
+        ("/ways/unknown", person),
+        ("/ways/robot", "TelegramBot (like TwitterBot)"),
+    ] {
+        let req = Request::get(uri).header(header::USER_AGENT, agent);
+        send(&t, req.body(Body::empty()).unwrap()).await;
+    }
+    let pool = &t.state.pool;
+    t.state.analytics.flush(pool).await.unwrap();
+    t.state
+        .bazdid
+        .flush(pool, t.state.clock.now())
+        .await
+        .unwrap();
+    for sql in [
+        "SELECT path, sum(views) FROM pageview_daily WHERE path LIKE '/ways/%' GROUP BY path",
+        "SELECT path, sum(views) FROM visit_daily_page WHERE path LIKE '/ways/%' GROUP BY path",
+    ] {
+        let counted: Vec<(String, i64)> = sqlx::query_as(sql).fetch_all(pool).await.unwrap();
+        assert_eq!(counted, [("/ways/here".to_owned(), 2)], "{sql}");
+    }
+}
+
+/// What a page asked for and did not find is the site's "not found" page.
+#[tokio::test]
+async fn a_page_that_finds_nothing_is_not_found() {
+    let t = with(Ways).await;
+    let (status, _, _) = call(&t, Method::GET, "/ways/unknown", "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The connection behind a page's read refuses a write by itself.
+#[tokio::test]
+async fn a_pages_read_cannot_write() {
+    let t = with(Ways).await;
+    let (status, _, body) = call(&t, Method::GET, "/ways/here", "").await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "wrote-no"));
+}
+
 /// Data for a person, and every way of refusing it.
 struct Gives;
 
@@ -629,7 +795,7 @@ async fn a_persons_data_is_given_and_never_kept() {
     for (asked, want, holds) in [
         ("mine", 200, "\"n\":42"),
         ("made", 201, "\"n\":42"),
-        ("wrong", 500, ""),
+        ("wrong", 500, "\"code\":\"internal\""),
         ("gone", 404, "\"code\":\"not_found\""),
         ("full", 429, "\"code\":\"rate_limited\""),
         ("broken", 500, "\"code\":\"internal\""),
@@ -646,6 +812,190 @@ async fn a_persons_data_is_given_and_never_kept() {
             assert_eq!(headers[header::RETRY_AFTER], "3");
         }
     }
+}
+
+/// What was sent comes back; a POST may write.
+struct Sends;
+
+#[derive(serde::Deserialize)]
+struct Sent {
+    n: u32,
+}
+
+/// `(path, method, takes, who)`: each is one address.
+struct Sending(&'static str, Asks, Takes, Who);
+
+#[async_trait]
+impl Address for Sending {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.3
+    }
+    fn method(&self) -> Asks {
+        self.1
+    }
+    fn takes(&self) -> Takes {
+        self.2
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let n = match self.2 {
+            Takes::Nothing => 0,
+            _ => req.body::<Sent>()?.n,
+        };
+        // A command that writes: a POST runs it, a GET does not.
+        let input = json!({"module": "sends", "enabled": true});
+        let wrote = req.run("modules.set_enabled", input).await.is_ok();
+        Ok(Answer::Data {
+            status: 200,
+            body: json!({"n": n, "wrote": wrote}),
+        })
+    }
+}
+
+const PERSON: Who = Who::Person(&["sends:do"]);
+
+impl Module for Sends {
+    fn manifest(&self) -> &'static str {
+        "id = \"sends\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let json = Takes::Json(64);
+        m.address(Sending("/v1/sends", Asks::Get, Takes::Nothing, PERSON));
+        m.address(Sending("/v1/sends", Asks::Post, json, PERSON));
+        m.address(Sending("/sends/form", Asks::Post, Takes::Form(64), PERSON));
+        m.address(Sending("/v1/sends", Asks::Put, json, PERSON));
+        m.address(Sending("/v1/sends", Asks::Delete, Takes::Nothing, PERSON));
+        m.address(Sending("/sends/form", Asks::Delete, Takes::Nothing, PERSON));
+    }
+}
+
+#[tokio::test]
+async fn a_post_is_read_within_its_size_after_the_right_is_judged() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sends));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let long = format!("{{\"n\":1,\"x\":\"{}\"}}", "a".repeat(100));
+    let (json, form) = ("application/json", "application/x-www-form-urlencoded");
+    let ask = |uri: &'static str, cookie: &str, kind: &str, origin: &str, body: &str| {
+        let req = Request::post(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, kind)
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        send(&t, req)
+    };
+    let here = "http://here.example";
+    let away = "https://evil.example";
+    let (one, five) = ("{\"n\":1}", "{\"n\":5}");
+    for (uri, cookie, kind, origin, body, want, holds) in [
+        ("/v1/sends", "", json, here, long.as_str(), 401, ""),
+        ("/v1/sends", &admin, json, away, one, 403, "cross_origin"),
+        (
+            "/sends/form",
+            &admin,
+            form,
+            away,
+            "n=1",
+            403,
+            "cross_origin",
+        ),
+        ("/v1/sends", &admin, form, here, "n=1", 415, ""),
+        ("/v1/sends", &admin, json, here, long.as_str(), 413, ""),
+        (
+            "/v1/sends",
+            &admin,
+            json,
+            here,
+            "{\"n\":\"x\"}",
+            422,
+            "validation",
+        ),
+        ("/sends/form", &admin, form, here, "n=x", 422, "validation"),
+        (
+            "/v1/sends",
+            &admin,
+            json,
+            here,
+            five,
+            200,
+            "\"n\":5,\"wrote\":true",
+        ),
+        (
+            "/sends/form",
+            &admin,
+            form,
+            here,
+            "n=7",
+            200,
+            "\"n\":7,\"wrote\":true",
+        ),
+    ] {
+        let (status, _, got) = ask(uri, cookie, kind, origin, body).await;
+        assert_eq!(status.as_u16(), want, "{uri} {body}: {got}");
+        assert!(got.contains(holds), "{uri} {body}: {got}");
+    }
+    // The GET beside it, on the same path, writes nothing.
+    let (status, _, got) = call(&t, Method::GET, "/v1/sends", &admin).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    assert!(got.contains("\"wrote\":false"), "{got}");
+}
+
+/// Says whether the site's forms are closed.
+struct Closed(Asks);
+
+#[async_trait]
+impl Address for Closed {
+    fn path(&self) -> &'static str {
+        "/v1/closed"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["closed:see"])
+    }
+    fn method(&self) -> Asks {
+        self.0
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = json!({ "closed": req.forms_closed });
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Closing;
+
+impl Module for Closing {
+    fn manifest(&self) -> &'static str {
+        "id = \"closed\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Closed(Asks::Post));
+    }
+}
+
+/// An address asked by POST is told when the site is a public sample.
+#[tokio::test]
+async fn a_post_is_told_that_the_forms_are_closed() {
+    let t = with(Closing).await;
+    let admin = signed_in(&t, "admin").await;
+    let (_, _, body) = post(&t, "/v1/closed", &admin, json!({})).await;
+    assert_eq!(body, r#"{"closed":false}"#);
+    karb_server::sample_site::close_forms(&t.state)
+        .await
+        .unwrap();
+    let (_, _, body) = post(&t, "/v1/closed", &admin, json!({})).await;
+    assert_eq!(body, r#"{"closed":true}"#);
 }
 
 #[tokio::test]
@@ -674,7 +1024,7 @@ async fn a_status_without_a_body_is_answered_alone() {
 }
 
 /// An address that says it takes data, or is asked otherwise than by GET.
-struct Unbuilt(Asks, Takes);
+struct Unbuilt(Asks, Takes, Who);
 
 #[async_trait]
 impl Address for Unbuilt {
@@ -682,7 +1032,7 @@ impl Address for Unbuilt {
         "/v1/unbuilt"
     }
     fn who(&self) -> Who {
-        Who::Person(&["unbuilt:do"])
+        self.2
     }
     fn method(&self) -> Asks {
         self.0
@@ -700,29 +1050,607 @@ impl Module for Unbuilt {
         "id = \"unbuilt\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.address(Unbuilt(self.0, self.1));
+        m.address(Unbuilt(self.0, self.1, self.2));
+    }
+}
+
+/// Why the start of a site with this one address is refused.
+async fn refusal(method: Asks, takes: Takes, who: Who) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Unbuilt(method, takes, who)));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    built.map(drop).unwrap_err().to_string()
+}
+
+#[tokio::test]
+async fn a_body_from_anyone_or_on_a_get_stops_the_start() {
+    let person = Who::Person(&["unbuilt:do"]);
+    for (method, takes, who, why) in [
+        (Asks::Post, Takes::Json(8), Who::Anyone, "for anyone"),
+        (Asks::Post, Takes::Nothing, Who::Anyone, "for anyone"),
+        (Asks::Put, Takes::Json(8), Who::Anyone, "for anyone"),
+        (Asks::Delete, Takes::Nothing, Who::Anyone, "for anyone"),
+        (Asks::Get, Takes::Json(8), person, "takes no body"),
+        (Asks::Get, Takes::Form(8), person, "takes no body"),
+    ] {
+        let refused = refusal(method, takes, who).await;
+        assert!(refused.contains(why), "{method:?} {takes:?}: {refused}");
+    }
+}
+
+/// Under /v1/ a module that is off answers as JSON too.
+#[tokio::test]
+async fn a_module_that_is_off_refuses_its_data_in_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Gives));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let off = json!({"module": "gives", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let (status, _, body) = call(&t, Method::GET, "/v1/gives/mine", &admin).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(body.contains("\"code\":\"module.disabled\""), "{body}");
+}
+
+/// A page whose answer leads on to what it is asked to.
+struct Onward;
+
+static ONWARD: PublicPage = PublicPage {
+    path: "/onward",
+    load: |_, asked| Box::pin(async move { Ok(json!({"see_other": asked.query.get("to")})) }),
+    template: "onward/page.html",
+    intake: None,
+};
+
+impl Module for Onward {
+    fn manifest(&self) -> &'static str {
+        "id = \"onward\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(ONWARD);
+        m.templates(&[("onward/page.html", "stayed")]);
     }
 }
 
 #[tokio::test]
-async fn an_address_saying_what_is_not_built_stops_the_start() {
-    for (method, takes) in [
-        (Asks::Post, Takes::Nothing),
-        (Asks::Put, Takes::Nothing),
-        (Asks::Delete, Takes::Nothing),
-        (Asks::Get, Takes::Json(8)),
-        (Asks::Get, Takes::Form(8)),
+async fn a_page_leads_on_only_within_its_own_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Onward));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (status, headers, _) = call(&t, Method::GET, "/onward?to=%2Fthere", "").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers[header::LOCATION], "/there");
+    for elsewhere in [
+        "%2F%2Fevil.example",
+        "%2F%5Cevil.example",
+        "%5C%5Cevil.example",
+        "https%3A%2F%2Fevil.example",
+        "javascript%3Aalert(1)",
+        "evil.example",
+        "%2F%09%2Fevil.example",
+        "%2F%0A%2Fevil.example",
     ] {
-        let dir = tempfile::tempdir().unwrap();
-        let mut all = modules();
-        all.push(Box::new(Unbuilt(method, takes)));
-        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
-        let refused = built.map(drop).unwrap_err().to_string();
-        assert!(
-            refused.contains("not built yet"),
-            "{method:?} {takes:?}: {refused}"
+        let uri = format!("/onward?to={elsewhere}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, "").await;
+        assert!(!headers.contains_key(header::LOCATION), "{elsewhere}");
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "stayed"),
+            "{elsewhere}"
         );
     }
+}
+
+/// Gives a file or a text, by the last part of its path: `.0` is the path,
+/// `.1` who may call.
+struct Hands(&'static str, Who);
+
+#[async_trait]
+impl Address for Hands {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let file = |name: &str, content_type: &str| Answer::File {
+            name: name.into(),
+            content_type: content_type.into(),
+            bytes: b"<b>1</b>".to_vec(),
+        };
+        let text = |content_type| Answer::Text {
+            content_type,
+            body: "سلام".into(),
+            keep: (req.param("as") == "kept").then_some(300),
+        };
+        Ok(match req.param("as") {
+            "csv" => file("گزارش.csv", "text/csv"),
+            "page" => file("../a\"\r\nx: y.html", "Text/HTML; charset=utf-8"),
+            "plain" | "kept" => text("text/plain"),
+            "map" => text("application/xml"),
+            "feed" => text("application/rss+xml"),
+            _ => text("text/html"),
+        })
+    }
+}
+
+struct HandsOut;
+
+impl Module for HandsOut {
+    fn manifest(&self) -> &'static str {
+        "id = \"hands\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Hands("/v1/hands/{as}", Who::Person(&["*:*"])));
+        m.address(Hands("/hands/{as}", Who::Visitor("hands:see")));
+        m.address(Hands("/open-hands/{as}", Who::Anyone));
+    }
+}
+
+#[tokio::test]
+async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(HandsOut));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (status, _, _) = call(&t, Method::GET, "/v1/hands/csv", "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let admin = signed_in(&t, "admin").await;
+    for (asked, sent_as, holds) in [
+        ("csv", "text/csv", "<b>1</b>"),
+        // Never handed to the browser as a page of the site.
+        ("page", "application/octet-stream", "<b>1</b>"),
+        ("plain", "text/plain; charset=utf-8", "سلام"),
+        ("map", "application/xml; charset=utf-8", "سلام"),
+        ("feed", "application/rss+xml; charset=utf-8", "سلام"),
+    ] {
+        for (uri, cookie, person) in [
+            (format!("/v1/hands/{asked}"), admin.as_str(), true),
+            (format!("/hands/{asked}"), "", false),
+            (format!("/open-hands/{asked}"), "", false),
+        ] {
+            let (status, headers, body) = call(&t, Method::GET, &uri, cookie).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            assert_eq!(body, holds, "{uri}");
+            assert_eq!(headers[header::CONTENT_TYPE], sent_as, "{uri}");
+            assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff", "{uri}");
+            assert_eq!(
+                headers[header::CONTENT_SECURITY_POLICY],
+                "default-src 'none'; sandbox",
+                "{uri}"
+            );
+            let kept = headers.get(header::CACHE_CONTROL);
+            assert_eq!(kept.is_some_and(|v| v == "no-store"), person, "{uri}");
+            let named = headers.get(header::CONTENT_DISPOSITION);
+            let named = named.map(|v| v.to_str().unwrap());
+            match asked {
+                "csv" => assert_eq!(
+                    named,
+                    Some(
+                        "attachment; filename=\"_____.csv\"; \
+                         filename*=UTF-8''%DA%AF%D8%B2%D8%A7%D8%B1%D8%B4.csv"
+                    )
+                ),
+                "page" => {
+                    assert!(named.unwrap().starts_with("attachment; "), "{named:?}");
+                    assert!(!named.unwrap().contains(".."), "{named:?}");
+                    assert!(!headers.contains_key("x"), "{uri}");
+                }
+                _ => assert_eq!(named, None, "{uri}"),
+            }
+        }
+    }
+    let (status, _, body) = call(&t, Method::GET, "/hands/other", "").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!body.contains("سلام"), "{body}");
+
+    // A text a reader may keep: the kernel makes its tag and says "unchanged".
+    let asked = async |uri: &str, held: Option<&str>| {
+        let mut req = Request::get(uri).header(header::COOKIE, admin.as_str());
+        if let Some(held) = held {
+            req = req.header(header::IF_NONE_MATCH, held);
+        }
+        let res = t.app.clone().oneshot(req.body(Body::empty()).unwrap());
+        let res = res.await.unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, String::from_utf8_lossy(&body).into_owned())
+    };
+    let (status, headers, body) = asked("/open-hands/kept", None).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "سلام"));
+    assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=300");
+    let tag = headers[header::ETAG].to_str().unwrap().to_owned();
+    for (held, want) in [
+        (tag.clone(), StatusCode::NOT_MODIFIED),
+        (format!("\"x\", W/{tag}"), StatusCode::NOT_MODIFIED),
+        ("\"x\"".to_owned(), StatusCode::OK),
+    ] {
+        let (status, headers, body) = asked("/open-hands/kept", Some(&held)).await;
+        assert_eq!(status, want, "{held}");
+        assert_eq!(body.is_empty(), want == StatusCode::NOT_MODIFIED, "{held}");
+        assert_eq!(headers[header::ETAG], tag.as_str(), "{held}");
+    }
+    // Never a person's.
+    let (status, _, body) = asked("/v1/hands/kept", None).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!body.contains("سلام"), "{body}");
+}
+
+/// PUT and DELETE write, ask for the same origin, and a PUT reads its body.
+#[tokio::test]
+async fn put_and_delete_are_asked_like_a_post() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sends));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let (here, away) = ("http://here.example", "https://evil.example");
+    for (method, uri, cookie, origin, body, want, holds) in [
+        (Method::PUT, "/v1/sends", "", here, "{\"n\":2}", 401, ""),
+        (
+            Method::PUT,
+            "/v1/sends",
+            &admin,
+            away,
+            "{\"n\":2}",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::DELETE,
+            "/v1/sends",
+            &admin,
+            away,
+            "",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::DELETE,
+            "/sends/form",
+            &admin,
+            away,
+            "",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::PUT,
+            "/v1/sends",
+            &admin,
+            here,
+            "{\"n\":2}",
+            200,
+            "\"n\":2,\"wrote\":true",
+        ),
+        (
+            Method::DELETE,
+            "/v1/sends",
+            &admin,
+            here,
+            "",
+            200,
+            "\"n\":0,\"wrote\":true",
+        ),
+    ] {
+        let req = Request::builder()
+            .method(method.clone())
+            .uri(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::from(body))
+            .unwrap();
+        let (status, _, got) = send(&t, req).await;
+        assert_eq!(status.as_u16(), want, "{method} {uri}: {got}");
+        assert!(got.contains(holds), "{method} {uri}: {got}");
+    }
+}
+
+/// A module of one address under a name of its own.
+struct Lone(&'static str, &'static str, Asks);
+
+impl Module for Lone {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let who = Who::Person(&["lone:do"]);
+        m.address(Sending(self.1, self.2, Takes::Nothing, who));
+    }
+}
+
+#[tokio::test]
+async fn two_methods_on_one_path_are_one_modules_own() {
+    const FIRST: &str = "id = \"first\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n";
+    const SECOND: &str =
+        "id = \"second\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n";
+    let get = Lone(FIRST, "/v1/shared", Asks::Get);
+    let another: Vec<Box<dyn Module>> = vec![
+        Box::new(get),
+        Box::new(Lone(SECOND, "/v1/shared", Asks::Post)),
+    ];
+    // The server only reads here.
+    let servers: Vec<Box<dyn Module>> = vec![Box::new(Lone(SECOND, "/healthz", Asks::Post))];
+    for (added, path) in [(another, "/v1/shared"), (servers, "/healthz")] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.extend(added);
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let refused = built.map(drop).unwrap_err().to_string();
+        let want = format!("module second: the address {path} is taken by another route");
+        assert_eq!(refused, want);
+    }
+}
+
+#[tokio::test]
+async fn a_used_up_limit_is_a_429_with_the_wait() {
+    let t = probed().await;
+    let get = async |path: &str| call(&t, Method::GET, path, "").await;
+    assert_eq!(get("/v1/once").await.0, StatusCode::NOT_FOUND);
+    // The module's two addresses share the limit; a page and the API say so.
+    for (path, says) in [
+        ("/v1/once", "rate_limited"),
+        ("/once", "intake.rate_limited"),
+    ] {
+        let (status, headers, body) = get(path).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{path}");
+        let wait: u64 = headers[header::RETRY_AFTER]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((1..=60).contains(&wait), "{wait}");
+        assert!(body.contains(says), "{body}");
+    }
+}
+
+/// A page's form that says what to write into a send and where it leads, by
+/// the address it was posted to.
+struct Told;
+
+/// A private page with no form.
+static SHOWN: PublicPage = PublicPage {
+    path: "/shown",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "told/page.html",
+    intake: None,
+};
+
+struct Shown;
+
+#[async_trait]
+impl Address for Shown {
+    fn path(&self) -> &'static str {
+        SHOWN.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn private(&self) -> bool {
+        true
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&SHOWN)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        SHOWN.answer(req).await
+    }
+}
+
+static TOLD: PublicPage = PublicPage {
+    path: "/told/{how}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "told/page.html",
+    intake: Some("told_ask"),
+};
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct ToldAsk {
+    name: String,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    status: String,
+}
+
+impl karb_core::sdk::Entity for ToldAsk {
+    const TYPE: &'static str = "told_ask";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+    const INTAKE_FIELDS: &'static [&'static str] = &["name", "message"];
+}
+
+#[async_trait]
+impl Address for Told {
+    fn path(&self) -> &'static str {
+        TOLD.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn private(&self) -> bool {
+        true
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&TOLD)
+    }
+    fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {
+        match path {
+            "/told/foreign" => sent.insert("status".to_owned(), json!("done")),
+            _ => sent.insert("message".to_owned(), json!(key)),
+        };
+    }
+    fn then(&self, sent: &Map<String, Value>, path: &str) -> String {
+        match path {
+            "/told/away" => "//evil.example".to_owned(),
+            _ => format!("/there/{}", sent["message"].as_str().unwrap_or("")),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        TOLD.answer(req).await
+    }
+}
+
+impl Module for Told {
+    fn manifest(&self) -> &'static str {
+        "id = \"told\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<ToldAsk>();
+        m.address(Told);
+        m.address(Shown);
+        m.templates(&[("told/page.html", "asked")]);
+    }
+}
+
+/// English on and ready: the home page, the site's name and chrome are said
+/// in it.
+async fn with_english(t: &T) {
+    let admin = signed_in(t, "admin").await;
+    let set = json!({"group": "languages", "version": 0,
+        "value": {"base": "fa", "enabled": ["en"]}});
+    let say = |id: &str, fields: Value| {
+        json!({"target_type": "settings", "target_id": id, "lang": "en",
+            "fields": fields, "published": true})
+    };
+    let home = json!({"data": {"slug": "home", "title": "h", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "t1", "type": "text", "props": {"markdown": "a"}}]}]}}});
+    let (status, made) = command(t, &admin, "page.create", home).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let home = json!({"target_type": "page", "target_id": made["id"], "lang": "en",
+        "fields": {"title": "Home", "block:t1/markdown": "a"}, "published": true});
+    for (name, input) in [
+        ("settings.update", set),
+        ("translation.set", home),
+        ("translation.set", say("site", json!({"name": "The Shop"}))),
+        ("translation.set", say("chrome", json!({}))),
+    ] {
+        let (status, out) = command(t, &admin, name, input).await;
+        assert_eq!(status, StatusCode::OK, "{name}: {out}");
+    }
+}
+
+/// A form posted from the site's own page.
+fn posted(uri: &str, body: &'static str) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::HOST, "here.example")
+        .header(header::ORIGIN, "http://here.example")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_pages_form_fills_only_intake_fields_and_leads_only_within_the_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Told));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let good = "name=a";
+    let stored = async || {
+        let sql = "SELECT COUNT(*) FROM told_told_ask";
+        let n: i64 = sqlx::query_scalar(sql)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        n
+    };
+    let (_, headers, _) = call(&t, Method::GET, "/told/there", "").await;
+    assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
+    let (status, headers, body) = call(&t, Method::GET, "/shown", "").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_private(&headers, "a private page without a form");
+    with_english(&t).await;
+    // `fill` hears the path without its language.
+    for uri in ["/told/foreign", "/told/away", "/en/told/foreign"] {
+        let (status, headers, _) = send(&t, posted(uri, good)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
+        assert!(!headers.contains_key(header::LOCATION), "{uri}");
+        assert_eq!(stored().await, 0, "{uri}");
+    }
+}
+
+/// One site, few sends: every form has a limit.
+#[tokio::test]
+async fn a_pages_form_is_led_by_what_was_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Told));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let good = "name=a";
+    let mut led = Vec::new();
+    for body in [good, good, "name=b"] {
+        let (status, headers, page) = send(&t, posted("/told/there", body)).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
+        led.push(headers[header::LOCATION].to_str().unwrap().to_owned());
+    }
+    assert_eq!(led[0].len(), "/there/".len() + 48, "{led:?}");
+    assert_eq!(led[0], led[1]);
+    assert_ne!(led[0], led[2]);
+    // Under a second language the server puts it before the address, once.
+    with_english(&t).await;
+    let (status, headers, page) = send(&t, posted("/en/told/there", good)).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
+    let english = headers[header::LOCATION].to_str().unwrap();
+    assert!(english.starts_with("/en/there/"), "{english}");
+    // A page that says it is private sends a refusal back as a redirect.
+    let (status, headers, _) = send(&t, posted("/told/there", "")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let back = headers[header::LOCATION].to_str().unwrap().to_owned();
+    assert!(back.starts_with("/told/there?again="), "{back}");
 }
 
 /// A module whose address is a route the server already has.
@@ -763,4 +1691,1176 @@ async fn an_address_that_takes_a_route_of_the_server_is_refused_at_start() {
         refused,
         "module taken: the address /healthz is taken by another route"
     );
+}
+
+/// An address for a signed-in customer, and the command it runs for them.
+struct Theirs;
+
+#[async_trait]
+impl Address for Theirs {
+    fn path(&self) -> &'static str {
+        "/v1/theirs"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = req.run(SeeTheirs::NAME, json!({})).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+/// Reads the customer from who is acting: only a visitor may call it.
+struct SeeTheirs;
+
+#[async_trait]
+impl Command for SeeTheirs {
+    const NAME: &'static str = "theirs.see";
+    const DESCRIPTION: &'static str = "What one customer may see.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    fn reads(&self) -> bool {
+        true
+    }
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, _: Value) -> Result<Value, CommandError> {
+        Ok(json!({"customer": ctx.actor.customer()}))
+    }
+}
+
+struct Customers;
+
+impl Module for Customers {
+    fn manifest(&self) -> &'static str {
+        "id = \"theirs\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(SeeTheirs);
+        m.address(Theirs);
+    }
+}
+
+/// A customer signed in by a code: their id and their cookie.
+async fn customer(t: &T, phone: &str) -> (String, String) {
+    let now = t.state.clock.now();
+    let code = end_user::issue_code(&t.state.pool, phone, now)
+        .await
+        .unwrap()
+        .code;
+    let ids = t.state.ids.clone();
+    let inside = end_user::verify_code(&t.state.pool, phone, &code, now, ids.as_ref())
+        .await
+        .unwrap();
+    let cookie = format!("karb_member={}", inside.token);
+    (inside.subject_id, cookie)
+}
+
+#[tokio::test]
+async fn a_customers_address_knows_who_they_are_and_nobody_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let (one, first) = customer(&t, "09120000001").await;
+    let (two, second) = customer(&t, "09120000002").await;
+    assert_ne!(one, two);
+    // Nobody, a made-up cookie and the owner's dashboard session are not one.
+    for cookie in ["", "karb_member=made-up", admin.as_str()] {
+        let (status, headers, _) = call(&t, Method::GET, "/v1/theirs", cookie).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{cookie:.12}");
+        assert_private(&headers, "refused");
+    }
+    for (cookie, id, other) in [(&first, &one, &two), (&second, &two, &one)] {
+        // Naming another customer in the address changes nothing.
+        let uri = format!("/v1/theirs?customer={other}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, cookie).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_private(&headers, "given");
+        let body: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(body, json!({"customer": id}));
+    }
+    // The command itself is not the owner's to run, whatever their rights: so
+    // nobody writes in a customer's name.
+    let (status, out) = command(&t, &admin, "theirs.see", json!({"customer": one})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{out}");
+    // A session past its end, and one whose account is gone, are nobody's.
+    let ended = "UPDATE end_user_session SET expires_at = '2000-01-01T00:00:00.000Z' \
+                 WHERE end_user_id = ?";
+    let query = sqlx::query(ended).bind(&one);
+    assert_eq!(
+        query.execute(&t.state.pool).await.unwrap().rows_affected(),
+        1
+    );
+    karb_server::end_users::erase_account(&t.state, &two, &Actor::system(), None)
+        .await
+        .unwrap();
+    for cookie in [&first, &second] {
+        let (status, _, _) = call(&t, Method::GET, "/v1/theirs", cookie).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+/// With customer sign-in off, a session that is still there opens nothing.
+#[tokio::test]
+async fn a_customers_address_is_shut_where_sign_in_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (_, cookie) = customer(&t, "09120000001").await;
+    let (status, _, _) = call(&t, Method::GET, "/v1/theirs", &cookie).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// One record of the customer's, outside `/v1/`: the command says "not there"
+/// for any other id.
+struct OneOfTheirs;
+
+#[async_trait]
+impl Address for OneOfTheirs {
+    fn path(&self) -> &'static str {
+        "/theirs/{id}"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let input = json!({"id": req.param("id")});
+        let body = req.run(TheirRecord::NAME, input).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct TheirRecord;
+
+#[async_trait]
+impl Command for TheirRecord {
+    const NAME: &'static str = "theirs.one";
+    const DESCRIPTION: &'static str = "One record of a customer's.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    fn reads(&self) -> bool {
+        true
+    }
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let own = format!("of-{}", ctx.actor.customer().unwrap_or_default());
+        match input["id"] == json!(own) {
+            true => Ok(input),
+            false => Err(CommandError::EntityNotFound),
+        }
+    }
+}
+
+static THEIR_PAGE: PublicPage = PublicPage {
+    path: "/theirs/page",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "lobby/page.html",
+    intake: None,
+};
+
+struct TheirPage;
+
+#[async_trait]
+impl Address for TheirPage {
+    fn path(&self) -> &'static str {
+        THEIR_PAGE.path
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&THEIR_PAGE)
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Lobby;
+
+impl Module for Lobby {
+    fn manifest(&self) -> &'static str {
+        "id = \"lobby\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.templates(&[("lobby/page.html", "")]);
+        m.address(TheirPage);
+    }
+}
+
+struct Records;
+
+impl Module for Records {
+    fn manifest(&self) -> &'static str {
+        "id = \"records\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(TheirRecord);
+        m.address(OneOfTheirs);
+    }
+}
+
+#[tokio::test]
+async fn a_page_for_a_signed_in_customer_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Lobby));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("a page is for anyone"), "{said}");
+}
+
+#[tokio::test]
+async fn anothers_record_and_a_missing_one_look_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Records));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (one, cookie) = customer(&t, "09120000001").await;
+    let (two, _) = customer(&t, "09120000002").await;
+    let ask = async |id: String| {
+        let (status, _, body) = call(&t, Method::GET, &format!("/theirs/{id}"), &cookie).await;
+        (status, body.replace(&id, "ID"))
+    };
+    assert_eq!(ask(format!("of-{one}")).await.0, StatusCode::OK);
+    let another = ask(format!("of-{two}")).await;
+    assert_eq!(another.0, StatusCode::NOT_FOUND);
+    assert_eq!(another, ask("of-nobody".to_owned()).await);
+}
+
+struct Writes;
+
+#[async_trait]
+impl Address for Writes {
+    fn path(&self) -> &'static str {
+        "/v1/theirs/writes"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    fn writes_on_get(&self) -> &'static [&'static str] {
+        &["theirs.see"]
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Writers;
+
+impl Module for Writers {
+    fn manifest(&self) -> &'static str {
+        "id = \"writers\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Writes);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_address_that_writes_on_a_get_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Writers));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("writes nothing on a GET"), "{said}");
+}
+
+/// A record holding what a customer wrote.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Said {
+    text: String,
+}
+
+impl Entity for Said {
+    const TYPE: &'static str = "said";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "text";
+    const RETENTION_DAYS: Option<u32> = Some(30);
+}
+
+/// A customer's command: it writes in their name, so it wants one.
+struct Say {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for Say {
+    const NAME: &'static str = "theirs.say";
+    const DESCRIPTION: &'static str = "What a customer says.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, _: Value) -> Result<Value, CommandError> {
+        if ctx.actor.customer().is_none() {
+            let reason = "for a signed-in customer".to_owned();
+            return Err(CommandError::Forbidden { reason });
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let data = json!({"text": "a-private-sentence"});
+        let (id, _) = tx.create(ctx, Said::TYPE, data).await?;
+        tx.commit().await?;
+        Ok(json!({"id": id}))
+    }
+}
+
+struct SayHere;
+
+#[async_trait]
+impl Address for SayHere {
+    fn path(&self) -> &'static str {
+        "/v1/theirs/say"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    fn method(&self) -> Asks {
+        Asks::Post
+    }
+    fn takes(&self) -> Takes {
+        Takes::Json(100)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = req.run(Say::NAME, json!({})).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Sayings;
+
+impl Module for Sayings {
+    fn manifest(&self) -> &'static str {
+        "id = \"sayings\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Said>();
+        m.command_with(|db| Say { db });
+        m.address(SayHere);
+    }
+}
+
+#[tokio::test]
+async fn the_log_names_the_customer_and_keeps_nothing_else_of_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sayings));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (one, cookie) = customer(&t, "09120000001").await;
+    let (status, _, body) = post(&t, "/v1/theirs/say", &cookie, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let who = "SELECT actor, actor_kind FROM event_log WHERE entity_type = 'said'";
+    let row: (String, String) = sqlx::query_as(who).fetch_one(&t.state.pool).await.unwrap();
+    assert_eq!(row, (format!("end_user:{one}"), "visitor".to_owned()));
+    // The record says the same.
+    let by = "SELECT created_by FROM sayings_said";
+    let by: Option<String> = sqlx::query_scalar(by)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(by, Some(format!("end_user:{one}")));
+    // A staff session is not a customer's.
+    let admin = signed_in(&t, "admin").await;
+    let (status, out) = command(&t, &admin, "theirs.say", json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{out}");
+    karb_server::end_users::erase_account(&t.state, &one, &Actor::system(), None)
+        .await
+        .unwrap();
+    // After the account is gone the log holds their id and nothing of theirs.
+    let held = "SELECT actor || entity_id || COALESCE(before, '') || COALESCE(after, '') \
+                || COALESCE(cause, '') || COALESCE(changed, '') FROM event_log \
+                UNION ALL SELECT entity_id || value || COALESCE(author, '') FROM revisions";
+    let rows: Vec<String> = sqlx::query_scalar(held)
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    assert!(!rows.iter().any(|r| r.contains("a-private-sentence")));
+    assert!(!rows.iter().any(|r| r.contains("9120000001")));
+    let chain = karb_core::eventlog::verify(&t.state.pool).await.unwrap();
+    assert_eq!(chain.first_bad_seq, None);
+}
+
+/// The same customer id on two sites is two strangers: each log holds its own.
+#[tokio::test]
+async fn two_sites_with_one_customer_id_hold_nothing_of_each_other() {
+    let mut logs = Vec::new();
+    for _ in 0..2 {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Sayings));
+        let (_, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+            .await
+            .unwrap();
+        let actor = end_user::actor("the-same-id", vec!["theirs:see".to_owned()]);
+        let ctx = Ctx::system(actor);
+        let said = state.commands.run(&ctx, "theirs.say", json!({})).await;
+        let said = said.unwrap()["id"].as_str().unwrap().to_owned();
+        let ids = "SELECT entity_id FROM event_log WHERE actor = 'end_user:the-same-id'";
+        let ids: Vec<String> = sqlx::query_scalar(ids)
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(ids, [said.as_str()]);
+        logs.push(said);
+    }
+    assert_ne!(logs[0], logs[1]);
+}
+
+/// Gives any visitor the right a customer's address names.
+struct OpenToAll;
+
+#[async_trait]
+impl Address for OpenToAll {
+    fn path(&self) -> &'static str {
+        "/v1/open"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("theirs:see")
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Opened;
+
+impl Module for Opened {
+    fn manifest(&self) -> &'static str {
+        "id = \"opened\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(OpenToAll);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_right_given_to_any_visitor_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Opened));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("/v1/theirs and /v1/open share"), "{said}");
+}
+
+/// A customer's address that names a right every visitor is given.
+struct Named(&'static str);
+
+#[async_trait]
+impl Address for Named {
+    fn path(&self) -> &'static str {
+        "/v1/given"
+    }
+    fn who(&self) -> Who {
+        Who::Member(self.0)
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Naming(&'static str);
+
+impl Module for Naming {
+    fn manifest(&self) -> &'static str {
+        "id = \"given\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Named(self.0));
+    }
+}
+
+#[tokio::test]
+async fn a_customers_address_may_not_name_a_visitors_own_right() {
+    for (right, why) in [
+        ("lead:intake", "is an intake right"),
+        ("appointment:visit", "is a visitor's"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Naming(right)));
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let said = format!("{:#}", built.err().expect("the start is refused"));
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+/// `read.inbox` hands a module everything that waits for the person, of every
+/// module, and `not_gone_out` asks a right and not for a person: who calls them
+/// is named here, and whoever is added says why. Core is where they are made.
+#[test]
+fn the_inbox_and_the_failed_messages_have_the_callers_named_here() {
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() && !["core", "target", "tests"].contains(&name.as_str()) {
+                sources(&path, out);
+            } else if name.ends_with(".rs") {
+                out.push(path);
+            }
+        }
+    }
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    sources(&crates, &mut files);
+    for call in [".inbox(", "not_gone_out("] {
+        let calls = |f: &&std::path::PathBuf| std::fs::read_to_string(f).unwrap().contains(call);
+        let callers: Vec<_> = files.iter().filter(calls).collect();
+        let named = [crates.join("notices/src/lib.rs")];
+        assert_eq!(callers, named.iter().collect::<Vec<_>>(), "{call}");
+    }
+}
+
+/// A text the signed-in customer's module asks to have kept.
+struct OwnText;
+
+#[async_trait]
+impl Address for OwnText {
+    fn path(&self) -> &'static str {
+        "/v1/own-text"
+    }
+    fn who(&self) -> Who {
+        Who::Member("own:text")
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Ok(Answer::Text {
+            content_type: "text/plain",
+            body: "a".into(),
+            keep: Some(60),
+        })
+    }
+}
+
+struct OwnTexts;
+
+impl Module for OwnTexts {
+    fn manifest(&self) -> &'static str {
+        "id = \"own\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(OwnText);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_text_is_never_one_to_keep() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(OwnTexts));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (_, cookie) = customer(&t, "09120000001").await;
+    let ask = Request::get("/v1/own-text")
+        .header(header::COOKIE, cookie.as_str())
+        .header(header::IF_NONE_MATCH, "*");
+    let res = t.app.clone().oneshot(ask.body(Body::empty()).unwrap());
+    let res = res.await.unwrap();
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!res.headers().contains_key(header::ETAG));
+}
+
+/// A customer's record with no age at which it goes.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Ageless {
+    title: String,
+    subject_id: Option<String>,
+}
+
+impl karb_core::sdk::Entity for Ageless {
+    const TYPE: &'static str = "ageless";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "title";
+    const CUSTOMER: Option<karb_core::sdk::Customer> = Some(karb_core::sdk::Customer::GoesWith {
+        field: "subject_id",
+        gives: &["title"],
+    });
+}
+
+struct KeepsAgeless;
+
+impl Module for KeepsAgeless {
+    fn manifest(&self) -> &'static str {
+        "id = \"ageless\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Ageless>();
+    }
+}
+
+#[tokio::test]
+async fn the_start_checks_what_is_declared_a_customers_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(KeepsAgeless));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("needs RETENTION_DAYS"), "{said}");
+}
+
+/// Takes the bytes as they came and says what it was given.
+struct Raw(&'static str, Arc<AtomicUsize>);
+
+#[async_trait]
+impl Address for Raw {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["sends:do"])
+    }
+    fn method(&self) -> Asks {
+        Asks::Post
+    }
+    fn takes(&self) -> Takes {
+        Takes::Bytes(8)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let said = req.header("X-Said").unwrap_or_default().to_owned();
+        if said == "slow" {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            self.1.fetch_add(1, Ordering::SeqCst);
+        }
+        let Ok(bytes) = req.bytes() else {
+            return Err(Refuse::Said {
+                status: 400,
+                code: "raw.body",
+                text: "too large".into(),
+            });
+        };
+        let (status, body) = match bytes {
+            b"" => (202, Value::Null),
+            _ => (200, json!({"len": bytes.len(), "said": said})),
+        };
+        Ok(Answer::Data { status, body })
+    }
+}
+
+struct Raws(Arc<AtomicUsize>);
+
+impl Module for Raws {
+    fn manifest(&self) -> &'static str {
+        "id = \"raws\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Raw("/v1/raws", self.0.clone()));
+    }
+}
+
+#[tokio::test]
+async fn bytes_come_as_sent_and_a_post_outlives_its_caller() {
+    let dir = tempfile::tempdir().unwrap();
+    let done = Arc::new(AtomicUsize::new(0));
+    let mut all = modules();
+    all.push(Box::new(Raws(done.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let ask = |said: &str, body: &str| {
+        Request::post("/v1/raws")
+            .header(header::COOKIE, &admin)
+            .header("x-said", said)
+            .body(Body::from(body.to_owned()))
+            .unwrap()
+    };
+    // No content type is asked for, and the header is read by any case.
+    let (status, _, got) = send(&t, ask("hi", "{not")).await;
+    assert_eq!(status.as_u16(), 200, "{got}");
+    assert!(got.contains("\"len\":4") && got.contains("\"said\":\"hi\""));
+    let (status, headers, got) = send(&t, ask("", "")).await;
+    assert_eq!((status.as_u16(), got.as_str()), (202, ""));
+    assert!(!headers.contains_key(header::CONTENT_TYPE), "{headers:?}");
+    let (status, _, got) = send(&t, ask("", "123456789")).await;
+    assert_eq!(status.as_u16(), 400, "{got}");
+    assert!(
+        got.contains("\"raw.body\"") && got.contains("about:blank"),
+        "{got}"
+    );
+    let wait = std::time::Duration::from_millis(50);
+    let gone = tokio::time::timeout(wait, send(&t, ask("slow", "x"))).await;
+    assert!(gone.is_err(), "the caller left before the answer");
+    assert_eq!(done.load(Ordering::SeqCst), 0);
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    assert_eq!(done.load(Ordering::SeqCst), 1, "the work went on");
+}
+
+/// Two keys of one person: one for everything, one for products alone.
+struct Keyed(&'static str, Arc<OnceLock<String>>);
+
+#[async_trait]
+impl Address for Keyed {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Key
+    }
+    fn method(&self) -> Asks {
+        Asks::Post
+    }
+    async fn key(
+        &self,
+        _db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        let types = match token {
+            "all" => None,
+            "narrow" => Some(vec!["shop_category".to_owned()]),
+            _ => return Ok(None),
+        };
+        Ok(Some(KeyHolder {
+            person: self.1.get().expect("a person").clone(),
+            id: token.to_owned(),
+            cause: format!("keyed:{token}"),
+            types,
+            unpublished: false,
+            commands: None,
+            also: Vec::new(),
+            share: false,
+        }))
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let input = json!({"module": "keyed", "enabled": true});
+        let ran = req.run("modules.set_enabled", input).await.is_ok();
+        let door = req.agent()?;
+        let names: Vec<String> = door.offered().into_iter().map(|o| o.command).collect();
+        let others = door
+            .submit("shop_product.find", &json!({"rows": "all"}), "mcp", "s")
+            .await;
+        let found = match door
+            .submit("shop_product.find", &json!({}), "mcp", "s")
+            .await
+        {
+            Ok(Submitted::Ran(_)) => "ran",
+            Ok(Submitted::Proposed(_)) => "proposed",
+            Err(AgentRefused::NotOffered) => "not offered",
+            Err(_) => "refused",
+        };
+        Ok(Answer::Data {
+            status: 200,
+            body: json!({
+                "ran": ran,
+                "reads": names.iter().any(|n| n == "shop_product.find"),
+                "found": found,
+                "others": others.is_ok(),
+                "version": !req.site().version.is_empty(),
+            }),
+        })
+    }
+}
+
+struct Keys(Arc<OnceLock<String>>);
+
+impl Module for Keys {
+    fn manifest(&self) -> &'static str {
+        "id = \"keyed\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Keyed("/v1/keyed", self.0.clone()));
+    }
+}
+
+#[tokio::test]
+async fn a_key_is_its_persons_agent_and_reaches_only_what_the_door_offers() {
+    let dir = tempfile::tempdir().unwrap();
+    let person = Arc::new(OnceLock::new());
+    let mut all = modules();
+    all.push(Box::new(Keys(person.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    person.set(id).unwrap();
+    let ask = |bearer: &str| {
+        let mut req = Request::post("/v1/keyed");
+        if !bearer.is_empty() {
+            req = req.header(header::AUTHORIZATION, format!("Bearer {bearer}"));
+        }
+        send(&t, req.body(Body::empty()).unwrap())
+    };
+    for bad in ["", "wrong"] {
+        let (status, headers, _) = ask(bad).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{bad}");
+        assert_eq!(headers[header::WWW_AUTHENTICATE], "Bearer");
+    }
+    let said = async |key: &str| {
+        let (status, headers, body) = ask(key).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        // What a key is told is its own: nobody on the way keeps it.
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    // A build without the shop has no product to read.
+    let shop = cfg!(feature = "shop");
+    let found = if shop { "ran" } else { "not offered" };
+    let all = json!({"ran": false, "reads": shop, "found": found, "others": false,
+        "version": true});
+    assert_eq!(said("all").await, all);
+    let narrow = json!({"ran": false, "reads": false, "found": "not offered",
+        "others": false, "version": true});
+    assert_eq!(said("narrow").await, narrow);
+    let off = json!({"module": "keyed", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let (status, _, body) = ask("").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(body.contains("module.disabled"), "{body}");
+}
+
+/// An address that tries what it may write, and says what it was told.
+struct Scribe(&'static str, Who, Asks, Arc<OnceLock<String>>);
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Thing {
+    name: String,
+}
+
+impl karb_core::sdk::Entity for Thing {
+    const TYPE: &'static str = "scribe_thing";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+}
+
+fn note() -> SideTable {
+    SideTable::new("scribe_note")
+        .key("k", Column::Id)
+        .unlogged("a note")
+        .kept_for_ever("test")
+}
+
+fn seen() -> SideTable {
+    SideTable::new("scribe_seen")
+        .key("k", Column::Id)
+        .kept_for_ever("test")
+}
+
+fn system() -> Ctx {
+    Ctx::system(Actor::system())
+}
+
+/// One write of a note and of what `also` names; whether it was kept.
+async fn kept(mut tx: Tx, also: &str) -> Result<bool, CommandError> {
+    tx.add_row(&note(), also, &[]).await?;
+    if also.starts_with("record") {
+        tx.create(&system(), "scribe_thing", json!({"name": "x"}))
+            .await?;
+    }
+    if also == "table" {
+        tx.add_row(&seen(), "x", &[]).await?;
+    }
+    if also == "conn" {
+        let made = sqlx::query("CREATE TABLE scribe_extra (n INTEGER)");
+        made.execute(tx.conn()).await.map_err(anyhow::Error::from)?;
+    }
+    if also.ends_with("audit") || also == "table" {
+        let a = Audit {
+            entity_type: "scribe",
+            entity_id: "x",
+            event: "scribe.done",
+            changed: &["name"],
+        };
+        tx.audit(&system(), a).await?;
+    }
+    Ok(tx.commit().await.is_ok())
+}
+
+#[async_trait]
+impl Address for Scribe {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    fn method(&self) -> Asks {
+        self.2
+    }
+    async fn key(
+        &self,
+        db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        // A copy of the handle is held to the same, and one for a caller.
+        let copy = db.clone().caller(&system());
+        if kept(copy.write("scribe.key").await?, "record").await? {
+            return Ok(None);
+        }
+        Ok(Some(KeyHolder {
+            person: self.3.get().expect("a person").clone(),
+            id: token.to_owned(),
+            cause: "scribe".to_owned(),
+            types: None,
+            unpublished: false,
+            commands: None,
+            also: Vec::new(),
+            share: false,
+        }))
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let mut wrote = Map::new();
+        for also in ["quiet", "record", "record-audit", "audit", "table", "conn"] {
+            let done = match req.write("scribe.note").await {
+                Ok(tx) => json!(kept(tx, also).await?),
+                Err(_) => json!("no door"),
+            };
+            wrote.insert(also.to_owned(), done);
+        }
+        let told = |name| req.header(name).is_some();
+        Ok(Answer::Data {
+            status: 200,
+            body: json!({"wrote": wrote, "cookie": told("cookie"),
+                "authorization": told("authorization"), "other": told("x-other")}),
+        })
+    }
+}
+
+struct Scribes(Arc<OnceLock<String>>);
+
+impl Module for Scribes {
+    fn manifest(&self) -> &'static str {
+        "id = \"scribe\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Thing>();
+        m.setup(note());
+        m.setup(seen());
+        let person = || self.0.clone();
+        m.address(Scribe("/v1/scribe/post", Who::Key, Asks::Post, person()));
+        m.address(Scribe("/v1/scribe/get", Who::Key, Asks::Get, person()));
+        let signed = Who::Person(&["mcp:manage"]);
+        m.address(Scribe("/v1/scribe/person", signed, Asks::Post, person()));
+    }
+}
+
+#[tokio::test]
+async fn a_keys_address_writes_quiet_notes_only_and_no_module_is_told_a_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let person = Arc::new(OnceLock::new());
+    let mut all = modules();
+    all.push(Box::new(Scribes(person.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    person.set(id).unwrap();
+    let ask = async |method: Method, path: &str| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, "Bearer one")
+            .header(header::COOKIE, &admin)
+            .header("x-other", "1");
+        let (status, _, body) = send(&t, req.body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let none = json!({"quiet": "no door", "record": "no door", "record-audit": "no door",
+        "audit": "no door", "table": "no door", "conn": "no door"});
+    let got = ask(Method::POST, "/v1/scribe/post").await;
+    let only = json!({"quiet": true, "record": false, "record-audit": false,
+        "audit": false, "table": false, "conn": false});
+    let told = |wrote, authorization| {
+        json!({"wrote": wrote, "cookie": false,
+            "authorization": authorization, "other": true})
+    };
+    assert_eq!(got, told(only, true));
+    assert_eq!(
+        ask(Method::GET, "/v1/scribe/get").await,
+        told(none.clone(), true)
+    );
+    assert_eq!(
+        ask(Method::POST, "/v1/scribe/person").await,
+        told(none, false)
+    );
+    let rows = "SELECT (SELECT COUNT(*) FROM scribe_note), (SELECT COUNT(*) FROM scribe_seen), \
+                (SELECT COUNT(*) FROM scribe_scribe_thing)";
+    let rows: (i64, i64, i64) = sqlx::query_as(rows).fetch_one(&t.state.pool).await.unwrap();
+    // A refused write keeps nothing, its own note with it.
+    assert_eq!(rows, (1, 0, 0));
+    let made = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'scribe_extra'";
+    let made: i64 = sqlx::query_scalar(made)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(made, 0);
+}
+
+/// One address of each kind of caller.
+struct Gate(&'static str, Who);
+
+#[async_trait]
+impl Address for Gate {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    async fn key(
+        &self,
+        _db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        _token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        Ok(None)
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = json!({});
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Gates;
+
+impl Module for Gates {
+    fn manifest(&self) -> &'static str {
+        "id = \"gates\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Gate("/v1/gates/person", Who::Person(&["modules:manage"])));
+        m.address(Gate("/v1/gates/key", Who::Key));
+        m.address(Gate("/v1/gates/anyone", Who::Anyone));
+        m.address(Gate("/v1/gates/visitor", Who::Visitor("gates:see")));
+        m.address(Gate("/v1/gates/member", Who::Member("gates:own")));
+    }
+}
+
+/// The 404 of a switched-off module says which it is only where the address is
+/// for staff or a key: by whom the address is for, not by who is signed in.
+/// Whoever is not known learns nothing. The door for a key says it before it
+/// reads a key.
+#[tokio::test]
+async fn a_switched_off_address_answers_by_whom_it_is_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Gates));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let (_, member) = customer(&t, "09120000003").await;
+    let off = json!({"module": "gates", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let lines = [
+        ("person", "", 401, "auth.unauthenticated"),
+        ("person", admin.as_str(), 404, "module.disabled"),
+        ("key", "", 404, "module.disabled"),
+        ("anyone", "", 404, "not_found"),
+        ("anyone", admin.as_str(), 404, "not_found"),
+        ("visitor", "", 404, "not_found"),
+        ("visitor", admin.as_str(), 404, "not_found"),
+        ("member", "", 401, "auth.unauthenticated"),
+        ("member", member.as_str(), 404, "not_found"),
+    ];
+    for (who, cookie, want, code) in lines {
+        let uri = format!("/v1/gates/{who}");
+        let (status, _, body) = call(&t, Method::GET, &uri, cookie).await;
+        let body: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(status.as_u16(), want, "{who} {cookie:.12}: {body}");
+        assert_eq!(body["code"], code, "{who} {cookie:.12}");
+    }
 }

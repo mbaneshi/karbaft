@@ -3,13 +3,14 @@
 //! change it announces committed). Commands never call a provider (K5).
 //! Bodies live only in the outbox, never in events, tracing or errors (K6).
 
+use crate::own::{data_of, place_zone, text};
 use crate::switches::{Effective, OwnerAlert};
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, json,
-    messages_go_out, notify, outbox, portuguese, sqlx, zone_in,
+    CommandError, Ctx, Lang, Records, SqliteConnection, Tx, Value, anyhow, base_lang_in, json,
+    notify, outbox, portuguese, sqlx, zone_in,
 };
 
 /// «نوبت شما ثبت شد: …» and, with a cancel URL, the link on its own line.
@@ -138,23 +139,24 @@ pub(crate) struct Facts {
     pub eff: Option<Effective>,
 }
 
-/// The `name` of a service (`provider` false) or a provider.
-async fn name_of(
-    conn: &mut SqliteConnection,
-    provider: bool,
-    id: &str,
-) -> Result<String, CommandError> {
-    let sql = if provider {
-        "SELECT json_extract(data, '$.name') FROM appointments_provider WHERE id = ?"
-    } else {
-        "SELECT json_extract(data, '$.name') FROM appointments_service WHERE id = ?"
-    };
-    let name: Option<Option<String>> = sqlx::query_scalar(sql)
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(other)?;
-    Ok(name.flatten().unwrap_or_default())
+/// What the words need of the site: its own zone, and whether it is Portuguese.
+pub(crate) struct Here {
+    zone: Tz,
+    pt: bool,
+}
+
+/// Asked on the connection, before the records are.
+pub(crate) async fn here(conn: &mut SqliteConnection) -> Here {
+    Here {
+        zone: zone_in(conn).await.unwrap_or(chrono_tz::Asia::Tehran),
+        pt: base_lang_in(conn).await.is_ok_and(|l| l == Lang::Pt),
+    }
+}
+
+/// The name of a service or a provider; empty when it is gone or has none.
+async fn name_of(records: &mut Records<'_>, type_: &str, id: &str) -> Result<String, CommandError> {
+    let data = data_of(records, type_, id).await?.unwrap_or_default();
+    Ok(text(&data, "name")?.unwrap_or_default())
 }
 
 /// The booking's location timezone, else the site's.
@@ -175,15 +177,21 @@ pub(crate) async fn location_tz(conn: &mut SqliteConnection, location: &str) -> 
     }
 }
 
-pub(crate) async fn facts(conn: &mut SqliteConnection, b: &Value) -> Result<Facts, CommandError> {
+pub(crate) async fn facts(
+    records: &mut Records<'_>,
+    here: &Here,
+    b: &Value,
+) -> Result<Facts, CommandError> {
     let s = |k: &str| b[k].as_str().unwrap_or_default().to_owned();
-    let service = name_of(conn, false, &s("service")).await?;
+    let service = name_of(records, "service", &s("service")).await?;
     let provider = match b["provider"].as_str() {
-        Some(p) => name_of(conn, true, p).await?,
+        Some(p) => name_of(records, "provider", p).await?,
         None => String::new(),
     };
-    let tz = location_tz(conn, &s("location")).await;
-    let pt = base_lang_in(conn).await.is_ok_and(|l| l == Lang::Pt);
+    let tz = place_zone(records, &s("location"))
+        .await
+        .unwrap_or(here.zone);
+    let pt = here.pt;
     let day = NaiveDate::parse_from_str(&s("local_date"), "%Y-%m-%d")
         .map(|d| {
             if pt {
@@ -216,6 +224,12 @@ pub(crate) async fn facts(conn: &mut SqliteConnection, b: &Value) -> Result<Fact
     })
 }
 
+/// [`facts`] in the write that then queues the message.
+pub(crate) async fn facts_in_write(tx: &mut Tx, b: &Value) -> Result<Facts, CommandError> {
+    let here = here(tx.conn()).await;
+    facts(&mut tx.records(), &here, b).await
+}
+
 /// Queues `body` for the patient and returns its outbox id; none when the
 /// site has no way to send a text (or an old booking holds no number).
 async fn to_patient(
@@ -224,7 +238,7 @@ async fn to_patient(
     f: &Facts,
     body: &str,
 ) -> Result<Option<String>, CommandError> {
-    if f.mobile.is_empty() || !messages_go_out(tx.conn()).await? {
+    if f.mobile.is_empty() || !tx.site().await?.messages {
         return Ok(None);
     }
     outbox::enqueue(tx.conn(), ctx, "sms", &f.mobile, body)
@@ -268,7 +282,7 @@ pub(crate) async fn queue_booked(
     cancel_url: Option<&str>,
     notify_patient: bool,
 ) -> Result<(), CommandError> {
-    let f = facts(tx.conn(), booking).await?;
+    let f = facts_in_write(tx, booking).await?;
     if notify_patient {
         let body = if booking["status"] == "pending_approval" {
             if f.pt {
@@ -306,7 +320,7 @@ pub(crate) async fn queue_cancelled(
     booking: &Value,
     alert_owner: bool,
 ) -> Result<(), CommandError> {
-    let f = facts(tx.conn(), booking).await?;
+    let f = facts_in_write(tx, booking).await?;
     let body = if f.pt {
         pt::cancelled(&f)
     } else {
@@ -340,8 +354,8 @@ pub(crate) async fn queue_approved(
     ctx: &Ctx,
     booking: &Value,
 ) -> Result<Option<String>, CommandError> {
-    let f = facts(tx.conn(), booking).await?;
-    let body = crate::approve::approval_text(tx.conn(), booking).await?;
+    let f = facts_in_write(tx, booking).await?;
+    let body = booked_body(&f, None);
     to_patient(tx, ctx, &f, &body).await
 }
 
@@ -351,7 +365,7 @@ pub(crate) async fn queue_reminder(
     ctx: &Ctx,
     booking: &Value,
 ) -> Result<Option<String>, CommandError> {
-    let f = facts(tx.conn(), booking).await?;
+    let f = facts_in_write(tx, booking).await?;
     let body = if f.pt {
         pt::reminder(&f)
     } else {

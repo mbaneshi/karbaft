@@ -6,7 +6,7 @@
 //! Not here: `OR`, `IN`, a free `LIKE`, a join, a sum, chosen columns, any write.
 
 use crate::command::CommandError;
-use crate::record_type::RecordType;
+use crate::record_type::{RecordType, Sees};
 use anyhow::{anyhow, ensure};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -14,6 +14,7 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 
 /// The one condition that is not an operator of the database.
 const PHONE_ENDS: &str = "phone ends";
+const EMPTY: &str = "IS NULL";
 
 /// Conditions joined by AND, one order, at most so many rows.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,6 +42,13 @@ impl Find {
 
     // `ne` holds for a row without the field too; the four others do not.
     conditions!(eq "IS", ne "IS NOT", lt "<", le "<=", gt ">", ge ">=");
+
+    /// `field` holds nothing: null, or not there at all. An empty text is
+    /// something.
+    pub fn empty(mut self, field: &'static str) -> Find {
+        self.conditions.push((field, EMPTY, Value::Null));
+        self
+    }
 
     /// A phone number in `field` that ends with `digits`, whatever spaces and
     /// hyphens it was stored with. A narrowing: the caller still compares the
@@ -77,9 +85,14 @@ impl Find {
         let mut sql = "1".to_owned();
         for (field, op, value) in &self.conditions {
             let plain = value.is_string() || value.is_number() || value.is_boolean();
-            ensure!(plain, "find: {field}: a text, a number or yes/no");
+            ensure!(
+                plain || *op == EMPTY,
+                "find: {field}: a text, a number or yes/no"
+            );
             let column = of(field)?;
-            if *op == PHONE_ENDS {
+            if *op == EMPTY {
+                sql += &format!(" AND {column} IS NULL");
+            } else if *op == PHONE_ENDS {
                 let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
                 ensure!(value.as_str().is_some_and(digits), "find: {field}: digits");
                 sql += &format!(
@@ -118,7 +131,8 @@ impl Find {
 
     /// The values the `?` of [`Find::condition`] take, in order.
     pub(crate) fn values(&self) -> impl Iterator<Item = &Value> {
-        self.conditions.iter().map(|c| &c.2)
+        let taken = self.conditions.iter().filter(|c| c.1 != EMPTY);
+        taken.map(|c| &c.2)
     }
 }
 
@@ -156,15 +170,32 @@ pub(crate) use bind;
 pub struct Records<'a> {
     conn: &'a mut SqliteConnection,
     own: Vec<RecordType<'a>>,
+    sees: Sees,
 }
 
 impl<'a> Records<'a> {
     pub(crate) fn new(
         conn: &'a mut SqliteConnection,
         own: impl IntoIterator<Item = RecordType<'a>>,
+        sees: Sees,
     ) -> Records<'a> {
         let own = own.into_iter().collect();
-        Records { conn, own }
+        Records { conn, own, sees }
+    }
+
+    /// `find`, narrowed to the rows of `type_` this reader may see.
+    fn narrowed(&self, type_: &str, find: &Find) -> Result<Find, CommandError> {
+        let find = find.clone();
+        let Some(owner) = self.def(type_)?.owner else {
+            return Ok(find);
+        };
+        match &self.sees {
+            Sees::All => Ok(find),
+            Sees::Own(id) => Ok(find.eq(owner, id.as_str())),
+            // No row has an empty id.
+            Sees::Nothing => Ok(find.eq("id", "")),
+            Sees::Unsaid => Err(Sees::unsaid(type_).into()),
+        }
     }
 
     fn def(&self, type_: &str) -> Result<RecordType<'a>, CommandError> {
@@ -198,6 +229,7 @@ impl<'a> Records<'a> {
             json!({"id": id, "version": version, "data": data,
                    "created_at": created_at, "updated_at": updated_at})
         };
+        let find = &self.narrowed(type_, find)?;
         let sql = self.select("id, version, data, created_at, updated_at", type_, find)?;
         let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
         let rows = bind!(query, find.values())
@@ -215,6 +247,7 @@ impl<'a> Records<'a> {
         type_: &str,
         find: &Find,
     ) -> Result<Vec<serde_json::Result<T>>, CommandError> {
+        let find = &self.narrowed(type_, find)?;
         let sql = self.select("data", type_, find)?;
         let query = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql));
         let query = bind!(query, find.values());
@@ -225,6 +258,7 @@ impl<'a> Records<'a> {
 
     /// How many rows the conditions match; order and limit play no part.
     pub async fn count(&mut self, type_: &str, find: &Find) -> Result<i64, CommandError> {
+        let find = &self.narrowed(type_, find)?;
         let def = self.def(type_)?;
         let sql = format!(
             "SELECT COUNT(*) FROM {} WHERE {}",

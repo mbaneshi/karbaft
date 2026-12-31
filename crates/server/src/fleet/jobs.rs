@@ -27,9 +27,8 @@
 //! with exactly that permission and cause `fleet:job`, so each is in the
 //! audit log. Errors are logged by kind; no body, phone or token is logged.
 
-use super::domain;
 use super::settings::ControlRoomSettings;
-use super::transport::{Transport, TransportError};
+use super::{Transport, TransportError, domain};
 use crate::app::AppState;
 use chrono::{DateTime, Duration, Utc};
 use karb_core::auth::Actor;

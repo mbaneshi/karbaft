@@ -60,10 +60,10 @@ impl Command for Reply {
         if too_long(&i.body) {
             return Ok(refused_bare("body_too_long"));
         }
-        let mut tx = self.db.write(Self::NAME).await?;
-        if !crm_on(tx.conn()).await? {
+        if !crm_on(&self.db).await? {
             return Ok(refused_bare("crm_unavailable"));
         }
+        let mut tx = self.db.write(Self::NAME).await?;
         let (thread, _) = load(&mut tx, &i.thread_id).await?;
         let answer = answer_window(
             ctx.actor.kind,

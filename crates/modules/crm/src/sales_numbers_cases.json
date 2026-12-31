@@ -1,0 +1,3257 @@
+{
+	"now": "2026-12-22T09:00:00.000Z",
+	"tz": "Asia/Tehran",
+	"cases": [
+		{
+			"name": "days, weeks and totals",
+			"deals": [
+				{
+					"id": "o1",
+					"version": 1,
+					"data": {
+						"stage": "contacted",
+						"demo_url": "https://demo.example"
+					}
+				},
+				{
+					"id": "o2",
+					"version": 1,
+					"data": {
+						"stage": "demo"
+					}
+				},
+				{
+					"id": "o3",
+					"version": 1,
+					"data": {
+						"stage": "won",
+						"won_at": "2026-12-20T08:00:00Z",
+						"won_value_rial": 90000000
+					}
+				},
+				{
+					"id": "o4",
+					"version": 1,
+					"data": {
+						"stage": "onboarding",
+						"won_at": "2026-12-10T08:00:00Z",
+						"won_value_rial": 60000000
+					}
+				},
+				{
+					"id": "o5",
+					"version": 1,
+					"data": {
+						"stage": "won"
+					}
+				},
+				{
+					"id": "o6",
+					"version": 1,
+					"data": {
+						"stage": "lost"
+					}
+				}
+			],
+			"activities": [
+				{
+					"id": "a1",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-22T06:00:00Z"
+					}
+				},
+				{
+					"id": "a2",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-22T07:00:00Z"
+					}
+				},
+				{
+					"id": "a3",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "message",
+						"occurred_at": "2026-12-22T07:30:00Z"
+					}
+				},
+				{
+					"id": "a4",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "outreach_sent",
+						"occurred_at": "2026-12-21T07:30:00Z"
+					}
+				},
+				{
+					"id": "a5",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "reply",
+						"occurred_at": "2026-12-21T09:30:00Z"
+					}
+				},
+				{
+					"id": "a6",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "demo",
+						"occurred_at": "2026-12-20T09:30:00Z"
+					}
+				},
+				{
+					"id": "a7",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "note",
+						"occurred_at": "2026-12-22T09:30:00Z"
+					}
+				},
+				{
+					"id": "a8",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "link_opened",
+						"occurred_at": "2026-12-22T09:30:00Z"
+					}
+				},
+				{
+					"id": "a9",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-14T23:30:00Z"
+					}
+				},
+				{
+					"id": "a10",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-10-01T08:00:00Z"
+					}
+				},
+				{
+					"id": "a11",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "not a date"
+					}
+				}
+			],
+			"payments": [],
+			"changes": [],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 5,
+					"conversations": 5,
+					"demos_prepared": 1,
+					"demos_presented": 1,
+					"proposals": 3,
+					"negotiations": 0,
+					"paying": 0,
+					"unverified": 3,
+					"collected_rial": 0,
+					"goal": 10,
+					"lost": 1,
+					"legacy": [
+						{
+							"stage": "demo",
+							"count": 1
+						},
+						{
+							"stage": "won",
+							"count": 2
+						}
+					],
+					"lost_reasons": [
+						{
+							"reason": "",
+							"count": 1
+						}
+					]
+				},
+				"stages": {
+					"discovered": 0,
+					"qualified": 0,
+					"demo_prepared": 0,
+					"ready_for_contact": 0,
+					"contacted": 1,
+					"responded": 0,
+					"meeting": 0,
+					"demo": 1,
+					"proposal": 0,
+					"negotiation": 0,
+					"won": 2,
+					"payment_received": 0,
+					"onboarding": 1,
+					"delivered": 0,
+					"active": 0,
+					"lost": 1
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [
+					{
+						"source": "unknown",
+						"deals": 6,
+						"paying": 0
+					}
+				],
+				"totals": {
+					"open": 2,
+					"with_demo": 1,
+					"won": 3,
+					"won_value_rial": 150000000,
+					"lost": 1,
+					"goal": 10,
+					"contacts": 5,
+					"replies": 1,
+					"reply_rate": 50
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 1,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 1
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 1,
+						"replies": 1,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 2,
+						"messages": 1,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 1
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 1,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 2,
+						"messages": 2,
+						"replies": 1,
+						"demos": 1,
+						"won": 1
+					}
+				]
+			}
+		},
+		{
+			"name": "the page with its two payments",
+			"deals": [
+				{
+					"id": "o1",
+					"version": 1,
+					"data": {
+						"stage": "contacted",
+						"demo_url": "https://demo.example"
+					}
+				},
+				{
+					"id": "o2",
+					"version": 1,
+					"data": {
+						"stage": "demo"
+					}
+				},
+				{
+					"id": "o3",
+					"version": 1,
+					"data": {
+						"stage": "won",
+						"won_at": "2026-12-20T08:00:00Z",
+						"won_value_rial": 90000000
+					}
+				},
+				{
+					"id": "o4",
+					"version": 1,
+					"data": {
+						"stage": "onboarding",
+						"won_at": "2026-12-10T08:00:00Z",
+						"won_value_rial": 60000000
+					}
+				},
+				{
+					"id": "o5",
+					"version": 1,
+					"data": {
+						"stage": "won"
+					}
+				},
+				{
+					"id": "o6",
+					"version": 1,
+					"data": {
+						"stage": "lost"
+					}
+				}
+			],
+			"activities": [
+				{
+					"id": "a1",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-22T06:00:00Z"
+					}
+				},
+				{
+					"id": "a2",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-22T07:00:00Z"
+					}
+				},
+				{
+					"id": "a3",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "message",
+						"occurred_at": "2026-12-22T07:30:00Z"
+					}
+				},
+				{
+					"id": "a4",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "outreach_sent",
+						"occurred_at": "2026-12-21T07:30:00Z"
+					}
+				},
+				{
+					"id": "a5",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "reply",
+						"occurred_at": "2026-12-21T09:30:00Z"
+					}
+				},
+				{
+					"id": "a6",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "demo",
+						"occurred_at": "2026-12-20T09:30:00Z"
+					}
+				},
+				{
+					"id": "a7",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "note",
+						"occurred_at": "2026-12-22T09:30:00Z"
+					}
+				},
+				{
+					"id": "a8",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "link_opened",
+						"occurred_at": "2026-12-22T09:30:00Z"
+					}
+				},
+				{
+					"id": "a9",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-14T23:30:00Z"
+					}
+				},
+				{
+					"id": "a10",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-10-01T08:00:00Z"
+					}
+				},
+				{
+					"id": "a11",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "not a date"
+					}
+				}
+			],
+			"payments": [
+				{
+					"id": 1,
+					"opportunity": "o3",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r1",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 2,
+					"opportunity": "o4",
+					"business": "b2",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r2",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				}
+			],
+			"changes": [],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 5,
+					"conversations": 5,
+					"demos_prepared": 1,
+					"demos_presented": 1,
+					"proposals": 3,
+					"negotiations": 0,
+					"paying": 2,
+					"unverified": 1,
+					"collected_rial": 20000000,
+					"goal": 10,
+					"lost": 1,
+					"legacy": [
+						{
+							"stage": "demo",
+							"count": 1
+						},
+						{
+							"stage": "won",
+							"count": 2
+						}
+					],
+					"lost_reasons": [
+						{
+							"reason": "",
+							"count": 1
+						}
+					]
+				},
+				"stages": {
+					"discovered": 0,
+					"qualified": 0,
+					"demo_prepared": 0,
+					"ready_for_contact": 0,
+					"contacted": 1,
+					"responded": 0,
+					"meeting": 0,
+					"demo": 1,
+					"proposal": 0,
+					"negotiation": 0,
+					"won": 2,
+					"payment_received": 0,
+					"onboarding": 1,
+					"delivered": 0,
+					"active": 0,
+					"lost": 1
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [
+					{
+						"source": "unknown",
+						"deals": 6,
+						"paying": 2
+					}
+				],
+				"totals": {
+					"open": 2,
+					"with_demo": 1,
+					"won": 3,
+					"won_value_rial": 150000000,
+					"lost": 1,
+					"goal": 10,
+					"contacts": 5,
+					"replies": 1,
+					"reply_rate": 50
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 1,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 1
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 1,
+						"replies": 1,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 2,
+						"messages": 1,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 1
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 1,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 2,
+						"messages": 2,
+						"replies": 1,
+						"demos": 1,
+						"won": 1
+					}
+				]
+			}
+		},
+		{
+			"name": "commercial counts",
+			"deals": [
+				{
+					"id": "p1",
+					"version": 1,
+					"data": {
+						"stage": "discovered"
+					}
+				},
+				{
+					"id": "p2",
+					"version": 1,
+					"data": {
+						"stage": "qualified"
+					}
+				},
+				{
+					"id": "p3",
+					"version": 1,
+					"data": {
+						"stage": "demo_prepared",
+						"demo_url": "https://demo.example"
+					}
+				},
+				{
+					"id": "p4",
+					"version": 1,
+					"data": {
+						"stage": "ready_for_contact",
+						"demo_url": "https://demo.example"
+					}
+				},
+				{
+					"id": "p5",
+					"version": 1,
+					"data": {
+						"stage": "contacted"
+					}
+				},
+				{
+					"id": "p6",
+					"version": 1,
+					"data": {
+						"stage": "responded"
+					}
+				},
+				{
+					"id": "p7",
+					"version": 1,
+					"data": {
+						"stage": "meeting"
+					}
+				},
+				{
+					"id": "p8",
+					"version": 1,
+					"data": {
+						"stage": "proposal"
+					}
+				},
+				{
+					"id": "p9",
+					"version": 1,
+					"data": {
+						"stage": "negotiation"
+					}
+				},
+				{
+					"id": "p10",
+					"version": 1,
+					"data": {
+						"stage": "payment_received"
+					}
+				},
+				{
+					"id": "p11",
+					"version": 1,
+					"data": {
+						"stage": "onboarding"
+					}
+				},
+				{
+					"id": "p12",
+					"version": 1,
+					"data": {
+						"stage": "delivered"
+					}
+				},
+				{
+					"id": "p13",
+					"version": 1,
+					"data": {
+						"stage": "active"
+					}
+				},
+				{
+					"id": "p14",
+					"version": 1,
+					"data": {
+						"stage": "lost",
+						"lost_reason": "گران بود"
+					}
+				},
+				{
+					"id": "p15",
+					"version": 1,
+					"data": {
+						"stage": "lost",
+						"lost_reason": " گران بود "
+					}
+				},
+				{
+					"id": "p16",
+					"version": 1,
+					"data": {
+						"stage": "lost"
+					}
+				},
+				{
+					"id": "p17",
+					"version": 1,
+					"data": {
+						"stage": "demo"
+					}
+				},
+				{
+					"id": "p18",
+					"version": 1,
+					"data": {
+						"stage": "won"
+					}
+				}
+			],
+			"activities": [
+				{
+					"id": "x1",
+					"version": 1,
+					"data": {
+						"opportunity": "p5",
+						"kind": "reply",
+						"occurred_at": "2026-12-21T08:00:00Z"
+					}
+				},
+				{
+					"id": "x2",
+					"version": 1,
+					"data": {
+						"opportunity": "p14",
+						"kind": "reply",
+						"occurred_at": "2026-12-21T08:00:00Z"
+					}
+				},
+				{
+					"id": "x3",
+					"version": 1,
+					"data": {
+						"opportunity": "p7",
+						"kind": "demo",
+						"occurred_at": "2026-12-21T08:00:00Z"
+					}
+				},
+				{
+					"id": "x4",
+					"version": 1,
+					"data": {
+						"opportunity": "p7",
+						"kind": "demo",
+						"occurred_at": "2026-12-22T08:00:00Z"
+					}
+				}
+			],
+			"payments": [
+				{
+					"id": 1,
+					"opportunity": "p10",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r1",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 2,
+					"opportunity": "p10",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r2",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 3,
+					"opportunity": "p18",
+					"business": "b2",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r3",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 4,
+					"opportunity": "p18",
+					"business": "b2",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r4",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				}
+			],
+			"changes": [],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 14,
+					"conversations": 12,
+					"demos_prepared": 2,
+					"demos_presented": 1,
+					"proposals": 7,
+					"negotiations": 1,
+					"paying": 2,
+					"unverified": 3,
+					"collected_rial": 40000000,
+					"goal": 10,
+					"lost": 3,
+					"legacy": [
+						{
+							"stage": "demo",
+							"count": 1
+						},
+						{
+							"stage": "won",
+							"count": 1
+						}
+					],
+					"lost_reasons": [
+						{
+							"reason": "گران بود",
+							"count": 2
+						},
+						{
+							"reason": "",
+							"count": 1
+						}
+					]
+				},
+				"stages": {
+					"discovered": 1,
+					"qualified": 1,
+					"demo_prepared": 1,
+					"ready_for_contact": 1,
+					"contacted": 1,
+					"responded": 1,
+					"meeting": 1,
+					"demo": 1,
+					"proposal": 1,
+					"negotiation": 1,
+					"won": 1,
+					"payment_received": 1,
+					"onboarding": 1,
+					"delivered": 1,
+					"active": 1,
+					"lost": 3
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [
+					{
+						"source": "unknown",
+						"deals": 18,
+						"paying": 2
+					}
+				],
+				"totals": {
+					"open": 10,
+					"with_demo": 2,
+					"won": 5,
+					"won_value_rial": 0,
+					"lost": 3,
+					"goal": 10,
+					"contacts": 0,
+					"replies": 2,
+					"reply_rate": null
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 2,
+						"demos": 1
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 1
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 2,
+						"demos": 2,
+						"won": 0
+					}
+				]
+			}
+		},
+		{
+			"name": "activities not read",
+			"deals": [
+				{
+					"id": "p1",
+					"version": 1,
+					"data": {
+						"stage": "discovered"
+					}
+				},
+				{
+					"id": "p2",
+					"version": 1,
+					"data": {
+						"stage": "qualified"
+					}
+				},
+				{
+					"id": "p3",
+					"version": 1,
+					"data": {
+						"stage": "demo_prepared",
+						"demo_url": "https://demo.example"
+					}
+				},
+				{
+					"id": "p4",
+					"version": 1,
+					"data": {
+						"stage": "ready_for_contact",
+						"demo_url": "https://demo.example"
+					}
+				},
+				{
+					"id": "p5",
+					"version": 1,
+					"data": {
+						"stage": "contacted"
+					}
+				},
+				{
+					"id": "p6",
+					"version": 1,
+					"data": {
+						"stage": "responded"
+					}
+				},
+				{
+					"id": "p7",
+					"version": 1,
+					"data": {
+						"stage": "meeting"
+					}
+				},
+				{
+					"id": "p8",
+					"version": 1,
+					"data": {
+						"stage": "proposal"
+					}
+				},
+				{
+					"id": "p9",
+					"version": 1,
+					"data": {
+						"stage": "negotiation"
+					}
+				},
+				{
+					"id": "p10",
+					"version": 1,
+					"data": {
+						"stage": "payment_received"
+					}
+				},
+				{
+					"id": "p11",
+					"version": 1,
+					"data": {
+						"stage": "onboarding"
+					}
+				},
+				{
+					"id": "p12",
+					"version": 1,
+					"data": {
+						"stage": "delivered"
+					}
+				},
+				{
+					"id": "p13",
+					"version": 1,
+					"data": {
+						"stage": "active"
+					}
+				},
+				{
+					"id": "p14",
+					"version": 1,
+					"data": {
+						"stage": "lost",
+						"lost_reason": "گران بود"
+					}
+				},
+				{
+					"id": "p15",
+					"version": 1,
+					"data": {
+						"stage": "lost",
+						"lost_reason": " گران بود "
+					}
+				},
+				{
+					"id": "p16",
+					"version": 1,
+					"data": {
+						"stage": "lost"
+					}
+				},
+				{
+					"id": "p17",
+					"version": 1,
+					"data": {
+						"stage": "demo"
+					}
+				},
+				{
+					"id": "p18",
+					"version": 1,
+					"data": {
+						"stage": "won"
+					}
+				}
+			],
+			"activities": null,
+			"payments": [
+				{
+					"id": 1,
+					"opportunity": "p10",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r1",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 2,
+					"opportunity": "p10",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r2",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 3,
+					"opportunity": "p18",
+					"business": "b2",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r3",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 4,
+					"opportunity": "p18",
+					"business": "b2",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r4",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				}
+			],
+			"changes": [],
+			"expect": {
+				"activities_read": false,
+				"commercial": {
+					"qualified": 14,
+					"conversations": null,
+					"demos_prepared": 2,
+					"demos_presented": null,
+					"proposals": 7,
+					"negotiations": 1,
+					"paying": 2,
+					"unverified": 3,
+					"collected_rial": 40000000,
+					"goal": 10,
+					"lost": 3,
+					"legacy": [
+						{
+							"stage": "demo",
+							"count": 1
+						},
+						{
+							"stage": "won",
+							"count": 1
+						}
+					],
+					"lost_reasons": [
+						{
+							"reason": "گران بود",
+							"count": 2
+						},
+						{
+							"reason": "",
+							"count": 1
+						}
+					]
+				},
+				"stages": {
+					"discovered": 1,
+					"qualified": 1,
+					"demo_prepared": 1,
+					"ready_for_contact": 1,
+					"contacted": 1,
+					"responded": 1,
+					"meeting": 1,
+					"demo": 1,
+					"proposal": 1,
+					"negotiation": 1,
+					"won": 1,
+					"payment_received": 1,
+					"onboarding": 1,
+					"delivered": 1,
+					"active": 1,
+					"lost": 3
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [
+					{
+						"source": "unknown",
+						"deals": 18,
+						"paying": 2
+					}
+				],
+				"totals": {
+					"open": 10,
+					"with_demo": 2,
+					"won": 5,
+					"won_value_rial": 0,
+					"lost": 3,
+					"goal": 10,
+					"contacts": null,
+					"replies": null,
+					"reply_rate": null
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					}
+				]
+			}
+		},
+		{
+			"name": "a site with no deal",
+			"deals": [],
+			"activities": [],
+			"payments": [],
+			"changes": [],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 0,
+					"conversations": 0,
+					"demos_prepared": 0,
+					"demos_presented": 0,
+					"proposals": 0,
+					"negotiations": 0,
+					"paying": 0,
+					"unverified": 0,
+					"collected_rial": 0,
+					"goal": 10,
+					"lost": 0,
+					"legacy": [],
+					"lost_reasons": []
+				},
+				"stages": {
+					"discovered": 0,
+					"qualified": 0,
+					"demo_prepared": 0,
+					"ready_for_contact": 0,
+					"contacted": 0,
+					"responded": 0,
+					"meeting": 0,
+					"demo": 0,
+					"proposal": 0,
+					"negotiation": 0,
+					"won": 0,
+					"payment_received": 0,
+					"onboarding": 0,
+					"delivered": 0,
+					"active": 0,
+					"lost": 0
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [],
+				"totals": {
+					"open": 0,
+					"with_demo": 0,
+					"won": 0,
+					"won_value_rial": 0,
+					"lost": 0,
+					"goal": 10,
+					"contacts": 0,
+					"replies": 0,
+					"reply_rate": null
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					}
+				]
+			}
+		},
+		{
+			"name": "calls only, no reply rate",
+			"deals": [],
+			"activities": [
+				{
+					"id": "m1",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-22T06:00:00Z"
+					}
+				},
+				{
+					"id": "m2",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-22T06:00:00Z"
+					}
+				},
+				{
+					"id": "m3",
+					"version": 1,
+					"data": {
+						"opportunity": "o1",
+						"kind": "call",
+						"occurred_at": "2026-12-22T06:00:00Z"
+					}
+				}
+			],
+			"payments": [],
+			"changes": [],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 0,
+					"conversations": 0,
+					"demos_prepared": 0,
+					"demos_presented": 0,
+					"proposals": 0,
+					"negotiations": 0,
+					"paying": 0,
+					"unverified": 0,
+					"collected_rial": 0,
+					"goal": 10,
+					"lost": 0,
+					"legacy": [],
+					"lost_reasons": []
+				},
+				"stages": {
+					"discovered": 0,
+					"qualified": 0,
+					"demo_prepared": 0,
+					"ready_for_contact": 0,
+					"contacted": 0,
+					"responded": 0,
+					"meeting": 0,
+					"demo": 0,
+					"proposal": 0,
+					"negotiation": 0,
+					"won": 0,
+					"payment_received": 0,
+					"onboarding": 0,
+					"delivered": 0,
+					"active": 0,
+					"lost": 0
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [],
+				"totals": {
+					"open": 0,
+					"with_demo": 0,
+					"won": 0,
+					"won_value_rial": 0,
+					"lost": 0,
+					"goal": 10,
+					"contacts": 3,
+					"replies": 0,
+					"reply_rate": null
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 3,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 3,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					}
+				]
+			}
+		},
+		{
+			"name": "conversion from recorded changes",
+			"deals": [],
+			"activities": [],
+			"payments": [],
+			"changes": [
+				{
+					"opportunity": "a",
+					"from": null,
+					"to": "qualified",
+					"at": "2026-12-20T09:00:00.000Z",
+					"actor": "u",
+					"actor_kind": "human"
+				},
+				{
+					"opportunity": "a",
+					"from": null,
+					"to": "contacted",
+					"at": "2026-12-20T09:00:00.000Z",
+					"actor": "u",
+					"actor_kind": "human"
+				},
+				{
+					"opportunity": "a",
+					"from": null,
+					"to": "responded",
+					"at": "2026-12-20T09:00:00.000Z",
+					"actor": "u",
+					"actor_kind": "human"
+				},
+				{
+					"opportunity": "b",
+					"from": null,
+					"to": "qualified",
+					"at": "2026-12-20T09:00:00.000Z",
+					"actor": "u",
+					"actor_kind": "human"
+				},
+				{
+					"opportunity": "b",
+					"from": null,
+					"to": "proposal",
+					"at": "2026-12-20T09:00:00.000Z",
+					"actor": "u",
+					"actor_kind": "human"
+				},
+				{
+					"opportunity": "c",
+					"from": null,
+					"to": "contacted",
+					"at": "2026-12-20T09:00:00.000Z",
+					"actor": "u",
+					"actor_kind": "human"
+				},
+				{
+					"opportunity": "c",
+					"from": null,
+					"to": "qualified",
+					"at": "2026-12-20T09:00:00.000Z",
+					"actor": "u",
+					"actor_kind": "human"
+				}
+			],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 0,
+					"conversations": 0,
+					"demos_prepared": 0,
+					"demos_presented": 0,
+					"proposals": 0,
+					"negotiations": 0,
+					"paying": 0,
+					"unverified": 0,
+					"collected_rial": 0,
+					"goal": 10,
+					"lost": 0,
+					"legacy": [],
+					"lost_reasons": []
+				},
+				"stages": {
+					"discovered": 0,
+					"qualified": 0,
+					"demo_prepared": 0,
+					"ready_for_contact": 0,
+					"contacted": 0,
+					"responded": 0,
+					"meeting": 0,
+					"demo": 0,
+					"proposal": 0,
+					"negotiation": 0,
+					"won": 0,
+					"payment_received": 0,
+					"onboarding": 0,
+					"delivered": 0,
+					"active": 0,
+					"lost": 0
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 3,
+						"moved": 1
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 2,
+						"moved": 1
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 1,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 1,
+						"moved": 0
+					}
+				],
+				"sources": [],
+				"totals": {
+					"open": 0,
+					"with_demo": 0,
+					"won": 0,
+					"won_value_rial": 0,
+					"lost": 0,
+					"goal": 10,
+					"contacts": 0,
+					"replies": 0,
+					"reply_rate": null
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					}
+				]
+			}
+		},
+		{
+			"name": "stages and sources",
+			"deals": [
+				{
+					"id": "a",
+					"version": 1,
+					"data": {
+						"stage": "proposal",
+						"acquisition_source": "referral"
+					}
+				},
+				{
+					"id": "b",
+					"version": 1,
+					"data": {
+						"stage": "won"
+					}
+				},
+				{
+					"id": "c",
+					"version": 1,
+					"data": {
+						"stage": "nonsense",
+						"acquisition_source": "referral"
+					}
+				}
+			],
+			"activities": [],
+			"payments": [
+				{
+					"id": 1,
+					"opportunity": "a",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r1",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 2,
+					"opportunity": "a",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r2",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				}
+			],
+			"changes": [],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 2,
+					"conversations": 2,
+					"demos_prepared": 0,
+					"demos_presented": 0,
+					"proposals": 2,
+					"negotiations": 0,
+					"paying": 1,
+					"unverified": 1,
+					"collected_rial": 20000000,
+					"goal": 10,
+					"lost": 0,
+					"legacy": [
+						{
+							"stage": "won",
+							"count": 1
+						}
+					],
+					"lost_reasons": []
+				},
+				"stages": {
+					"discovered": 1,
+					"qualified": 0,
+					"demo_prepared": 0,
+					"ready_for_contact": 0,
+					"contacted": 0,
+					"responded": 0,
+					"meeting": 0,
+					"demo": 0,
+					"proposal": 1,
+					"negotiation": 0,
+					"won": 1,
+					"payment_received": 0,
+					"onboarding": 0,
+					"delivered": 0,
+					"active": 0,
+					"lost": 0
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [
+					{
+						"source": "referral",
+						"deals": 2,
+						"paying": 1
+					},
+					{
+						"source": "unknown",
+						"deals": 1,
+						"paying": 0
+					}
+				],
+				"totals": {
+					"open": 2,
+					"with_demo": 0,
+					"won": 1,
+					"won_value_rial": 0,
+					"lost": 0,
+					"goal": 10,
+					"contacts": 0,
+					"replies": 0,
+					"reply_rate": null
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					}
+				]
+			}
+		},
+		{
+			"name": "one business, two paid deals",
+			"deals": [
+				{
+					"id": "a",
+					"version": 1,
+					"data": {
+						"stage": "payment_received"
+					}
+				},
+				{
+					"id": "b",
+					"version": 1,
+					"data": {
+						"stage": "delivered"
+					}
+				}
+			],
+			"activities": [],
+			"payments": [
+				{
+					"id": 1,
+					"opportunity": "a",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r1",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				},
+				{
+					"id": 2,
+					"opportunity": "b",
+					"business": "b1",
+					"amount_rial": 10000000,
+					"paid_on": "2026-12-20",
+					"reference": "r2",
+					"verified_by": "owner",
+					"verified_at": "2026-12-20T09:00:00.000Z"
+				}
+			],
+			"changes": [],
+			"expect": {
+				"activities_read": true,
+				"commercial": {
+					"qualified": 2,
+					"conversations": 2,
+					"demos_prepared": 0,
+					"demos_presented": 0,
+					"proposals": 2,
+					"negotiations": 0,
+					"paying": 1,
+					"unverified": 0,
+					"collected_rial": 20000000,
+					"goal": 10,
+					"lost": 0,
+					"legacy": [],
+					"lost_reasons": []
+				},
+				"stages": {
+					"discovered": 0,
+					"qualified": 0,
+					"demo_prepared": 0,
+					"ready_for_contact": 0,
+					"contacted": 0,
+					"responded": 0,
+					"meeting": 0,
+					"demo": 0,
+					"proposal": 0,
+					"negotiation": 0,
+					"won": 0,
+					"payment_received": 1,
+					"onboarding": 0,
+					"delivered": 1,
+					"active": 0,
+					"lost": 0
+				},
+				"conversion": [
+					{
+						"from": "qualified",
+						"to": "contacted",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "contacted",
+						"to": "responded",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "responded",
+						"to": "meeting",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "meeting",
+						"to": "proposal",
+						"entered": 0,
+						"moved": 0
+					},
+					{
+						"from": "proposal",
+						"to": "payment_received",
+						"entered": 0,
+						"moved": 0
+					}
+				],
+				"sources": [
+					{
+						"source": "unknown",
+						"deals": 2,
+						"paying": 1
+					}
+				],
+				"totals": {
+					"open": 0,
+					"with_demo": 0,
+					"won": 2,
+					"won_value_rial": 0,
+					"lost": 0,
+					"goal": 10,
+					"contacts": 0,
+					"replies": 0,
+					"reply_rate": null
+				},
+				"days": [
+					{
+						"day": "2026-12-09",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-10",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-11",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-13",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-15",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-16",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-17",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-18",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-20",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					},
+					{
+						"day": "2026-12-22",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0
+					}
+				],
+				"weeks": [
+					{
+						"week": "2026-10-31",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-07",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-14",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-21",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-11-28",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-05",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-12",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					},
+					{
+						"week": "2026-12-19",
+						"calls": 0,
+						"messages": 0,
+						"replies": 0,
+						"demos": 0,
+						"won": 0
+					}
+				]
+			}
+		}
+	]
+}

@@ -8,7 +8,7 @@ use karb_core::module::{
     Capabilities, Entitled, Entitlements, Module, ModuleBuilder, ModuleRegistry,
 };
 use karb_core::module_db::Read;
-use karb_core::sdk::{Column, Entity, Find, NamedRead, SideTable};
+use karb_core::sdk::{Column, Entity, Find, NamedRead, PageError, SideTable, SitemapEntry};
 use karb_core::{db, policy::RolePolicy, settings::Registry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -461,4 +461,195 @@ async fn a_reader_lacks_what_its_one_source_lacks_and_two_stop_the_start() {
             "{e:#}"
         );
     }
+}
+
+/// Lists an address in the sitemap, or fails to.
+struct Lists(&'static str, bool);
+
+impl Module for Lists {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        if self.1 {
+            m.sitemap(|read| {
+                Box::pin(async move {
+                    // It reads with nothing of the asker's.
+                    let own = read.records().find("visit", &Find::all()).await;
+                    assert!(own.is_err());
+                    Ok(vec![SitemapEntry {
+                        path: "/a".into(),
+                        lastmod: "2026-12-01".into(),
+                    }])
+                })
+            });
+        } else {
+            m.sitemap(|_| Box::pin(async { Err(PageError::NotFound) }));
+        }
+    }
+}
+
+/// The kernel's own read: what a visitor may see, one failure left out, and no
+/// name but those of its list.
+#[tokio::test]
+async fn the_kernel_answers_its_own_reads_from_a_closed_list() {
+    let asks = "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.sitemap']";
+    let good = "id = 'good'\nversion = '0.1.0'\nlabel = 'g'\nkernel = '>=0.0.1'";
+    let bad = "id = 'bad'\nversion = '0.1.0'\nlabel = 'b'\nkernel = '>=0.0.1'";
+    let all = || -> Vec<Box<dyn Module>> {
+        vec![
+            Box::new(Lists(bad, false)),
+            Box::new(Desk(asks)),
+            Box::new(Lists(good, true)),
+        ]
+    };
+    let one = json!({"entries": [{"path": "/a", "lastmod": "2026-12-01"}]});
+    let s = site(all()).await.unwrap();
+    let mut read = s.read().await;
+    let got = read.ask("kernel.sitemap", json!({})).await.unwrap();
+    assert_eq!(got, Some(one));
+    // The read is the asker's again.
+    let mine = read.records().find("visit", &Find::all()).await;
+    assert!(mine.unwrap().is_empty());
+    let s = site_unpaid(all(), "module:good").await.unwrap();
+    let got = s.read().await.ask("kernel.sitemap", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"entries": []})));
+
+    let made_up =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.users']";
+    let e = site(vec![Box::new(Desk(made_up))]).await.err().unwrap();
+    assert!(e.to_string().contains("no such read"), "{e:#}");
+    let s = site(vec![Box::new(Desk(SILENT))]).await.unwrap();
+    let e = s.read().await.ask("kernel.sitemap", json!({})).await;
+    assert!(says(e.unwrap_err()).contains("does not say"));
+}
+
+fn with_screen(right: &'static str) -> NamedRead {
+    NamedRead::new("people.by_screen")
+        .value("first")
+        .of::<There>()
+        .screen("p", right)
+        .load(|read, asked| Box::pin(by_name(read, asked)))
+}
+
+#[tokio::test]
+async fn a_screen_read_with_a_made_up_right_stops_the_start() {
+    let typo = || with_screen("persn:read");
+    let s = site(vec![Box::new(People(typo))]).await.unwrap();
+    let checked = s.modules.check_waiting_rights(&s.commands);
+    let e = format!("{:#}", checked.expect_err("the start must stop"));
+    assert!(
+        e.contains("people.by_screen") && e.contains("persn:read"),
+        "{e}"
+    );
+}
+
+/// Who is there on one day, as a page shows it.
+#[derive(Serialize, JsonSchema)]
+struct There {
+    #[schemars(extend("x-label" = "نام"))]
+    name: String,
+    #[schemars(extend("x-label" = "مانده", "x-money" = true))]
+    owed_rial: i64,
+    #[schemars(extend("x-label" = "یادداشت"))]
+    note: Option<String>,
+}
+
+macro_rules! row_of {
+    ($name:ident, $($field:tt)*) => {
+        #[derive(Serialize, JsonSchema)]
+        struct $name {
+            $($field)*
+        }
+    };
+}
+row_of!(NoLabel, name: String);
+row_of!(EmptyLabel, #[schemars(extend("x-label" = " "))] name: String);
+row_of!(Hidden, #[schemars(extend("x-label" = "l", "x-hidden" = true))] phone: String);
+row_of!(Listing, #[schemars(extend("x-label" = "l"))] names: Vec<String>);
+row_of!(Nested, #[schemars(extend("x-label" = "l"))] there: There);
+row_of!(MadeUpWord, #[schemars(extend("x-label" = "l", "x-colour" = "red"))] name: String);
+row_of!(MoneyInText, #[schemars(extend("x-label" = "l", "x-money" = true))] owed: String);
+
+/// A screen's read of one value and rows, both of `T`.
+fn shown_as<T: JsonSchema>() -> NamedRead {
+    NamedRead::new("people.day")
+        .value("first")
+        .of::<T>()
+        .rows("all")
+        .of::<T>()
+        .screen("p", "person:read")
+        .load(|_, _| {
+            Box::pin(async {
+                let one = There {
+                    name: "a".into(),
+                    owed_rial: 5,
+                    note: None,
+                };
+                let one = serde_json::to_value(one).unwrap();
+                Ok(json!({"first": one, "all": [one, one]}))
+            })
+        })
+}
+
+/// A part of a type gives that type's fields, and the server is told how each
+/// is shown, in a record's words.
+#[tokio::test]
+async fn a_part_of_a_type_gives_its_fields_and_says_how_they_are_shown() {
+    let s = site(vec![Box::new(People(shown_as::<There>))]).await;
+    let s = s.unwrap();
+    let reads = s.modules.screen_reads();
+    let screens = reads.screens();
+    let one = &screens[0];
+    assert_eq!(one.fields, ["name", "note", "owed_rial", "all"]);
+    for (key, rows) in [("first", false), ("all", true)] {
+        let part = &one.parts[key];
+        assert_eq!(part["list"], rows);
+        let field = &part["schema"]["properties"]["owed_rial"];
+        assert_eq!(
+            (&field["x-label"], &field["x-money"]),
+            (&json!("مانده"), &json!(true))
+        );
+    }
+    let got = reads.load_screen(&s.pool, "people.day", json!({})).await;
+    let row = json!({"name": "a", "note": null, "owed_rial": 5});
+    assert_eq!(got.unwrap(), json!({"first": row, "all": [row, row]}));
+}
+
+/// A field without a label, one that is not one plain value, and a word no
+/// record knows stop the start, with the read, the part and the field named.
+#[tokio::test]
+async fn a_shown_part_that_does_not_say_how_stops_the_start() {
+    for (read, why) in [
+        (shown_as::<NoLabel> as fn() -> NamedRead, "name: no x-label"),
+        (shown_as::<EmptyLabel>, "name: no x-label"),
+        (shown_as::<Hidden>, "phone: x-hidden in a read"),
+        (shown_as::<Listing>, "names: not one plain value"),
+        (shown_as::<Nested>, "there: not one plain value"),
+        (shown_as::<MadeUpWord>, "x-colour at /properties/name"),
+        (shown_as::<MoneyInText>, "x-money at /properties/owed"),
+    ] {
+        let e = site(vec![Box::new(People(read))]).await.err().expect(why);
+        let e = format!("{e:#}");
+        assert!(e.contains("people.day: first") && e.contains(why), "{e}");
+    }
+}
+
+/// Names alone do not say how a field is shown.
+#[tokio::test]
+async fn a_screen_does_not_take_a_part_that_only_gives_names() {
+    let read = || good().screen("p", "person:read");
+    let e = site(vec![Box::new(People(read))]).await.err().unwrap();
+    let e = format!("{e:#}");
+    assert!(
+        e.contains("people.by_name: first") && e.contains("say `of` a type"),
+        "{e}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "gives twice")]
+fn a_part_is_of_one_type_or_gives() {
+    let one = NamedRead::new("people.day").value("a").gives(&["b"]);
+    one.of::<There>();
 }

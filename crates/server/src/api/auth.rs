@@ -1,5 +1,5 @@
 use crate::phone_codes::{self, RESEND_SECS};
-use crate::{app::AppState, forms::ClientKey, problem::Problem};
+use crate::{app::AppState, limiter::ClientKey, problem::Problem};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, State, rejection::JsonRejection},
@@ -271,12 +271,7 @@ fn invalid_phone(country: Country) -> Problem {
     Problem::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         "auth.invalid_phone",
-        match country {
-            Country::Ir => "not an Iranian mobile number",
-            Country::Pt => {
-                "not a mobile number: enter it with its country code, like +351 912 345 678"
-            }
-        },
+        country.refusal(),
     )
 }
 

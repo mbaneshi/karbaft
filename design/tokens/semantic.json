@@ -1,5 +1,5 @@
 {
-  "$description": "Semantic tier (ADR 0021): roles components read. Values here are the platform defaults (the dashboard's light mode); a manifest overrides them per mode. On a customer site the `color`, `shadow`, `radius`, `space`, `motion` and `font.body/heading/heading-weight` roles are derived per site by the Rust derivation (`crates/core/src/theme/`), so the site manifest lists them under `derived` (`color.data.*` is dashboard-only). Decorative tokens are never used for text, controls or state.",
+  "$description": "Semantic tier (ADR 0021): roles components read. Values here are the platform defaults (the dashboard's light mode); a manifest overrides them per mode. On a customer site the `color`, `shadow`, `radius`, `space`, `motion` and `font.body/heading/heading-weight` roles are derived per site by the Rust derivation (`crates/theme/src/`), so the site manifest lists them under `derived` (`color.data.*` is dashboard-only). Decorative tokens are never used for text, controls or state.",
   "color": {
     "$type": "color",
     "surface": {

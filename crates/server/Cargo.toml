@@ -54,19 +54,32 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
 karb-look = { path = "../look" }
+karb-views = { path = "../views" }
+karb-markdown = { path = "../markdown" }
+karb-theme = { path = "../theme" }
 karb-core = { path = "../core" }
+karb-words = { path = "../words" }
+karb-pages = { path = "../pages" }
+karb-visits = { path = "../visits" }
 karb-daftar = { path = "../daftar" }
+karb-notices = { path = "../notices" }
 karb-docs = { path = "../docs" }
+karb-files = { path = "../files" }
+karb-packs = { path = "../packs" }
 karb-engine = { path = "../engine" }
+karb-fleet-net = { path = "../fleet-net" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-appointments = { path = "../modules/appointments", optional = true }
 karb-module-channels = { path = "../modules/channels", optional = true }
 karb-module-crm = { path = "../modules/crm" }
 karb-module-fleet = { path = "../modules/fleet" }
+karb-public = { path = "../public" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-module-shop = { path = "../modules/shop", optional = true }
 karb-module-studio = { path = "../modules/studio", optional = true }
+karb-provider-disk = { path = "../providers/disk" }
 karb-provider-bale = { path = "../providers/bale" }
+karb-provider-fleet-http = { path = "../providers/fleet_http" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
 karb-provider-mellipayamak = { path = "../providers/mellipayamak" }
 karb-provider-s3 = { path = "../providers/s3" }
@@ -82,7 +95,6 @@ mime_guess = "2.0.5"
 rand = "0.10.4"
 tempfile = "3.27.0"
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls"] }
-pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 minijinja = { version = "3.1.0", features = ["fuel", "json", "serde"] }
 schemars = "1"
 # No file times in the program: the same commit must build the same bytes.

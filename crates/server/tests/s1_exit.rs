@@ -114,7 +114,9 @@ async fn page_count(t: &T) -> i64 {
 }
 
 fn professional() -> pack::Pack {
-    pack::by_name("professional").expect("the professional pack is built in")
+    pack::by_name("professional")
+        .unwrap()
+        .expect("the professional pack is built in")
 }
 
 #[tokio::test]
@@ -250,7 +252,8 @@ async fn pack_seeds_brain_once() {
     let t = setup().await;
     // The name as seeded: the pack's `{{business_name|…}}` filled with no vars.
     let filled = pack::fill(&professional(), &pack::PackVars::default()).unwrap();
-    let name = filled.brain.expect("pack has a brain").name;
+    let brain = filled.brain.expect("pack has a brain");
+    let name = brain["name"].as_str().unwrap().to_owned();
     assert!(!name.is_empty() && !name.contains("{{"), "{name}");
     pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
         .await
@@ -444,5 +447,5 @@ async fn blog_post_from_pack_renders() {
 
 #[test]
 fn unknown_pack_is_none() {
-    assert!(pack::by_name("nope").is_none());
+    assert!(pack::by_name("nope").unwrap().is_none());
 }

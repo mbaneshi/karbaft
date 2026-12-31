@@ -2,6 +2,12 @@ use super::*;
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{Actor, Value, json};
 
+/// [`resolve`] on the test site.
+async fn found(site: &TestSite, now: DateTime<Utc>, key: &str) -> anyhow::Result<Option<KeyOwner>> {
+    let read = async { Ok(site.read_as("mcp").await) };
+    resolve(now, key, read).await
+}
+
 async fn site() -> TestSite {
     TestSite::new(vec![Box::new(Mcp)]).await
 }
@@ -22,23 +28,14 @@ async fn a_key_resolves_to_the_person_who_made_it() {
     let site = site().await;
     let (id, key) = new_key(&site, "desktop assistant").await;
     assert!(key.starts_with(KEY_PREFIX));
-    let owner = resolve(site.pool(), Utc::now(), &key)
-        .await
-        .unwrap()
-        .unwrap();
+    let owner = found(&site, Utc::now(), &key).await.unwrap().unwrap();
     assert_eq!(owner.user_id, site.owner().sub);
     assert_eq!(owner.key_id, id);
     assert_eq!(owner.label, "desktop assistant");
     // Anything else is nobody: a wrong key, and a key without the prefix.
     let wrong = format!("{KEY_PREFIX}nope");
-    assert_eq!(
-        resolve(site.pool(), Utc::now(), &wrong).await.unwrap(),
-        None
-    );
-    assert_eq!(
-        resolve(site.pool(), Utc::now(), "nope").await.unwrap(),
-        None
-    );
+    assert_eq!(found(&site, Utc::now(), &wrong).await.unwrap(), None);
+    assert_eq!(found(&site, Utc::now(), "nope").await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -81,7 +78,7 @@ async fn a_revoked_key_stops_working_at_once() {
     let site = site().await;
     let (id, key) = new_key(&site, "phone").await;
     site.run("mcp.key.revoke", json!({"id": id})).await.unwrap();
-    assert_eq!(resolve(site.pool(), Utc::now(), &key).await.unwrap(), None);
+    assert_eq!(found(&site, Utc::now(), &key).await.unwrap(), None);
     // A second revoke, and an unknown id, find nothing.
     for id in [id.as_str(), "no-such-key"] {
         let err = site
@@ -98,8 +95,8 @@ async fn a_key_ends_after_its_term() {
     let (_, key) = new_key(&site, "phone").await;
     let before = Utc::now() + Duration::days(KEY_TTL_DAYS - 1);
     let after = Utc::now() + Duration::days(KEY_TTL_DAYS + 1);
-    assert!(resolve(site.pool(), before, &key).await.unwrap().is_some());
-    assert_eq!(resolve(site.pool(), after, &key).await.unwrap(), None);
+    assert!(found(&site, before, &key).await.unwrap().is_some());
+    assert_eq!(found(&site, after, &key).await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -128,8 +125,8 @@ async fn a_password_change_revokes_the_keys_made_before_it() {
         .await
         .unwrap();
     assert_eq!(first["revoked"], 1);
-    assert_eq!(resolve(site.pool(), later, &old).await.unwrap(), None);
-    assert!(resolve(site.pool(), later, &new).await.unwrap().is_some());
+    assert_eq!(found(&site, later, &old).await.unwrap(), None);
+    assert!(found(&site, later, &new).await.unwrap().is_some());
     // Run twice: nothing more to revoke, nothing written.
     let second = site
         .run_as(&job, "mcp.key.revoke_for_user", input)
@@ -199,10 +196,7 @@ async fn a_key_can_be_limited_to_some_record_types() {
         .await
         .unwrap();
     let key = out["key"].as_str().unwrap();
-    let owner = resolve(site.pool(), Utc::now(), key)
-        .await
-        .unwrap()
-        .unwrap();
+    let owner = found(&site, Utc::now(), key).await.unwrap().unwrap();
     // Stored sorted, without repeats.
     assert_eq!(
         owner.types,
@@ -215,10 +209,7 @@ async fn a_key_can_be_limited_to_some_record_types() {
     );
     // No limit: every type the site offers.
     let (_, open) = new_key(&site, "everything").await;
-    let owner = resolve(site.pool(), Utc::now(), &open)
-        .await
-        .unwrap()
-        .unwrap();
+    let owner = found(&site, Utc::now(), &open).await.unwrap().unwrap();
     assert_eq!(owner.types, None);
     // An empty list and a name that is no record type are refused.
     for types in [json!([]), json!(["Not A Type"]), json!(["a.b"])] {
@@ -250,7 +241,7 @@ async fn stored_as(stored: Option<&str>) -> (Option<KeyOwner>, serde_json::Value
         &[stored, Some(&id)],
     )
     .await;
-    let owner = resolve(site.pool(), Utc::now(), &key).await.unwrap();
+    let owner = found(&site, Utc::now(), &key).await.unwrap();
     let list = site.run("mcp.key.list", json!({})).await.unwrap();
     (owner, list["keys"][0].clone())
 }
@@ -317,7 +308,7 @@ async fn only_the_job_runner_revokes_the_keys_of_a_person() {
     });
     refused_to_all_but_the_jobs(&site, "mcp.key.revoke_for_user", &input).await;
     let later = Utc::now() + Duration::seconds(2);
-    assert!(resolve(site.pool(), later, &key).await.unwrap().is_some());
+    assert!(found(&site, later, &key).await.unwrap().is_some());
     let job = Actor::job(&["mcp:system"]);
     let out = site
         .run_as(&job, "mcp.key.revoke_for_user", input)
@@ -365,4 +356,53 @@ async fn no_job_command_is_left_out() {
         found.iter().map(String::as_str).collect::<Vec<_>>(),
         JOB_COMMANDS
     );
+}
+
+/// Keys with and without grants and unpublished sight: what the list and the
+/// lookup say of each, and what goes on a sweep.
+#[tokio::test]
+async fn each_key_keeps_its_own_grants_and_sight() {
+    let site = site().await;
+    let made = async |input: Value| {
+        let out = site.run("mcp.key.create", input).await.unwrap();
+        let text = |f: &str| out[f].as_str().unwrap().to_owned();
+        (text("id"), text("key"))
+    };
+    let plain = made(json!({"label": "a"})).await;
+    let sees = made(json!({"label": "b", "unpublished": true})).await;
+    let programs = made(json!({"label": "c", "api": ["x.two", "x.one", "x.two"]})).await;
+    let both = made(json!({"label": "d", "api": ["y.one"], "unpublished": true})).await;
+    let listed = site.run("mcp.key.list", json!({})).await.unwrap();
+    for ((id, key), unpublished, api) in [
+        (&plain, false, vec![]),
+        (&sees, true, vec![]),
+        (&programs, false, vec!["x.one", "x.two"]),
+        (&both, true, vec!["y.one"]),
+    ] {
+        let of_list = listed["keys"].as_array().unwrap();
+        let row = of_list.iter().find(|k| k["id"] == id.as_str()).unwrap();
+        assert_eq!(row["unpublished"], unpublished);
+        let shown = (!api.is_empty()).then_some(&api);
+        assert_eq!(row["api"], json!(shown));
+        let owner = found(&site, Utc::now(), key).await.unwrap().unwrap();
+        assert_eq!(
+            (owner.unpublished, &owner.api),
+            (unpublished, &api.iter().map(|s| s.to_string()).collect())
+        );
+    }
+    for (at, key) in [
+        ("2000-01-01T00:00:00.000Z", "old"),
+        ("2999-01-01T00:00:00.000Z", "new"),
+    ] {
+        set_up(
+            &site,
+            "INSERT INTO mcp_api_idempotency (key_id, idempotency_key, request_hash, created_at) \
+             VALUES ('k', ?, 'h', ?)",
+            &[Some(key), Some(at)],
+        )
+        .await;
+    }
+    let job = Actor::job(&["mcp:system"]);
+    let out = site.run_as(&job, "mcp.api.sweep", json!({})).await.unwrap();
+    assert_eq!(out["removed"], 1);
 }

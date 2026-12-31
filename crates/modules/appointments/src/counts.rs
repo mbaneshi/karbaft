@@ -2,58 +2,11 @@
 //! pages ask of the booking records. Direct calls from the server, like [`crate::first_missing_step`]
 //! (a hook the module declares would replace them): read only, the same
 //! answer whether the module is on or off, and only asked while it is on.
-//! A stored row that is not JSON is an error, never left out.
+//! A stored row that is not JSON is an error, never left out. The counts of a
+//! day are in `sql::counts`.
 
 use crate::own::{data_of, parts, text};
-use karb_core::sdk::{CommandError, Find, Records, Value, anyhow};
-use std::collections::HashSet;
-
-/// The bookings on `day` in one of `statuses`, of a provider that exists.
-async fn bookings_on(
-    records: &mut Records<'_>,
-    day: &str,
-    statuses: &[&str],
-) -> Result<i64, CommandError> {
-    let on_day = Find::all().eq("local_date", day);
-    let bookings = records.find("booking", &on_day).await?;
-    let providers = records.find("provider", &Find::all()).await?;
-    let known: HashSet<&str> = providers.iter().filter_map(|p| p["id"].as_str()).collect();
-    let counted = |b: &&Value| {
-        let is = |field: &str, ok: &dyn Fn(&str) -> bool| b["data"][field].as_str().is_some_and(ok);
-        is("status", &|s| statuses.contains(&s)) && is("provider", &|p| known.contains(p))
-    };
-    Ok(bookings.iter().filter(counted).count() as i64)
-}
-
-/// The bookings the day screen shows for `day` (a local date, `YYYY-MM-DD`):
-/// its statuses, and only those of a provider it has a column for.
-/// Asked once by the brief on the dashboard's home and once by the day's sent
-/// brief; no visitor waits for it.
-pub async fn day_screen_bookings(
-    records: &mut Records<'_>,
-    day: &str,
-) -> Result<i64, CommandError> {
-    let shown = [
-        "booked",
-        "confirmed",
-        "attended",
-        "no_show",
-        "pending_approval",
-        "pending_payment",
-    ];
-    bookings_on(records, day, &shown).await
-}
-
-/// The bookings on `day` that still wait for the staff to confirm them
-/// (booked, or pending approval), of a provider that exists.
-/// Asked every ten minutes by the task rules' job, where the owner switched
-/// that rule on.
-pub async fn unconfirmed_bookings(
-    records: &mut Records<'_>,
-    day: &str,
-) -> Result<i64, CommandError> {
-    bookings_on(records, day, &["booked", "pending_approval"]).await
-}
+use karb_core::sdk::{CommandError, Find, Records, Value};
 
 /// One booking's `data`, if the row exists.
 pub async fn booking_data(
@@ -100,19 +53,17 @@ pub async fn pending_approvals(
 pub type HoursRow = (String, String, String);
 
 /// The weekly hours written for providers that are still valid, oldest first.
+/// A text the rule does not have is empty.
 pub async fn provider_hours(records: &mut Records<'_>) -> Result<Vec<HoursRow>, CommandError> {
     let rows = records.find("availability_rule", &Find::all()).await?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, rule) = parts(row)?;
+        let (_, rule) = parts(row)?;
         if rule["provider"].is_null() || !rule["valid_until"].is_null() {
             continue;
         }
-        let must = |field: &str| {
-            text(&rule, field)?
-                .ok_or_else(|| CommandError::Other(anyhow::anyhow!("{id}: no {field}")))
-        };
-        out.push((must("weekday")?, must("start")?, must("end")?));
+        let of = |field: &str| text(&rule, field).map(Option::unwrap_or_default);
+        out.push((of("weekday")?, of("start")?, of("end")?));
     }
     Ok(out)
 }

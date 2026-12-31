@@ -36,8 +36,17 @@ import bazdidDevices from './bazdid-devices.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
+import shopCategories from './shop-categories.json';
+import shopDelivery from './shop-delivery.json';
+import shopRequests from './shop-requests.json';
+import shopRequest from './shop-request.json';
+import shopCategory from './shop-category.json';
+import shopProduct from './shop-product.json';
+import shopDeliveryMethod from './shop-delivery-method.json';
+import { guideFor } from '$lib/messages/guides';
+import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product';
 
 /** The screens that also have a route's own drawing, and so a switch. */
 export type SwitchedScreen = Exclude<ScreenName, 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
@@ -105,6 +114,13 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-clicks': document(worded(bazdidClicks, BAZDID)),
 	'bazdid-devices': document(worded(bazdidDevices, BAZDID)),
 	'daftar-table': document(daftarTable),
+	'shop-categories': document(worded(shopCategories, { SHOP, why: guideFor('/shop/categories')?.why, edit: SHOP.editCategory('{name}') })),
+	'shop-delivery': document(worded(shopDelivery, { ORDERS, SHOP, why: guideFor('/shop/delivery')?.why, edit: ORDERS.editMethod('{name}') })),
+	'shop-requests': document(worded(shopRequests, { SHOP, why: guideFor('/shop/requests')?.why, open: SHOP.openRequest('{name}') })),
+	'shop-request': document(worded(shopRequest, { SHOP, back: SHOP.back(SHOP.requests) })),
+	'shop-category': document(worded(shopCategory, { SHOP, back: SHOP.back(SHOP.categories) })),
+	'shop-delivery-method': document(worded(shopDeliveryMethod, { SHOP, ORDERS, back: SHOP.back(ORDERS.delivery) })),
+	'shop-product': document(worded(shopProduct, { SHOP, back: SHOP.back(SHOP.products) })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(
@@ -117,7 +133,14 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
  * turning one on is its own one-line change, after the founder has looked.
  */
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'daftar-table': false
+	'daftar-table': false,
+	'shop-categories': false,
+	'shop-delivery': false,
+	'shop-requests': false,
+	'shop-request': false,
+	'shop-category': false,
+	'shop-delivery-method': false,
+	'shop-product': false
 };
 
 export const TREE_KEY = 'karb.screens.tree';

@@ -3,17 +3,22 @@
 
 mod agent_read;
 pub mod commands;
+mod only;
 pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
+pub use only::Only;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
 use crate::record_type::RecordType;
+use crate::record_type::{Commanded, Kin};
+use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -83,6 +88,8 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Which rows a visitor may see. `None`: none of them. Checked at boot;
     /// not for a record that holds personal data (intake or retention).
     const PUBLIC: Option<PublicRule> = None;
+    /// The record belongs to a signed-in customer ([`Customer`]).
+    const CUSTOMER: Option<Customer> = None;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -140,6 +147,17 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
+    /// [`Entity::on_deleted`] with a [`RecordHook`], run after it; a type
+    /// writes one. It gets the id alone, so that erasing a person never reads
+    /// their data back. Side rows that go with the record are gone by now.
+    fn deleted(
+        _hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        _id: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
     /// Deleting a row needs `<type>:delete`; `<type>:write` creates and
     /// updates only.
     const DELETE_APART: bool = false;
@@ -157,6 +175,13 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+type OnDeleted = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
 type OnCreated = for<'a> fn(
     &'a EntityDef,
     &'a mut SqliteConnection,
@@ -164,9 +189,6 @@ type OnCreated = for<'a> fn(
     &'a str,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
-
-type OnDeleted =
-    for<'a> fn(&'a mut SqliteConnection, &'a Ctx, &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
 
 fn on_updated_of<'a, E: Entity>(
     def: &'a EntityDef,
@@ -177,17 +199,20 @@ fn on_updated_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_updated(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::updated(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::updated(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
 fn on_deleted_of<'a, E: Entity>(
+    def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
     id: &'a str,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
-    Box::pin(E::on_deleted(tx, ctx, id))
+    Box::pin(async move {
+        E::on_deleted(tx, ctx, id).await?;
+        E::deleted(&mut def.hook(tx, ctx), ctx, id).await
+    })
 }
 
 fn on_created_of<'a, E: Entity>(
@@ -199,8 +224,7 @@ fn on_created_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::created(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::created(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
@@ -239,6 +263,8 @@ pub struct EntityDef {
     own_currency: bool,
     /// See [`Entity::PUBLIC`].
     pub public: Option<PublicRule>,
+    /// See [`Entity::CUSTOMER`].
+    pub customer: Option<Customer>,
     /// The rule as SQL, `{row}` standing for the row's table or alias. Set
     /// by the registry, which knows the tables `through` leads to.
     pub(crate) public_sql: Option<String>,
@@ -261,6 +287,11 @@ pub struct EntityDef {
     on_deleted: OnDeleted,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
+    /// The side tables its module declared, for its hooks.
+    pub(crate) tables: Vec<SideTable>,
+    /// Its module's record types and commands, for its hooks.
+    pub(crate) kin: Arc<[Kin]>,
+    pub(crate) commanded: Arc<Commanded>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -277,6 +308,22 @@ impl EntityDef {
             name: &self.type_,
             table: &self.table,
             schema: &self.schema,
+            owner: self.customer.map(|Customer::GoesWith { field, .. }| field),
+        }
+    }
+
+    pub(crate) fn hook<'a>(
+        &'a self,
+        conn: &'a mut SqliteConnection,
+        ctx: &'a Ctx,
+    ) -> RecordHook<'a> {
+        RecordHook {
+            conn,
+            ctx,
+            kin: &self.kin,
+            commanded: &self.commanded,
+            module: &self.module,
+            tables: &self.tables,
         }
     }
 
@@ -335,6 +382,11 @@ impl EntityDef {
                 target_table: String::new(),
             })
             .collect();
+        if let Some(Customer::GoesWith { field, .. }) = E::CUSTOMER {
+            // Named in the index's SQL.
+            let ok = is_identifier(field);
+            assert!(ok, "{}: CUSTOMER field {field:?}", E::TYPE);
+        }
         EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
@@ -355,6 +407,7 @@ impl EntityDef {
             money_fields,
             own_currency,
             public: E::PUBLIC,
+            customer: E::CUSTOMER,
             public_sql: None,
             phone_fields,
             refs,
@@ -367,6 +420,9 @@ impl EntityDef {
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
             side: Vec::new(),
+            tables: Vec::new(),
+            kin: Arc::default(),
+            commanded: Arc::default(),
         }
     }
 
@@ -719,16 +775,17 @@ impl EntityStore {
         )))
         .execute(&self.pool)
         .await?;
-        // Reference lookups (delete guard, titles) go through an expression index.
-        for r in &def.refs {
-            let f = &r.field;
+        // Reference lookups (delete guard, titles, a customer's records) go
+        // through an expression index.
+        let own = def.customer.map(|Customer::GoesWith { field, .. }| field);
+        for f in def.refs.iter().map(|r| r.field.as_str()).chain(own) {
             sqlx::query(AssertSqlSafe(format!(
                 "CREATE INDEX IF NOT EXISTS {t}_{f}_ref ON {t} (json_extract(data, '$.{f}'))"
             )))
             .execute(&self.pool)
             .await?;
         }
-        crate::shape_stamp::ensure(&self.pool, t, &def.type_).await
+        Ok(())
     }
 
     /// `{id: title}` of the rows that `items`' reference fields point at,
@@ -801,6 +858,20 @@ impl EntityStore {
         limit: u32,
         order: ListOrder,
     ) -> anyhow::Result<Value> {
+        self.list_only(def, q, None, after, limit, order).await
+    }
+
+    /// Like `list_ordered`, narrowed to the rows `only` names (made by the
+    /// same `def`), inside the one query, so paging counts only those.
+    pub async fn list_only(
+        &self,
+        def: &EntityDef,
+        q: Option<&str>,
+        only: Option<&Only>,
+        after: Option<&str>,
+        limit: u32,
+        order: ListOrder,
+    ) -> anyhow::Result<Value> {
         let limit = limit.clamp(1, 200);
         let pattern = q
             .map(search_key)
@@ -829,18 +900,35 @@ impl EntityStore {
                 }
             }
         };
+        // ?5 is the field's default, ?6 onwards the values asked for.
+        let narrowed = only.map_or_else(String::new, |o| {
+            let marks: Vec<String> = (0..o.values.len()).map(|i| format!("?{}", i + 6)).collect();
+            format!(
+                "AND COALESCE(json_extract(data, '$.\"{}\"'), ?5) IN ({})",
+                o.field,
+                marks.join(",")
+            )
+        });
         let sql = format!(
             "SELECT id, version, data, updated_at FROM {} WHERE (?1 IS NULL OR search_key LIKE ?1 ESCAPE '\\')
-             AND {keyset} ORDER BY {sort} LIMIT ?4",
+             {narrowed} AND {keyset} ORDER BY {sort} LIMIT ?4",
             def.table
         );
-        let mut rows: Vec<(String, i64, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
+        let mut query = sqlx::query_as(AssertSqlSafe(sql))
             .bind(pattern)
             .bind(cursor_at)
             .bind(cursor_id)
-            .bind(i64::from(limit) + 1)
-            .fetch_all(&self.pool)
-            .await?;
+            .bind(i64::from(limit) + 1);
+        if let Some(o) = only {
+            for value in std::iter::once(&o.default).chain(&o.values) {
+                // SQLite reads a stored true/false as 1/0.
+                query = match value {
+                    Value::Bool(b) => query.bind(i64::from(*b)),
+                    other => query.bind(other.as_str()),
+                };
+            }
+        }
+        let mut rows: Vec<(String, i64, String, String)> = query.fetch_all(&self.pool).await?;
         let next = if rows.len() > limit as usize {
             rows.truncate(limit as usize);
             rows.last().map(|r| match order {
@@ -948,7 +1036,7 @@ impl EntityStore {
         )
         .await?;
         crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
-        (def.on_deleted)(&mut tx, ctx, id).await?;
+        (def.on_deleted)(def, &mut tx, ctx, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
         Ok(true)
@@ -1318,7 +1406,7 @@ pub(crate) async fn delete_in(
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     crate::side_rows::drop_of(tx, &def.side, id).await?;
-    (def.on_deleted)(tx, ctx, id).await?;
+    (def.on_deleted)(def, tx, ctx, id).await?;
     Ok(())
 }
 
