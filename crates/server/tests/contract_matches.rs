@@ -315,7 +315,7 @@ const READS_ANY: [&str; 5] = [
 ];
 /// And whichever read of rows, by its name.
 const RECORDS: &str = "records";
-const READS_RECORDS: [&str; 3] = ["data-table", "entity-form", "list-detail"];
+const READS_RECORDS: [&str; 4] = ["data-table", "entity-form", "list-detail", "record-view"];
 
 #[tokio::test]
 async fn every_view_document_reads() {
