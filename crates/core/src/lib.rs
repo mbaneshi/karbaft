@@ -39,7 +39,6 @@ pub mod jobs;
 pub(crate) mod kernel_reads;
 pub(crate) mod lane;
 pub mod limits;
-mod log_time;
 mod manifest;
 pub mod module;
 pub mod module_db;

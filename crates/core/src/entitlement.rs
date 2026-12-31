@@ -19,7 +19,6 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
-use crate::log_time::LogTime;
 use crate::module::{Entitled, Entitlements, ModuleRegistry, module_feature};
 use crate::notify;
 use crate::wallet::{self, PriceList, WalletError};
@@ -289,7 +288,6 @@ pub struct Gate {
     prices: Option<PriceList>,
     snapshot: RwLock<Snapshot>,
     floor: Mutex<Floor>,
-    log: LogTime,
 }
 
 impl Gate {
@@ -307,7 +305,6 @@ impl Gate {
             prices,
             snapshot: RwLock::default(),
             floor: Mutex::default(),
-            log: LogTime::default(),
         }
     }
 
@@ -335,7 +332,10 @@ impl Gate {
     /// Raises the floor to the latest event of the log, which outlives a
     /// restart.
     async fn observe(&self) -> anyhow::Result<()> {
-        if let Some(last) = self.log.newer(&self.pool).await? {
+        let last: Option<String> = sqlx::query_scalar("SELECT MAX(at) FROM event_log")
+            .fetch_one(&self.pool)
+            .await?;
+        if let Some(last) = last {
             let last = DateTime::parse_from_rfc3339(&last)?.with_timezone(&Utc);
             let mut floor = self.floor.lock().expect("gate floor");
             floor.read(last, Instant::now());

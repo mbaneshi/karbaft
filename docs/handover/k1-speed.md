@@ -1,16 +1,16 @@
-# Three slow reads (C3)
+# Two slow reads (C3); the third is taken out
 
-`claude/files-step-fast-reads`, #1607, with `dev` `11272c829` inside. **No migration file.** `F`: yes, with v0.18.60 (`9df547279`, 16:39 UTC). On this head: `scripts/ci-test -p karb-server --locked --no-default-features`, 223 programs, all passed; clippy on the workspace; the source guards. The times below were measured before `dev` came in.
+**The latest event is as in `dev` again (`entitlement.rs`; `log_time.rs` is gone).** Session 15 found it by use, no test did. Before, each look read the latest event anew and the gate's time stood at it. With my change it ran on from there, and that time is written nowhere: with the clock set back, a period bought after a while of running read as not begun after a restart, and the start switched the module off. It comes back alone, with 15's steps as a test (clock back, running, a purchase, a restart), and gives the latest time at every look.
+
+`claude/files-step-fast-reads`, #1607, with `dev` `11272c829` inside. **No migration file.** `F`: yes, with v0.18.60 (`9df547279`, 16:39 UTC). On `1bd692776`, with the third part still in: `scripts/ci-test -p karb-server --locked --no-default-features`, 223 programs, all passed; clippy on the workspace; the source guards. The times below were measured before `dev` came in.
 
 | | What | How |
 |---|---|---|
 | 1 | a record's list by its creation | an index `(created_at, id)` for every record's table, made at the start beside the one by `updated_at` |
-| 2 | the latest event | the log is read whole once a start; then only what was added |
 | 3 | the bookings ahead and over | two indexes, by the moment of the end, and by the start with the status |
 
-## Two things done otherwise than asked
+## Done otherwise than asked
 
-- **(2) is not "the last event by seq".** The gate keeps a clock that was set back from making a paid period longer. The last event was then written with an earlier time, and the last is not the latest: after a restart the period would run on. A new test shows it, and fails with the last event.
 - **(3) is not by the text of the end.** A booking may be stored in another zone's hours (`+06:00`; `tests/upcoming.rs` has two), and then the text is not the moment. The index holds the moment itself, `unixepoch(..)`; every answer stays.
 
 ## Before and after
@@ -39,8 +39,6 @@
 | over and live, nothing found | 823 | 46 |
 
 The answers of the program before and of this one are the same to the byte on the same data.
-
-**The latest event, 200,000 events** (SQLite alone): 17 ms each time before; 20 ms once and then 0.002 ms.
 
 ## Where it still loses
 
