@@ -98,3 +98,15 @@ describe('on a Portuguese dashboard', () => {
 		expect(MONEY.closed).toContain('ecrã');
 	});
 });
+
+describe('an amount below zero in Persian', () => {
+	// Persian writes a negative with a hidden left-to-right mark first: a cell that takes its direction from its
+	// first letter turned round, and read the unit before the number.
+	it.each(['toman', 'rial'] as const)('keeps the direction of its words (%s)', (style) => {
+		const text = showAmount(-5_000_000, 'IRR', style);
+		const first = /[\u200e\u200f\p{L}]/u.exec(text)![0];
+		expect(first).toMatch(/[\u200f؀-ۿ]/);
+		expect(text).toContain('−');
+		expect(showAmount(5_000_000, 'IRR', style)).not.toMatch(/[\u200e\u200f]/);
+	});
+});

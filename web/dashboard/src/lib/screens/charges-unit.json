@@ -1,0 +1,85 @@
+{
+  "shape": 1,
+  "screen": "charges-unit",
+  "arguments": {
+    "title": {
+      "node": "head",
+      "prop": "title",
+      "example": "واحد ۱۲"
+    },
+    "unitCard": {
+      "node": "balance",
+      "where": "unit",
+      "example": "u1"
+    },
+    "unitLines": {
+      "node": "lines",
+      "where": "unit",
+      "example": "u1"
+    }
+  },
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:CHARGES.title"
+        },
+        "children": [
+          {
+            "id": "back",
+            "type": "view-action",
+            "props": {
+              "label": "text:CHARGES.title",
+              "href": "/charges",
+              "look": "link"
+            }
+          }
+        ]
+      },
+      {
+        "id": "balance",
+        "type": "stat-card",
+        "props": {
+          "label": "text:CHARGES.balance",
+          "value": "{{item.balance_rial}}",
+          "format": "money",
+          "compare": false
+        },
+        "bind": {
+          "from": "charges.unit_account"
+        }
+      },
+      {
+        "id": "lines",
+        "type": "data-table",
+        "props": {
+          "label": "text:CHARGES.lines",
+          "pageSize": 200,
+          "tools": false,
+          "columns": [
+            "title",
+            "month",
+            "paid_on",
+            "tracking",
+            "amount_rial",
+            {
+              "field": "reversed",
+              "label": "text:CHARGES.reversed"
+            }
+          ],
+          "emptyTitle": "text:CHARGES.noLines",
+          "offText": "text:CHARGES.off",
+          "look": "plain"
+        },
+        "bind": {
+          "from": "charges.unit_account"
+        }
+      }
+    ]
+  }
+}

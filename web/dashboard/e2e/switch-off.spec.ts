@@ -11,7 +11,7 @@ import { expect, open, quiet, test } from './fixtures';
 for (const tree of [false, true]) {
 	test.describe(`switch ${tree ? 'on' : 'off'}`, () => {
 		test.use({ tree });
-		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases'])
+		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases', 'charges/unit/u1'])
 			test(`/${path} ${tree ? 'loads' : 'does not load'} the view tree`, async ({ page, external }) => {
 				void external;
 				const scripts: Promise<string>[] = [];

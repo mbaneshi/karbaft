@@ -38,6 +38,7 @@ import appointmentsPast from './appointments-past.json';
 import chargesExpenses from './charges-expenses.json';
 import chargesLeases from './charges-leases.json';
 import chargesOverview from './charges-overview.json';
+import chargesUnit from './charges-unit.json';
 import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
@@ -57,7 +58,7 @@ import { APPT } from '../../routes/appointments/messages';
 import { CHARGES } from '../../routes/charges/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'shop-category' | 'shop-delivery-method' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'shop-category' | 'shop-delivery-method' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'charges-unit';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -133,6 +134,7 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'charges-overview': document(worded(chargesOverview, { CHARGES })),
 	'charges-expenses': document(worded(chargesExpenses, { CHARGES })),
 	'charges-leases': document(worded(chargesLeases, { CHARGES })),
+	'charges-unit': document(worded(chargesUnit, { CHARGES })),
 	'guide': document(worded(guide, { GUIDE })),
 	'outbox': document(worded(outbox, { OUTBOX })),
 	translations: document(worded(translations, { T: TRANSLATIONS })),

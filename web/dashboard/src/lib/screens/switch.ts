@@ -28,7 +28,8 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'appointments-past': false,
 	'charges-overview': false,
 	'charges-expenses': false,
-	'charges-leases': false
+	'charges-leases': false,
+	'charges-unit': false
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */

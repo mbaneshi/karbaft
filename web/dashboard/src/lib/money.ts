@@ -4,7 +4,7 @@
  * the site's currency comes once from `/v1/site/info` into `session.currency`
  * and is empty until it is known. Never assume rial.
  */
-import { NUMBER_TAG } from '$lib/i18n';
+import { LOCALE, NUMBER_TAG } from '$lib/i18n';
 import { rial } from '$lib/messages/format';
 import { MONEY } from '$lib/messages/money';
 import { toman } from '$lib/messages/plans';
@@ -87,6 +87,10 @@ export function ownCurrency(data: Record<string, unknown>): string {
  */
 export function showAmount(minor: number, code: string | undefined, rialStyle: 'toman' | 'rial' = 'toman'): string {
 	if (!code) return MONEY.unknown;
-	if (code === 'IRR') return rialStyle === 'toman' ? toman(minor) : rial(Math.round(minor));
+	if (code === 'IRR') {
+		const text = rialStyle === 'toman' ? toman(minor) : rial(Math.round(minor));
+		// Persian writes a negative with a left-to-right mark first; ours before it keeps the unit after the number.
+		return minor < 0 && LOCALE === 'fa' ? `\u200f${text}` : text;
+	}
 	return new Intl.NumberFormat(NUMBER_TAG, { style: 'currency', currency: code }).format(minor / 10 ** exponentOf(code));
 }

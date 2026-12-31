@@ -220,6 +220,7 @@ fn every_screen_document_passes_check_view() {
             "charges-expenses",
             "charges-leases",
             "charges-overview",
+            "charges-unit",
             "daftar",
             "daftar-query",
             "daftar-table",
@@ -584,7 +585,7 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
     } else {
         0
     };
-    let of_rent = if cfg!(feature = "charges") { 16 } else { 0 };
+    let of_rent = if cfg!(feature = "charges") { 22 } else { 0 };
     assert_eq!(checked, 17 + of_bookings + of_rent);
     // Which fields carry a badge is a short, known list: a colour is decided per field.
     assert_eq!(badges, ["shop_category.published"]);

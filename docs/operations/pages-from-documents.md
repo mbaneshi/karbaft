@@ -13,8 +13,8 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 | document | 7 | its document is on the named branch |
 | pinned | 4 | today's behaviour is held by a test of its own, on the named branch |
 | stays by hand | 1 | `/bazdid/paths` |
-| begun | 1 | a part of the page is drawn from its document, on the named branch; the page is not whole |
-| – | 45 | nothing yet |
+| begun | 2 | a part of the page is drawn from its document, on the named branch; the page is not whole |
+| – | 44 | nothing yet |
 
 The states follow in this order: pinned, document, read by G, in dev, switched on.
 
@@ -40,7 +40,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 
 | Group | Page | Pieces | Opened today by | State |
 |---|---|---|---|---|
-| 2 | `/charges/unit/[id]` | *view-head*, dialog-form, *record-view*, row-actions | unit | – |
+| 2 | `/charges/unit/[id]` | *view-head*, dialog-form, *record-view*, row-actions | unit, account | begun: balance and lines (`charges-unit-page`) |
 | 2 | `/usage` | notice, *record-view* | e2e/content, e2e/operator-home, usage | – |
 | 3 | `/appointments/all` | *view-head*, *view-tabs* | all, document | document (`appointments-all`) |
 | 4 | `/appointments/closed` | command-form, notice, row-actions | closed, readonly | – |
