@@ -1531,12 +1531,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         "listening on {}",
         listener.local_addr()?
     );
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown())
-    .await?;
+    let wait = std::time::Duration::from_secs(10);
+    karb_server::to_the_end::serve(listener, app, wait, shutdown()).await?;
     // Counts buffered since the last tick would otherwise be lost.
     match state.analytics.flush(&state.pool).await {
         Ok(n) => tracing::info!(keys = n, "analytics flushed"),
