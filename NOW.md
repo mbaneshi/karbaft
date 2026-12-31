@@ -1,10 +1,14 @@
 # Now
 
-**Updated: 2026-12-31 05:43 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 06:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
-**FIRST (the founder's own words to session 5, 31 December, 05:06 and 05:24):** (1) The ready branches go into `dev` before anything else, merge 2 first. (2) Whatever makes us faster is allowed, as long as quality doesn't fall: so they go in three trains, and who isn't needed for a train goes on building on a branch. (3) Theme and markdown may move into crates of their own: moves only, no change of the look. (4) The assistant's engine is an exception to "no SQL outside the kernel": in one folder only, and counted. (5) The thread through a public page: only a picture sample, after line A, outside the product.
+**FIRST (the founder's own words to session 5, 31 December, 05:06 to 06:26):** (1) Train A (#1553) goes into `dev` now, C (#1554) and then B (#1556) each the moment it is whole; NOTHING ELSE enters `dev` before C and B are in. (2) Whatever makes us faster is allowed, as long as quality doesn't fall: who isn't needed for a train goes on building on a branch. (3) Theme and markdown go into crates of their own, the assistant's chat loop and its alerts into the engine, after the full test: moves only. (4) The thread through a public page: only a picture sample, after line A. (5) A customer who deletes their account: their tickets go with it. (6) As soon as A, C and B are in, session 1 installs on karbaft.ir, while the founder is awake.
 
-**The trains** (`13` runs them and keeps their state in `docs/queue.md` on `claude/upbeat-rubin-1wsjvo`; `1` alone merges; #1545 is in, `dev` is a26f48e6a): **A** merge 2 (the public pages of modules as addresses), the cut of `module.rs`, the repairs of two tests that went red by chance · **B** a GET gives data, the side table, the named read, `site()` · **C** the pieces without SQL (aliases, work, fleet, channels, booking, shop), markdown, theme · then triggers with country step 1, the door that asks a person, the dashboard's new look alone. Each train runs all 22 parts and its repeats; nothing is taken out of the tests.
+**THE LINE FOR DATA (the founder's yes, 06:26; it takes the place of "no SQL outside the kernel", decision 1 of 28 December).** 1. Every WRITE only through the kernel: event, stamp and right. 2. ANOTHER MODULE'S table never by SQL, only by a named read; the count stays 0. 3. SIMPLE reads by `Records`. 4. COMPLEX reads of the module's OWN tables may stay SQL: when `Find` can't say it (a join, OR or IN, a sum or group) or a measurement shows that it is slower. 5. Every table of a module is declared; those made with raw SQL today are first listed by name, then declared one by one.
+Conditions for 4 (`F`): all in one folder of the module, counted, each with one line why · the SQL text and the table names are fixed text, never put together at run time · each query has a test on real data of its type and one broken row, and says what it does with it · it only reads (on a page the connection can't write already; inside a write `query_only` is switched on for the moment and reset when a connection is borrowed, with a test; if that is too dear, the test is enough).
+Points 1 and 5 are goals, not a condition for the branches that are ready. Not built any more: one_of, filled, sums, joins, chosen fields in the kernel. What was moved stays; what became slower with `find` goes back to SQL in that folder. First ONE sample: booking's list of coming and past bookings; the founder sees the result before it is spread. The counters in `debt_guard.rs` change only with that sample: writing SQL outside the kernel (to 0), reading SQL in the allowed folder (reported). Independence from the database means: SQLite, with a counted list of what would have to be translated.
+
+**The trains** (`13` runs them and keeps their state in `docs/queue.md` on `claude/upbeat-rubin-1wsjvo`; `1` alone merges): **A** the public pages of modules as addresses, the cut of `module.rs` · **C** the pieces without SQL · **B** a GET gives data, the side table, the named read, `site()` · then **D** triggers with country step 1, tick box, markdown, theme · **E** the assistant leaves the kernel · then POST, files, the signed-in customer (alone), limits with the shop's forms · the door that asks a person · the dashboard's new look (alone). Each train runs all 22 parts and its repeats. **The common base for all new work is `train/b2`; it moves only forward.**
 
 **What you do now.** Your piece is in a train: finish exactly what a reader asked, push, name the head to `13` (or a `Handover:` line). `13` asks for a join, a check or a second session's run: that comes first. Otherwise go on with your own begun piece on your branch, on the newest base it needs, not waiting for `dev`; push within the hour. Kernel steps now: 1 POST, PUT, DELETE (`mcp`) · 3 `m.settings` after `site()` (`provision-fixes`) · 5 limits (`steward worker 1`) · 6 files (`k1`) · 8 the signed-in customer (`contract-crate`); names go to `F` before the inside is built.
 
@@ -27,7 +31,7 @@ The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood her
 
 It takes the place of every earlier ORDER of work. It does not take the place of the prohibitions, nor of the rules for tests and merging.
 
-**Decisions.** (1) SQL only in the kernel. (2) ShapeMigration now. (3) Every country is one data file. (4) The dashboard from screen documents. (5) The agent does inside, reversible work by itself; whatever goes out needs the owner's yes.
+**Decisions.** (1) The line for data, on top of this page (31 December; before: SQL only in the kernel). (2) ShapeMigration now. (3) Every country is one data file. (4) The dashboard from screen documents. (5) The agent does inside, reversible work by itself; whatever goes out needs the owner's yes.
 
 **Forbidden without the founder's go:** a customer's site or data · money · a message to anybody outside · deleting · real service keys. No test, counter, measure or reference picture is loosened.
 
@@ -46,7 +50,7 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 
 **The goal (the founder, about 22:28): no hurry, clean and completely refactored code. 3 January is no deadline for this.** "The base is ready" means all of this:
 - all 20 rows of `docs/architecture/LEAVES.md` have left core and server completely, and their old code is deleted
-- no SQL outside the kernel, neither in the modules nor in the server
+- the line for data holds: no writing SQL outside the kernel, no other module's table, every own complex read in its folder and counted
 - the stamp and all six kernel pieces are on karbaft.ir
 - the dashboard's pages are made from documents; exceptions stand in a list, with their reason
 - what the product does has not changed, and no test was loosened
