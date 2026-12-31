@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:03 UTC. The scenarios stand ready to be repeated: `docs/operations/by-use/`**, three files (crm's deals, crm's prospects, booking), run on dev 87636e632 and the same twice. m1, m2 and worker 1 bring notices, the hourly pass, shop and channels. When `13` pushes batch 3's head, the steward runs them on the whole head at once.
+
 **31 December, 05:59 UTC.** Batch 2 is not in dev yet (dev 87636e632, batch 1). `claude/appt-count` 33100f725: G yes. `claude/decisions-1` 0b1f9f847: G yes, and the founder has confirmed FD-108 and FD-114 in G's window; ready to go in as a document. The third piece meets batch 2 in three files only (one import line in `history.rs`, the numbers, `LEAVES.md`).
 
 **For 5:** the eleven writes inside hooks wait for one kernel step that F has already said yes to; it has no maker (`docs/operations/direct-writes.md`, "What F has said already").

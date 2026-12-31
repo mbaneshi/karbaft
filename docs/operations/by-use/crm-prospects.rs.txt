@@ -1,0 +1,137 @@
+//! crm by use: filing a found business, the first message, the referral ask.
+//! Prints every answer to the file named by OUT.
+use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_module_crm::Crm;
+use std::io::Write;
+
+struct Rng(u64);
+impl Rng {
+    fn n(&mut self, max: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % max
+    }
+    fn of<'a>(&mut self, xs: &[&'a str]) -> &'a str {
+        xs[self.n(xs.len())]
+    }
+}
+
+
+fn t(d: DateTime<Utc>) -> String { d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string() }
+
+async fn dump(s: &Site, out: &mut Vec<String>) {
+    for t in ["business", "opportunity", "activity", "site_audit", "outreach_draft"] {
+        let sql = format!("SELECT id || ' v' || version || ' ' || updated_at || ' ' || data FROM crm_crm_{t} ORDER BY rowid");
+        let rows: Vec<(Option<String>,)> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(s.pool()).await.unwrap();
+        out.extend(rows.into_iter().map(|r| format!("{t} {:?}", r.0)));
+    }
+    let ev: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT event, entity_id, after FROM event_log ORDER BY seq").fetch_all(s.pool()).await.unwrap();
+    out.extend(ev.into_iter().map(|e| format!("event {e:?}")));
+    let jobs: Vec<(String, Option<String>, String)> =
+        sqlx::query_as("SELECT key, status, run_at FROM job_once ORDER BY rowid").fetch_all(s.pool()).await.unwrap_or_default();
+    out.extend(jobs.into_iter().map(|e| format!("job {e:?}")));
+}
+
+fn found(r: &mut Rng) -> Value {
+    let n = r.n(14);
+    // Some share a phone, a site or a name and city with another source's.
+    let (p, w, m) = (if r.n(5) == 0 { r.n(14) } else { n }, if r.n(5) == 0 { r.n(14) } else { n }, if r.n(5) == 0 { r.n(14) } else { n });
+    let site = ["https://clinic{}.example.ir", "http://www.clinic{}.example.ir/a", "", "https://instagram.com/c{}"][[0, 0, 1, 2, 3][r.n(5)]].replace("{}", &w.to_string());
+    let phone = ["+98713230{}", "071-3230{}", "۰۷۱۳۲۳۰{}", ""][r.n(4)].replace("{}", &format!("{p:04}"));
+    json!({"name": format!("{}کلینیک {m}", ["", "دکتر ", ""][r.n(3)]), "category": "dental clinic", "city": r.of(&["شیراز", "شيراز", "تهران"]), "phone": phone, "website": site,
+           "source": "osm", "source_ref": format!("osm:node/{n}"), "collected_at": "2026-12-20T00:00:00.000Z", "usage_restrictions": "ODbL"})
+}
+
+#[tokio::test]
+async fn by_use() {
+    let mut out = Vec::new();
+    let sys = Actor { perms: vec!["crm:system".into()], ..Actor::system() };
+    for seed in 1..=16u64 {
+        out.push(format!("== site {seed}"));
+        let mut r = Rng(seed * 15485863);
+        let s = Site::new(vec![Box::new(Crm)]).await;
+        for (tag, body) in [("first", "سلام {business}، {finding}. نمونه‌ای برایتان می‌سازیم."), ("plain", "سلام {business}، پیام."), ("ref", "{business} عزیز، معرفی کنید.")] {
+            s.create("crm_growth_asset", json!({"kind": "message", "title": tag, "tag": tag, "status": "approved", "body": body})).await.unwrap();
+        }
+        out.push(format!("set {:?}", s.run("crm.outreach.settings_set", json!({"referral_asset_tag": "ref", "referral_after_days": 30, "pulse_enabled": seed % 5 != 0})).await.is_ok()));
+        let mut now: DateTime<Utc> = "2026-12-20T09:00:00Z".parse().unwrap();
+        for step in 0..260 {
+            now += Duration::hours([1, 5, 20, 50][r.n(4)]);
+            let ids = |t: &'static str| { let p = s.pool().clone(); async move { sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!("SELECT id FROM crm_crm_{t} ORDER BY rowid"))).fetch_all(&p).await.unwrap() } };
+            let say = match r.n(14) {
+                0..=4 => {
+                    let b = found(&mut r);
+                    let mut i = json!({"business": b, "campaign": "scout:dental:shiraz", "asset_tag": r.of(&["first", "first", "first", "", "gone"])});
+                    if r.n(4) > 0 { i["audit"] = json!({"status": r.of(&["ok", "ok", "ok", "no_site"]), "https": r.n(2) == 0, "mobile": r.n(2) == 0, "booking": r.n(2) == 0, "contact": r.n(2) == 0, "checked_at": t(now - Duration::days([1, 1, 5, 29, 31, 60][r.n(6)]))}); }
+                    if r.n(3) == 0 { i["plan"] = json!({"observed_problems": "کند", "effort_days": r.n(9), "next_action": "تماس", "owner": "owner"}); }
+                    if r.n(6) == 0 { i["update_only"] = json!(true); }
+                    if r.n(4) == 0 { i["min_score"] = json!([0, 50, 100][r.n(3)]); }
+                    format!("file {:?}", s.run_at(s.owner(), "crm.prospect.file", i, now).await)
+                }
+                5 => { let v: Vec<Value> = (0..4).map(|_| json!({"business": found(&mut r), "asset_tag": "first"})).collect(); format!("import {:?}", s.run_at(s.owner(), "crm.import", json!({"prospects": v}), now).await) }
+                6 => {
+                    let (ty, f) = [("crm_opportunity", json!({"stage": "contacted"})), ("crm_opportunity", json!({"stage": "lost", "lost_reason": "نه"})), ("crm_business", json!({"do_not_contact": r.n(4) == 0})), ("crm_business", json!({"verification": "rejected"})), ("crm_business", json!({"website": ""})), ("crm_opportunity", json!({"stage": "onboarding"}))][r.n(6)].clone();
+                    let all = ids(ty.strip_prefix("crm_").map(|x| if x == "business" { "business" } else { "opportunity" }).unwrap()).await;
+                    if all.is_empty() { continue; }
+                    let id = &all[r.n(all.len())];
+                    let Some(row) = s.get(ty, id).await else { continue };
+                    let mut d = row["data"].clone();
+                    if !d.is_object() { continue; }
+                    for (k, v) in f.as_object().unwrap() { d[k] = v.clone(); }
+                    format!("edit {f} {:?}", s.run_at(s.owner(), &format!("{ty}.update"), json!({"id": id, "data": d, "version": row["version"]}), now).await.map(|_| ()))
+                }
+                7 => {
+                    let all = ids("opportunity").await; if all.is_empty() { continue; }
+                    let id = all[r.n(all.len())].clone();
+                    format!("log {:?}", s.run_at(s.owner(), "crm.log_activity", json!({"data": {"opportunity": id, "kind": r.of(&["note", "call", "reply", "demo"]), "occurred_at": t(now), "summary": "ی"}}), now).await)
+                }
+                8 | 9 => {
+                    let all = ids("opportunity").await; if all.is_empty() { continue; }
+                    let id = all[r.n(all.len())].clone();
+                    // Free the deal of a first message that still waits.
+                    for w in s.list("crm_outreach_draft").await {
+                        if w["data"]["opportunity"] == json!(id) && w["data"]["state"] == "draft" {
+                            let _ = s.run_at(s.owner(), "crm.outreach.reject", json!({"id": w["id"], "reason": "نه"}), now).await;
+                        }
+                    }
+                    let d = s.run_at(s.owner(), "crm.outreach.draft", json!({"opportunity": id, "asset_tag": "plain", "channel": "manual", "contact": null}), now).await;
+                    let mut l = format!("send {d:?}");
+                    if let Ok(v) = &d && let Some(x) = v["id"].as_str() {
+                        l += &format!(" {:?}", s.run_at(s.owner(), "crm.outreach.approve", json!({"id": x, "version": s.get("crm_outreach_draft", x).await.unwrap()["version"]}), now).await);
+                        l += &format!(" {:?}", s.run_at(s.owner(), "crm.outreach.mark_sent", json!({"id": x}), now).await);
+                    }
+                    l += &format!(" {:?}", s.run_at(s.owner(), "crm.opportunity.mark_won", json!({"opportunity": id}), now).await);
+                    l
+                }
+                10 | 11 => {
+                    let mut l = String::from("ask");
+                    for id in ids("opportunity").await.into_iter().chain(["gone".to_owned()]) {
+                        l += &format!(" | {:?}", s.run_at(&sys, "crm.referral.ask", json!({"entity_type": "crm_opportunity", "entity_id": id, "event": "crm_opportunity.updated", "at": t(now)}), now + Duration::days([0, 29, 30, 31, 75][r.n(5)])).await);
+                    }
+                    l
+                }
+                12 => {
+                    let all = ids("outreach_draft").await; if all.is_empty() { continue; }
+                    let id = all[r.n(all.len())].clone();
+                    format!("reject {:?}", s.run_at(s.owner(), "crm.outreach.reject", json!({"id": id, "reason": "نه"}), now).await)
+                }
+                _ => {
+                    let k = r.n(13);
+                    let (t, set) = [("opportunity", "json_remove(data,'$.stage')"), ("opportunity", "json_set(data,'$.won_at','')"), ("opportunity", "json_set(data,'$.won_at','پریروز')"), ("opportunity", "json_remove(data,'$.first_draft_at')"),
+                        ("business", "json_remove(data,'$.phone')"), ("business", "json_set(data,'$.phone',713230)"), ("business", "json_remove(data,'$.source_ref')"), ("business", "json_remove(data,'$.first_draft_at')"),
+                        ("site_audit", "json_remove(data,'$.checked_at')"), ("activity", "json_remove(data,'$.kind')"), ("activity", "json_set(data,'$.kind',4)"),
+                        ("opportunity", "json_set(data,'$.stage',4)"), ("business", "'broken{'")][k];
+                    if k >= 11 && (step < 200 || r.n(3) > 0) { continue; }
+                    let sql = format!("UPDATE crm_crm_{t} SET data = {set} WHERE rowid = (SELECT rowid FROM crm_crm_{t} ORDER BY rowid LIMIT 1 OFFSET {})", r.n(8));
+                    format!("hand {t} {set} {:?}", sqlx::query(sqlx::AssertSqlSafe(sql)).execute(s.pool()).await.map(|d| d.rows_affected()).map_err(|e| e.to_string()))
+                }
+            };
+            out.push(format!("{step} {say}"));
+        }
+        dump(&s, &mut out).await;
+    }
+    let mut f = std::fs::File::create(std::env::var("OUT").unwrap()).unwrap();
+    for l in &out { writeln!(f, "{}", l.replace('\n', "\\n")).unwrap(); }
+}
