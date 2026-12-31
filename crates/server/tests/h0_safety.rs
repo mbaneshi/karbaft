@@ -731,6 +731,20 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         None,
         cfg!(feature = "appointments"),
     ),
+    // The code of a held time: service, day and time, no name, no mobile; its
+    // form is sent to the second one, which runs the confirm as a visitor.
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/code/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/confirm",
+        None,
+        cfg!(feature = "appointments"),
+    ),
     // The shop's catalogue: published categories and products only.
     ("shop", "/products", None, cfg!(feature = "shop")),
     // One published product; the request form runs `shop_request.intake`.

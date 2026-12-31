@@ -1,1 +1,1 @@
-<main class="centered" data-code="{{ code }}"><div><h1>{{ t("bk_" ~ name ~ "_t") }}</h1><p>{{ t("bk_" ~ name ~ "_m") }}</p><p><a href="{{ site.home|default("/")|safe_url }}">{{ t("bk_back_home") }}</a></p></div></main>
+<main class="centered" data-code="{{ code }}"><div><h1>{{ t("bk_" ~ name ~ "_t") }}</h1><p>{{ t("bk_" ~ (data.said or name) ~ "_m") }}</p><p><a href="{{ site.home|default("/")|safe_url }}">{{ t("bk_back_home") }}</a></p></div></main>

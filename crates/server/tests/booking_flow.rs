@@ -436,13 +436,16 @@ mod flow {
         .await
         .unwrap();
         assert!(rows.iter().all(|r| !r.contains("evil.example")), "{rows:?}");
-        // Structurally: every `cancel_base` the route sends is the config's.
-        let src = include_str!("../src/booking.rs");
-        let uses: Vec<&str> = src.split("\"cancel_base\"").skip(1).collect();
-        assert_eq!(uses.len(), 2, "hold and confirm");
-        for u in uses {
-            assert!(u.starts_with(": state.config.base_url"), "{u:.60}");
+        // Structurally: every `cancel_base` that is sent is the config's, which
+        // a module reads as the site's address.
+        let hold = include_str!("../src/booking.rs");
+        let confirm = include_str!("../../modules/appointments/src/code_page.rs");
+        for (src, own) in [(hold, ": state.config.base_url"), (confirm, ": base}")] {
+            let uses: Vec<&str> = src.split("\"cancel_base\"").skip(1).collect();
+            assert_eq!(uses.len(), 1, "hold and confirm");
+            assert!(uses[0].starts_with(own), "{:.60}", uses[0]);
         }
+        assert!(confirm.contains("let base = read.site().await?.address"));
     }
 
     #[tokio::test]
@@ -790,6 +793,14 @@ mod flow {
         let rows = booking_rows(&t).await;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["status"], "booked");
+        // The patient's message has the site's own cancel link.
+        let queued: Vec<String> = sqlx::query_scalar("SELECT body FROM outbox")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+        let base = t.state.config.base_url.as_str().trim_end_matches('/');
+        let link = format!("{base}/b/cancel/");
+        assert!(queued.iter().any(|body| body.contains(&link)), "{queued:?}");
     }
 
     #[tokio::test]
@@ -935,7 +946,10 @@ mod flow {
         let ip = "203.0.113.7";
         // 19 wrong codes already came from this address (20 per 15 minutes).
         for _ in 0..19 {
-            t.state.booking_limits.wrong_by_ip.record(ip, now());
+            let all = t.state.modules.addresses();
+            let (_, at) = all.iter().find(|(m, _)| *m == "appointments").unwrap();
+            let key = karb_core::limits::opaque(ip);
+            assert!(at.limits().take(&[("wrong_codes", &key)], now()).is_ok());
         }
         // The 20th is a real one: answered, and counted.
         let (s, _, html) = post(
@@ -964,6 +978,56 @@ mod flow {
         )
         .await;
         assert_eq!(s, StatusCode::SEE_OTHER);
+    }
+
+    /// One use of the count is left and three are sent at once: two are told to
+    /// wait. A right code, an unknown booking and a second press give it back.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn wrong_codes_at_once_do_not_pass_the_limit_and_others_do_not_count() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (_, to, _) = hold(&t, &token, MOBILE, &[]).await;
+        let booking = booking_of(&to.unwrap());
+        let right = t.sms.last_code();
+        let bad = format!("{:06}", (right.parse::<u32>().unwrap() + 1) % 1_000_000);
+        let all = t.state.modules.addresses();
+        let (_, at) = all.iter().find(|(m, _)| *m == "appointments").unwrap();
+        let key = karb_core::limits::opaque("203.0.113.7");
+        let ask = [("wrong_codes", key.as_str())];
+        for _ in 0..19 {
+            assert!(at.limits().take(&ask, now()).is_ok());
+        }
+        let room = || at.limits().take(&ask, now()).map(|u| u.give_back()).is_ok();
+        let send = |id: &str, code: &str| {
+            let sent = [("booking", id.to_owned()), ("code", code.to_owned())];
+            let t = &t;
+            async move {
+                let sent: Vec<_> = sent.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                post(t, "/b/book/bk/confirm", &sent).await.0
+            }
+        };
+        assert_eq!(send("nope", &bad).await, StatusCode::NOT_FOUND);
+        assert!(room(), "an unknown booking does not count");
+        let three = (0..3).map(|_| send(&booking, &bad));
+        let three = futures_util::future::join_all(three).await;
+        let told = |s| three.iter().filter(|got| **got == s).count();
+        assert_eq!(told(StatusCode::OK), 1, "{three:?}");
+        assert_eq!(told(StatusCode::TOO_MANY_REQUESTS), 2, "{three:?}");
+        assert!(!room());
+
+        // Another address confirms, and presses twice.
+        let key = karb_core::limits::opaque("198.51.100.9");
+        for _ in 0..2 {
+            let sent = [("booking", booking.as_str()), ("code", right.as_str())];
+            let (s, to, _) = post_from(&t, "198.51.100.9", "/b/book/bk/confirm", &sent).await;
+            assert_eq!(s, StatusCode::SEE_OTHER);
+            assert_eq!(to.unwrap(), format!("/b/book/bk/done/{booking}"));
+        }
+        let ask = [("wrong_codes", key.as_str())];
+        for n in 0..20 {
+            assert!(at.limits().take(&ask, now()).is_ok(), "{n} counted");
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -99,8 +99,6 @@ pub struct AppState {
     pub intake_limiter: Arc<RateLimiter>,
     /// Refused sends waiting for their redirect to be read ([`Flash`]).
     pub flash: Arc<Flash>,
-    /// Per-IP limit for booking holds and code confirms (separate budget).
-    pub booking_limiter: Arc<RateLimiter>,
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
     /// address (the per-phone limit is `end_users.codes_by_phone`).
     pub booking_limits: Arc<crate::booking::BookingLimits>,
@@ -1347,7 +1345,6 @@ async fn build_parts(
         inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         flash: Arc::default(),
-        booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         beacon_limiter: Arc::new(RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)),
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
