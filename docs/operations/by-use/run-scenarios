@@ -22,7 +22,9 @@ MODULE = {"booking": "appointments", "crm": "crm", "shop": "shop", "channels": "
 # (scenario, line as it stands, line for a side whose FILE holds WORD, FILE, WORD)
 LINES = [("booking-holds", "let mut c = self.s.pool().acquire().await.unwrap();",
           'let mut c = self.s.read_as("appointments").await;',
-          "crates/modules/appointments/src/approve.rs", "read: &mut Read")]
+          "crates/modules/appointments/src/approve.rs", "read: &mut Read"),
+         ("booking", "$f(&mut c.records(), $d)", "$f(&mut c, $d)",
+          "crates/modules/appointments/src/lib.rs", "pub use sql::counts")]
 keep = "--keep" in sys.argv
 args = [a for a in sys.argv[1:] if a != "--keep"]
 if len(args) < 3:
