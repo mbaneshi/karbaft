@@ -9,17 +9,16 @@
 //! when there is nothing to put in it.
 
 use crate::assess::choose;
-use crate::outreach::activity;
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
-use crate::rows::record;
 use crate::said_no::business_said_no;
-use crate::{Activity, Business, GrowthAsset, NextStep, Opportunity, Verification};
+use crate::{Activity, GrowthAsset, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Records, Value, anyhow, async_trait,
-    json,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Records, SqliteConnection, Value,
+    anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -50,19 +49,19 @@ async fn contacted(records: &mut Records<'_>, business: &str) -> Result<bool, Co
 
 /// Why this deal gets no box. A "no" comes first.
 async fn closed_to_contact(
-    records: &mut Records<'_>,
-    said_no: bool,
+    conn: &mut SqliteConnection,
     deal: &Value,
     business: &str,
     biz: &Value,
+    contacted: bool,
 ) -> Result<Option<&'static str>, CommandError> {
-    if said_no {
+    if business_said_no(&mut *conn, business).await? {
         return Ok(Some("do_not_contact"));
     }
     if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
         return Ok(Some("business_rejected"));
     }
-    if contacted(records, business).await? {
+    if contacted {
         return Ok(Some("already_contacted"));
     }
     let step = deal["next_step"].as_str().unwrap_or("none");
@@ -72,28 +71,24 @@ async fn closed_to_contact(
     Ok(None)
 }
 
-/// The text of the asset of `kind` with this tag, unless it is retired.
+/// The text of the newest asset of `kind` with this tag that is not retired.
 async fn asset(
-    records: &mut Records<'_>,
-    kind: &str,
+    conn: &mut SqliteConnection,
+    kind: &'static str,
     tag: &str,
 ) -> Result<Option<String>, CommandError> {
-    // `ne` holds for a row with no status too. A tag has one row.
-    let wanted = Find::all()
-        .eq("tag", tag)
-        .eq("kind", kind)
-        .ne("status", "retired")
-        .descending()
-        .limit(1);
-    let found = records.find(GrowthAsset::TYPE, &wanted).await?;
-    let body = match found.first().map(|row| &row["data"]["body"]) {
-        None | Some(Value::Null) => return Ok(None),
-        Some(Value::String(body)) => body.clone(),
-        // An object or a list reads as its own JSON.
-        Some(body @ (Value::Object(_) | Value::Array(_))) => body.to_string(),
-        Some(_) => return Err(anyhow::anyhow!("a stored text is not text").into()),
-    };
-    Ok(Some(body).filter(|b| !b.trim().is_empty()))
+    let found: Option<(String,)> = sqlx::query_as(
+        "SELECT json_extract(data, '$.body') FROM crm_crm_growth_asset
+         WHERE json_extract(data, '$.tag') = ? AND json_extract(data, '$.kind') = ?
+           AND COALESCE(json_extract(data, '$.status'), '') != 'retired'
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(tag)
+    .bind(kind)
+    .fetch_optional(conn)
+    .await
+    .map_err(other)?;
+    Ok(found.map(|(body,)| body).filter(|b| !b.trim().is_empty()))
 }
 
 /// "dental clinic" → "dental-clinic"; `None` for a category no tag can hold.
@@ -129,14 +124,14 @@ fn fill(template: &str, business: &str, finding: Option<&str>, sample: Option<&s
 
 /// The deal, its business id and the business.
 async fn read(
-    records: &mut Records<'_>,
+    conn: &mut SqliteConnection,
     opportunity: &str,
 ) -> Result<(Value, i64, String, Value), CommandError> {
-    let (deal, version) = record(records, Opportunity::TYPE, opportunity)
+    let (deal, version) = fetch(conn, SQL_OPPORTUNITY, opportunity)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     let business = deal["business"].as_str().unwrap_or("").to_owned();
-    let (biz, _) = record(records, Business::TYPE, &business)
+    let (biz, _) = fetch(conn, SQL_BUSINESS, &business)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     Ok((deal, version, business, biz))
@@ -163,26 +158,25 @@ impl Command for Prepare {
     async fn execute(&self, ctx: &Ctx, input: PrepareInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut snapshot = self.db.read().await?;
-        let (deal, _, business, biz) = read(&mut snapshot.records(), &input.opportunity).await?;
-        let said_no = business_said_no(snapshot.conn(), &business).await?;
-        let mut records = snapshot.records();
-        let closed = closed_to_contact(&mut records, said_no, &deal, &business, &biz).await?;
+        let (deal, _, business, biz) = read(snapshot.conn(), &input.opportunity).await?;
+        let contacted = contacted(&mut snapshot.records(), &business).await?;
+        let closed = closed_to_contact(snapshot.conn(), &deal, &business, &biz, contacted).await?;
         if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }
         let trade = trade_slug(biz["category"].as_str().unwrap_or(""));
         let mut template = None;
         if let Some(t) = &trade {
-            template = asset(&mut snapshot.records(), "message", &format!("first-{t}")).await?;
+            template = asset(snapshot.conn(), "message", &format!("first-{t}")).await?;
         }
         if template.is_none() {
-            template = asset(&mut snapshot.records(), "message", "first-general").await?;
+            template = asset(snapshot.conn(), "message", "first-general").await?;
         }
         let Some(template) = template else {
             return Ok(json!({"refused": "no_text"}));
         };
         let sample = match &trade {
-            Some(t) => asset(&mut snapshot.records(), "landing", &format!("sample-{t}")).await?,
+            Some(t) => asset(snapshot.conn(), "landing", &format!("sample-{t}")).await?,
             None => None,
         };
         let website = biz["website"].as_str().unwrap_or("");
@@ -268,10 +262,9 @@ impl Command for Sent {
         }
         let next = to_db(at.with_timezone(&Utc));
         let mut tx = self.db.write(Self::NAME).await?;
-        let (deal, _, business, biz) = read(&mut tx.records(), &input.opportunity).await?;
-        let said_no = business_said_no(tx.conn(), &business).await?;
-        let mut records = tx.records();
-        let closed = closed_to_contact(&mut records, said_no, &deal, &business, &biz).await?;
+        let (deal, _, business, biz) = read(tx.conn(), &input.opportunity).await?;
+        let contacted = contacted(&mut tx.records(), &business).await?;
+        let closed = closed_to_contact(tx.conn(), &deal, &business, &biz, contacted).await?;
         if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }
@@ -344,7 +337,7 @@ impl Command for Starters {
         let mut added = 0;
         for data in texts {
             let tag = data["tag"].as_str().unwrap_or("");
-            if asset(&mut tx.records(), "message", tag).await?.is_none() {
+            if asset(tx.conn(), "message", tag).await?.is_none() {
                 tx.create(ctx, GrowthAsset::TYPE, data).await?;
                 added += 1;
             }

@@ -126,5 +126,8 @@ async fn a_draft_without_a_state_waits_and_the_limit_counts_only_the_waiting() {
     assert_eq!(ids(10).await, ["c", "d", "f"]);
     assert_eq!(ids(2).await, ["c", "d"]);
     assert_eq!(ids(3).await, ["c", "d"]);
+    // A row that lacks a field says "", not an error.
+    let items = source.waiting(&ctx, 10).await.unwrap();
+    assert_eq!(items[1].summary, "");
     assert_eq!(source.count().await.unwrap(), 4);
 }

@@ -3,29 +3,12 @@
 //! there is one state and nothing is settled twice. A draft's body is
 //! personal data: it goes into the item's summary and nowhere else.
 
-use crate::OutreachDraft;
 use crate::outreach::{APPROVE_PERMISSION, DRAFT_PERMISSION};
 use karb_core::sdk::{
-    Call, Ctx, Db, Entity, Find, InboxItem, InboxSource, Records, Value, anyhow, async_trait, json,
+    Call, Ctx, Db, InboxItem, InboxSource, Value, anyhow, async_trait, json, sqlx,
 };
 
 const SOURCE: &str = "crm_outreach_draft";
-
-/// The drafts that wait, oldest first. One with no state is a draft, which no
-/// `eq` can say, so the state is read here and a limit comes after it.
-async fn drafts(records: &mut Records<'_>) -> anyhow::Result<Vec<Value>> {
-    let mut all = records.find(OutreachDraft::TYPE, &Find::all()).await?;
-    // Data that is not JSON comes as null: an error, as it was.
-    anyhow::ensure!(
-        all.iter().all(|row| !row["data"].is_null()),
-        "a stored crm row is not JSON"
-    );
-    all.retain(|row| {
-        let state = &row["data"]["state"];
-        state.is_null() || state == "draft"
-    });
-    Ok(all)
-}
 
 pub struct DraftsWaiting {
     pub db: Db,
@@ -42,20 +25,23 @@ impl InboxSource for DraftsWaiting {
             return Ok(Vec::new());
         }
         let mut read = self.db.read().await?;
-        let mut rows = drafts(&mut read.records()).await?;
-        rows.truncate(limit as usize);
+        let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
+            "SELECT id, data, version, created_at FROM crm_crm_outreach_draft
+             WHERE COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'
+             ORDER BY created_at, id LIMIT ?",
+        )
+        .bind(i64::from(limit))
+        .fetch_all(read.conn())
+        .await?;
         // Each call only for a reader who holds its command's permission: the
         // CRM keeps sending apart from writing and rejecting drafts.
         let may_approve = ctx.actor.can(APPROVE_PERMISSION);
         let may_reject = ctx.actor.can(DRAFT_PERMISSION);
         let mut items = Vec::with_capacity(rows.len());
-        for mut row in rows {
-            let id = row["id"].as_str().unwrap_or_default().to_owned();
-            let version = row["version"].as_i64().unwrap_or_default();
-            let created_at = row["created_at"].as_str().unwrap_or_default().to_owned();
+        for (id, data, version, created_at) in rows {
             // One unreadable row must not hide the rest; the log names the id only.
             // The page can then be one short of `limit`, and `count` still includes the row.
-            let data @ Value::Object(_) = row["data"].take() else {
+            let Ok(data @ Value::Object(_)) = serde_json::from_str::<Value>(&data) else {
                 tracing::warn!(draft = %id, "crm draft could not be read for the inbox");
                 continue;
             };
@@ -86,6 +72,12 @@ impl InboxSource for DraftsWaiting {
 
     async fn count(&self) -> anyhow::Result<u64> {
         let mut read = self.db.read().await?;
-        Ok(u64::try_from(drafts(&mut read.records()).await?.len())?)
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM crm_crm_outreach_draft
+             WHERE COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'",
+        )
+        .fetch_one(read.conn())
+        .await?;
+        Ok(u64::try_from(n)?)
     }
 }
