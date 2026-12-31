@@ -605,6 +605,9 @@ impl ModuleRegistry {
                 ready.extend(f(&store, &mine.0).into_iter().map(guarded));
             }
             ready.extend(builder.commands.into_iter().map(guarded));
+            let types: Vec<&str> = mine.0.iter().map(|e| e.type_.as_str()).collect();
+            let rights: Vec<&str> = ready[first..].iter().map(|c| c.permission()).collect();
+            crate::ready_roles::check(&manifest.id, &manifest.roles, &types, &rights)?;
             for name in builder.once.iter().flatten() {
                 let mut mine = ready[first..].iter().filter(|c| c.name() == *name);
                 let locked = mine.any(|c| c.callers() == Caller::JOBS);
@@ -709,6 +712,12 @@ impl ModuleRegistry {
         self.inner.modules.iter()
     }
 
+    /// The three ready roles with what the modules of this build, switched
+    /// on or off, give each.
+    pub fn ready_roles(&self) -> std::collections::BTreeMap<&'static str, BTreeSet<String>> {
+        crate::ready_roles::all(self.parts().map(|m| &m.manifest.roles))
+    }
+
     /// Whether `id` is a built-in part: always on, and never for a person, a
     /// pack or a price to switch.
     pub fn is_built_in(&self, id: &str) -> bool {
@@ -723,7 +732,7 @@ impl ModuleRegistry {
             .ok_or(CommandError::ModuleUnknown)
     }
 
-    /// The dashboard reads the modules declared.
+    /// The named reads declared, for the dashboard and a tool of the host.
     pub fn screen_reads(&self) -> &crate::named_read::Reads {
         &self.inner.reads
     }

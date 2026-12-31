@@ -1088,7 +1088,9 @@ async fn store(
 ) -> anyhow::Result<()> {
     let now = karb_core::clock::to_db(ctx.clock.now());
     let mut tx = karb_core::db::begin_write_in(&deps.pool).await?;
-    let reply_seq = chat::append(&mut tx, owner, conversation_id, messages, view, &now).await?;
+    let reply_seq =
+        karb_core::chat_history::append(&mut tx, owner, conversation_id, messages, view, &now)
+            .await?;
     eventlog::append(
         &mut tx,
         ctx,

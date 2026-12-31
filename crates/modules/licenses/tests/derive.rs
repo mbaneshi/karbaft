@@ -309,3 +309,33 @@ async fn deriving_in_the_import_equals_deriving_after_it() {
     b.run("licenses.derive", json!({})).await.unwrap();
     assert_eq!(dump(&a).await, dump(&b).await);
 }
+
+#[tokio::test]
+async fn a_later_derive_removes_what_is_gone_and_clears_its_family() {
+    let s = loaded().await;
+    s.run("licenses.derive", json!({})).await.unwrap();
+    // Licence 3 now asks for something else, and 2 for nothing.
+    let batch = json!({"licenses": [
+        licence("2", Some("راهنما"), json!([])),
+        licence("3", None, json!([q("پ", "سازمان")])),
+    ]});
+    s.run("licenses.import", batch).await.unwrap();
+    s.run("licenses.derive", json!({})).await.unwrap();
+    let (checks, families, members) = dump(&s).await;
+    let labels: Vec<&str> = checks.iter().map(|c| c.0.as_str()).collect();
+    assert_eq!(labels, ["الف", "پ"]);
+    let ids: Vec<&str> = families.iter().map(|f| f.0.as_str()).collect();
+    assert_eq!(ids, ["1", "3"]);
+    let of = |id: &str| members.iter().find(|m| m.0 == id).and_then(|m| m.1.clone());
+    assert_eq!(of("1").as_deref(), Some("1"));
+    assert_eq!(of("2"), None);
+    assert_eq!(of("3").as_deref(), Some("3"));
+
+    // A licence that only a derive knows of loses its family too.
+    let batch = json!({"licenses": [licence("1", Some("راهنما"), json!([]))]});
+    s.run("licenses.import", batch).await.unwrap();
+    s.run("licenses.derive", json!({})).await.unwrap();
+    let (checks, families, _) = dump(&s).await;
+    assert_eq!(checks.len(), 1);
+    assert_eq!(families.len(), 1);
+}

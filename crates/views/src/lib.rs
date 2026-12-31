@@ -6,6 +6,11 @@
 //! `views_assistant.json` names the views the assistant may place in an
 //! answer (stage 6b-3); an offer is not part of a served Definition.
 
+mod addresses;
+mod module_reads;
+pub use addresses::Views;
+pub use module_reads::install_module_reads;
+
 use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
