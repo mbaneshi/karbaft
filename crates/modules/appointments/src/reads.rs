@@ -184,6 +184,14 @@ struct Slot {
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // For the program that files the follow-up cards; no module asks it.
+    m.named_read(
+        NamedRead::new("appointments.unapproved")
+            .rows("waiting")
+            .gives(&["subject", "person", "input", "summary", "until"])
+            .narrow_by(&["day"])
+            .load(|read, asked| Box::pin(unapproved(read, asked))),
+    );
     m.named_read(
         NamedRead::new("appointments.unconfirmed")
             .value("day")
@@ -251,6 +259,34 @@ async fn unconfirmed(read: &mut Read, asked: Value) -> Result<Value, CommandErro
     let day = asked["day"].as_str().unwrap_or_default();
     let bookings = crate::sql::counts::unconfirmed_bookings(read, day).await?;
     Ok(json!({"day": {"bookings": bookings}}))
+}
+
+/// The bookings of `day` that still wait for approval, each with the message
+/// a person's tap would send: whom to (`person`, a mobile), the input of
+/// `appointment.approve_and_tell` as JSON text, the card's words, and the
+/// booking's start, after which the card is no help.
+async fn unapproved(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let day = asked["day"].as_str().unwrap_or_default();
+    let bookings = crate::counts::pending_approvals(&mut read.records(), day).await?;
+    let mut waiting = Vec::new();
+    for (id, data) in bookings {
+        let Some(start) = data["start_at"].as_str() else {
+            continue;
+        };
+        let body = crate::approve::approval_text(read, &data).await?;
+        let summary = format!(
+            "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
+        );
+        let input = json!({"booking": id, "body": body}).to_string();
+        waiting.push(json!({
+            "subject": id,
+            "person": data["mobile"].as_str().unwrap_or_default(),
+            "input": input,
+            "summary": summary,
+            "until": start,
+        }));
+    }
+    Ok(json!({ "waiting": waiting }))
 }
 
 /// A filter, absent or what `T` reads: text from an address, a yes/no or a
