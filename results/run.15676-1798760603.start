@@ -1,0 +1,6 @@
+tree=4514578126d743c68f1c614b2f5289ef96e48557
+commit=2d55b332c596cf0feee2bed942e2b84e6392641f
+session=ci-throughput
+time=2026-12-31T23:43:24Z
+parts=cad,cad-module,clippy-cad
+why=a piece of the check 
