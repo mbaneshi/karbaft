@@ -1,6 +1,8 @@
 # Now
 
-**Updated: 2026-12-31 10:52 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 10:58 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+
+**UNTIL THE QUEUE IS EMPTY (the founder's own words to session 5, 31 December, 10:57). This wins over everything below:** (1) The head of a batch that is on the machines is LOCKED: only the repair of a red is added to it. (2) At most three batches wait; until the queue is empty no new batch is taken over. (3) A maker whose work is in the queue brings THAT home first: the run by use, the repair of a red, a reader's answer. (4) Everybody else builds on the own branch and takes `dev` in every hour, but hands nothing over. (5) If batch 3 stays red it is split: pure moves by themselves, changes of behaviour by themselves.
 
 **THE STACK (31 December, 10:39): four heads, each on the one before, merged from the bottom only when all are whole:** #1570 a customer's own records (`bb1b2f594`) · #1571 the grey look (`df76d5212`) · #1572 batch 3, the moves (`4ccb064c4`) · #1573 own rows only (`e6dcb2807`). **Whoever builds on: base = `train/who-3` `e6dcb2807`.** Batch 4 is joined by steward worker 1 on `claude/batch-4`; the page tree (`claude/karb-tree`, read, yes) goes alone after them.
 
