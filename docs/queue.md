@@ -2,27 +2,28 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 18:17 Tehran. `dev` is `2f7cd0f05`: v0.18.58 and, since then, the pages from documents, batch 5, the rent pages' repair, the keys' doors, the receipt and the settings (#1592).
+Written 31 December 2026, 18:52 Tehran. `dev` is `7dda0aa75`: v0.18.58 and, since then, the pages from documents, batches 5 and 6, the rent pages' repair, the keys' doors, the receipt and the settings.
 
 ## The stack, bottom first
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1593 `train/6` | batch 6: booking writes through the record hook, crm reads by the kernel's records | `5a6b64908`, `096bae12` | F, F2, G, m1 | the steward: explained | whole run |
-| #1594 `train/pages-5` | five dashboard pages from documents as whole pieces, switched off | `e016f11fb`, `14f7c54b` | F, G | cell-design's browser run, its record to be named | that record, whole run |
+| #1596 `train/charges-2` | the rent pages' notice names its money and goes only with it. Alone: beside money | `27e77da99`, `55952fac` | G | 15: none wrong | whole run |
+| #1604 `train/reports` | the visit reports, the sales numbers and `/usage` in their new look. Alone: the look | `aba74c99a`, `ec112d8d` | F, G | 15: holds | whole run |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
 ## Behind it, each a head on the one before
 
-1. Batch 8 with batch 7 inside, and the brand (`claude/row-brand-6` `c20956cf1`) in the same head if they meet in nothing but `LEAVES.md`.
-2. The reports, alone: the look changes (`claude/reports-2-on-dev` `3e4ed3164`, #1589).
-3. The assistant's steps 1 to 3, crm's hooks, the plan pages alone.
+1. **The brand** (`c20956cf1`) with the preview's test (`f62470dea`), joined by 13 on the reports, not pushed; batch 8 in it if it is final.
+2. **The plan pages** (`59d4cb647`), alone: a signed-in customer is in them.
+3. The assistant's steps 1 to 3, crm's hooks, `claude/public-cut`.
+- **Waits, a draft:** the five pages as whole pieces (#1594), until a page from a document loads less (the founder's word, 31 December).
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` (left out of the pieces on purpose, a file under `.github` closes the gate: theme, markdown, views, `/crates/pages/  @mbaneshi`) and a call of `scripts/test-by-use`.
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `e016f11fb`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `aba74c99a`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
