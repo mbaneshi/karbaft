@@ -26,18 +26,22 @@
 > | #1639, plan pages | 00:13 | 00:31 (18 min) | 00:33 (3 min) | 00:31-00:34 (3 min) |
 > | #1643, batch 9 with 10 | 00:33, red 00:40; again 00:44 | | | 0 |
 >
-> ## `F2`: please read the one mac-check, for train/checks (00:42 Tehran). `Worker 3`: these are the numbers of the change-over
+> ## THE CHANGE-OVER of the six machines. This is the only page for it (docs/handover/queue-change-over.md is out of date)
 >
 > | What | Commit | For whom |
 > |---|---|---|
-> | for `dev`, in train/checks: df14adfa9, f91d50218, a03a87df4, 47d0b8454 on `dev` 15b3d2c2f, and 51ea62b5a on top | **51ea62b5a74a35868a4d24d896d6107f17b4c623** | `13` joins it |
-> | for the six machines, after the merge of train/checks | **eac1afd4c1a18aeb3a773d162526133011a12601** | each machine, once |
+> | for `dev`, joined into train/checks | **aa4b0a3351fff2d94783bd23eec9c099efef1a77** | `13` |
+> | for the six machines | **65799859fc997659711c45fa118df4d404fd785a** | each machine, once |
 >
-> - One mac-check in both: **d6ba585916fe305a3442aeef6267ba31066ec8e4** (0741d20b before): it names itself in the browser lock, and it asks `holds`.
-> - `holds` stands inside mac-check, under its mark. `scripts/check-holds.sh` takes it out of the mac-check beside it, so there is one; a mac-check without it stops the queue. The gate says false for a change of that file (test).
-> - check-share of the machines (b5e0d6df): leaves the lock of a living mac-check alone; takes over one whose number is dead or, after a restart, belongs to another program.
-> - Tests: test-mac-check 48, test-check-queue 55 (dev's) and 116 (the machines'), test-ci-gate 14, test-ci-draw 26, test-check-verdict 46, all ok. Not tried: on a real machine, in a real browser run.
-> - The change-over: `git -C <Q> fetch -q origin claude/trusting-cray-sgnwz2 && git -C <Q> checkout -q --detach eac1afd4c`, between two pieces, all six in the same gap; `git -C <Q> hash-object scripts/mac-check` says d6ba5859. **Not before train/checks is in `dev`:** until then the judge counts only 0741d20b.
+> One mac-check in both: **ceb8125849d390eea47abd7b3430d4a3ef87c51d** (0741d20b before). F2: yes to 51ea62b5a and eac1afd4c (2604e77d0); since then only the lock: `free_e2e` in mac-check (F2's lines, and one killed in that moment holds up nobody), check-share takes a dead mac-check's lock over by the same function, a waiting run says for whom, queue-status is in the count. **F2: please these two commits only.** Tests: test-mac-check 50, among them three waiters at once, 40 rounds, which is red on the old code; test-check-queue 55 and 116. Not tried: in a real browser run.
+>
+> **In this order, all in one gap, nothing else in the row:**
+>
+> 1. train/checks is read, final and whole by GitHub's full run (`CI_HEAVY`).
+> 2. **ALL SIX loops stop, also the `--once` ones, each after its piece; each session says "stopped".** Otherwise a machine with the old check still tests a head that has the new `dev`, and its red or green is forgotten.
+> 3. `1` merges train/checks.
+> 4. Each machine: `git -C <Q> fetch -q origin claude/trusting-cray-sgnwz2 && git -C <Q> checkout -q --detach 65799859f`, then `git -C <Q> hash-object scripts/mac-check` says ceb81258, then its loop starts again. The way back: 8a4c6aeb5 (workers 2 and 3: d6a3615b0), only together with a `dev` without train/checks.
+> 5. The first result of each has a line `checker=ceb81258...`; I look and say so here.
 >
 > **Which queue the six run now (00:35):** mine, Mbaneshi karbaft, shop, export: 8a4c6aeb5; workers 2 and 3: d6a3615b0.
 >
