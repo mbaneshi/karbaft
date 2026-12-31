@@ -732,3 +732,20 @@ async fn only_a_signed_in_person_reads_their_own() {
     assert!(matches!(e, Err(CommandError::Forbidden { .. })));
     assert!(s.read().await.me().is_err());
 }
+
+/// Asked at the read itself, with no door before it.
+#[tokio::test]
+async fn an_agent_with_every_right_does_not_read_the_members() {
+    let s = site(Vec::new()).await.unwrap();
+    let reads = s.modules.screen_reads();
+    let members = "kernel.members";
+    let owner = Ctx::system(s.owner.clone());
+    let got = reads.load_screen_as(&owner, &s.pool, members, json!({}));
+    assert!(got.await.is_ok());
+    let agent = Ctx::system(Actor::agent_for(&s.owner));
+    let by_agent = reads.load_screen_as(&agent, &s.pool, members, json!({}));
+    let by_nobody = reads.load_screen(&s.pool, members, json!({}));
+    for e in [by_agent.await, by_nobody.await] {
+        assert!(matches!(e, Err(CommandError::Forbidden { .. })), "{e:?}");
+    }
+}

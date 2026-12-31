@@ -10,7 +10,6 @@ use axum::{
     http::{HeaderName, StatusCode, header::CACHE_CONTROL},
     routing::get,
 };
-use karb_core::auth::ActorKind;
 use karb_core::command::FieldErrors;
 use karb_core::policy::Decision;
 use karb_core::site::source::{self, Bind};
@@ -53,10 +52,6 @@ async fn screen_read(
         return Err(Problem::module_disabled());
     }
     if let Decision::Deny { .. } = state.policy.check(&actor, decl.permission) {
-        return Err(Problem::forbidden());
-    }
-    let people_only = state.modules.screen_reads().people_only(&name);
-    if people_only && actor.kind != ActorKind::Human {
         return Err(Problem::forbidden());
     }
     if let Some(k) = query.keys().find(|k| !decl.filters.contains(&k.as_str())) {
