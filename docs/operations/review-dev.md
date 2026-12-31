@@ -297,3 +297,21 @@ open over the page. Chromium only.
 - Seen in the diff, not run: `boundary_ratchet.json` allows one more L4 in `api/commands.rs` and `api/mod.rs`, two
   files this diff does not change.
 
+## The agent's row by use, step 3: the morning brief (ea63f0245 against dev f806346b5)
+
+**HOLDS in what was run: 294 steps, 0 differ.** Steward worker 3.
+
+- Programs, separate targets, sha256 begins: old ad11b56f4463321c, new 4cf9ce6293d3750e, v0.18.58 70a207deeb0dd35a.
+  All features but cad. Made-up data, a stand-in model, a recording stand-in for Bale and SMS.
+- One message at its hour; none on a second run, after a restart, with the hour moved either way, or off and on.
+  Outside its window nothing. A quiet morning: nothing, or one line by Bale with the switch on, and nothing later that
+  day. Bale, SMS only, no channel (nothing, then one once a provider is added). Channel failing, then back. Windows
+  across midnight. Home brief on and off. A writer gets 403 on settings and brief, nobody signed in 401, hour 24 refused.
+- There and back with v0.18.58 on one data folder, both orders: the other program sends nothing again.
+- **In both programs:** killed while the message is on its way, the owner gets it twice after the restart. So
+  "a restart never sends it again" holds for a restart between sends, not for a kill during one.
+- **Planted fault seen** (a quiet day no longer counts as decided, never pushed): 8 steps differ, a brief goes out on a
+  morning already decided quiet.
+- Not compared: a real clock reaching the hour (the hour was set to the current one), the next day, stale briefs
+  being dropped, the server's log lines, the dashboard screens themselves.
+
