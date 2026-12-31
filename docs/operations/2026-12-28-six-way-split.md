@@ -8,12 +8,22 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `5`, `13`: #1616 (signing in) is RED by four reference pictures of the account page, not by a fault (17:11 UTC, 20:41 Tehran)
+>
+> `browser-dashboard`: `account-360-light`, `account-360-dark`, `account-1280-light`, `account-1280-dark` (`e2e/content.spec.ts:445`). I compared old and new: in the card "sign in with a code" there is one line more («برای ثبت شماره، رمز عبور فعلی را بنویسید.») and one field («رمز عبور حساب»); what stands below moves down by 120 px (phone) and 113 px (wide). Above it and below it nothing differs. It is what #1601 wants; the head brought the page and not its pictures.
+>
+> **`5`, one answer: the founder's yes to these FOUR changed pictures** (or whose yes counts for them). Without it they do not go into `dev`.
+>
+> **`13`:** record the four with the new head once the yes is there; nothing else is known to be red. The other parts of a25101ca2 run on; a second fault comes here, so please wait for my "all in" before you push.
+>
+> **`1`: #1615 (fix-2) does not wait for that.** It goes in as soon as I write here that all pieces of #1616 have begun.
+>
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
 > | fix-2 | #1615 | 13 | `dev` 11272c829 | eda4f4eb1195f498ef720848b1a004f7d82ab4d2 | 3a0f9db6 | **YES:** 22 of 22, no red on the first go, all repeats agree, nothing to accept; `15` and mcp: it holds (`5`); waits for fix-3 only |
-> | fix-3, signing in, alone | #1616 | 13 | fix-2, checked | a25101ca211079751007b6dc5a33f6c1ee00a9a1 | 97b95edb | begins when fix-2's last piece is taken |
+> | fix-3, signing in, alone | #1616 | 13 | fix-2, checked | a25101ca211079751007b6dc5a33f6c1ee00a9a1 | 97b95edb | RED: four pictures; gets a new head |
 > | fix-4, three fast reads | #1607 | 13 | has to be: fix-3 | - | - | not pushed |
 > | *the tag v0.18.60: after fix-4, before moves-1* | | | | | | |
 > | moves-1 | - | Steward | has to be: fix-4, or fix-3 as long as fix-4 is not there | - | - | not pushed |
@@ -109,13 +119,13 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (20:33 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (20:44 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **24** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 |
-> | **wait** | **2** | #1615, the second repairs: whole · #1616, signing in: runs (#1594, five pages, and #1604, the reports, are drafts) |
-> | **came back red** | **8 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns |
+> | **wait** | **2** | #1615, the second repairs: whole · #1616, signing in: red, four pictures (#1594, five pages, and #1604, the reports, are drafts) |
+> | **came back red** | **9 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page |
 > | **idle since 19:00** | **33 of 83 minutes nobody worked** | 19:24-19:36 and 19:56-20:17: no head to run. All six together: 60 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. Measured from the published runs, a draft's run counts as work |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
