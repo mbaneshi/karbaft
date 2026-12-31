@@ -4,6 +4,47 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Page builder and look: eight pieces (part 1: what goes today)
+
+About: dev `97fed9c54`, 18,564 lines · for 5, F and the makers. Counted from the `use` lines: a name reached by a method is not seen.
+
+**جواب کوتاه:** سه تکه، ~۳٬۹۷۰ خط (۲۱٪)، همین حالا بدون هیچ قدم تازهٔ هسته می‌روند: اول `theme`، هم‌زمان `markdown`، بعد `brand`.
+
+| # | Piece | Files | Lines | Who calls it | What it calls |
+|---|---|---|---|---|---|
+| A | **Theme**: colours, steps, derivation | `core/theme/` | 2,375 | site model, style, tokens, brand, theme API, studio | only `karb-look` |
+| B | **Markdown and formulas** | `server/markdown.rs`, `mathml.rs` | 1,095 | `server/render.rs` alone | `jalali::latin_digits` |
+| C | **Brand** | `server/brand.rs` | 499 | app, config of a site, dashboard shell, packs, control room, render | `Rgb` and `contrast` (A), `Config` in two functions |
+| D | **Site model**: page, node, block, piece, change, site settings | `core/site/` without `post.rs`, `core/settings/{site,layout}.rs`, `server/pages_cli.rs` | 7,659 | kernel (`module.rs`, `sdk.rs`), agent, languages, dashboard shell, packs, notices | A, entity, commands, settings |
+| E | **Versions of a document** | `core/document.rs`, `core/document/` | 1,120 | kernel: `entity`, `settings`, `retention` | event log, entity, settings |
+| F | **Drawing the page** | `server/public.rs` without the blog, `render`, `style`, `tokens`, `header_ui`, `phone_ui`, `api/theme`, `api/compositions` | 3,998 | booking, members, control room, languages, module pages, agent | `AppState`, A to D, languages, visits, booking |
+| G | **Blog** | the blog in `public.rs` (~540 with its tests), `posts_source.rs`, `core/site/post.rs` | ~703 | languages, packs, search engines | F, languages |
+| H | **A visitor's form** | `server/forms.rs`, `server/action.rs` | 1,114 | booking, shop's pages, and its limits by 8 rows | D, F, languages |
+
+### What goes today (M, unless marked)
+
+**A · Theme → a new crate `karb-theme`, beside `karb-look`.** The best first piece.
+
+- هیچ نامی از هسته صدا نمی‌زند، SQL ندارد و `AppState` ندارد. پس بعد از رفتن، دری به عقب باز نمی‌ماند.
+- داخل خود `karb-look` جا نمی‌شود: `look_crate.rs` آنجا `static`، `include_str` و `schemars` را رد می‌کند. crate جدا می‌خواهد.
+- دو `include_str!` به `design/tokens/` مسیرشان عوض می‌شود؛ `v1_snapshot.txt` همراهش برود و یک بایتش عوض نشود.
+- صدا زننده‌های بیرون از core مستقیم `karb_theme` را نام ببرند. اگر فقط `pub use` در core بماند، جابه‌جایی اسمی است.
+- `architecture.rs:398-457` و `web/dashboard/scripts/tokens.mjs:13` نام `core/src/theme` را دارند.
+- خطر کم است: خروجی با عکسِ v1 و تست‌های `theme_*` سنجیده می‌شود.
+
+**B · Markdown → a new crate (say `karb-markdown`).** Can start at the same time as A: no common file but `lib.rs` and the counts.
+
+- فقط `render.rs` صدایش می‌زند. تنها نامش از هسته `latin_digits` است؛ یک تابع کوچکِ خودش بگیرد تا به core وصل نماند (J).
+- این کد جلوی HTML و لینک خطرناک را می‌گیرد: فقط جابه‌جا شود، یک خطش عوض نشود، و تست‌هایش همراهش بروند.
+
+**C · Brand → a crate, after A.**
+
+- `of_site` و `install_for` همهٔ `Config` را می‌گیرند، ولی فقط پوشهٔ داده و lane را می‌خواهند؛ همان دو مقدار داده شود.
+- مقدار سراسری‌اش (`current()`) می‌ماند. این بدهی است، نه مانع (J).
+
+**for F:** کتابخانه‌ای زیر هسته که core هنوز صدایش می‌زند (A)، «رفته» حساب می‌شود؟ به نظرم بله: LEAVES برگشت از درِ بسته را رد می‌کند و اینجا
+برگشتی نیست (J).
+
 ## 2026-12-31 · The note of a version, second commit
 
 About: `2ddbbd0a1`, on `f10f9f5c8` · for 5 and 13
