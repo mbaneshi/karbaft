@@ -9,7 +9,7 @@ use axum::{
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::sdk::{Address, Answer, ModuleBuilder, Refuse, Who, async_trait};
+use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     config::Config,
@@ -148,10 +148,14 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Visitor(right) => Some((a.path, right)),
-            Who::Person(_) => None,
+            Who::Person(_) | Who::Anyone => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
+    // Anyone's addresses are the pages, which `h0_safety` lists one by one.
+    let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
+    assert!(anyone.clone().all(|(_, a)| a.page.is_some()));
+    assert_eq!(anyone.count(), t.state.modules.public_pages().len());
     let writes: Vec<(&str, &[&str])> = all
         .iter()
         .filter(|(_, a)| !a.writes_on_get().is_empty())
@@ -397,6 +401,90 @@ async fn an_address_of_the_api_asks_for_the_same_origin() {
             .unwrap();
         assert_eq!(send(&t, req).await.0, want, "{path} from {origin}");
     }
+}
+
+/// A page that says whether it was asked for only to show a preview.
+struct Seen;
+
+static SEEN: PublicPage = PublicPage {
+    path: "/seen",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "seen/page.html",
+    intake: None,
+};
+
+#[async_trait]
+impl Address for Seen {
+    fn path(&self) -> &'static str {
+        SEEN.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&SEEN)
+    }
+    fn private(&self) -> bool {
+        true
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        ASKED_BY_HEAD.fetch_add(usize::from(req.head), Ordering::SeqCst);
+        Ok(Answer::Published {
+            template: SEEN.template,
+            data: json!({"preview": req.link_preview()}),
+        })
+    }
+}
+
+impl Module for Seen {
+    fn manifest(&self) -> &'static str {
+        "id = \"seen\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Seen);
+        m.templates(&[(
+            "seen/page.html",
+            "asked-by-{% if data.preview %}robot{% else %}person{% endif %}",
+        )]);
+    }
+}
+
+/// How often [`Seen`] was asked by a HEAD.
+static ASKED_BY_HEAD: AtomicUsize = AtomicUsize::new(0);
+
+/// The page's answer hears the request's own agent and method, and a page
+/// that says it is private is answered as private.
+#[tokio::test]
+async fn a_page_is_told_who_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Seen));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    for (agent, by) in [
+        ("Mozilla/5.0 (Android 14) Firefox/130.0", "person"),
+        ("TelegramBot (like TwitterBot)", "robot"),
+    ] {
+        let req = Request::get("/seen")
+            .header(header::USER_AGENT, agent)
+            .body(Body::empty())
+            .unwrap();
+        let (status, headers, body) = send(&t, req).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_private(&headers, agent);
+        let want = format!("asked-by-{by}");
+        assert!(body.contains(&want), "{agent}: {body}");
+    }
+    assert_eq!(ASKED_BY_HEAD.load(Ordering::SeqCst), 0);
+    let (status, _, _) = call(&t, Method::HEAD, "/seen", "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ASKED_BY_HEAD.load(Ordering::SeqCst), 1);
 }
 
 /// A module whose address is a route the server already has.

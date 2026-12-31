@@ -20,31 +20,31 @@ const GROUPS: [(&str, &str); 4] = [
 ];
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/licenses",
         load: list_page,
         template: "licenses/list.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/licenses/{id}",
         load: detail_page,
         template: "licenses/detail.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/licenses/compare",
         load: crate::compare_page::compare_page,
         template: "licenses/compare.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/sectors",
         load: crate::sector_pages::sectors_page,
         template: "licenses/sectors.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/sectors/{slug}",
         load: crate::sector_pages::sector_page,
         template: "licenses/sector.html",
