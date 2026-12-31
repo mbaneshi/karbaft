@@ -33,6 +33,13 @@ describe.each([
 	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
 	afterEach(() => localStorage.removeItem('karb.screens.tree'));
 
+	it('has exactly one main heading', async () => {
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1, waiting: 0, waiting_since: null });
+		render(Page);
+		await screen.findByTestId('total');
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+	});
+
 	it('lists failures with Jalali dates and a masked recipient, never a body', async () => {
 		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1, waiting: 0, waiting_since: null });
 		render(Page);

@@ -28,6 +28,13 @@ describe.each([
 	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
 	afterEach(() => localStorage.removeItem('karb.screens.tree'));
 
+	it('has exactly one main heading', async () => {
+		setup([]);
+		render(Page);
+		await screen.findByTestId('no-language');
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+	});
+
 	it('lists the posts as targets too', async () => {
 		vi.mocked(settings.getSettings).mockResolvedValue({ value: { base: 'fa', enabled: ['en'] }, version: 1 });
 		vi.mocked(entities.listEntities).mockImplementation(async (type: string) => ({

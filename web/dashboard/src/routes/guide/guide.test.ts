@@ -29,6 +29,13 @@ describe.each([
 	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
 	afterEach(() => localStorage.removeItem('karb.screens.tree'));
 
+	it('has exactly one main heading', async () => {
+		on.rent = true;
+		render(Index);
+		await screen.findByRole('link', { name: lessonById('rent')!.title });
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+	});
+
 	it('the guide lists every lesson with a link to it', async () => {
 		on.rent = true;
 		render(Index);

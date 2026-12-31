@@ -154,6 +154,13 @@ describe.each([
 	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
 	afterEach(() => localStorage.removeItem(TREE_KEY));
 
+	it('has exactly one main heading', async () => {
+		signedIn(['data:query']);
+		render(ListPage);
+		await screen.findByRole('link', { name: DAFTAR.query.title });
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+	});
+
 	it('lists business data first; system tables sit closed under technical details; search filters both', async () => {
 		signedIn(['note:read']);
 		const { container } = render(ListPage);
@@ -389,6 +396,20 @@ describe.each([
 ])('Daftar query box: %s', (_, tree) => {
 	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
 	afterEach(() => localStorage.removeItem(TREE_KEY));
+
+	it('has one without the right too', async () => {
+		signedIn([]);
+		render(QueryPage);
+		await screen.findByRole('heading', { level: 1 });
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+	});
+
+	it('has exactly one main heading', async () => {
+		signedIn(['data:query']);
+		render(QueryPage);
+		await screen.findByRole('heading', { level: 1 });
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+	});
 
 	it('is absent without data:query', async () => {
 		signedIn(['note:read', 'data:reveal']);
