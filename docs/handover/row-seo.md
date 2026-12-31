@@ -24,3 +24,5 @@ POST is not needed by any of the ten.
 ## To decide, for calls 3 to 10
 
 The three files are served without the module. A module that answers them must answer while switched off and be in every build, or the three stay in a program that is always built in (`LEAVES.md`, "A shared program").
+
+The row waits: these files stay served with seo off or absent, so they belong to a shared program with page drawing; shape to be decided.
