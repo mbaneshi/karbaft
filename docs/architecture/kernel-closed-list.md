@@ -116,3 +116,4 @@ Neither is the page builder's; F's reading, for the founder's list.
 - **Files and pictures:** `db.files()` (`keep`, `take_back`, `picture`, of the site's `media` only, never inside a `Tx`), `Request::picture`, `Site::logo` (its id), `kernel.packs`. K1 for a command that keeps files, by name: after a failure no new file is `ready`, the only row left is marked `deleted`, no other table has changed.
 - **`ModuleRegistry::ask_as_host(name)`**: a named read asked by the host's own tools (the export of a home), of a module that is built, switched on or off. Where the module is not built, what another build wrote stands as it is.
 - **Indexes of a record's table** are made at the start: `updated_at`, `(created_at, id)`, each reference. A list with another condition does not go by creation.
+- **Numbers of lines in this list are no limits** (the founder, 31 December 2026): they were guesses of size. What holds is the shape, the names and the closed lists.

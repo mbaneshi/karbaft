@@ -2,6 +2,16 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:06 UTC · Unknown fields, the page with five repairs: yes
+
+About: claude/unknown-fields 41478604a
+
+```text
+برای ۵ و contract-crate · 41478604a · خواندم
+
+بله، هر پنج همان است که گفتم. یک واژه عوض شود: «at most 120 lines» از بندِ آخر برود؛ عدد دیگر سنجه نیست.
+```
+
 ## 2026-12-31 16:43 UTC · GOES_WITH: yes, inside the circle; two repairs for a customer's account
 
 About: claude/goes-with c03bad023
