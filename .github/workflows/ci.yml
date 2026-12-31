@@ -199,7 +199,7 @@ jobs:
         run: pnpm -C web/dashboard test
       - name: mark these files as passed
         run: echo "web passed in run ${{ github.run_id }}" >passed.txt
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         continue-on-error: true
         with:
           path: passed.txt
@@ -357,7 +357,7 @@ jobs:
         run: echo "${{ matrix.set }} passed in run ${{ github.run_id }}" >passed.txt
       # In the cache, not an artifact: a private repository's artifact storage is
       # small and counted over the month, and once it is full every upload fails.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         continue-on-error: true
         with:
           path: passed.txt
@@ -425,7 +425,7 @@ jobs:
         run: bash deploy/test-host-renew.sh
       - name: mark these files as passed
         run: echo "deploy passed in run ${{ github.run_id }}" >passed.txt
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         continue-on-error: true
         with:
           path: passed.txt
@@ -524,7 +524,7 @@ jobs:
           retention-days: 2
       - name: mark these files as passed
         run: echo "dashboard-e2e passed in run ${{ github.run_id }}" >passed.txt
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         continue-on-error: true
         with:
           path: passed.txt
@@ -624,7 +624,7 @@ jobs:
           retention-days: 2
       - name: mark these files as passed
         run: echo "site-e2e passed in run ${{ github.run_id }}" >passed.txt
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         continue-on-error: true
         with:
           path: passed.txt
