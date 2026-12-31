@@ -24,6 +24,7 @@ use crate::run::{
     CHAT_KIND, Claim, Lease, NewRun, RunId, RunRow, RunStatus, RunStore, StartedChat,
 };
 use crate::runner::{Ending, EngineDeps, Halted, RunKind, Runner};
+use crate::store::chat;
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -559,8 +560,7 @@ impl RunKind for Chat {
         let now = to_db(ctx.clock.now());
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         ensure_held(&mut tx, run).await?;
-        let seq =
-            history::append(&mut tx, owner, conversation_id, &new, view.as_ref(), &now).await?;
+        let seq = chat::append(&mut tx, owner, conversation_id, &new, view.as_ref(), &now).await?;
         let mut after = json!({"conversation_id": conversation_id,
             "model_calls": model_calls, "tool_calls": tool_calls,
             "changeset_id": changeset_id, "proposal_ids": proposal_ids});

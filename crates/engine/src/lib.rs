@@ -18,6 +18,7 @@ pub mod retention;
 pub mod run;
 pub mod runner;
 pub mod schema;
+mod store;
 pub mod workflow;
 
 pub use alert::{Alert, AlertSink, FakeAlertSink, LogAlertSink};
