@@ -26,7 +26,9 @@ pub struct BookingNames {
 
 /// The names for one booking. `location` is the booking's place; `None` means
 /// the place the service is given at. A failed read is an error, never an
-/// empty answer.
+/// empty answer. Three reads by id: asked once by the code page, the
+/// done page and the ticket, and on a Portuguese site once more by the
+/// booking page when a service is chosen; never once per listed time.
 pub async fn booking_names(
     records: &mut Records<'_>,
     service: &str,
