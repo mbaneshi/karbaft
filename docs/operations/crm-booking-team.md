@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 07:02 UTC. The last condition of the fourth piece is met: crm's six reads by use, by m2** (55924c08f against `claude/crm-booking-6` e9b875bdc): 63,602 lines, 78 differ, all one case; the notices 16,094 lines, 0 differ; seven planted faults, all seen. Page `docs/operations/2026-12-31-crm-inbox-by-use.md`.
+
+**Known differences of the fourth piece, for the release note's makers:** a customer's reply when two messages on one deal went out at the very same instant is put down to the one with the greater id, before to the one written last; with the program's own ids that is the same message. Drafts are withdrawn deal by deal. The words of an internal error about a broken place. G has read all three: harmless.
+
 **31 December, 06:53 UTC. Fourteen module scenarios stand in `docs/operations/by-use/`** (m1's four, worker 1's shop and channels are joined), with one command for all: `run-scenarios OLD NEW FOLDER`. It runs now for the first time, dev 8072a7405 against `train/3` 517e2ecf4. Worker 1 has compared shop and channels already: 10,111 lines, 0 differ; 16,555 lines, all differences the one new field `contacts_on`.
 
 **31 December, 06:50 UTC. The fourth piece is whole for batch 4: `claude/crm-booking-6` e9b875bdc, also `try/crm-booking-6`, on `train/3` 517e2ecf4.** G yes, both conditions met. Run on exactly this commit: clippy of the workspace with mcp 0; crm, booking and shop 602 passed (`slots_yardstick` left out); 17 server test files 221 passed; the build without booking 1; the system map 1. By use: the visitor's hold 9,447 lines, 0 differ. **Not yet:** crm's six reads by a second session (m2, running), the 22 parts, dev 8072a7405 (WHO step 1) taken in.
