@@ -1394,6 +1394,7 @@ impl Module for Crm {
         m.entity::<OutreachSettings>();
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
+        m.setup(notice::to_table());
         m.setup(guard::SETUP);
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
