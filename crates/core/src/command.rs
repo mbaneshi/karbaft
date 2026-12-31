@@ -292,6 +292,12 @@ impl Commands {
         self.by_name.get(name).map(|c| c.autonomy())
     }
 
+    /// Whether a registered command declares that it only reads
+    /// ([`Command::reads`]); `None` for an unknown name.
+    pub fn reads(&self, name: &str) -> Option<bool> {
+        self.by_name.get(name).map(|c| c.reads())
+    }
+
     /// [`Commands::run_confirmed`] with nothing confirmed: a person is refused
     /// a command that must be.
     pub async fn run(&self, ctx: &Ctx, name: &str, input: Value) -> Result<Value, CommandError> {

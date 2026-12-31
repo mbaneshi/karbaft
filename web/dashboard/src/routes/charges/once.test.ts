@@ -159,6 +159,20 @@ describe('money is written once, whatever the line does', () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it('money is never forgotten, however long ago it was: still one row', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-31T10:00:00Z'));
+		render(Month);
+		line = ['answer lost'];
+		await pay(); await save('charges.payment.record');
+		cleanup();
+		vi.setSystemTime(new Date('2027-03-01T10:00:00Z'));
+		render(Month);
+		await pay(); await save('charges.payment.record');
+		vi.useRealTimers();
+		expect(rows).toHaveLength(1);
+	});
+
 	it('a refusal of the second try does not settle the first: still one row', async () => {
 		render(Month);
 		line = ['answer lost', 'refused'];
