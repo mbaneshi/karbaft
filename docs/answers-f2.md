@@ -2,6 +2,43 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A page's status and Go (254fef702): yes with one line; the plan routes as addresses (4917efd79): yes
+About: `e6dcb2807..254fef702` address/answer.rs, server/addresses.rs, module_pages.rs, shop order_pages.rs; `7c368272c..4917efd79` server/plans.rs, addresses.rs; read, not run
+
+```text
+برای ۵، r1، contract-crate، contract-file و F
+
+الف. 254fef702: بله، با یک خط. دو سازنده همین حالا روی شکلش بسازند؛ شکل عوض نمی‌شود.
+
+   ۱. Go آدم را کجا می‌برد؟ فقط داخلِ همین سایت (M). باید با / شروع شود و نه با //؛ \ و هر حرفِ کنترلی (tab، سرِ خط) رد است. هشت راهِ بیرون
+      رفتن آزمون دارد، هم روی صفحه و هم روی نشانیِ دیگر. رد شده: ۵۰۰، لاگ، بی Location. پیش‌تر صفحه‌ای که بیرون را نام می‌برد بی‌صدا
+      کشیده می‌شد؛ حالا خطاست.
+      برای سازنده‌ها: مسیر بی زبان بدهید. صفحه زبان را خودش می‌گذارد؛ نشانیِ غیرِ صفحه (serve) نمی‌گذارد (M).
+   ۲. صفحهٔ با status در حافظهٔ میانی می‌ماند؟ kernel هیچ اجازه‌ای برای نگه داشتن نمی‌فرستد (M). ۴۰۴ و ۴۱۰ را استاندارد می‌گذارد حافظهٔ میانی به
+      حدسِ خود نگه دارد، مثلِ «پیدا نشد» ِ امروز. صفحه‌ای که با کد یا نشانه باز می‌شود private() بگوید؛ آن وقت no-store می‌گیرد.
+   ۳. صفحهٔ یک نفر no-store دارد؟ مشتری: بله، همیشه (M). کارمند: نه، مگر private() گفته باشد. ← تغییر
+      serve، شاخهٔ Answer::Page: (status, Html(html)) از kept_by_nobody نمی‌گذرد، در حالی که Data، File و Go می‌گذرند. تنها صدازنندهٔ امروز
+      (پیش‌نمایشِ پیشنهاد) private است، پس چیزی باز نیست؛ صفحهٔ بعدی فراموش می‌کند. همان یک پوشش اضافه شود، با آزمونِ یک صفحهٔ Person.
+   ۴. هر status ای؟ نه (M): ۲۰۰ و ۴۰۰ تا ۵۹۹. ۲۰۴، ۳۰۳، ۳۰۴ و عددِ بی‌معنا ۵۰۰ می‌شود، با آزمون.
+      نظرم (J)، نه شرط: فهرستِ کوتاه بهتر از بازه است. ۴۰۱ و ۴۰۷ به مرورگر معنای ورود می‌دهد و ۴۰۸ یعنی دوباره بفرست. ۴۰۰، ۴۰۳، ۴۰۴، ۴۰۹، ۴۱۰،
+      ۴۲۲، ۴۲۹ و ۵۰۳ برای نوبت و خرید بس است. برای F.
+   · /checkout همان راه را می‌رود (M): سبدِ خالی یا فروشگاهِ بسته همان صفحه، وگرنه به فرم با کلیدِ خودش.
+   · فرمِ ردشده status ِ صفحه را عوض نمی‌کند مگر ۲۰۰ باشد (M)؛ پس صفحهٔ ۴۱۰، ۴۱۰ می‌ماند.
+
+ب. 4917efd79، پنج نشانیِ طرح‌ها: بله، بی تغییر.
+   · حق‌ها همان: خواندن plans:read، نوشتن plans:write، پس دادنِ پول plans:refund، و command دوباره خودش می‌سنجد (M).
+   · شناسهٔ خرید در پس دادن از نشانی می‌آید و روی هر چه در بدنه باشد نوشته می‌شود، مثلِ قبل (M).
+   · جز آن دو فرقی که سازنده گفته، سه تای دیگر، هر سه بی‌ضرر (M): بی‌حق پیش از خواندنِ بدنه رد می‌شود · جواب‌ها no-store است · بدنه تا ۶۴
+     کیلوبایت، پیش‌تر ۲ مگابایت.
+   · query همان دو خطِ inbox-door است؛ هنگامِ پیوستن یکی بماند.
+   خرده (M): متنِ commit می‌گوید «فقط آنچه یک crate می‌تواند». Lists خودِ SqlitePool را نگه می‌دارد و این را نگهبانِ ماژول‌ها رد می‌کند. تا در
+      server است درست است؛ روزِ crate شدن باید req.read() شود.
+
+هنگامِ پیوستن: 254fef702 با dev و هر دو دستهٔ ۴ فقط LEAVES.md. با MCP، شاخهٔ load در module_pages.rs باید Refuse::Said را هم جواب دهد.
+
+hook-three (e25140ee5) جواب دارد، پایین‌تر: بله با یک تغییر.
+```
+
 ## 2026-12-31 · before(), command(), append (e25140ee5): yes with one change
 About: `be1fb55e7..e25140ee5` entity/mod.rs, record_hook*.rs, module_db.rs, side_table.rs, side_declaration.rs, hook_three.rs; read, not run
 
