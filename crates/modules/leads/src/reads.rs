@@ -85,7 +85,9 @@ async fn unanswered(read: &mut Read, asked: Value) -> Result<Value, CommandError
     let now = DateTime::parse_from_rfc3339(now)
         .map_err(|_| anyhow::anyhow!("leads.unanswered: `now` is a moment"))?
         .with_timezone(&Utc);
-    let after = asked["after"].as_i64().unwrap_or_default();
+    let after = asked["after"]
+        .as_i64()
+        .ok_or_else(|| anyhow::anyhow!("leads.unanswered: `after` is a number of hours"))?;
     let oldest = now - Duration::days(MAX_AGE_DAYS);
     let youngest = now - Duration::hours(after) - MARGIN;
     let site = read.site().await?.name;
@@ -106,7 +108,8 @@ async fn unanswered(read: &mut Read, asked: Value) -> Result<Value, CommandError
         .order_by("created_at");
     let mut waiting = Vec::new();
     for row in read.records().find("lead", &found).await? {
-        if !is_new(&row)? {
+        // One that cannot be read is left out alone, not with all the others.
+        if !is_new(&row).unwrap_or(false) {
             continue;
         }
         let id = row["id"].as_str().unwrap_or_default();

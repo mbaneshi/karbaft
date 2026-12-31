@@ -51,7 +51,12 @@ async fn offers_unanswered(read: &mut Read, asked: Value) -> Result<Value, Comma
     let now = DateTime::parse_from_rfc3339(now)
         .map_err(|_| other(anyhow::anyhow!("crm.offers_unanswered: `now` is a moment")))?
         .with_timezone(&Utc);
-    let after = Duration::days(asked["after"].as_i64().unwrap_or_default());
+    let after = asked["after"].as_i64().ok_or_else(|| {
+        other(anyhow::anyhow!(
+            "crm.offers_unanswered: `after` is a number of days"
+        ))
+    })?;
+    let after = Duration::days(after);
     let unreminded = Find::all().empty("nudged_at");
     let mut opened: Vec<(String, i64)> = read
         .rows(&seen_table(), &unreminded)

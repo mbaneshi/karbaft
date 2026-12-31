@@ -788,6 +788,37 @@ async fn a_request_card_is_this_whole() {
     }
 }
 
+#[tokio::test]
+async fn a_read_without_its_number_says_so_and_files_nothing() {
+    let site = clinic().await;
+    let reads = site.state.modules.screen_reads();
+    for name in ["leads.unanswered", "crm.offers_unanswered"] {
+        let mut read = karb_core::module_db::Read::begin(&site.state.pool)
+            .await
+            .unwrap();
+        let narrow = json!({"now": days_later().to_rfc3339()});
+        assert!(
+            reads.ask_as_host(&mut read, name, narrow).await.is_err(),
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_cannot_be_read_is_left_out_alone() {
+    let site = clinic().await;
+    let broken = lead(&site, LEAD_PHONE).await;
+    let sound = lead(&site, OTHER_PHONE).await;
+    sqlx::query("UPDATE leads_lead SET data = 'x' WHERE id = ?")
+        .bind(&broken)
+        .execute(&site.state.pool)
+        .await
+        .unwrap();
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    assert_eq!(scan(&site, days_later()).await, 1);
+    assert_eq!(whole_card(&site).await.0, format!("lead:{sound}"));
+}
+
 /// A booking card that could not be sent this evening is not filed.
 #[tokio::test]
 async fn a_booking_in_quiet_hours_or_not_to_be_contacted_gets_no_card() {
