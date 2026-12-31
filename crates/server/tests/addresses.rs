@@ -239,7 +239,7 @@ async fn signed_in_then_module_on_then_right_and_every_answer_private() {
 }
 
 #[tokio::test]
-async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_reads() {
+async fn after_the_subscription_ends_staff_still_read_and_the_public_link_is_gone() {
     let t = site(true).await;
     let admin = signed_in(&t, "admin").await;
     let feature = json!({"feature": "module:crm"});
@@ -247,6 +247,7 @@ async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_r
     let id = draft(&t, &admin).await;
     let uri = format!("/v1/offers/{id}/preview");
     assert_eq!(call(&t, Method::GET, &uri, &admin).await.0, StatusCode::OK);
+    let link = format!("/d/{}", demo_link(&t).await);
     // The end has passed.
     sqlx::query(
         "UPDATE site_entitlement SET starts_at = '2020-01-01T00:00:00.000Z',
@@ -257,8 +258,10 @@ async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_r
     .unwrap();
     job(&t, "entitlement:system", "entitlement.expire", json!({})).await;
     let (status, headers, _) = call(&t, Method::GET, &uri, &admin).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::OK);
     assert_private(&headers, "ended");
+    let (status, _, _) = call(&t, Method::GET, &link, "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, out) = command(&t, &admin, "crm.offer.preview", json!({ "id": id })).await;
     assert_eq!(status, StatusCode::OK, "{out}");
 }

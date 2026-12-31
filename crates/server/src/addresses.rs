@@ -231,9 +231,10 @@ async fn keyed(
 async fn caller(
     state: &AppState,
     module: &str,
-    who: Who,
+    at: &Declared,
     parts: &mut Parts,
 ) -> Result<(Actor, RawPathParams), Response> {
+    let who = at.who;
     let mut member = None;
     let person = match who {
         Who::Person(_) | Who::Staff => {
@@ -250,7 +251,10 @@ async fn caller(
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
-    if !state.modules.is_enabled(module) {
+    // After a subscription ends staff still read, as they do the records.
+    let staff_reads =
+        only_reads(who, &parts.method, at.writes_on_get()) && state.modules.open_to_read(module);
+    if !state.modules.is_enabled(module) && !staff_reads {
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
@@ -325,6 +329,12 @@ fn staffs(who: Who) -> bool {
     }
 }
 
+/// Whether such a call is staff only looking. A new kind of caller does not
+/// compile until it is said here.
+fn only_reads(who: Who, method: &Method, writes_on_get: &[&str]) -> bool {
+    staffs(who) && matches!(*method, Method::GET | Method::HEAD) && writes_on_get.is_empty()
+}
+
 /// Whether an answer of such an address is one caller's own. A new kind of
 /// caller does not compile until it is said here.
 fn one_callers_own(who: Who) -> bool {
@@ -385,7 +395,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             Err(e) => return e.into_response(),
         }
     } else {
-        match caller(&state, module, at.who, &mut parts).await {
+        match caller(&state, module, at, &mut parts).await {
             Ok((actor, params)) => (actor, params, None),
             Err(res) => return res,
         }
@@ -643,5 +653,23 @@ mod tests {
         let at = Declared::of(std::sync::Arc::new(Theirs));
         let res = inert(&at, "text/csv", Vec::new());
         assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+    }
+
+    #[test]
+    fn staff_only_look_where_nothing_is_written() {
+        let staff = Who::Person(&["x:read"]);
+        assert!(only_reads(staff, &Method::GET, &[]));
+        assert!(only_reads(staff, &Method::HEAD, &[]));
+        assert!(only_reads(Who::Staff, &Method::GET, &[]));
+        assert!(!only_reads(staff, &Method::POST, &[]));
+        assert!(!only_reads(staff, &Method::GET, &["x.note"]));
+        for who in [
+            Who::Anyone,
+            Who::Key,
+            Who::Visitor("x:see"),
+            Who::Member("x:own"),
+        ] {
+            assert!(!only_reads(who, &Method::GET, &[]));
+        }
     }
 }
