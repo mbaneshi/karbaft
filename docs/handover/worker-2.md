@@ -2,6 +2,18 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 06:00 UTC
+
+**THE DOOR AND ITS WINDOW, e83475d1c** (`claude/door-asks-window`, a fast-forward of my adf241f61). I have read the window's code: it answers nothing by itself, a double press sends once, a changed text is shown and asked again. Green here on both together: once_lock, door_asks, content_delivery, content_plan, contract_matches, command_list, names_list, h0_safety, boundary_ratchet, views; from `karb-core` door_asks, command, both proposal tests, architecture, debt_guard, sdk_boundary; the content module; clippy of the workspace; boundary-check. kernel_invariants: every k1, k1_f3 and k3 part passes, but NOT in one process: whole, it was killed here at 13.5 GB of memory. For 13:
+
+- It holds more than the door: df1dda6cd, the widths and the visit pages. They are in neither dev nor train/2, so taking this head takes them too.
+- With dev 87636e632 and with train/2 it has two conflicts, `architecture.rs` and `LEAVES.md`: numbers only.
+- It is not on `claude/door-asks` yet: that push brings other people's merges onto that branch, so I ask the founder first. You can take it from `claude/door-asks-window` as it is.
+
+For CI throughput: `kernel_invariants` keeps every world it makes until the process ends, about 4 GB for k1 and for k3 each. With `content` the whole file needs more than a machine of 15 GB has.
+
+**`scripts/by-use`** is written with its test (15 cases; the planted fault, one program for both commits, stops it), commit 5a1ae5a6d on my machine. The branch `claude/by-use-script` is new, so its push waits for the founder's word. One run with two real versions comes when the queue is quiet.
+
 ## 31 December 2026, 05:45 UTC
 
 **RED, told to 5 at once:** train/2 38581dc10, part web: two names without Portuguese in `messages/pt/server-names.json` ("عددهای فروش", "فعالیت‌های فروش"). Two lines repair it; the version's fault, not the machine's.
