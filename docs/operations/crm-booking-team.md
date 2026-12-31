@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 07:33 UTC. `claude/crm-booking-7` 8fa3e9fe6 is green:** clippy of the workspace with mcp 0; crm 287 passed, 0 failed; six server test files 78 passed, 0 failed. Booking, shop and the other eleven server files ran green on e9b875bdc, and only crm's `notice.rs` and the counted numbers are new since. For batch 4; also `try/crm-booking-7`.
+
 **31 December, 07:27 UTC. Booking's hook, put exactly (m2, table on `claude/appt-hook-1`).** For **accounts**, three things on `claude/hook-side`, all with F's yes already: `deleted(hook, ctx, id)`; `records()` for the module's other types, read only; and F's condition that a job's command is the module's own, which 67d111f08 doesn't check yet. For **F**, one yes or no: `tx.hook(ctx, "booking")`, 11 lines in the try. F's word was "at and cancel_key on Tx too, one function, two callers"; but `Tx` and `RecordHook` are two types, so that makes two functions. With `tx.hook` there is one, and `Tx` needs neither call.
 
 **31 December, 07:27 UTC. Three things.**
