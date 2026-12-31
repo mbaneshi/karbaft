@@ -426,6 +426,21 @@ async fn the_program_asks_by_name_on_or_off() {
     }
 }
 
+/// A read for the program alone: a module that says it asks it stops the start.
+#[tokio::test]
+async fn what_the_program_alone_asks_no_module_does() {
+    let closed = || good().for_the_program();
+    let refused = site(vec![Box::new(People(closed)), Box::new(Desk(ASKS))]).await;
+    let said = format!("{:#}", refused.err().expect("must fail"));
+    assert!(said.contains("the program alone"), "{said}");
+    let s = site(vec![Box::new(People(closed)), Box::new(Desk(SILENT))]).await;
+    let s = s.unwrap();
+    let got = s
+        .modules
+        .ask(&s.pool, "people.by_name", json!({"name": "a"}));
+    assert!(got.await.unwrap().is_some());
+}
+
 /// A locked owner answers nobody, also not whose pages show its rows.
 #[tokio::test]
 async fn a_locked_owner_answers_nobody() {

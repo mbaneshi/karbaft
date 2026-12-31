@@ -58,6 +58,7 @@ pub struct NamedRead {
     narrow: Fields,
     load: Option<Load>,
     screen: Option<(&'static str, &'static str)>,
+    program: bool,
 }
 
 struct Part {
@@ -80,6 +81,7 @@ impl NamedRead {
             narrow,
             load,
             screen: None,
+            program: false,
         }
     }
 
@@ -139,6 +141,12 @@ impl NamedRead {
 
     pub fn load(mut self, load: Load) -> NamedRead {
         self.load = Some(load);
+        self
+    }
+
+    /// The program alone asks it: a module that says it does stops the start.
+    pub fn for_the_program(mut self) -> NamedRead {
+        self.program = true;
         self
     }
 
@@ -326,6 +334,11 @@ impl Reads {
                 false => absent || all.contains_key(name.as_str()),
             };
             ensure!(known, "module {asker} asks {name}: no such read");
+            let closed = all.get(name.as_str()).is_some_and(|(_, r)| r.program);
+            ensure!(
+                !closed,
+                "module {asker} asks {name}: the program alone does"
+            );
         }
         let on = Box::new(on);
         Ok(Arc::new(Reads {

@@ -35,9 +35,9 @@ use axum::{
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     middleware,
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
-use karb_core::address::{Answer, Declared, Refuse, Who};
+use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
 use karb_core::command::CommandError;
 use karb_core::public_page::{PageError, PageInput, PublicPage};
 use karb_core::text::Lang;
@@ -118,9 +118,12 @@ fn page_route(
     page: PublicPage,
     with_lang: bool,
 ) -> axum::routing::MethodRouter<AppState> {
+    if let Takes::Form(limit) = at.takes {
+        return sent_to(module, at, with_lang, limit);
+    }
     let (module, m) = (module.to_owned(), module.to_owned());
     let marked_private = at.private;
-    let forms = page.intake.is_some() || at.runs.is_some();
+    let forms = page.intake.is_some() || matches!(at.who, Who::Visitor(_));
     let (at, a) = (at.clone(), at.clone());
     let mut route = get(
         move |State(state): State<AppState>,
@@ -215,6 +218,39 @@ fn page_route(
     }
 }
 
+/// A page that a form of another page is sent to: it runs its command itself
+/// and draws what came of it, or leads on.
+fn sent_to(
+    module: &str,
+    at: &Declared,
+    with_lang: bool,
+    limit: usize,
+) -> axum::routing::MethodRouter<AppState> {
+    let (module, at) = (module.to_owned(), at.clone());
+    let route = post(
+        move |State(state): State<AppState>,
+              uri: Uri,
+              params: RawPathParams,
+              headers: HeaderMap,
+              ClientKey(client): ClientKey,
+              Form(fields): Form<Vec<(String, String)>>| async move {
+            let lane = match lane(&state, with_lang, &params, &uri).await {
+                Ok(l) => l,
+                Err(res) => return res,
+            };
+            let none = BTreeMap::new();
+            let mut input = page_input(&params, none, &headers, &Method::POST, &client);
+            input.fields = fields;
+            let form = FormState::default();
+            view(&state, &module, &at, &uri, input, form, &lane).await
+        },
+    );
+    route
+        .layer(DefaultBodyLimit::max(limit))
+        .layer(middleware::from_fn(crate::origin::same_origin))
+        .layer(middleware::map_response(private_to_site))
+}
+
 /// [`private`], for a page whose own forms post back to this site: the
 /// referrer goes to this site and no other.
 async fn private_to_site(res: Response) -> Response {
@@ -246,6 +282,8 @@ struct Asked {
     agent: String,
     head: bool,
     client: String,
+    /// What a form of another page sent.
+    fields: Vec<(String, String)>,
     /// It shows again what a send, counted already, was told.
     counted: bool,
 }
@@ -270,6 +308,7 @@ fn page_input(
         agent,
         head,
         client: client.to_owned(),
+        fields: Vec::new(),
         counted: false,
     }
 }
@@ -322,6 +361,7 @@ async fn load(
     at: &Declared,
     input: Asked,
     lane: &Lane,
+    off: bool,
 ) -> Result<Loaded, PageError> {
     let ctx = asker(state, at, lane);
     let reads = state.read_pool.clone();
@@ -330,6 +370,7 @@ async fn load(
         agent,
         head,
         client,
+        fields,
         counted,
     } = input;
     let mut request = at.request(ctx, state.commands.clone(), reads, &agent);
@@ -343,6 +384,13 @@ async fn load(
     }
     if counted {
         request.counted_before();
+    }
+    if off {
+        request.while_off();
+    }
+    if let Takes::Form(_) = at.takes {
+        let mut sent = url::form_urlencoded::Serializer::new(String::new());
+        request.receive(sent.extend_pairs(fields).finish().into_bytes());
     }
     let fault = |why: String| Err(PageError::Failed(anyhow::anyhow!(why)));
     let mut wait = None;
@@ -449,7 +497,7 @@ async fn asked(
         let samples = crate::readiness::only_samples(state, module).await;
         return Err(not_open(state, lane, samples).await);
     }
-    match load(state, at, input, lane).await {
+    match load(state, at, input, lane, off).await {
         Ok(Loaded::Draw(mut drawing)) => {
             // What its form does is closed: the page says so, and is not there.
             if off && at.runs.is_some() {
@@ -522,7 +570,11 @@ async fn draw(
     };
     match state.renderer.render(template, ctx) {
         Ok(html) => {
-            let res = (status, Html(html)).into_response();
+            let mut res = (status, Html(html)).into_response();
+            if status == StatusCode::SERVICE_UNAVAILABLE {
+                let soon = HeaderValue::from_static("5");
+                res.headers_mut().insert(header::RETRY_AFTER, soon);
+            }
             match wait {
                 Some(wait) => crate::addresses::wait_first(wait, res),
                 None => res,

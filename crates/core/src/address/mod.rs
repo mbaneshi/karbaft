@@ -145,7 +145,9 @@ impl Declared {
     /// What a page may be; checked at the start.
     pub(crate) fn page_stands(&self) -> Result<(), &'static str> {
         let stands = self.page.is_none_or(|p| {
-            p.path == self.path && (self.who == Who::Anyone || self.runs.is_some())
+            // A step of something begun may be a visitor's with a right.
+            let step = self.begun && self.private && matches!(self.who, Who::Visitor(_));
+            p.path == self.path && (self.who == Who::Anyone || self.runs.is_some() || step)
         });
         if !stands {
             return Err("a page is for anyone and stands at its address");
@@ -225,6 +227,7 @@ impl Declared {
             limits: self.limits.clone(),
             caller: String::new(),
             counted: false,
+            off: false,
             lang: None,
             inbox: None,
         }
@@ -260,6 +263,7 @@ pub struct Request {
     limits: Arc<Limits>,
     caller: String,
     lang: Option<Lang>,
+    off: bool,
     /// Its use of the limits is counted already.
     counted: bool,
     inbox: Option<Arc<dyn Waits>>,
@@ -350,6 +354,17 @@ impl Request {
     /// The server says which.
     pub fn asked_in(&mut self, lang: Lang) {
         self.lang = Some(lang);
+    }
+
+    /// Whether the module is switched off: a page of something begun
+    /// ([`Address::begun`]) is asked then too.
+    pub fn switched_off(&self) -> bool {
+        self.off
+    }
+
+    /// The server says that it is.
+    pub fn while_off(&mut self) {
+        self.off = true;
     }
 
     /// The time of the call.
