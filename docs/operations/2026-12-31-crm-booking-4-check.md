@@ -1,8 +1,19 @@
 # claude/crm-booking-4 against dev: m1's half, by use
 
-**Correction, 31 December, 05:40 UTC.** The first run behind this page (f20b4b813) compared the old program with itself: both were built in one shared cargo target, and cargo took the second for fresh. It was done again with a target for each side; the two programs differ (SHA-256), the new one holds the new texts and not the old SQL, and a fault planted in the reminder's rule shows as 56 lines. The result stands. **The page of crm-booking-3 (`14c314fd3`) had the same fault and is void; this one takes its place.**
+**Correction, 31 December, 05:40 UTC.** The first run behind this page (f20b4b813) compared the old program with itself: both were built in one shared cargo target, and cargo took the second for fresh. It was done again with a target for each side; the two programs differ (SHA-256), the new one holds the new texts and not the old SQL, and a fault planted in the reminder's rule shows as 56 lines. The result stands. **The page of crm-booking-3 (`14c314fd3`) had the same fault and is void; this one takes its place, and covers that head too (`17a03809f`).**
 
 By session m2, 31 December 2026. Old: dev `f47975323`. New: `45494a72a`, and again the final head `cdb43055f`: the same. The booking part of this head is m2's own; m1 looks at it.
+
+**The test programs, SHA-256.** Old, dev `f47975323`: `fd9326a76a7f31ddb358c55923f2aa8a1ea57aa22493f33ebf376ec8048a365b`. New:
+
+| Head | SHA-256 | Lines | Differ |
+|---|---|---|---|
+| crm-booking-3 `17a03809f`, batch 2 | `89f145d19fd2fbf66af7eab2648e99616e0ca2a1843ba873e225aad0316e68d4` | 16,094 | 0 |
+| crm-booking-4 `45494a72a` | begins `cda2ab4cb9470f9b` | 16,094 | 0 |
+| crm-booking-4 final `cdb43055f` | begins `75a25b0364b1616a` | 16,094 | 0 |
+| the final head with a planted fault (a meeting no longer counts as an answer) | | 16,094 | **56 lines of the diff** |
+
+The program is `docs/operations/by-use/crm-notices.rs.txt` on `claude/by-use-m2`.
 
 **How:** as in the check of crm-booking-3: the same commands on both, on 24 invented sites with fixed seeds, fields left out or null, odd rows. This time the module's own tables were read at the end as well. **16,094 lines, all the same**; masked is only the test owner's random id.
 
