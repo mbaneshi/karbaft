@@ -1,0 +1,1014 @@
+{
+  "id": "tutoring",
+  "version": 3,
+  "layout": true,
+  "modules": [
+    "appointments",
+    "leads"
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#1F4E5F",
+    "accent": "#C47A1F",
+    "look": "soft",
+    "type_pair": "estedad",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "none",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|آموزشگاه نمونه}}",
+    "industry": "آموزش خصوصی",
+    "services": [
+      {
+        "name": "جلسهٔ آشنایی",
+        "price": null,
+        "note": "گفت‌وگو با دانش‌آموز و خانواده برای شناختن نیاز درسی، پیش از شروع کلاس."
+      },
+      {
+        "name": "ریاضی خصوصی",
+        "price": null,
+        "note": "رفع اشکال و تمرین، هم‌گام با کتاب مدرسه."
+      },
+      {
+        "name": "فیزیک خصوصی",
+        "price": null,
+        "note": "مرور مفهوم‌ها و حل مسئله، قدم‌به‌قدم."
+      },
+      {
+        "name": "زبان انگلیسی",
+        "price": null,
+        "note": "مکالمه، دستور زبان و درک مطلب در سطح خود زبان‌آموز."
+      },
+      {
+        "name": "درس‌های دبستان",
+        "price": null,
+        "note": "فارسی، ریاضی و علوم دبستان، با حوصله و به زبان کودک."
+      },
+      {
+        "name": "آمادگی امتحان",
+        "price": null,
+        "note": "مرور فصل‌ها و نمونه‌سؤال پیش از امتحان."
+      }
+    ],
+    "area": "{{city|شهر شما}}",
+    "hours": "شنبه تا پنجشنبه ۱۴ تا ۲۰",
+    "tone": "گرم، روشن و محترمانه",
+    "audience": "دانش‌آموزان و خانواده‌ها",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|آموزشگاه نمونه}}",
+    "tagline": "{{tagline|کلاس خصوصی، با وقتی که خودتان انتخاب می‌کنید}}",
+    "primary_color": "#1F4E5F",
+    "show_tagline": true
+  },
+  "phone": {
+    "fold_menu": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "درس‌ها",
+        "href": "/services"
+      },
+      {
+        "label": "معلم‌ها",
+        "href": "/teachers"
+      },
+      {
+        "label": "رزرو کلاس",
+        "href": "/nobat"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "header_cta_label": "رزرو کلاس",
+    "header_cta_href": "/nobat",
+    "footer_links": [
+      {
+        "label": "اینستاگرام",
+        "href": "{{instagram|#}}"
+      },
+      {
+        "label": "بله",
+        "href": "{{bale?}}"
+      },
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ],
+    "header_variant": "bar",
+    "footer_variant": "columns"
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "hero-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "xl",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "hero",
+                    "type": "hero",
+                    "variant": "centered",
+                    "version": 2,
+                    "props": {
+                      "title": "{{business_name|آموزشگاه نمونه}}",
+                      "subtitle": "کلاس خصوصی و یک‌به‌یک در {{city|شهر شما}}",
+                      "cta_label": "رزرو کلاس",
+                      "cta_href": "/nobat"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "variant": "strip",
+                "props": {
+                  "items": [
+                    {
+                      "title": "کلاس یک‌به‌یک",
+                      "marker": "✓"
+                    },
+                    {
+                      "title": "جلسهٔ آشنایی",
+                      "marker": "✓"
+                    },
+                    {
+                      "title": "رزرو آنلاین",
+                      "marker": "✓"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "home-services",
+                "type": "appointments_services",
+                "variant": "cards",
+                "props": {
+                  "title": "درس‌ها"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "teachers",
+                "type": "cards",
+                "variant": "list",
+                "version": 2,
+                "props": {
+                  "title": "معلم‌ها",
+                  "items": [
+                    {
+                      "title": "معلم ریاضی و فیزیک",
+                      "body": "متوسطهٔ اول و دوم. درس را با مثال شروع می‌کند و بعد سراغ تمرین می‌رود."
+                    },
+                    {
+                      "title": "مدرس زبان انگلیسی",
+                      "body": "نوجوان و بزرگسال. بیشتر کلاس به حرف زدن خود زبان‌آموز می‌گذرد."
+                    },
+                    {
+                      "title": "آموزگار دبستان",
+                      "body": "اول تا ششم دبستان. با بازی و تمرین کوتاه پیش می‌رود و خانواده را در جریان می‌گذارد."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "steps",
+                "type": "cards",
+                "variant": "list",
+                "version": 2,
+                "props": {
+                  "title": "از کجا شروع کنیم",
+                  "items": [
+                    {
+                      "title": "جلسهٔ آشنایی",
+                      "body": "وقت بگیرید تا دربارهٔ درس و هدف دانش‌آموز حرف بزنیم."
+                    },
+                    {
+                      "title": "انتخاب معلم و زمان",
+                      "body": "معلم و ساعتی را که برایتان راحت است انتخاب کنید."
+                    },
+                    {
+                      "title": "کلاس یک‌به‌یک",
+                      "body": "هر جلسه فقط یک دانش‌آموز و یک معلم."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "کلاس‌ها گروهی است یا خصوصی؟",
+                      "answer": "همهٔ کلاس‌ها خصوصی و یک‌به‌یک است."
+                    },
+                    {
+                      "question": "چطور وقت بگیرم؟",
+                      "answer": "در صفحهٔ «رزرو کلاس» درس، معلم و ساعت خالی را انتخاب کنید."
+                    },
+                    {
+                      "question": "کلاس حضوری است یا آنلاین؟",
+                      "answer": "هر دو. هنگام رزرو انتخاب کنید کدام برایتان مناسب‌تر است."
+                    },
+                    {
+                      "question": "اگر نتوانم سر کلاس بیایم چه کنم؟",
+                      "answer": "هر چه زودتر تماس بگیرید یا پیام بدهید تا وقت دیگری هماهنگ شود."
+                    },
+                    {
+                      "question": "شهریه چقدر است؟",
+                      "answer": "به درس و پایه بستگی دارد؛ پیش از شروع کلاس بپرسید."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، کوچهٔ نمونه، پلاک ۱۲ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا پنجشنبه ۱۴ تا ۲۰ (نمونه)}}"
+                        }
+                      ],
+                      "note": "{{holidays?}}"
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "variant": "band",
+                "props": {
+                  "title": "پرسشی دارید؟",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "رزرو کلاس",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "teachers",
+      "title": "معلم‌ها",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "teachers-all",
+                "type": "cards",
+                "variant": "list",
+                "version": 2,
+                "props": {
+                  "title": "معلم‌ها",
+                  "items": [
+                    {
+                      "title": "معلم ریاضی و فیزیک",
+                      "body": "متوسطهٔ اول و دوم. درس را با مثال شروع می‌کند و بعد سراغ تمرین می‌رود."
+                    },
+                    {
+                      "title": "مدرس زبان انگلیسی",
+                      "body": "نوجوان و بزرگسال. بیشتر کلاس به حرف زدن خود زبان‌آموز می‌گذرد."
+                    },
+                    {
+                      "title": "آموزگار دبستان",
+                      "body": "اول تا ششم دبستان. با بازی و تمرین کوتاه پیش می‌رود و خانواده را در جریان می‌گذارد."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "book-teacher",
+                "type": "booking",
+                "props": {
+                  "title": "رزرو کلاس خصوصی",
+                  "submit_label": "ثبت درخواست کلاس"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "nobat",
+      "title": "رزرو کلاس",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "nobat",
+                "type": "booking",
+                "props": {
+                  "title": "رزرو کلاس خصوصی",
+                  "submit_label": "ثبت درخواست کلاس"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "services",
+      "title": "درس‌ها",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "appointments_services",
+                "variant": "cards",
+                "props": {
+                  "title": "درس‌ها"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس و ثبت‌نام",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "band": "light",
+            "blocks": [
+              {
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "اگر پیش از رزرو پرسشی دارید، این فرم را پر کنید تا با شما تماس بگیریم."
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "پرسش دربارهٔ ثبت‌نام",
+                      "target": "lead",
+                      "submit_label": "فرستادن پرسش",
+                      "questions": [
+                        {
+                          "label": "پایهٔ دانش‌آموز",
+                          "kind": "choice",
+                          "options": "پیش‌دبستانی\nاول تا سوم دبستان\nچهارم تا ششم دبستان\nمتوسطهٔ اول\nمتوسطهٔ دوم\nبزرگسال"
+                        },
+                        {
+                          "label": "کدام درس؟",
+                          "kind": "choice",
+                          "options": "ریاضی\nفیزیک\nزبان انگلیسی\nدرس‌های دبستان\nآمادگی امتحان\nهنوز نمی‌دانم"
+                        },
+                        {
+                          "label": "کلاس حضوری باشد یا آنلاین؟",
+                          "kind": "choice",
+                          "options": "حضوری\nآنلاین\nفرقی نمی‌کند"
+                        },
+                        {
+                          "label": "چه روز و ساعتی برایتان مناسب است؟"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، کوچهٔ نمونه، پلاک ۱۲ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا پنجشنبه ۱۴ تا ۲۰ (نمونه)}}"
+                        }
+                      ],
+                      "note": "{{holidays?}}"
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "variant": "band",
+                "props": {
+                  "title": "پرسشی دارید؟",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "رزرو کلاس",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "درباره ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "## درباره {{business_name|ما}}\n\n{{business_name|این آموزشگاه}} در {{city|شهر شما}} کلاس خصوصی و یک‌به‌یک برگزار می‌کند. پیش از شروع، در یک جلسهٔ آشنایی با دانش‌آموز و خانواده‌اش دربارهٔ درس و هدف حرف می‌زنیم و معلم مناسب را انتخاب می‌کنیم."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## دانش‌آموزان\n\nاگر دانش‌آموز زیر ۱۸ سال است، فرم‌ها را پدر، مادر یا سرپرست او پر کند.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "first-session",
+      "title": "پیش از جلسهٔ اول چه آماده کنیم؟",
+      "published": true,
+      "published_at": null,
+      "body": "جلسهٔ اول برای آشنایی است. با این سه کار، از همان وقت کوتاه بیشتر استفاده می‌کنید.\n\n- **کتاب و دفتر** دانش‌آموز را همراه داشته باشید.\n- **آخرین برگهٔ امتحان** را بیاورید تا معلم ببیند کجا گیر دارد.\n- **هدف** را بنویسید: رفع اشکال، آمادگی امتحان یا پیش‌خوانی.\n\nبرای انتخاب وقت [کلاس رزرو کنید](/nobat).\n\n_این نوشته نمونه است._"
+    }
+  ],
+  "seed": [
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "{{business_name|آموزشگاه نمونه}}",
+        "address": "{{city|شهر شما}}",
+        "timezone": "Asia/Tehran"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "t1",
+      "data": {
+        "name": "معلم ریاضی و فیزیک",
+        "title": "ریاضی و فیزیک",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "t2",
+      "data": {
+        "name": "مدرس زبان انگلیسی",
+        "title": "زبان انگلیسی",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "t3",
+      "data": {
+        "name": "آموزگار دبستان",
+        "title": "درس‌های دبستان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "trial",
+      "data": {
+        "name": "جلسهٔ آشنایی",
+        "description": "گفت‌وگو با دانش‌آموز و خانواده برای شناختن نیاز درسی، پیش از شروع کلاس.",
+        "duration_min": 30,
+        "price_text": "تماس بگیرید",
+        "location": "@main",
+        "location_modes": [
+          "in_person",
+          "online"
+        ],
+        "questions": [
+          {
+            "key": "student",
+            "label": "نام دانش‌آموز",
+            "required": true
+          },
+          {
+            "key": "grade",
+            "label": "پایهٔ دانش‌آموز",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "service",
+      "key": "math",
+      "data": {
+        "name": "ریاضی خصوصی",
+        "description": "رفع اشکال و تمرین، هم‌گام با کتاب مدرسه.",
+        "duration_min": 60,
+        "price_text": "تماس بگیرید",
+        "location": "@main",
+        "location_modes": [
+          "in_person",
+          "online"
+        ],
+        "questions": [
+          {
+            "key": "student",
+            "label": "نام دانش‌آموز",
+            "required": true
+          },
+          {
+            "key": "grade",
+            "label": "پایهٔ دانش‌آموز",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "service",
+      "key": "physics",
+      "data": {
+        "name": "فیزیک خصوصی",
+        "description": "مرور مفهوم‌ها و حل مسئله، قدم‌به‌قدم.",
+        "duration_min": 60,
+        "price_text": "تماس بگیرید",
+        "location": "@main",
+        "location_modes": [
+          "in_person",
+          "online"
+        ],
+        "questions": [
+          {
+            "key": "student",
+            "label": "نام دانش‌آموز",
+            "required": true
+          },
+          {
+            "key": "grade",
+            "label": "پایهٔ دانش‌آموز",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "service",
+      "key": "english",
+      "data": {
+        "name": "زبان انگلیسی",
+        "description": "مکالمه، دستور زبان و درک مطلب در سطح خود زبان‌آموز.",
+        "duration_min": 60,
+        "price_text": "تماس بگیرید",
+        "location": "@main",
+        "location_modes": [
+          "in_person",
+          "online"
+        ],
+        "questions": [
+          {
+            "key": "student",
+            "label": "نام دانش‌آموز",
+            "required": true
+          },
+          {
+            "key": "grade",
+            "label": "پایهٔ دانش‌آموز",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "service",
+      "key": "primary",
+      "data": {
+        "name": "درس‌های دبستان",
+        "description": "فارسی، ریاضی و علوم دبستان، با حوصله و به زبان کودک.",
+        "duration_min": 45,
+        "price_text": "تماس بگیرید",
+        "location": "@main",
+        "location_modes": [
+          "in_person",
+          "online"
+        ],
+        "questions": [
+          {
+            "key": "student",
+            "label": "نام دانش‌آموز",
+            "required": true
+          },
+          {
+            "key": "grade",
+            "label": "پایهٔ دانش‌آموز",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "service",
+      "key": "exam",
+      "data": {
+        "name": "آمادگی امتحان",
+        "description": "مرور فصل‌ها و نمونه‌سؤال پیش از امتحان.",
+        "duration_min": 90,
+        "price_text": "تماس بگیرید",
+        "location": "@main",
+        "location_modes": [
+          "in_person",
+          "online"
+        ],
+        "questions": [
+          {
+            "key": "student",
+            "label": "نام دانش‌آموز",
+            "required": true
+          },
+          {
+            "key": "grade",
+            "label": "پایهٔ دانش‌آموز",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t1-trial",
+      "data": {
+        "provider": "@t1",
+        "service": "@trial"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t1-math",
+      "data": {
+        "provider": "@t1",
+        "service": "@math"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t1-physics",
+      "data": {
+        "provider": "@t1",
+        "service": "@physics"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t1-exam",
+      "data": {
+        "provider": "@t1",
+        "service": "@exam"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t2-trial",
+      "data": {
+        "provider": "@t2",
+        "service": "@trial"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t2-english",
+      "data": {
+        "provider": "@t2",
+        "service": "@english"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t2-exam",
+      "data": {
+        "provider": "@t2",
+        "service": "@exam"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t3-trial",
+      "data": {
+        "provider": "@t3",
+        "service": "@trial"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "t3-primary",
+      "data": {
+        "provider": "@t3",
+        "service": "@primary"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t1-sat",
+      "data": {
+        "provider": "@t1",
+        "weekday": "sat",
+        "start": "15:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t1-mon",
+      "data": {
+        "provider": "@t1",
+        "weekday": "mon",
+        "start": "15:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t1-wed",
+      "data": {
+        "provider": "@t1",
+        "weekday": "wed",
+        "start": "15:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t2-sun",
+      "data": {
+        "provider": "@t2",
+        "weekday": "sun",
+        "start": "14:00",
+        "end": "19:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t2-tue",
+      "data": {
+        "provider": "@t2",
+        "weekday": "tue",
+        "start": "14:00",
+        "end": "19:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t2-thu",
+      "data": {
+        "provider": "@t2",
+        "weekday": "thu",
+        "start": "14:00",
+        "end": "19:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t3-sat",
+      "data": {
+        "provider": "@t3",
+        "weekday": "sat",
+        "start": "15:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t3-sun",
+      "data": {
+        "provider": "@t3",
+        "weekday": "sun",
+        "start": "15:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t3-mon",
+      "data": {
+        "provider": "@t3",
+        "weekday": "mon",
+        "start": "15:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t3-tue",
+      "data": {
+        "provider": "@t3",
+        "weekday": "tue",
+        "start": "15:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "t3-wed",
+      "data": {
+        "provider": "@t3",
+        "weekday": "wed",
+        "start": "15:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "reminder": false,
+        "self_cancel": false,
+        "provider_label": "معلم",
+        "provider_question": "کدام معلم؟"
+      }
+    }
+  ]
+}
