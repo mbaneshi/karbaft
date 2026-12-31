@@ -30,9 +30,15 @@ import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { HOME } from '$lib/messages/home';
 import bazdidLive from './bazdid-live.json';
 import bazdidSources from './bazdid-sources.json';
+import bazdidPages from './bazdid-pages.json';
+import bazdidPaths from './bazdid-paths.json';
+import bazdidPlaces from './bazdid-places.json';
+import bazdidClicks from './bazdid-clicks.json';
+import bazdidDevices from './bazdid-devices.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
+import salesNumbers from './sales-numbers.json';
 import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
@@ -42,11 +48,15 @@ import shopProduct from './shop-product.json';
 import shopDeliveryMethod from './shop-delivery-method.json';
 import { guideFor } from '$lib/messages/guides';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
+import { SALES } from '../../routes/sales/messages';
+import { DAYS, WEEKS } from '../../routes/sales/numbers/span';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product';
+
+export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
+export type SwitchedScreen = Exclude<ScreenName, 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'operator-home' | 'sales-numbers' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -107,7 +117,15 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'bazdid-live': document(worded(bazdidLive, BAZDID)),
 	'bazdid-sources': document(worded(bazdidSources, BAZDID)),
+	'bazdid-pages': document(worded(bazdidPages, BAZDID)),
+	'bazdid-paths': document(worded(bazdidPaths, BAZDID)),
+	'bazdid-places': document(worded(bazdidPlaces, BAZDID)),
+	'bazdid-clicks': document(worded(bazdidClicks, BAZDID)),
+	'bazdid-devices': document(worded(bazdidDevices, BAZDID)),
 	'daftar-table': document(daftarTable),
+	'sales-numbers': document(
+		worded(salesNumbers, { SALES, contacts: SALES.tileContacts(DAYS), replyRate: SALES.tileReplyRate(DAYS), daily: SALES.dailyTitle(DAYS), weekly: SALES.weeklyTitle(WEEKS) })
+	),
 	'shop-categories': document(worded(shopCategories, { SHOP, why: guideFor('/shop/categories')?.why, edit: SHOP.editCategory('{name}') })),
 	'shop-delivery': document(worded(shopDelivery, { ORDERS, SHOP, why: guideFor('/shop/delivery')?.why, edit: ORDERS.editMethod('{name}') })),
 	'shop-requests': document(worded(shopRequests, { SHOP, why: guideFor('/shop/requests')?.why, open: SHOP.openRequest('{name}') })),
@@ -121,23 +139,6 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 		worded(operatorHome, { home: HOME, fleet: FLEET, requests: REQUESTS, inbox: LOCALE === 'pt' ? EN_INBOX : INBOX, usage: LOCALE === 'pt' ? EN_USAGE : USAGE })
 	)
 };
-
-/**
- * Which screens draw from their document for everyone. All off on merge:
- * turning one on is its own one-line change, after the founder has looked.
- */
-export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'daftar-table': false,
-	'shop-categories': false,
-	'shop-delivery': false,
-	'shop-requests': false,
-	'shop-request': false,
-	'shop-category': false,
-	'shop-delivery-method': false,
-	'shop-product': false
-};
-
-export const TREE_KEY = 'karb.screens.tree';
 
 /**
  * The document with every `text:a.b` replaced by that word of the module's
@@ -163,20 +164,6 @@ export function worded<T>(value: T, words: object): T {
  */
 export function draws(doc: ScreenDocument): boolean {
 	return doc.shape === 1 && !JSON.stringify(doc).includes(`"${TEXT}`);
-}
-
-/** The browser's own switch: every screen that has a document draws from it. */
-export function localTree(): boolean {
-	try {
-		return typeof localStorage !== 'undefined' && localStorage.getItem(TREE_KEY) === '1';
-	} catch {
-		// storage refused (private mode): the switch is off
-		return false;
-	}
-}
-
-export function useTree(screen: SwitchedScreen): boolean {
-	return TREE_SCREENS[screen] || localTree();
 }
 
 function find(node: ViewNode, id: string): ViewNode | undefined {

@@ -20,7 +20,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::country_in;
 use crate::types::phone::local_mobile;
-use crate::{auth::ActorKind, auth::PasswordGate, hash::Secret};
+use crate::{auth::ActorKind, auth::AuthError, auth::PasswordGate, hash::Secret};
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -94,21 +94,55 @@ impl Staff {
     /// inside it: someone switched off or demoted a moment ago is refused.
     async fn begin(&self, ctx: &Ctx) -> Result<crate::db::WriteTx, CommandError> {
         let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(other)?;
-        let may = match ctx.actor.kind {
-            ActorKind::System => true,
-            ActorKind::Human => roles_of(&mut tx, &ctx.actor.sub, true)
-                .await?
-                .iter()
-                .any(|r| r == OWNER_ROLE),
-            ActorKind::Agent | ActorKind::Visitor => false,
-        };
-        if !may {
-            return Err(CommandError::Forbidden {
-                reason: "only an owner manages colleagues".to_owned(),
-            });
-        }
+        by_an_owner(&mut tx, ctx).await?;
         Ok(tx)
     }
+}
+
+async fn by_an_owner(tx: &mut SqliteConnection, ctx: &Ctx) -> Result<(), CommandError> {
+    let may = match ctx.actor.kind {
+        ActorKind::System => true,
+        ActorKind::Human => roles_of(tx, &ctx.actor.sub, true)
+            .await?
+            .iter()
+            .any(|r| r == OWNER_ROLE),
+        ActorKind::Agent | ActorKind::Visitor => false,
+    };
+    if may {
+        return Ok(());
+    }
+    Err(CommandError::Forbidden {
+        reason: "only an owner manages colleagues".to_owned(),
+    })
+}
+
+/// What `users.set_active` does, on the caller's own write transaction, so
+/// that it stands or falls with what the caller does beside it. The command's
+/// registry checks (`Commands::authorize`) are the caller's to make.
+pub async fn set_active_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    input: &SetActiveInput,
+) -> Result<(), CommandError> {
+    not_self(ctx, &input.id)?;
+    by_an_owner(tx, ctx).await?;
+    if is_on(tx, &input.id).await? == input.active {
+        return Ok(());
+    }
+    sqlx::query("UPDATE users SET active = ? WHERE id = ?")
+        .bind(input.active)
+        .bind(&input.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+    let name = if input.active {
+        "user.switched_on"
+    } else {
+        keeps_an_owner(tx).await?;
+        end_access(tx, &input.id).await?;
+        "user.switched_off"
+    };
+    event(tx, ctx, &input.id, name, None, None).await
 }
 
 /// Ends everything signed in as `user_id`.
@@ -319,7 +353,10 @@ impl Command for Add {
             .passwords
             .hash(Secret::generate().text)
             .await
-            .map_err(|e| other(anyhow!(e)))?;
+            .map_err(|e| match e {
+                AuthError::Busy => CommandError::Busy,
+                e => other(anyhow!(e)),
+            })?;
         let now = ctx.clock.now();
         let mut tx = self.0.begin(ctx).await?;
         // The site's country, as at sign-in, and its words for a bad number.
@@ -455,24 +492,10 @@ impl Command for SetActive {
 
     async fn execute(&self, ctx: &Ctx, input: SetActiveInput) -> Result<(), CommandError> {
         not_self(ctx, &input.id)?;
-        let mut tx = self.0.begin(ctx).await?;
-        if is_on(&mut tx, &input.id).await? == input.active {
-            return Ok(());
-        }
-        sqlx::query("UPDATE users SET active = ? WHERE id = ?")
-            .bind(input.active)
-            .bind(&input.id)
-            .execute(&mut *tx)
+        let mut tx = crate::db::begin_write_in(&self.0.pool)
             .await
             .map_err(other)?;
-        let name = if input.active {
-            "user.switched_on"
-        } else {
-            keeps_an_owner(&mut tx).await?;
-            end_access(&mut tx, &input.id).await?;
-            "user.switched_off"
-        };
-        event(&mut tx, ctx, &input.id, name, None, None).await?;
+        set_active_in(&mut tx, ctx, &input).await?;
         tx.commit()
             .await
             .context("switching a user")

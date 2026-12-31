@@ -65,6 +65,8 @@ export const KIT_DATA = {
 	country: 'País',
 	noValue: 'Sem dados',
 	mapTop: (list: string) => `Mais altos: ${list}.`,
+	/** A number nobody could count: not zero. */
+	unknown: 'Desconhecido',
 	unknownPlace: 'Desconhecido',
 
 	json: 'Dados JSON',

@@ -2,8 +2,8 @@
 //! file under `web/dashboard/src/lib/screens/` is `{screen, arguments, root}`
 //! whose `root` is a view tree the kernel accepts, as written and with its
 //! arguments' examples filled in. The files are read from disk at test time:
-//! nothing is embedded. One test boots a site with the shop in it, to know every
-//! record type; the others need no feature.
+//! nothing is embedded. A site is started once, for the reads its modules list;
+//! only the test of the record types needs a feature, the shop.
 
 use karb_core::site::node::Node;
 use karb_core::view::{self, Writer, check_view};
@@ -28,10 +28,23 @@ fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/src/lib/screens")
 }
 
-/// The reads and the view Definitions, once for the whole test binary.
+/// The view Definitions and every read, once for the whole test binary. A
+/// module's reads are listed as a site starts, so one is started; on a thread
+/// of its own, since a test may already be inside a runtime.
 fn setup() {
     static INSTALL: Once = Once::new();
-    INSTALL.call_once(|| karb_server::views::install().unwrap());
+    INSTALL.call_once(|| {
+        let start = || {
+            let dir = tempfile::tempdir().unwrap();
+            let config = karb_core::config::Config::minimal(dir.path());
+            tokio::runtime::Runtime::new()
+                .unwrap()
+                .block_on(karb_server::app::build_app(config))
+                .map(drop)
+                .unwrap();
+        };
+        std::thread::spawn(start).join().unwrap();
+    });
 }
 
 /// The `.json` files of one folder as `(stem, document)`.
@@ -161,6 +174,20 @@ fn without_words(root: &Value) -> (Value, bool) {
 }
 
 /// The keys of `header` and `states`, and `shape`: nothing unknown gets in.
+/// The address gives a read its range, so a document never writes it: one
+/// source, not two.
+fn no_range_in_where(file: &str, node: &Value) {
+    for key in ["from", "to"] {
+        assert!(
+            node["bind"]["where"].get(key).is_none(),
+            "{file}: {key} comes from the address, not from a bind"
+        );
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        no_range_in_where(file, child);
+    }
+}
+
 fn trial_keys(file: &str, doc: &Value) {
     let only = |at: &str, v: &Value, known: &[&str]| {
         let object = v
@@ -195,11 +222,17 @@ fn every_screen_document_passes_check_view() {
     assert_eq!(
         found,
         [
+            "bazdid-clicks",
+            "bazdid-devices",
             "bazdid-live",
             "bazdid-overview",
+            "bazdid-pages",
+            "bazdid-paths",
+            "bazdid-places",
             "bazdid-sources",
             "daftar-table",
             "operator-home",
+            "sales-numbers",
             "shop-categories",
             "shop-category",
             "shop-delivery",
@@ -222,6 +255,7 @@ fn every_screen_document_passes_check_view() {
         // `shape`, `header` and `states` are read by the dashboard only; until
         // the kernel checks them, at least their keys are closed here.
         trial_keys(&file, doc);
+        no_range_in_where(&file, &doc["root"]);
         keys.retain(|k| !["follow", "header", "shape", "states"].contains(k));
         assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
         assert_eq!(

@@ -1,5 +1,5 @@
 import { render, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CATALOG } from '$lib/components/catalog';
 import { axisLabel } from '$lib/components/data/format';
 import { BAZDID } from '$lib/messages/bazdid';
@@ -11,6 +11,7 @@ import { apiReads } from './apiReads';
 import { galleryReads, OVERVIEW } from './galleryReads';
 import { bazdidItem, givenReads, type ReadProvider, type RecordsSource } from './reads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {
@@ -48,9 +49,12 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
+
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
-		expect(VIEW_DEFS.length).toBe(21);
+		expect(VIEW_DEFS.length).toBe(23);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

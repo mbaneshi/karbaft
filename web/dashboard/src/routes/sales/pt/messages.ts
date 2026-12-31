@@ -69,7 +69,6 @@ export const SALES = {
 		stepOffLine: (step: string, why: string) => `${step}: já não é possível, ${why}.`
 	},
 	moreFilters: 'Mais filtros',
-	weeklyTable: 'Tabela de semanas',
 	noMatch: 'Nenhuma oportunidade corresponde a estes filtros.',
 	clear: 'Limpar filtros',
 	colBusiness: 'Empresa',
@@ -139,7 +138,6 @@ export const SALES = {
 	numbersIntro: 'Chamadas, mensagens, respostas, demonstrações e contratos, a partir das atividades e oportunidades registadas.',
 	backToDesk: 'Mesa de vendas',
 	tileWon: 'Negócios numa fase de cliente',
-	tileWonOf: (n: number, goal: number) => `${n} de ${goal}`,
 	tileWonValue: 'Valor dos contratos',
 	tileOpen: 'Oportunidades abertas',
 	tileDemo: 'Oportunidades com demonstração',
@@ -167,12 +165,21 @@ export const SALES = {
 	cPaying: 'Clientes pagantes',
 	cLost: 'Perdidas',
 	unknown: 'Desconhecido',
+	ofGoal: (goal: number) => `de ${goal}`,
+	/** What is missing, over the reason and «again». */
+	dealsUnread: 'Não foi possível ler os números das vendas',
+	actsUnread: 'Não foi possível ler os números das atividades',
+	bothUnread: 'Não foi possível ler os números das vendas e das atividades',
+	colDeals: 'Oportunidades',
+	colEntered: 'Chegaram',
+	colMoved: 'Avançaram',
+	colReason: 'Motivo',
+	colSource: 'Origem',
+	colPaying: 'Pagantes',
 	nowTitle: 'Em cada fase neste momento',
 	conversionTitle: 'Conversão entre fases (só alterações registadas)',
 	conversionBasis: (since: string) => `As mudanças de fase estão registadas desde ${since}. Nada anterior é reconstruído, e saltar uma fase não conta como a ter passado.`,
-	conversionOf: (moved: number, entered: number) => `${moved} de ${entered}`,
 	sourceTitle: 'Como chegaram até nós',
-	sourceLine: (deals: number, paying: number | null) => `${deals} ${deals === 1 ? 'oportunidade' : 'oportunidades'}, ${paying === null ? 'pagantes: desconhecido' : `${paying} ${paying === 1 ? 'pagante' : 'pagantes'}`}`,
 	source: 'Como chegou até nós',
 	unverified: 'Pagamento não verificado',
 	paymentTitle: 'Valor recebido',
@@ -193,7 +200,6 @@ export const SALES = {
 	commercialBasis:
 		'Cada número vem da fase atual de uma oportunidade ou de uma atividade registada. Uma oportunidade perdida conta só em «Perdidas». «Desconhecido» significa que não havia dados para contar.',
 	activityTitle: 'Atividades',
-	numbersNoActivities: 'Não foi possível ler as atividades; só os números das oportunidades estão certos.',
 	activitiesFailed: 'Não foi possível ler as atividades; a coluna «Última atividade» está vazia.',
 	businessesFailed: 'Não foi possível ler as empresas; a cidade e o telefone estão vazios.'
 };

@@ -1,6 +1,6 @@
 /** Sample report data for the report panel's catalog fixtures and tests (Bazdid-shaped, deterministic). */
 import { PAGES, VISITS } from '../data/fixtures';
-import type { RankingData, ScalarData, SeriesData } from './ReportPanel.data';
+import type { RankingData, ScalarData, SeriesData, TableData } from './ReportPanel.data';
 
 export const SCALAR: ScalarData = {
 	shape: 'scalar',
@@ -41,3 +41,45 @@ export const SHARES: RankingData = {
 };
 
 export const EMPTY: RankingData = { ...RANKING, rows: [] };
+
+/** Days, newest first: an order of their own, a zero and an unknown. */
+export const DAYS: TableData = {
+	"shape": "table",
+	"keyLabel": "روز",
+	"measures": [
+		{
+			"key": "calls",
+			"label": "تماس"
+		},
+		{
+			"key": "messages",
+			"label": "پیام"
+		}
+	],
+	"rows": [
+		{
+			"key": "2026-12-08",
+			"label": "۱۷ آذر",
+			"values": {
+				"calls": 0,
+				"messages": 2
+			}
+		},
+		{
+			"key": "2026-12-07",
+			"label": "۱۶ آذر",
+			"values": {
+				"calls": 3,
+				"messages": null
+			}
+		},
+		{
+			"key": "2026-12-06",
+			"label": "۱۵ آذر",
+			"values": {
+				"calls": 1,
+				"messages": 0
+			}
+		}
+	]
+};

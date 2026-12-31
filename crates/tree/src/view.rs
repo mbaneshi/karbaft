@@ -146,6 +146,9 @@ pub struct Offer {
     /// `"records"`; an offer of such a view without it stops the start.
     #[serde(default)]
     pub read: Option<String>,
+    /// The only values the assistant may give an enum prop.
+    #[serde(default)]
+    pub only: BTreeMap<String, Vec<Value>>,
 }
 
 /// A view that takes whichever one-answer read a node binds.
@@ -317,6 +320,11 @@ pub fn offer(owner: &str, type_: &str, o: Offer) -> anyhow::Result<()> {
             anyhow::ensure!(declared, "view {type_}: its read has no field {f}");
         }
     }
+    for (prop, only) in &o.only {
+        let all = e.decl.schema["properties"][prop]["enum"].as_array();
+        let known = all.is_some_and(|a| only.iter().all(|v| a.contains(v)));
+        anyhow::ensure!(known, "view {type_}: offer.only {prop}");
+    }
     e.offer = Some(Arc::new(o));
     Ok(())
 }
@@ -335,6 +343,16 @@ pub fn offers() -> Vec<(Arc<ViewDecl>, Arc<Offer>)> {
         o.read
             .iter()
             .for_each(|r| Arc::make_mut(&mut d).reads = Some(r.clone()));
+        for (prop, only) in &o.only {
+            let f = &mut Arc::make_mut(&mut d).schema["properties"][prop];
+            let was = f["enum"].as_array().cloned().unwrap_or_default();
+            for key in ["enum", "x-labels"] {
+                let mut keep = was.iter().map(|v| only.contains(v));
+                let list = f.get_mut(key).and_then(Value::as_array_mut);
+                list.into_iter()
+                    .for_each(|a| a.retain(|_| keep.next() == Some(true)));
+            }
+        }
         Some((d, o))
     };
     let mut all: Vec<_> = table.iter().filter_map(pair).collect();
@@ -692,9 +710,11 @@ fn props_check(
         let whole = v
             .as_str()
             .filter(|s| s.starts_with("{{") && s.ends_with("}}"));
+        let only = l.offer.as_ref().and_then(|o| o.only.get(k));
         let Some(s) = whole else {
             let code = match strict {
                 true if any_text(v, &markup) => "view.markup",
+                true if only.is_some_and(|o| !o.contains(v)) => "enum",
                 true if fact || any_text(v, &has_digit) => "view.fact",
                 _ => continue,
             };
@@ -706,7 +726,7 @@ fn props_check(
         // `own`: the path reads the node's own read, so the offer's list applies.
         let (fields, own) = match (item, repeat) {
             (Some(f), _) if fact && !f.is_empty() => (f, strict),
-            (_, Some(f)) if fact || text => (f, false),
+            (_, Some(f)) if fact || text && !(strict && only.is_some()) => (f, false),
             _ => {
                 out.push((at, "view.path".to_owned()));
                 continue;

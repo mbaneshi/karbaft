@@ -1,10 +1,14 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { ViewNode } from '$lib/api/views';
 import { readOnlyContext } from '$lib/readOnly';
 import { session } from '$lib/session.svelte';
 import ViewTree from './ViewTree.svelte';
 import { givenReads, type RecordsSource } from './reads';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', async (original) => ({ ...(await original<object>()), goto }));
@@ -36,9 +40,13 @@ describe('view-head and view-action', () => {
 
 	it('offers a write neither without the right nor on a screen only read', () => {
 		session.perms = ['shop_category:read'];
-		expect(within(draw().container).queryByRole('button', { name: 'دستهٔ تازه' })).toBeNull();
+		const unallowed = within(draw().container);
+		expect(unallowed.getByRole('heading', { level: 1 })).toBeTruthy();
+		expect(unallowed.queryByRole('button', { name: 'دستهٔ تازه' })).toBeNull();
 		session.perms = [];
-		expect(within(draw(true).container).queryByRole('button', { name: 'دستهٔ تازه' })).toBeNull();
+		const read = within(draw(true).container);
+		expect(read.getByRole('heading', { level: 1 })).toBeTruthy();
+		expect(read.queryByRole('button', { name: 'دستهٔ تازه' })).toBeNull();
 	});
 
 	it('puts a table’s action on each row, with the row’s id', async () => {

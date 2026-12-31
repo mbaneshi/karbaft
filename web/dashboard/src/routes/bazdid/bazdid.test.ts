@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ url: new URL('http://x/bazdid?from=2026-12-02&to=2026-12-08') }));
 vi.mock('$app/state', () => ({ page: nav }));
 vi.mock('$app/paths', () => ({ base: '' }));
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn(async () => ({ country: 'IR' })) }));
 vi.mock('$lib/api/bazdid', async (orig) => {
 	const real = await orig<typeof import('$lib/api/bazdid')>();
 	return {
@@ -37,6 +38,10 @@ import Paths from './paths/+page.svelte';
 import Live, { ago } from './live/+page.svelte';
 import { rangeText } from './range';
 import { SCREENS } from '$lib/screens';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 globalThis.ResizeObserver ??= class {
 	observe() {}
@@ -191,6 +196,14 @@ describe('bazdid overview, what the document declares', () => {
 });
 
 describe('bazdid reports', () => {
+	it('a document that does not follow is asked once, not again and again', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		vi.mocked(api.clicks).mockResolvedValue(report([], 0));
+		render(Clicks);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(api.clicks).toHaveBeenCalledTimes(1);
+	});
+
 	it('pages: every page with views, visitors, time, entries and exits', async () => {
 		vi.mocked(api.pages).mockResolvedValue(
 			report([
@@ -436,5 +449,46 @@ describe('bazdid live', () => {
 		expect(ago('2026-12-08T07:00:00Z', now)).toBe('۳ ساعت پیش');
 		expect(ago('2026-12-05T10:00:00Z', now)).toBe('۳ روز پیش');
 		expect(ago(null, now)).toBe('');
+	});
+
+	it('waits the same interval after a failure, never less', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockRejectedValue(new Error('offline'));
+		render(Live);
+		await vi.advanceTimersByTimeAsync(14_999);
+		expect(api.live).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(api.live).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not ask under an open confirmation on returning to the tab either', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockResolvedValue(LIVE);
+		render(Live);
+		await screen.findByRole('article', { name: BAZDID.liveTitle });
+		const dialog = document.body.appendChild(document.createElement('div'));
+		dialog.setAttribute('role', 'alertdialog');
+		const see = (state: string) => {
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+			document.dispatchEvent(new Event('visibilitychange'));
+		};
+		await act(() => see('hidden'));
+		await act(() => see('visible'));
+		expect(api.live).toHaveBeenCalledTimes(1);
+		dialog.remove();
+		Reflect.deleteProperty(document, 'visibilityState');
+	});
+
+	it('does not change under an open confirmation', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockResolvedValue(LIVE);
+		render(Live);
+		const dialog = document.body.appendChild(document.createElement('div'));
+		dialog.setAttribute('role', 'alertdialog');
+		await vi.advanceTimersByTimeAsync(45_000);
+		expect(api.live).toHaveBeenCalledTimes(1);
+		dialog.remove();
+		await vi.advanceTimersByTimeAsync(15_000);
+		expect(api.live).toHaveBeenCalledTimes(2);
 	});
 });
