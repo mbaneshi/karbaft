@@ -20,6 +20,14 @@ pub enum Answer {
     Leave(String),
     /// A status and a JSON body.
     Data { status: u16, body: Value },
+    /// A file to keep: always a download, never shown as part of the site.
+    File {
+        name: String,
+        content_type: String,
+        bytes: Vec<u8>,
+    },
+    /// Plain text, UTF-8.
+    Text(String),
 }
 
 /// Why there is no answer; the kernel turns it into the same page or error

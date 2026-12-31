@@ -18,11 +18,19 @@ pub enum Takes {
     Nothing,
     Json(usize),
     Form(usize),
+    /// One file, sent as the body itself.
+    File(usize),
 }
 
 impl Request {
     /// The body, read as `T`: what [`Address::takes`] said, JSON or a form.
     pub fn body<T: DeserializeOwned>(&self) -> Result<T, Refuse> {
         Err(Refuse::Failed("a body is not read yet".into()))
+    }
+
+    /// The one file of [`Takes::File`]: the type the caller says it is, and
+    /// its bytes. Neither is checked; a name comes in the query.
+    pub fn file(&self) -> Result<(&str, &[u8]), Refuse> {
+        Err(Refuse::Failed("a file is not read yet".into()))
     }
 }

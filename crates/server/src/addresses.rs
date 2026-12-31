@@ -149,6 +149,9 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             }
             _ => server_error(&state, what, &"an error is a Refuse, not data"),
         },
+        Ok(Answer::File { .. } | Answer::Text(_)) => {
+            server_error(&state, what, &"a file or text is not answered yet")
+        }
         Err(Refuse::Full(wait)) => {
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let after = [(header::RETRY_AFTER, seconds.max(1).to_string())];
