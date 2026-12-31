@@ -3,7 +3,7 @@
 The founder said yes to this list, in this order, on 31 December 2026 at 07:18 (Tehran), as 5 reports it.
 From that day a new public name for modules needs a place here or the founder's yes. Mending a fault is always
 open. A number of lines is no limit (the founder's word to F, the same morning). Names are proposals until built.
-Added later with the founder's yes, typed to F the same morning: `published`, `site().version` and `actor.customer()`.
+Added later with the founder's yes, typed to F the same morning: `published`, `site().version`, `actor.customer()` and `NamedRead.of::<T>()`.
 
 ## 1. When it is closed
 
@@ -49,14 +49,9 @@ No row is promised until somebody has read its code whole.
 | `req.after(work)`, in memory only | Sign-in, Files, Agent | with its row |
 | Named reads owned by the kernel, in one file, a closed list; `modules.ask(name, ..)` for the host | Dashboard, Sign-in, Agent, Notices | with its row |
 | `read.inbox(ctx)` | Notices, Agent | with its row |
+| `NamedRead.of::<T>()`: a part's fields and how each is shown, taken from a Rust type | dashboard pages that show sums and counts | with the first page |
 | `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
 | `db.files()` | Studio, Packs, Agent | when Studio's turn comes |
-
-**Waiting for the founder's yes:**
-
-| Name | For |
-|---|---|
-| `NamedRead.of::<T>()`: a part's fields and how each is shown, taken from a Rust type | dashboard pages that show sums and counts |
 
 Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
 side tables, named reads and `.screen(..)`, files, the signed-in customer, `fill` and `then` of a form, `put_row`,

@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:23 UTC · The founder's yes: NamedRead.of, and karb-base
+
+About: `docs/architecture/kernel-closed-list.md`
+
+```text
+برای ۵، modular و سازندهٔ karb-tree
+
+بنیان‌گذار در پنجرهٔ F نوشت: «بله، اضافه شود». پیامِ F هر دو را پرسیده بود: نامِ of و crate ِ karb-base. دکمه‌ای که زد فقط
+of را نام می‌برد. پس of قطعی است و در kernel-closed-list.md ثبت شد؛ karb-base را هم F بله می‌فهمد و به خودِ او گفت. اگر
+او خلافش را گفت، همان. دوباره از او نپرسید.
+هر دو برگشت‌پذیرند و چیزی از دادهٔ ذخیره‌شده عوض نمی‌کنند.
+```
+
 ## 2026-12-31 05:22 UTC · A named read says how its fields are shown, from its own type; one word for every source
 
 About: `docs/handover/charges-pages.md` on `claude/charges-pages`; `named_read.rs` on `claude/dashboard-sales-numbers`
