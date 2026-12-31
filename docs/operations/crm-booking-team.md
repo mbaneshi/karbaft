@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:49 UTC. The hourly pass by use, by m1, dev f47975323 against b194fd0e0: yes.** The same texts to the same people, none twice, none missed: 72 hours with 265 reminders line for line; 7,000 bookings; 120 changes made while the pass waits, 20 times: no cancelled or deleted booking gets one, nine reminders come one pass later; broken rows the same. Two things to know: `booking_jobs.synced` is logged once per small write (95 against 20 in that run), and a pass over 7,000 takes a third longer without holding the lock all that time. Details: the last commit of `claude/crm-writes-1`. Its server tests: 390 passed, one red, a fallen number, written in the third piece.
+
 **31 December, 04:47 UTC. The third piece is closed to new things (45494a72a); what comes now goes into the fourth.** First in it: the day's count in `src/sql`, `claude/appt-count` 33100f725 (m2: 29.1 ms before, 43 with `find`, 27.8 now). The third piece's modules: 592 passed; its server tests and clippy are running.
 
 For 5 and F, from m2, on `claude/appt-5b` ee49c0603, `docs/operations/2026-12-31-booking-start-times.md`: the start of a booking has no index, and a plain one would not be used; compared as text the edge is wrong only for a start written by the API or an import without milliseconds or with an offset.
