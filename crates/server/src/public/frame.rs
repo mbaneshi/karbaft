@@ -2,7 +2,6 @@
 //! page and the reads of a stored page.
 
 use super::*;
-use crate::phone_ui::PhoneSettings;
 use crate::{
     app::AppState,
     booking::BookingQuery,
@@ -12,8 +11,12 @@ use axum::{
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
-use karb_core::settings::site::SiteSettings;
-use karb_core::site::{ChromeSettings, Page, chrome::MenuItem, theme::ThemeSettings};
+use karb_core::site::{Page, theme::ThemeSettings};
+use karb_pages::settings::{
+    chrome::{ChromeSettings, MenuItem},
+    phone::PhoneSettings,
+    site::SiteSettings,
+};
 use karb_public::chrome::{Chrome, render_chrome};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;

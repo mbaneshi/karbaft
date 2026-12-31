@@ -1,5 +1,5 @@
-//! The program's two groups are its own to read, by the name `pages.look`
-//! too, and they are never closed.
+//! The program's groups are its own: two are read by the name `pages.look`,
+//! and none is ever closed.
 
 use karb_core::auth::create_user;
 use karb_core::command::Commands;
@@ -9,7 +9,10 @@ use karb_core::policy::RolePolicy;
 use karb_core::sdk::{Module, ModuleBuilder, SettingsGroup, sqlx};
 use karb_core::settings::{Registry, SettingsStore};
 use karb_pages::Pages;
+use karb_pages::settings::chrome::ChromeSettings;
 use karb_pages::settings::header::HeaderSettings;
+use karb_pages::settings::phone::PhoneSettings;
+use karb_pages::settings::site::SiteSettings;
 use karb_pages::settings::theme::ThemeGroup;
 use karb_public::{Look, look};
 use schemars::JsonSchema;
@@ -83,9 +86,12 @@ async fn site(
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut registry = Registry::new();
     if held {
+        registry.keep_place::<SiteSettings>();
         registry.keep_place::<ThemeGroup>();
-        registry.register::<karb_pages::settings::layout::LayoutSettings>();
+        registry.keep_place::<ChromeSettings>();
+        registry.keep_place::<PhoneSettings>();
         registry.keep_place::<HeaderSettings>();
+        registry.register::<karb_pages::settings::layout::LayoutSettings>();
     }
     let modules = ModuleRegistry::build(
         built_in,
@@ -167,7 +173,10 @@ async fn the_theme_is_never_closed_and_keeps_its_place() {
         .iter()
         .map(|g| g["group"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(listed, ["theme", "layout", "header"]);
+    assert_eq!(
+        listed,
+        ["site", "theme", "chrome", "phone", "header", "layout"]
+    );
     let off = json!({"module": "pages", "enabled": false});
     let refused = site.commands.run(&site.admin, "modules.set_enabled", off);
     assert!(refused.await.is_err(), "the program has no switch");

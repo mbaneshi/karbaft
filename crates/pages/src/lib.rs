@@ -6,7 +6,10 @@ mod look;
 pub mod settings;
 
 use karb_core::sdk::{Module, ModuleBuilder};
+use settings::chrome::ChromeSettings;
 use settings::header::HeaderSettings;
+use settings::phone::PhoneSettings;
+use settings::site::SiteSettings;
 use settings::theme::ThemeGroup;
 
 pub struct Pages;
@@ -16,7 +19,10 @@ impl Module for Pages {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.settings::<SiteSettings>();
         m.settings::<ThemeGroup>();
+        m.settings::<ChromeSettings>();
+        m.settings::<PhoneSettings>();
         m.settings::<HeaderSettings>();
         m.named_read(look::read());
     }

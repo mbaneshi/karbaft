@@ -2378,6 +2378,7 @@ version = "0.1.0"
 dependencies = [
  "karb-core",
  "karb-theme",
+ "karb-tree",
  "schemars",
  "serde",
  "serde_json",

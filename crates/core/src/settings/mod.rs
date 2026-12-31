@@ -3,7 +3,6 @@
 
 pub mod commands;
 pub mod languages;
-pub mod site;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
