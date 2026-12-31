@@ -12,6 +12,10 @@ import { problemMessage } from '$lib/messages';
  */
 export class ScreenState {
 	off = $state(false);
+	/** A refused part keeps its place and says so there; the screen says nothing. */
+	inPlace = false;
+	/** The row as its form last saved or reread it: the head renames with it. */
+	saved = $state.raw<{ id: string; value: Record<string, unknown> }>();
 	/** The ids of the parts that read, and of those refused. */
 	reading = new SvelteSet<string>();
 	refused = new SvelteSet<string>();
@@ -19,6 +23,9 @@ export class ScreenState {
 		return this.refused.size > 0 && this.refused.size === this.reading.size;
 	}
 }
+
+/** The record a screen's head is named by; the frame puts it in the tab's title. */
+export const screenTitle = $state<{ name?: string }>({});
 
 const KEY = Symbol('screen');
 
@@ -28,12 +35,17 @@ export const useScreen = (): ScreenState => getContext<ScreenState>(KEY) ?? new 
 
 const codeOf = (e: unknown): string | undefined => (e as { code?: string } | undefined)?.code;
 
-/** «No right» is this refusal and no other; a 403 with another code says something else. */
-export const isForbidden = (e: unknown): boolean => codeOf(e) === 'auth.forbidden';
+const statusOf = (e: unknown): number | undefined => (e as { status?: number } | undefined)?.status;
+
+/** «No right» is `auth.forbidden`, or a 403 that names no code; another code says something else. */
+export const isForbidden = (e: unknown): boolean => {
+	const code = codeOf(e);
+	return code === undefined ? statusOf(e) === 403 : code === 'auth.forbidden';
+};
 
 /** The part is switched off, or not opened for this site. */
 export const isOff = (e: unknown): boolean => ['module.disabled', 'data.forbidden'].includes(codeOf(e) ?? '');
 
 /** A route's refusal in its own words, with its code; anything else is the connection. */
 export const refusalOf = (e: unknown): Error =>
-	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { code: codeOf(e) });
+	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { code: codeOf(e), status: statusOf(e) });

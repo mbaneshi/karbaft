@@ -6,7 +6,7 @@
 	import RecordView from '$lib/RecordView.svelte';
 	import Revisions from '$lib/Revisions.svelte';
 	import { useReadOnly } from '$lib/readOnly';
-	import { may } from '$lib/session.svelte';
+	import { may, mayDelete } from '$lib/session.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
 
 	/**
@@ -22,6 +22,7 @@
 		version,
 		title,
 		keep = false,
+		locked = false,
 		prepare,
 		folded,
 		foldedLabel,
@@ -42,6 +43,8 @@
 		title: string;
 		/** The row is never deleted from here. */
 		keep?: boolean;
+		/** The record's own module may only be read, wherever this is drawn. */
+		locked?: boolean;
 		prepare?: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
 		folded?: string[];
 		foldedLabel?: string;
@@ -54,7 +57,8 @@
 		above?: Snippet;
 	} = $props();
 
-	const readOnly = useReadOnly();
+	const pageReadOnly = useReadOnly();
+	const readOnly = () => locked || pageReadOnly();
 	let form = $state<ReturnType<typeof EntityForm>>();
 	let history = $state<Revision[]>([]);
 	/** Set by "restore"; until then the form starts from the stored row. */
@@ -83,7 +87,7 @@
 		labelPlural: info.label_plural,
 		columns: [],
 		schema: info.schema,
-		commands: may(`${type}:write`) ? { create: 'create', update: 'update', ...(keep ? {} : { delete: 'delete' }) } : {}
+		commands: may(`${type}:write`) ? { create: 'create', update: 'update', ...(keep || !mayDelete(type) ? {} : { delete: 'delete' }) } : {}
 	});
 
 	/** The form's commands, through the entity's REST routes (which run the same commands on the server). */

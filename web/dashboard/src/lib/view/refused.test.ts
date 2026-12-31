@@ -115,4 +115,12 @@ describe('a refused part', () => {
 		await screen.findByText(KIT.noAccess);
 		expect(daftar.browse).toHaveBeenCalledWith('leads', { limit: 1 });
 	});
+
+	it('a screen that says its refusals itself keeps each in its own place', async () => {
+		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 403, code: 'auth.forbidden', title: '', detail: '' }));
+		render(ViewTree, { props: { root, reads: apiReads(), refusals: 'in-place' } });
+		await vi.waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+		expect(screen.queryByText(KIT.noAccess)).toBeNull();
+		expect(line()).toBeNull();
+	});
 });

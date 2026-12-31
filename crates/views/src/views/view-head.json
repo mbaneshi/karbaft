@@ -2,7 +2,7 @@
   "type": "view-head",
   "label": "سرصفحه",
   "hint": "",
-  "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1.",
+  "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read.",
   "group": "layout",
   "schema": {
     "type": "object",
@@ -34,6 +34,7 @@
     }
   ],
   "accepts": "actions",
+  "reads": "entities.row",
   "fixtures": [
     {
       "id": "with-action",

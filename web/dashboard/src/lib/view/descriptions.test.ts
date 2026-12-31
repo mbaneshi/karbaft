@@ -175,7 +175,8 @@ const FILLED: Record<string, string[]> = {
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
 	// `columns` is described too: a document names fields, and the adapter turns them into the component's columns.
 	'data-table': ['load', 'reveal'],
-	'record-view': ['type', 'info', 'row']
+	'view-head': ['pending', 'record'],
+	'record-view': ['type', 'info', 'row', 'locked']
 };
 
 /**

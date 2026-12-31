@@ -5,12 +5,14 @@
 	import { guideFor, type ScreenGuideText } from '$lib/messages/guides';
 	import ScreenGuide from '../patterns/ScreenGuide.svelte';
 	import { useReadOnly } from '$lib/readOnly';
+	import { KIT } from '$lib/messages/kit';
 
 	/** A screen's title, an optional one-line description and its actions (wrap on phones). */
 	let {
 		title,
 		description,
 		actions,
+		pending = false,
 		foldGuide = true,
 		noGuide = false,
 		guideText
@@ -18,6 +20,8 @@
 		title: string;
 		description?: string;
 		actions?: Snippet;
+		/** The title is being read: its place is kept. */
+		pending?: boolean;
 		/** The guide is one line until it is asked for; false opens it. */
 		foldGuide?: boolean;
 		/** The screen's feature is not on: nothing to explain. */
@@ -36,7 +40,11 @@
 
 <header class="page-header">
 	<div class="text">
-		<h1>{title}</h1>
+		{#if pending}
+			<h1 aria-busy="true">&nbsp;<span class="kit-visually-hidden">{KIT.loading}</span></h1>
+		{:else}
+			<h1>{title}</h1>
+		{/if}
 		{#if description}<p>{description}</p>{/if}
 	</div>
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}

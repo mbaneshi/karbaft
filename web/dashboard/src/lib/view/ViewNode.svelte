@@ -50,8 +50,8 @@
 		if (!r) return { state: 'none' };
 		const b = node.bind;
 		if (!b) return item ? { state: 'item', item } : { state: 'none' };
-		if (r.container) return wrap(reads.items(b), (items) => ({ state: 'items', items }));
 		if (r.takes === 'records') return wrap(reads.records(b), (source) => ({ state: 'records', source }));
+		if (r.container) return wrap(reads.items(b), (items) => ({ state: 'items', items }));
 		return wrap(reads.item(b), (it) => (it ? { state: 'item', item: it } : { state: 'pending' }));
 	});
 
@@ -70,7 +70,7 @@
 		if (part) screen.reading.add(node.id);
 		/** The refusal itself, at the read or at a list's page. */
 		const refuse = (e: unknown) => {
-			if (!live || !isForbidden(e)) return;
+			if (!live || screen.inPlace || !isForbidden(e)) return;
 			forbidden = true;
 			if (part) screen.refused.add(node.id);
 		};
@@ -116,7 +116,7 @@
 </script>
 
 {#if (forbidden && node.type !== 'view-head') || emptied}
-	<!-- Said once by the screen. -->
+	<!-- Said once by the screen; a head keeps its words. -->
 {:else if r && answer.state === 'error' && answer.off && !shown}
 	<EmptyState title={String(node.props?.offText ?? answer.message)} icon="power" />
 {:else if r && answer.state === 'error' && !shown}
