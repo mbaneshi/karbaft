@@ -390,7 +390,8 @@ async fn brief_site(data: &Path, modules: Vec<Box<dyn Module>>) -> AppState {
 }
 
 /// The brief as it was queued. Its text is kept aside the moment it is written:
-/// the sweep of old texts at the start may empty a sent one before it is read.
+/// `outbox.send` runs every 5 s by the real clock and deletes a waiting brief
+/// of an earlier day, which the one of [`EIGHT`] always is.
 async fn the_brief(state: &AppState) -> String {
     for sql in [
         "CREATE TABLE kept_text (body TEXT NOT NULL)",
