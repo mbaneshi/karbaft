@@ -100,3 +100,19 @@ its line); clippy with `-D warnings` (default, `-p karb-server --no-default-feat
 leads build; `scripts/ci-test -p karb-server --locked --no-default-features`: 1,298 passed, 0 failed, 2 ignored (with a
 built dashboard); `scripts/ci-test -p karb-core -p karb-public -p karb-sheet -p karb-pages --locked`: 1,379 passed, 0
 failed, 2 ignored. Not run: the default-features test run, the modules' own tests, CI.
+
+## After piece 10: the consent line and the menu's titles
+
+`c2384e347` (change): a form's consent line reads `site.privacy_page` from the frame's value; `privacy_published` is gone,
+one query fewer on each page. `f79f160b4` (change): `site.menu` takes only the title of each translation; a row that is
+not a JSON object is logged and left out, a translation without a title keeps the base title. One difference from before:
+a translation whose title is readable and another field is not is now listed in the menu (it was left out).
+Rises: the kernel's lines in a circle 10,142 to 10,162, the row's lines 5,674 to 5,678.
+
+Checked at `f79f160b4`: fmt, `scripts/boundary-check`, `scripts/boundary-rises`, clippy with `-D warnings` (default, server
+without default features, `mcp`), the leads build, `scripts/ci-test` for `karb-server` without default features (1,305
+passed, 0 failed, 2 ignored) and for `karb-core`, `karb-public`, `karb-pages` (1,385, 0, 2). Served bytes against
+`b4ab65734`, two separate targets: six sites from packs, each with a form page, 232 answers, 18 with the consent link and
+16 with the line without it, **0 differ**; the consent link turned off on purpose: 18 differ. Binaries, SHA-256:
+`10742839525ae61fa645d1d03c6805e46b86781474ff78d8c0ff2f3b956b2d6a` (before),
+`72cdd510b2b2ef6ac4219a447029da698dcc7a0ab1c68e31a914729efd044536` (after).
