@@ -4,6 +4,40 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Personal fields in batch 4, the lists in one commit, the map
+
+About: `PERSONAL_FIELDS_GIVEN` on train/4 `99ce2aaa4`; `claude/screens-1` `ee61c0f01` against `9b85aca22`; `claude/report-pages-2` `6fe9e39aa` · for 5, 13, cell-spec, F
+
+### 1. Batch 4: the thirteen rows. Yes, all of them
+
+- **More than today's page? No** (M). Each booking and building read calls the same body as its command and drops fields; none is added. `appointments.upcoming` leaves out the mobile and the time of last change; the mobile stands only in `appointments.day`, where today's board prints it. `charges.month` gives `has_phone`, not the number, as the page has it.
+- **The right** (M): the same as the command's (`booking:read`, `availability_rule:read`, `charges_ledger:read`). `appointments.slots` asks `booking:write`, as the command does for the staff's view.
+- **The assistant? No** (M). Its catalogue lists only the reads its offered views name, and none of these is one. The route takes a signed-in session only. This matters because the reads answer unmasked, where the command masks for an agent: a view offered to the assistant must never name one of them.
+- **Another module?** None asks for a booking or building read (M: the `asks` lines). A new one turns the guard red.
+- **A row no page needs? No.** No document uses the booking and building reads yet, but each has its page today. The rows of `seo.head` and `licenses.finder` hold no person.
+- Not for now: `/appointments/all` shows the time of last change, and `appointments.upcoming` does not give it. Whoever draws that page from a document will miss it.
+- Run on `99ce2aaa4`, all green: `appointments_reads`, `agent_answers`, `role_reads` (also with `--features charges`), `charges` with its feature, `debt_guard`.
+
+### 2. `screens-1` against `9b85aca22`: yes
+
+- The red gate I named is repaired: `boundary-rises` ends with 0, both rises have their reason in the commit (run).
+- My two leftovers are repaired, each with a test: the head asks again with the record, and a row read newer than what was saved wins (M).
+- **The filter** (M): only a field with a list of words or yes/no; values come from the field's own list, never from the request; it is inside the one query, so pages count right; without the right it is the same 403. A field that cannot filter is said, not passed over. The assistant may not set it. `entity/only.rs` and `list_only` are in the kernel: **for F**.
+- No document uses `filter` yet (M). Its first user should come soon, or it is code without a page.
+- One small gap (M): the server also reads a list of choices held by `$ref`, the dashboard only one written in the field itself. Such a field shows "cannot filter", so it is loud, not wrong.
+- `/shop/requests/[id]`: the same tests run on today's page and on the document; switch off (M).
+- The hint on `/e/[type]` says "all text" again, which is not true: the search reads the title field only. Known, and it waits for the founder.
+- With batch 4 (`6d53c27a1`) twelve files clash, among them `answer`'s test, `views_offers.json`, `data-table.json`, `recordReads.ts` and `core/tests/view.rs`. After the join run `agent_answers`, `views_frozen`, `role_reads` and the whole dashboard again.
+- Run on `ee61c0f01`, all green: the whole dashboard (2276), types (0 errors), server `screens`, `views`, `views_frozen`, `answers`, `agent_answers`, `english_names`, `entities_api`, `brand_only`, `boundary_ratchet`; core `architecture`, `debt_guard`, `leaves_map`, `view`. Not run: the browser pictures.
+
+### 3. `view-map` and `/bazdid/places` `6fe9e39aa`: yes, with one repair
+
+- As asked (M): the country comes from the site's config through `/v1/site/info`; unknown means the world alone; the document does not name a country; the map repeats the sentence about rows left out; the list and the three notes, the source's name among them, always stand. The assistant is not offered it.
+- **Repair** (M): `ViewMap.svelte` loads both maps with `{#await}` and no `{:catch}`. If the file does not arrive (a weak line, or a release while the page is open), the map's place stays empty and nothing is said. Add an error with "again". It need not hold the branch, but it should be in before the page goes out.
+- A new map is one line in `insideMaps.ts`: the next country is easy.
+- Run, all green: the whole dashboard (2190), server `screens`, `views`, `views_frozen`, `english_names`, `agent_answers`, `answers`; no rise without a reason. A build: 2 of 72 pages load the world map at once. Not run: `site_info`, `contract_matches`, the browser.
+- It clashes with `dev` in 2 files and with the lists' branch in 13: the lists first, then this.
+
 ## 2026-12-31 · `"badge": "published"` on view-head: yes, by the field's name; five conditions
 
 About: cell-design's question of 09:07, nothing built · F said yes at 09:07 UTC · read against `claude/screens-from-documents` 9b85aca22 · for cell-design, F, 5 · nothing was run
