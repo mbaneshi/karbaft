@@ -402,8 +402,9 @@ impl ModuleRegistry {
                 );
             }
             for b in &builder.blocks {
-                let (templates, sources) = (&builder.templates, &builder.sources);
-                crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
+                let templates = &builder.templates;
+                let names: Vec<&str> = builder.sources.iter().map(|s| s.name).collect();
+                crate::site::blocks::check_module_block(&manifest.id, b, templates, &names)?;
             }
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;

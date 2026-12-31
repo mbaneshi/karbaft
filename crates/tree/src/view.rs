@@ -8,7 +8,7 @@
 //! the views it is offered ([`offer`]), under stricter rules (stage 6b-3).
 
 use crate::definition::{Definition, Kind, VariantInfo, ensure_schema};
-use crate::site::node::{Limits, Node, PAGE_LIMITS, check_limits_with};
+use crate::node::{Limits, Node, PAGE_LIMITS, check_limits_with};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -335,7 +335,7 @@ pub fn register_read(owner: &str, r: ReadDecl) -> anyhow::Result<()> {
         "read {name}: the name must be {owner}.<name> in a-z, 0-9, _"
     );
     anyhow::ensure!(
-        crate::site::source::source(name).is_none(),
+        crate::source::source(name).is_none(),
         "read {name}: a public source has this name"
     );
     anyhow::ensure!(
@@ -490,7 +490,7 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         let holds = |t: &str| {
             t == VIEW_ROOT || lookup(t).is_some_and(|x| x.decl.accepts == ViewAccepts::Views)
         };
-        let structural = if !crate::site::change::id_ok(&n.id) {
+        let structural = if !crate::change::id_ok(&n.id) {
             Some(("/id", "node.id"))
         } else if !fresh {
             Some(("/id", "node.taken"))
@@ -564,7 +564,7 @@ fn bind_check(
     strict: bool,
     around: Option<Fields>,
 ) -> (Vec<(String, String)>, Option<Fields>, Option<Fields>) {
-    use crate::site::source::{Bind, source};
+    use crate::source::{Bind, source};
     let d = &l.decl;
     let one = |p: &str, c: &str| (vec![(p.to_owned(), c.to_owned())], None, None);
     let Some(raw) = &n.bind else {
@@ -589,7 +589,7 @@ fn bind_check(
         .and_then(|r| if r == ANY { any() } else { Some(r) });
     let (filters, max, fields) = match (named, source(&bind.from)) {
         (Some(r), _) => match read(r).filter(|_| *r == bind.from) {
-            Some(x) => (x.filters, crate::site::source::MAX_ITEMS, x.fields),
+            Some(x) => (x.filters, crate::source::MAX_ITEMS, x.fields),
             None => return one("/bind/from", "bind.source"),
         },
         (None, Some((_, s))) if d.reads.is_none() => (s.filters, s.max_limit, s.fields),
@@ -646,7 +646,7 @@ fn props_check(
     item: Option<Fields>,
     repeat: Option<Fields>,
 ) -> Vec<(String, String)> {
-    use crate::site::action::{ExprPath, Root};
+    use crate::action::{ExprPath, Root};
     if n.props.is_null() {
         return schema_check(&json!({}), l, &[]);
     }
@@ -712,7 +712,7 @@ fn props_check(
 /// Schema errors of `props`, with the path props' `required` entries left out.
 fn schema_check(props: &Value, l: &Loaded, paths: &[&str]) -> Vec<(String, String)> {
     let errors = if paths.is_empty() {
-        crate::validate::schema_errors(&l.validator, props)
+        karb_base::validate::schema_errors(&l.validator, props)
     } else {
         let mut schema = l.decl.schema.clone();
         if let Some(req) = schema.get_mut("required").and_then(Value::as_array_mut) {
@@ -721,7 +721,7 @@ fn schema_check(props: &Value, l: &Loaded, paths: &[&str]) -> Vec<(String, Strin
         let Ok(v) = jsonschema::validator_for(&schema) else {
             return vec![("/props".to_owned(), "invalid".to_owned())];
         };
-        crate::validate::schema_errors(&v, props)
+        karb_base::validate::schema_errors(&v, props)
     };
     errors
         .into_iter()
@@ -758,8 +758,8 @@ fn view_has_variant(t: &str) -> bool {
 /// The view tree's answers to the page's operations: no style, no `on`, no
 /// pieces; nesting by [`ViewAccepts`] (an unknown type is left to
 /// [`check_view`]); the writer's limits.
-pub fn rules(by: Writer) -> crate::site::change::TreeRules<'static> {
-    crate::site::change::TreeRules {
+pub fn rules(by: Writer) -> crate::change::TreeRules<'static> {
+    crate::change::TreeRules {
         accepts: &view_accepts,
         style_allowed: &view_style,
         may_bind: &view_may_bind,
@@ -774,11 +774,11 @@ pub fn rules(by: Writer) -> crate::site::change::TreeRules<'static> {
 /// The page's operations on a view tree, then [`check_view`].
 pub fn apply(
     root: &Node,
-    ops: &[crate::site::change::ChangeOp],
+    ops: &[crate::change::ChangeOp],
     by: Writer,
-) -> Result<Node, crate::command::FieldErrors> {
-    let tree = crate::site::change::apply_tree_with(root, ops, &rules(by))?;
-    let mut e = crate::command::FieldErrors::default();
+) -> Result<Node, karb_base::field_errors::FieldErrors> {
+    let tree = crate::change::apply_tree_with(root, ops, &rules(by))?;
+    let mut e = karb_base::field_errors::FieldErrors::default();
     for (ptr, code) in check_view(&tree, by) {
         e.insert(ptr, code.clone(), code);
     }
@@ -803,7 +803,7 @@ pub fn view_prefix(root: &Node, ops: &[Value], by: Writer) -> (usize, Node) {
         let Some(op) = serde_json::from_value(raw.clone()).ok().filter(|_| taken) else {
             break;
         };
-        let Ok(next) = crate::site::change::apply_tree_with(&tree, &[op], &rules(by)) else {
+        let Ok(next) = crate::change::apply_tree_with(&tree, &[op], &rules(by)) else {
             break;
         };
         tree = next;
