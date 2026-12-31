@@ -18,6 +18,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `crm-side-tables.rs.txt` | crm | notices sent, fed and stopped, reminders, drafts and deals deleted, a "no" between them; every side table whole; 10 s | ready (m1) |
 | `crm-reads.rs.txt` | crm | the first message, a reply logged, the settings, "not suitable", the waiting drafts; fields and whole rows spoiled; 20 s | ready (m1) |
 | `crm-approve.rs.txt` | crm | check and approve of messages with every refusal, marking sent, making drafts, offers; rows gone, of a wrong kind or not JSON; 45 s | ready (m1) |
+| `crm-generic.rs.txt` | crm | drafts, deals, businesses, contacts and the outreach settings forged, edited, moved and deleted through the generic commands; every refusal of the guard; every side table whole; 5 s. For the move of the hooks | ready (m1) |
 | shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
