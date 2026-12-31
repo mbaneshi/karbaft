@@ -938,3 +938,12 @@ async fn a_control_room_with_the_module_off_says_so() {
         assert_eq!(body["module_off"], !on, "{body}");
     }
 }
+
+/// The column's cap is a copy of the transport's limit.
+#[test]
+fn the_longest_report_kept_is_the_longest_one_read() {
+    assert_eq!(
+        karb_module_fleet::REPORT_MAX,
+        karb_server::fleet::BODY_LIMIT
+    );
+}
