@@ -951,6 +951,42 @@ async fn a_page_leads_on_only_within_its_own_site() {
     }
 }
 
+/// A module of one address under a name of its own.
+struct Lone(&'static str, &'static str, Asks);
+
+impl Module for Lone {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let who = Who::Person(&["lone:do"]);
+        m.address(Sending(self.1, self.2, Takes::Nothing, who));
+    }
+}
+
+#[tokio::test]
+async fn two_methods_on_one_path_are_one_modules_own() {
+    const FIRST: &str = "id = \"first\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n";
+    const SECOND: &str =
+        "id = \"second\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n";
+    let get = Lone(FIRST, "/v1/shared", Asks::Get);
+    let another: Vec<Box<dyn Module>> = vec![
+        Box::new(get),
+        Box::new(Lone(SECOND, "/v1/shared", Asks::Post)),
+    ];
+    // The server only reads here.
+    let servers: Vec<Box<dyn Module>> = vec![Box::new(Lone(SECOND, "/healthz", Asks::Post))];
+    for (added, path) in [(another, "/v1/shared"), (servers, "/healthz")] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.extend(added);
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let refused = built.map(drop).unwrap_err().to_string();
+        let want = format!("module second: the address {path} is taken by another route");
+        assert_eq!(refused, want);
+    }
+}
+
 /// A module whose address is a route the server already has.
 struct Taken;
 
