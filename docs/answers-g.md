@@ -4,6 +4,18 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The product page from its document: yes to the page, but the branch is red in one place
+
+About: `claude/record-product-2` `2acd55762` on `screens-3b` · for 5, cell-spec, 13
+
+- **Not to the machines yet: `mcp_door` is red** (run, with `--features mcp`): `key_doors_same`, three of its tests. The product's `published` is given to programs and the assistant, so its two new words stand in what the doors answer, and three recorded files do not have them: `crates/server/tests/golden/key_doors_mcp.txt`, `key_doors_programs.txt`, `key_doors_lost_right.txt`. With only the two words taken out the test is green, so nothing else is behind it, and `screens-3b` is not touched by this.
+- **Repair:** `RECORD_KEY_DOORS=1 cargo test -p karb-server --features mcp --test mcp_door`, and the three files in the commit. I tried it: the only change in them is `x-labels` with the two words, ten times. It is right to record it: a program now learns what yes and no are called; no field and no right is new (M).
+- **The page: yes.** The same tests run on today's page and on the document, now with a hidden category and a sold-out product; the switch is off. What I asked for is in: the categories load before the form (M). Going back leads to `/shop` in both.
+- **Seen without the switch** (M): the generic list `/e/shop_product` says "published / draft" in place of yes and no. Good, but it is on every site at once: one line in the release note.
+- **Small** (M): when the shop is off, the document's page still asks for the categories once, which today's page does not. The answer is a quiet refusal.
+- **The daybook `71775c67f`: yes** (M): going from one table to another reads each table's rows once, on both ways, and a test counts it.
+- Run, all green but for the above: the whole dashboard (2364), types; server `screens`, `views`, `views_frozen`, `english_names`, `agent_answers` and the eleven others that hold schemas; the labels guard; the shop module whole; core `theme_scale`.
+
 ## 2026-12-31 · The reports in one commit, and the sales numbers from their document
 
 About: `claude/reports-1` `ba9862b58` (#1582, visit reports); `claude/reports-sales` `717913df6` (#1583, sales numbers) · for the reports session, 5, 13, F
