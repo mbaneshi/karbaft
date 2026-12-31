@@ -210,6 +210,7 @@ fn every_screen_document_passes_check_view() {
             "operator-home",
             "shop-categories",
             "shop-delivery",
+            "shop-request",
             "shop-requests",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
@@ -487,5 +488,5 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
             }
         }
     }
-    assert_eq!(checked, 13);
+    assert_eq!(checked, 14);
 }

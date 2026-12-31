@@ -113,6 +113,9 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 	const home = mods.find((m) => usable(m) && m.entities.some((e) => e.type === type));
 	const info = home?.entities.find((e) => e.type === type);
 	if (!home || !info) {
+		// A switched-off module is known here: no route is asked.
+		const held = mods.find((m) => !usable(m) && m.entities.some((e) => e.type === type));
+		if (held) throw refusal(new Problem({ status: 404, code: 'module.disabled', title: '', detail: '' }));
 		// The route says why: no such type, no right, or the module is off.
 		await refused(listEntities(type, { limit: 1 }));
 		throw new Error(`no record type ${type}`);

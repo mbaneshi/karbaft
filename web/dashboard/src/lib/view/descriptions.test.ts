@@ -221,6 +221,9 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 const BY_THE_TREE: Record<string, Record<string, string>> = {
 	'data-table': {
 		offText: 'ViewNode shows it in place of the table when the module is off'
+	},
+	'record-view': {
+		offText: 'ViewNode shows it in place of the record when the module is off'
 	}
 };
 

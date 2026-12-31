@@ -1,9 +1,11 @@
 /**
  * `/shop/requests/[id]` as an owner meets it today, pinned before it is drawn
- * from a document: these must stay green, unchanged.
+ * from a document: these stay as written and run twice, on the page as it
+ * stands and on its document.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as auth from '$lib/api/auth';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import { ENTITIES } from '$lib/messages/entities';
@@ -12,12 +14,15 @@ import { readOnlyContext } from '$lib/readOnly';
 import { session } from '$lib/session.svelte';
 import type { ModuleInfo } from '$lib/types';
 import SCHEMAS from '../../../../e2e/fixtures/shop.json';
-import Editor from '../Editor.svelte';
+import { TREE_KEY } from '$lib/screens';
+import Page from './[id]/+page.svelte';
 import { SHOP } from '../messages';
 
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', async (original) => ({ ...(await original<object>()), goto }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { params: { id: 'r1' }, url: new URL('http://x/admin/shop/requests/r1') } }));
+vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/entities', async (original) => ({
 	...(await original<object>()),
 	getEntity: vi.fn(),
@@ -39,12 +44,14 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 const show = (context?: Map<unknown, unknown>) =>
-	render(Editor, { props: { type: 'shop_request', id: 'r1', list: '/shop/requests', listLabel: SHOP.requests }, context });
+	render(Page, { context });
 const title = () => screen.findByRole('heading', { level: 1, name: data.name });
 
 beforeEach(() => {
+	localStorage.removeItem(TREE_KEY);
 	vi.resetAllMocks();
 	session.perms = [];
+	vi.mocked(auth.me).mockImplementation(async () => ({ perms: session.perms }) as never);
 	vi.mocked(mods.modules).mockResolvedValue([shop(true)]);
 	vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
 	vi.mocked(entities.getEntity).mockResolvedValue({ id: 'r1', version: 2, data });
@@ -54,7 +61,11 @@ beforeEach(() => {
 	vi.mocked(entities.updateEntity).mockResolvedValue({ id: 'r1', version: 3 } as never);
 });
 
-describe('/shop/requests/[id], today', () => {
+describe.each(['today', 'document'])('/shop/requests/[id], %s', (way) => {
+	beforeEach(() => {
+		if (way === 'document') localStorage.setItem(TREE_KEY, '1');
+	});
+
 	it('is titled by the sender, says what it is, and leads back to the list', async () => {
 		show();
 		await title();
