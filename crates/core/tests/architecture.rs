@@ -865,8 +865,8 @@ fn no_module_opens_the_network() {
 
 /// `Request::screen` and `screens` answer any module's dashboard read with the
 /// person's rights, past the list of what a module asks. Only `karb-views`
-/// calls them. The builder of a read has a `screen` too: that one is given its
-/// label as a text and is not awaited.
+/// calls them. The builder of a read has a `screen` too, and only its shape
+/// passes: see [`builds_a_read`].
 #[test]
 fn only_karb_views_calls_the_screen_doors() {
     let root = repo_root().join("crates");
@@ -884,12 +884,11 @@ fn only_karb_views_calls_the_screen_doors() {
             continue;
         }
         let code = std::fs::read_to_string(&file).unwrap();
-        let builders = |rest: &str| {
-            let statement = rest.split(';').next().unwrap_or_default();
-            rest.trim_start().starts_with('"') && !statement.contains(".await")
-        };
-        let door = code.split(".screen(").skip(1).any(|rest| !builders(rest));
-        let named = [".screens(", "Request::screen"];
+        let door = code
+            .split(".screen(")
+            .skip(1)
+            .any(|rest| !builds_a_read(rest));
+        let named = [".screens(", "::screen(", "::screens(", "Request::screen"];
         if door || named.iter().any(|n| code.contains(n)) {
             calls.push(path);
         }
@@ -898,4 +897,37 @@ fn only_karb_views_calls_the_screen_doors() {
         calls.is_empty(),
         "only karb-views may call these: {calls:?}"
     );
+}
+
+/// Whether what follows `.screen(` is the builder's: a text, then a text or a
+/// constant in capitals, and no more. Every other shape is the request's door.
+fn builds_a_read(rest: &str) -> bool {
+    fn text(s: &str) -> Option<&str> {
+        let mut chars = s.trim_start().strip_prefix('"')?.char_indices();
+        let body = chars.as_str();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                '\\' => drop(chars.next()),
+                '"' => return Some(&body[at + 1..]),
+                _ => {}
+            }
+        }
+        None
+    }
+    fn constant(s: &str) -> Option<&str> {
+        let s = s.trim_start();
+        let capital = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+        let end = s.find(|c| !capital(c))?;
+        (end > 0).then(|| &s[end..])
+    }
+    let second = text(rest)
+        .and_then(|r| r.trim_start().strip_prefix(','))
+        .and_then(|r| text(r).or_else(|| constant(r)));
+    second.is_some_and(|r| {
+        let r = r.trim_start();
+        r.strip_prefix(',')
+            .unwrap_or(r)
+            .trim_start()
+            .starts_with(')')
+    })
 }
