@@ -14,10 +14,12 @@ All are locked: only the repair of a red is added (the founder's rule of 31 Dece
 
 ## Behind it, each a head on the one before
 
-1. **`train/fix-2`**, the second head of the repairs; session 5 names its parts.
-2. **The brand** (`c20956cf1`) with the preview's test (`f62470dea`) and `claude/public-cut` (`7250eb56f`), for v0.18.61; batch 8 in it if it is final. The first two are joined by 13, not pushed.
+1. **`train/fix-2`**, the second head of the repairs; session 5 names its parts. Joined so far, not pushed: #1598, #1605, #1610.
+2. **The brand** (`c20956cf1`) with the preview's test (`f62470dea`) and `claude/public-cut` (`7250eb56f`), for v0.18.61; batch 8 in it if it is final. All three are joined by 13, not pushed.
 3. **The plan pages** (`59d4cb647`), alone: a signed-in customer is in them. Joined with `claude/mcp-3` they need `Who::MaybeMember(_)` in `staffs()`.
 4. The assistant's steps 1 to 3, crm's hooks.
+5. For v0.18.61, behind the repairs, each when its maker has brought it onto `dev`. The founder's yes to each: 31 December 2026, 19:40, in session 5 (as told by session 5; the pull request says so too): `claude/reads-by-ctx`; `claude/mismatch-replay` (`c84ec6add`), alone, beside money; `claude/mcp-2` (`51e975dc6`); `m.step`, after which the list of ways to register is closed again.
+- `claude/karb-sheet` without its line in `scripts/boundary-check`; that line comes with `train/checks`.
 - **Waits, a draft:** the visit reports, the sales numbers and `/usage` (#1604), for the same reason as the next line; they have no switch.
 - **Waits, a draft:** the five pages as whole pieces (#1594), until a page from a document loads less (the founder's word, 31 December).
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` (left out of the pieces on purpose, a file under `.github` closes the gate: theme, markdown, views, `/crates/pages/  @mbaneshi`) and a call of `scripts/test-by-use`.
