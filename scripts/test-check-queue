@@ -362,7 +362,9 @@ is "the reason is said once" "$(GATE=success q shop | grep -c "changes the check
 for _ in $(seq $((2 * total + 4))); do for m in shop export; do GATE=success OLDER=$half OLDGATE=skipped q "$m" "$([ "$m" = shop ] && echo a || echo b)" >/dev/null; done; ! grep -q "${half:0:9}" "$RAN" || break; done
 is "the ready one is whole by then" "$(status train/v32 | grep -c "ALL GREEN")" 1
 is "a draft comes when the ready one has none for this machine, its deploy skipped" "$(grep -q " ${half:0:9}" "$RAN" && echo yes)" yes
-is "a draft with a red boundary does not" "$(BGATE=failure GATE=skipped OLDER=$half OLDGATE=skipped q export b >/dev/null; wc -l <"$RAN")" "$(wc -l <"$RAN")"
+before=$(grep -c " ${half:0:9}" "$RAN")
+BGATE=failure GATE=success OLDER=$half OLDGATE=skipped q export b >/dev/null
+is "a draft with a red boundary does not" "$(grep -c " ${half:0:9}" "$RAN")" "$before"
 printf '#!/bin/sh\nexit 1\n' >"$t/bin/gh"
 before=$(grep -c " ${half:0:9}" "$RAN")
 for _ in 1 2 3 4; do GATE=success q export b >/dev/null; [ "$(grep -c " ${half:0:9}" "$RAN")" = "$before" ] || break; done # drawn parts of the ready one come first
