@@ -1,6 +1,6 @@
 # The line of pieces
 
-Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. Every head lies on the one above it, so they merge in this order; a red sends back only what stands below it.
+Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
 Written 31 December 2026, 07:24 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
 
@@ -10,7 +10,7 @@ Written 31 December 2026, 07:24 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#
 |---|---|---|---|---|---|---|
 | **B**: a module can give data to a page; side tables; one module asks another by name; the facts of the site in one read | #1556, `train/b2` | `f34ba46ea` | `6ee35c93` | F, F2 | worker 2, contract-crate, r1, 15, accounts; the memory repair: 15, running | whole run on this one commit, 15's word |
 
-B's head changed at 07:30: since the named read every start of a site stayed in memory (once for each start, not for each request). Repaired, with a test. A red or killed `kernel_invariants` on the trees `84070795` or `ef06521e` is that, not chance.
+B's head changed at 07:13: since the named read every start of a site stayed in memory (once for each start, not for each request). Repaired, with a test. A red or killed `kernel_invariants` on the trees `84070795` or `ef06521e` is that, not chance.
 
 ## Waiting for the choice
 
