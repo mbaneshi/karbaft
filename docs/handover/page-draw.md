@@ -164,3 +164,30 @@ Stopped here, and not decided by anyone:
 - The store front, the currency, member sign-in: no named read. The stored `site` and `chrome` groups are read into
   `karb-pages`'s types in the server.
 - Routes, forms and change sets: not started.
+
+## Step 2 of `page-rest.md`, third part: the routes, the blog, the posts block (`claude/page-routes`)
+
+On `68545e55e`. Three pairs of commits, each a change (nothing different for a person) and then moves only:
+the posts block's link, day and summary (`karb_public::ready_fields`); a theme file's answer (`theme_file`,
+`static_etag`); the home, blog and post pages (`home_html`, `blog_html`, `post_html`). `karb-public` takes `sha2`,
+which the server already had. The row's lines: 5,553 to 5,511, calls 101 to 100.
+
+Served bytes against `68545e55e`, two separate targets: seven sites from packs (a second language, a Portuguese one),
+with status, body, caching headers and the second asking with `If-None-Match`, feeds, sitemap, robots and every theme
+file: 0 differ at `1fc60ad05` (1,157 answers, then 1,178 with a bound list) and at `8db9b5cd9` (1,178). Planted: the
+block's link 11 differ, the cache header 574, the blog's list 11. Binaries, SHA-256:
+`a63ee3da23e3f3271199acacf043163ec4b5c116e6f0d5321cd97aa3bdacb7bc` (before),
+`ca8d0ee726021f433b55856655be21bd9abb46075bcaf20d5d6b24d65da9b5d9` (after).
+
+Checked at both heads: fmt, `scripts/boundary-check`, `scripts/boundary-rises`, clippy with `-D warnings` (default,
+server without default features, `mcp`), the leads build, `scripts/ci-test` for `karb-server` without default features
+(1,305 passed, 0 failed, 2 ignored) and for `karb-core`, `karb-public`, `karb-pages` (1,385, 0, 2). Not run: the
+default-features tests, the modules' own tests, CI.
+
+Stopped, not decided by anyone:
+
+- The reads of a stored page (`load_page`) and of the site's own posts (`/blog`, one post, the posts block) have no
+  named read. `Post` and the order of the list are not in `sdk`.
+- A second language's pages and posts go with `language.rs`.
+- The routes stay in the server: no door answers `/`, `/{slug}`, `/blog/{slug}` or `/static/…`. The counted visit, old
+  addresses, aliases and the trailing-slash redirect stay the host's.
