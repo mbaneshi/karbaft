@@ -256,6 +256,7 @@ fn for_the_program(m: &mut ModuleBuilder) {
             .gives(&["any", "as_seeded", "providers"])
             .load(|read, _| Box::pin(seeded(read))),
     );
+    m.named_read(crate::block_view::declared());
     m.named_read(
         NamedRead::new("appointments.written_hours")
             .rows("ranges")

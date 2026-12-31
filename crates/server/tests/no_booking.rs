@@ -24,14 +24,13 @@ async fn a_build_without_booking_answers_nothing_to_every_question() {
     )
     .await
     .unwrap();
-    let site = (&modules, &pool);
-    assert_eq!(zone(site, "x").await.unwrap(), None);
     // Where nothing counts, nothing is let through.
     let sent = one_more_send(&modules, "x", chrono::Utc::now());
     assert!(matches!(sent, Err(Some(_))), "{sent:?}");
     for (name, narrow) in [
         ("appointments.seeded", json!({})),
         ("appointments.written_hours", json!({})),
+        ("appointments.block", json!({})),
         ("appointments.contact", json!({"booking": "x"})),
         ("appointments.to_approve", json!({"day": "2026-12-27"})),
     ] {

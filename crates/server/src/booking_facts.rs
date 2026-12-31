@@ -3,31 +3,8 @@
 //! ([`ModuleRegistry::ask`]).
 
 use chrono::{DateTime, Utc};
-use karb_core::command::CommandError;
 use karb_core::limits::{Refused, opaque};
 use karb_core::module::ModuleRegistry;
-use sqlx::SqlitePool;
-
-/// Where a question is asked: the site's modules and the pool to read on.
-pub type Asked<'a> = (&'a ModuleRegistry, &'a SqlitePool);
-
-/// The time zone of the place `service` is given at, as stored. A failed read
-/// is an error; a build without booking has none.
-#[cfg(feature = "appointments")]
-pub async fn zone(
-    (modules, pool): Asked<'_>,
-    service: &str,
-) -> Result<Option<String>, CommandError> {
-    use karb_module_appointments::{ID, booking_names};
-    let mut read = modules.read(ID, pool).await?;
-    let names = booking_names(&mut read.records(), service, None, "").await?;
-    Ok(names.timezone)
-}
-
-#[cfg(not(feature = "appointments"))]
-pub async fn zone(_: Asked<'_>, _: &str) -> Result<Option<String>, CommandError> {
-    Ok(None)
-}
 
 /// Takes one of what `client` may send in ten minutes: the module's own count,
 /// which confirming a code takes from too. `None`: there is no room.

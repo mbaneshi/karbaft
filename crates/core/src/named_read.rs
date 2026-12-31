@@ -419,6 +419,14 @@ impl Reads {
         Ok(r.given(&answer?).context(r.name)?)
     }
 
+    /// Whether the program may ask `name` and tell it all these `words`: a
+    /// read for the program alone, or none because its owner is not here.
+    pub fn answers_program(&self, name: &str, words: &[&str]) -> bool {
+        let owner = name.split('.').next().unwrap_or_default();
+        let fits = |r: &NamedRead| r.program && words.iter().all(|w| r.narrow.contains(w));
+        !self.own.contains_key(owner) || self.all.get(name).is_some_and(|(_, r)| fits(r))
+    }
+
     /// Every read with a screen names a right that `exists`, so a misspelt one
     /// does not pass unseen by the owner, who holds them all.
     pub(crate) fn checked<F: Fn(&str) -> bool>(&self, exists: F) -> anyhow::Result<F> {

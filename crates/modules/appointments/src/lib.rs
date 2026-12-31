@@ -8,6 +8,7 @@
 
 mod approve;
 mod block;
+mod block_view;
 mod booking_words;
 pub mod browse;
 mod cancel;

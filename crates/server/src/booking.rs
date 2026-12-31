@@ -19,7 +19,6 @@
 
 use crate::action::{self, field_message};
 use crate::app::AppState;
-use crate::dates;
 use crate::forms::BODY_LIMIT;
 use crate::language;
 use crate::limiter::{ClientKey, RateLimiter};
@@ -41,11 +40,10 @@ use karb_core::{
     command::{CommandError, FieldErrors},
     ctx::Ctx,
     jalali::latin_digits,
-    portuguese,
     site::{Block, Page},
     types::phone::local_mobile,
 };
-use minijinja::{Value, context, value::Serde};
+use minijinja::{Value, context};
 use serde_json::{Map, json};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -126,12 +124,6 @@ fn w(key: &str) -> &'static str {
     t(cur(), key)
 }
 
-/// Runs `f` as a request in `lang` (the booking block is rendered inside a
-/// page); `second` says the page is in a second language of the site.
-pub(crate) async fn with_lang<F: std::future::Future>(lang: Lang, second: bool, f: F) -> F::Output {
-    LANG.scope(Cell::new((lang, second)), f).await
-}
-
 /// Puts a `/{lang}/b/...` request in its language; a code that is no second
 /// language is a 404 (the language's readiness is checked by [`lang_gate`]).
 async fn lang_scope(params: RawPathParams, req: axum::extract::Request, next: Next) -> Response {
@@ -178,10 +170,6 @@ pub struct BookingQuery {
     pub w: Option<u32>,
 }
 
-/// The furthest page of days a link may ask for (the module clamps it to
-/// the horizon anyway).
-const MAX_PAGE: u32 = 30;
-
 fn non_empty(v: Option<&str>) -> Option<String> {
     v.map(str::trim)
         .filter(|s| !s.is_empty() && s.len() <= 100)
@@ -198,14 +186,6 @@ impl BookingQuery {
         }
     }
 
-    /// With `?w=`, the page of days; anything but a small number is dropped.
-    pub fn with_page(mut self, w: Option<&str>) -> BookingQuery {
-        self.w = w
-            .and_then(|w| w.trim().parse::<u32>().ok())
-            .filter(|w| *w <= MAX_PAGE);
-        self
-    }
-
     /// The choices a block acts on: a fixed service replaces `s`, and each
     /// step needs the one before it.
     fn for_block(&self, block: &Block) -> BookingQuery {
@@ -214,6 +194,13 @@ impl BookingQuery {
         let d = p.as_ref().and(self.d.clone());
         let w = p.as_ref().and(self.w);
         BookingQuery { s, p, d, w }
+    }
+
+    /// The same choices as words of the page's address.
+    fn words(&self) -> BTreeMap<String, String> {
+        let all = [("s", &self.s), ("p", &self.p), ("d", &self.d)];
+        let named = |(k, v): (&str, &Option<String>)| Some((k.to_owned(), v.clone()?));
+        all.into_iter().filter_map(named).collect()
     }
 
     /// `?s=…&p=…&d=…` for a link back to the page (empty when nothing is chosen).
@@ -296,144 +283,6 @@ async fn find_slots(state: &AppState, q: &BookingQuery) -> Result<serde_json::Va
             serde_json::Value::Object(input),
         )
         .await
-}
-
-/// What `blocks/booking.html` renders for one booking block: the module's
-/// answer for the visitor's choices plus the labels of what was chosen.
-/// `closed` when the module is off or the read fails.
-pub(crate) async fn block_view(
-    state: &AppState,
-    page: &Page,
-    block: &Block,
-    query: &BookingQuery,
-) -> Value {
-    let closed = context! { closed => true };
-    if !state.modules.is_enabled(MODULE) {
-        return closed;
-    }
-    if crate::readiness::missing(state, MODULE).await.is_some() {
-        return context! { closed => true, not_open => true };
-    }
-    let q = query.for_block(block);
-    let out = match find_slots(state, &q).await {
-        Ok(v) => v,
-        Err(e) => {
-            let code = match &e {
-                CommandError::Invalid(f) => root_code(f).to_owned(),
-                // The variant only: a message may quote the visitor's query.
-                CommandError::Forbidden { .. } => "forbidden".to_owned(),
-                CommandError::NotFound(_) | CommandError::EntityNotFound => "not_found".to_owned(),
-                CommandError::ModuleDisabled | CommandError::ModuleUnknown => "module".to_owned(),
-                _ => "other".to_owned(),
-            };
-            tracing::warn!(page = %page.slug, block = %block.id, code = %code, "booking block read failed");
-            return closed;
-        }
-    };
-    let find = |list: &str, id: &Option<String>, key: &str| {
-        let id = id.as_deref()?;
-        out[list]
-            .as_array()?
-            .iter()
-            .find(|x| x[key].as_str() == Some(id))
-            .cloned()
-    };
-    // Without an SMS provider a service that needs the code cannot be
-    // booked online: it is not offered, and a chosen one shows the closed
-    // note instead of a form that fails at the end.
-    let sms_ready = state.end_users.sms.configured();
-    let needs_sms = |s: &serde_json::Value| s["sms_code"].as_bool().unwrap_or(true);
-    let all_services = out["services"].as_array().cloned().unwrap_or_default();
-    let services: Vec<serde_json::Value> = all_services
-        .iter()
-        .filter(|s| sms_ready || !needs_sms(s))
-        .cloned()
-        .collect();
-    let service = find("services", &q.s, "id");
-    let no_sms = !sms_ready
-        && match &service {
-            Some(s) => needs_sms(s),
-            None => q.s.is_none() && services.is_empty() && !all_services.is_empty(),
-        };
-    let provider_name = match q.p.as_deref() {
-        Some("any") => Some(w("bk_any").to_owned()),
-        _ => find("providers", &q.p, "id").and_then(|p| p["name"].as_str().map(str::to_owned)),
-    };
-    let day = find("days", &q.d, "date");
-    // The module's day names are Jalali and its times use Persian digits:
-    // a second language shows plain dates and Latin digits.
-    let (days, slots) = if cur() == Lang::Fa {
-        (out["days"].clone(), out["slots"].clone())
-    } else {
-        let mut days = out["days"].clone();
-        for d in days.as_array_mut().into_iter().flatten() {
-            if let Some(date) = d["date"].as_str().map(str::to_owned) {
-                d["label"] = plain_day(&date).into();
-            }
-        }
-        let mut slots = out["slots"].clone();
-        for sl in slots.as_array_mut().into_iter().flatten() {
-            if let Some(l) = sl["label"].as_str() {
-                sl["label"] = plain_time(latin_digits(l)).into();
-            }
-        }
-        (days, slots)
-    };
-    let day = day.map(|mut d| {
-        if cur() != Lang::Fa
-            && let Some(date) = d["date"].as_str().map(str::to_owned)
-        {
-            d["label"] = plain_day(&date).into();
-        }
-        d
-    });
-    let zone = match &q.s {
-        Some(id) if cur() == Lang::Pt => match service_zone(state, id).await {
-            Ok(z) => z,
-            Err(e) => {
-                tracing::warn!(page = %page.slug, block = %block.id, error = %e, "booking place lookup failed");
-                return closed;
-            }
-        },
-        _ => None,
-    };
-    let path = page_path(&page.slug);
-    let back = |q: BookingQuery| href(format!("{path}{}#{}", q.query_string(), block.id));
-    context! {
-        closed => false,
-        fixed => fixed_service(block).is_some(),
-        s => &q.s,
-        p => &q.p,
-        d => &q.d,
-        no_sms,
-        services => Value::from(Serde(&services)),
-        providers => Value::from(Serde(&out["providers"])),
-        any_provider => out["any_provider"].as_bool().unwrap_or(false),
-        provider_question => out["provider_question"].as_str().filter(|q| !q.is_empty()).unwrap_or(w("bk_who")),
-        days => Value::from(Serde(&days)),
-        slots => Value::from(Serde(&slots)),
-        zone,
-        empty_note => out["empty_note"].as_bool().unwrap_or(true),
-        service => Value::from(Serde(&service)),
-        provider_name => provider_name,
-        day_label => day.as_ref().and_then(|d| d["label"].as_str().map(str::to_owned)),
-        path => href(path.clone()),
-        change_service => back(BookingQuery::default()),
-        change_provider => back(BookingQuery { s: q.s.clone(), ..Default::default() }),
-        change_day => back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None, w: q.w }),
-        earlier => out["more_before"].as_bool().unwrap_or(false).then(|| {
-            let page = out["page"].as_u64().unwrap_or(0) as u32;
-            back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None, w: Some(page.saturating_sub(1)) })
-        }),
-        later => out["more_after"].as_bool().unwrap_or(false).then(|| {
-            let page = out["page"].as_u64().unwrap_or(0) as u32;
-            back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None, w: Some(page + 1) })
-        }),
-        action => href(format!("{}/b/{}/{}/hold", lp(), page.slug, block.id)),
-        // A fresh key per render: a double submit of this form returns the
-        // same booking instead of a second one.
-        key => state.ids.new_id(),
-    }
 }
 
 /// The published page and its booking block, if both exist and a module
@@ -739,7 +588,7 @@ pub async fn hold(
         block_id: Some(block_id.clone()),
         errors,
         values: values.clone(),
-        booking: query.clone(),
+        chosen: query.words(),
     };
     let name = &values["name"];
     if name.is_empty() || name.chars().count() > MAX_NAME {
@@ -911,34 +760,6 @@ pub async fn hold(
         Some("expired") => expired(&state, &page, &block, &query).await,
         _ => see_other(&state, done_url(&slug, &block_id, booking)),
     }
-}
-
-/// A `YYYY-MM-DD` day as a page that is not Persian shows it: in words on a
-/// Portuguese one, unchanged elsewhere.
-fn plain_day(date: &str) -> String {
-    match NaiveDate::parse_from_str(date, "%Y-%m-%d") {
-        Ok(d) if cur() == Lang::Pt => portuguese::weekday_day(d),
-        _ => date.to_owned(),
-    }
-}
-
-/// An `HH:MM` time as a page that is not Persian shows it: `14h30` on a
-/// Portuguese one.
-fn plain_time(hm: String) -> String {
-    match cur() {
-        Lang::Pt => portuguese::time(&hm),
-        _ => hm,
-    }
-}
-
-/// [`dates::zone`] of the place a service is given at; a failed read is an
-/// error.
-async fn service_zone(
-    state: &AppState,
-    service: &str,
-) -> Result<Option<&'static str>, CommandError> {
-    let zone = crate::booking_facts::zone((&state.modules, &state.pool), service).await?;
-    Ok(zone.as_deref().and_then(dates::zone))
 }
 
 #[cfg(test)]

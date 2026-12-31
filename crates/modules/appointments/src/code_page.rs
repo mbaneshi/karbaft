@@ -103,7 +103,7 @@ fn expired(req: &Request, booking: &Value) -> Answer {
 }
 
 /// `text` as a value in an address.
-fn encoded(text: &str) -> String {
+pub(crate) fn encoded(text: &str) -> String {
     let one = |b: u8| match b {
         b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
             char::from(b).to_string()
