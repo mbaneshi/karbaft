@@ -14,10 +14,20 @@
 	color-scheme: dark;
 }
 
-/* A mouse needs no 44 px target: denser on a wide window with a fine pointer. Touch keeps the full size. */
+/* A mouse needs no 44 px target: denser on a wide window with a fine pointer. Touch keeps the full size.
+   The override sits on `body`, so the root still holds the full size for what keeps it. */
+:root {
+	--size-touch-finger: var(--size-touch);
+}
+
 @media (min-width: 48rem) and (pointer: fine) {
-	:root {
+	body {
 		--size-touch: 2.25rem;
+	}
+
+	/* The editor's save row stays a full touch target, for a mouse too. */
+	.entity-form .actions {
+		--size-touch: var(--size-touch-finger);
 	}
 }
 
