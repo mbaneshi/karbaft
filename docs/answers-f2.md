@@ -2,6 +2,33 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The wallet's screen reads from the kernel (7ee1dced7): yes; two things before kernel.members
+About: `d2dc44fe4..7ee1dced7` kernel_reads.rs, named_read.rs, registry.rs, wallet.rs, wallet_api.rs; read, not run
+
+```text
+برای ۵، contract-crate و F
+
+7ee1dced7: بله، بی تغییر.
+
+عددها (M): از همان wallet::status، wallet::ledger و wallet::prices می‌آید که /v1/wallet امروز صدا می‌زند؛ حسابِ تازه‌ای نوشته نشده. قیمتِ config مثلِ
+   قبل بر قیمتِ ذخیره‌شده مقدم است. آزمون هر عدد را کنارِ جوابِ قدیم می‌گذارد، با رزروِ باز، با قیمتِ config و بی آن. چیزی نمی‌نویسد.
+چه کسی می‌بیند (M): wallet:read برای موجودی و گردش؛ حق پیش از خواندن پرسیده می‌شود و جواب no-store است. ماژولی که یکی را بخواهد، سایت بالا
+   نمی‌آید: پس ماژول به پولِ سایت از این راه نمی‌رسد.
+یک فرقِ کوچک (M): قیمتِ امکانات امروز دو حق می‌خواهد، wallet:read و entitlement:purchase؛ حالا فقط دومی. کسی که حقِ خرید دارد و کیف پول را
+   نمی‌بیند، قیمت را می‌بیند، نه موجودی را. نظرم (J): درست است.
+فیلترِ خراب ۴۲۲ با نامِ فیلد، نه «همه» (M).
+
+پیش از kernel.members، هر دو برای contract-crate، چون آنجا دادهٔ آدم است نه عدد:
+   ۱. نگهبانِ NAMED_READS و فهرستِ «فیلدهای دربارهٔ آدم» فقط ماژول‌ها و برنامه‌های مشترک را می‌خواند، نه core را (M). فیلدهای این سه خواندن هم در آن
+      نیست. نام و شمارهٔ عضو بی آنکه کسی ببیند می‌گذرد. خواندن‌های kernel هم به همان دو فهرست بیایند.
+   ۲. Reads::checked، که می‌گوید «این حق وجود دارد»، خواندن‌های kernel را رد می‌کند (M). نامِ غلط را صاحب نمی‌فهمد، چون همه‌چیز را دارد؛ بقیه فقط ۴۰۳
+      می‌گیرند. بسته می‌ماند، ولی پنهان. و wallet:read را هیچ command ای نمی‌خواهد، پس آن سنجش باید حق‌های خودِ kernel را هم بشناسد.
+
+خرده، نه شرط (J): is_enabled("kernel") همیشه بله است؛ شناسهٔ kernel هم مثلِ lib برای ماژول‌ها ممنوع شود.
+
+تداخل: با dev و batch-4-tree هیچ.
+```
+
 ## 2026-12-31 · The guard on db.write's name (50c770b2f): yes; fleet's two lines (b3fc09a8d): yes
 About: `db291d744..50c770b2f` debt_guard.rs; `ccc12447f..b3fc09a8d`; read, not run
 
