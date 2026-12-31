@@ -39,7 +39,8 @@ pub fn one_more_send(
     let addresses = modules.addresses();
     let ours = addresses.iter().find(|(m, _)| *m == crate::booking::MODULE);
     let Some((_, address)) = ours else {
-        return Ok(());
+        // No count found is no permission.
+        return Err(Some("the module has no address to count at".to_owned()));
     };
     match address.limits().take(&[("sends", &opaque(client))], now) {
         Ok(_) => Ok(()),

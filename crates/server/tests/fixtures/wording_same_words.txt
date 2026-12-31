@@ -139,10 +139,10 @@ fa	bk_later	روزهای بعد
 ar	bk_later	الأيام التالية
 en	bk_later	Later days
 pt	bk_later	Dias seguintes
-fa	bk_link_m	این پیوند معتبر نیست یا پیش‌تر به کار رفته است.
-ar	bk_link_m	هذا الرابط غير صالح أو سبق استخدامه.
-en	bk_link_m	This link is not valid or has already been used.
-pt	bk_link_m	Esta ligação não é válida ou já foi utilizada.
+fa	bk_link_m	این پیوند معتبر نیست یا پیش‌تر به کار رفته است. شاید نوبت پیش‌تر لغو شده باشد.
+ar	bk_link_m	هذا الرابط غير صالح أو سبق استخدامه. ربما أُلغي الموعد من قبل.
+en	bk_link_m	This link is not valid or has already been used. The appointment may have been cancelled already.
+pt	bk_link_m	Esta ligação não é válida ou já foi utilizada. A marcação pode já ter sido cancelada.
 fa	bk_link_t	این پیوند معتبر نیست
 ar	bk_link_t	هذا الرابط غير صالح
 en	bk_link_t	This link is not valid
