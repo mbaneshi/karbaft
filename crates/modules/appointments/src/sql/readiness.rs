@@ -11,17 +11,18 @@
 use karb_core::sdk::{CommandError, Read, anyhow, sqlx};
 
 /// A service a visitor can find a time for: with a provider who has hours,
-/// or, needing none, a resource that has hours.
+/// or, needing none, a resource that has hours. Each `+` lets SQLite use the
+/// index of the reference beside it.
 const BOOKABLE: &str = "
 SELECT EXISTS(SELECT 1 FROM appointments_service s
   WHERE coalesce(json_extract(s.data, '$.active'), 1) = 1
     AND CASE WHEN coalesce(json_extract(s.data, '$.needs_provider'), 1) = 1
       THEN EXISTS(SELECT 1 FROM appointments_provider_service l
         JOIN appointments_provider p ON p.id = json_extract(l.data, '$.provider')
-        WHERE json_extract(l.data, '$.service') = s.id
+        WHERE json_extract(l.data, '$.service') = +s.id
           AND coalesce(json_extract(p.data, '$.active'), 1) = 1
           AND (EXISTS(SELECT 1 FROM appointments_availability_rule r
-                 WHERE json_extract(r.data, '$.provider') = p.id)
+                 WHERE json_extract(r.data, '$.provider') = +p.id)
                OR EXISTS(SELECT 1 FROM appointments_availability_override o
                  WHERE json_extract(o.data, '$.kind') = 'open'
                    AND coalesce(json_extract(o.data, '$.provider'), p.id) = p.id)))
