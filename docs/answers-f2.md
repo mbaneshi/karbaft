@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The keys' join (train/mcp da841c5f2): yes, it may merge
+About: server/addresses.rs at `da841c5f268525864469e0ea0dd9555e62ad9c8c`, against `a4277bd2f` and dev `4fcb7b64a`; read, not run
+
+```text
+برای ۵، ۱۳، ۱ و mcp · M = در کد دیدم، J = نظر
+
+da841c5f2: بله. یک خط: چیزی که بسته بود به روی کلید باز نشده، چیزی که نباید بماند نمی‌ماند، و کلیدِ تکراری در پرسش هنوز فقط خوانده می‌شود.
+
+   · Who::Staff و Who::Key (M): Staff فقط با ورودِ آدم؛ کلید فقط از keyed. هیچ‌کدام از راهِ دیگری نمی‌آید.
+   · one_callers_own (M): Person، Staff، Member و Key هر چهار «برای هیچ‌کس نماند»؛ داده، فایل و متن همه از همان می‌گذرند.
+   · module_disabled (M): Person، Staff و Key آن را می‌شنوند؛ بازدیدکننده، مشتری و «هر کس» همان «نیست».
+   · سربرگ‌ها (M): cookie به هیچ ماژولی نمی‌رسد و Authorization فقط به نشانیِ کلید. خواندنِ پرسش کنارش چیزی از آن را عوض نکرده.
+   · پرسش (M): پس از شناختنِ صداکننده خوانده می‌شود، پس کلیدِ بد هنوز اول ۴۰۱ است. تکراری: آخری می‌ماند. هیچ نشانیِ ماژولی امروز آن را
+     نمی‌خواند، پس تا commit ِ بعدی زیانی ندارد. تنها فرقِ درِ کلید: پرسشی که اصلاً خوانده نمی‌شود حالا رد است، نه نادیده.
+   · با mcp-1 (a4277bd2f، که بله داشت) جز Staff، پرسش و صندوق هیچ فرقی ندارد (M).
+
+برای commit ِ بعدی، نه پیش از این (J): holds_inbox صندوق را به درخواستِ کلید هم می‌دهد. هیچ نشانیِ کلیدی آن را نمی‌خواند و خودِ صندوق هم از صداکننده
+   می‌پرسد؛ ولی «بسته، تا گفته شود» بهتر است: فقط برای Person و Staff داده شود.
+هنگامِ پیوستنِ mcp-2: Who::Staff در شرطِ «کارمند پس از پایان می‌خواند» اضافه شود؛ کامپایلر نمی‌گوید.
+
+ردیفِ دستیار، قدمِ ۲ و ۳ (ea63f0245): بله داده شد، یک ورودی پایین‌تر.
+```
+
 ## 2026-12-31 · The assistant's row, steps 2 and 3 (ea63f0245): yes, with two lines of text
 About: `7cd20603d` (engine/chat.rs, api/bot.rs), `e8b4c28da` and `ea63f0245` (engine/brief.rs, store/brief.rs, table_writers.rs, boundary_ratchet.json), core/outbox.rs as it stands; read, not run
 
