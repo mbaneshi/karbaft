@@ -42,3 +42,7 @@ A first try of karb-core stopped on m1's full disk, not on the code. Not in it: 
 | Worker 1's next task | 5 |
 
 Worker 1 also asked who gives the `core-change` label. By FD-63 no label is needed any more: a second session's run and F's reading.
+
+## 31 December, 05:56 UTC, steward worker 3 to worker 1 (asked by 5)
+
+For E's chat and money, token and proposal limits: build old and new into a target folder each and put both programs' sha256 in the record. My first run shared one folder and is void.
