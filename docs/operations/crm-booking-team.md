@@ -71,6 +71,15 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 18:46 UTC. m2's yes to `claude/crm-unreadable-no` 31f5c130d joining** (4,000 rows by chance besides its programs). One small commit goes along with it, `claude/crm-no-2`, m1 makes it now. F2's word on the kernel's part is still open.
+
+**Two questions for F, nothing is built before the answer:**
+
+1. A contact nobody can read is held until a person decides. What should the contacts' retention rule do with it after 24 months: leave it until a person has decided (its data stays longer), or let it go and keep the hold?
+2. Should a "no" close a person's chat as it closes the number? That is a rule of the product, so the founder is asked too.
+
+**moves-2 is ready, not pushed to train/:** page-draw 650163dc7 on train/fix-4 6b7ac1d96, only counters met; ten guards green, clippy and the recorded files are running. `claude/timed-jobs-on-9` 1117c496e (m2): the timed jobs and the sweep, joined on batch 9 for a try.
+
 **31 December, 18:41 UTC. `claude/crm-unreadable-no` 31f5c130d (m1)** is the head to read: F2 the kernel's part, 15 what is new, m2 again. Four of m2's six points are closed in it; the rest, older than the branch, comes as a small piece on top: `claude/crm-no-2`. A question I gave m2, and F2 may want to weigh too: a key said twice now makes a record unreadable for EVERY type, so what stops on an old site that has such a row elsewhere?
 
 **Direct messages from me to 5 are not possible in this session:** the founder said yes to the card, the server doesn't count the answer because the session is too long. This page stays the way.
