@@ -57,8 +57,10 @@ karb-look = { path = "../look" }
 karb-markdown = { path = "../markdown" }
 karb-theme = { path = "../theme" }
 karb-core = { path = "../core" }
+karb-words = { path = "../words" }
 karb-daftar = { path = "../daftar" }
 karb-docs = { path = "../docs" }
+karb-packs = { path = "../packs" }
 karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-appointments = { path = "../modules/appointments", optional = true }

@@ -1,11 +1,12 @@
-//! The owner's chat history: `agent_message`, the kernel's table, read and
-//! appended as the kernel's turn did it, and one lock per conversation.
+//! The owner's chat history: `agent_message`, one owner's messages at a time, read and
+//! checked as the older turn (`crate::agent`) does it, and one lock per conversation.
 
+use crate::agent::conversation_with_views;
+use crate::store::chat;
 use anyhow::Context as _;
-use karb_core::agent::conversation_with_views;
 use karb_core::capability::Message;
 use serde_json::Value;
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::SqlitePool;
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -27,14 +28,7 @@ pub(super) async fn read(
     id: &str,
     seq: i64,
 ) -> anyhow::Result<Option<Vec<Message>>> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT owner, content FROM agent_message
-         WHERE conversation_id = ? AND seq <= ? ORDER BY seq",
-    )
-    .bind(id)
-    .bind(seq)
-    .fetch_all(pool)
-    .await?;
+    let rows = chat::messages_to(pool, id, seq).await?;
     if rows.is_empty() || rows.iter().any(|(o, _)| o != owner) {
         return Ok(None);
     }
@@ -55,13 +49,7 @@ pub(super) async fn last_view(
     // Counted, not read: the messages themselves are read once, below, which
     // also answers `None` for a conversation that is not `owner`'s. Both are
     // in message order, so the first `seen` of them are the ones.
-    let seen: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM agent_message WHERE conversation_id = ? AND seq <= ?",
-    )
-    .bind(id)
-    .bind(seq)
-    .fetch_one(pool)
-    .await?;
+    let seen = chat::count_to(pool, id, seq).await?;
     let all = conversation_with_views(pool, owner, id).await?;
     Ok(all
         .unwrap_or_default()
@@ -78,59 +66,15 @@ pub(super) async fn content_at(
     id: &str,
     seq: i64,
 ) -> anyhow::Result<Option<String>> {
-    let stored: Option<String> = sqlx::query_scalar(
-        "SELECT content FROM agent_message WHERE conversation_id = ? AND seq = ? AND owner = ?",
-    )
-    .bind(id)
-    .bind(seq)
-    .bind(owner)
-    .fetch_optional(pool)
-    .await?;
+    let stored = chat::message(pool, id, seq).await?;
     stored
-        .map(|c| {
+        .filter(|(o, _)| o == owner)
+        .map(|(_, c)| {
             serde_json::from_str::<Message>(&c)
                 .map(|m| m.content)
                 .context("stored agent message corrupt")
         })
         .transpose()
-}
-
-/// Appends `messages` to the conversation inside the caller's write
-/// transaction and returns the last one's number. `view`, the reply's checked
-/// tree, goes on that last message's row.
-pub(super) async fn append(
-    tx: &mut SqliteConnection,
-    owner: &str,
-    conversation_id: &str,
-    messages: &[Message],
-    view: Option<&Value>,
-    now: &str,
-) -> anyhow::Result<i64> {
-    let mut seq: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(seq), 0) FROM agent_message WHERE conversation_id = ?",
-    )
-    .bind(conversation_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    let end = seq + i64::try_from(messages.len())?;
-    for m in messages {
-        seq += 1;
-        let role = serde_json::to_value(m.role)?;
-        sqlx::query(
-            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at, view)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(conversation_id)
-        .bind(owner)
-        .bind(seq)
-        .bind(role.as_str().unwrap_or_default())
-        .bind(serde_json::to_string(m)?)
-        .bind(now)
-        .bind(view.filter(|_| seq == end).map(Value::to_string))
-        .execute(&mut *tx)
-        .await?;
-    }
-    Ok(seq)
 }
 
 /// One lock per conversation, so turns on it run one after another.

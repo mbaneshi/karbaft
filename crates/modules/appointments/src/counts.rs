@@ -5,7 +5,7 @@
 //! A stored row that is not JSON is an error, never left out.
 
 use crate::own::{data_of, parts, text};
-use karb_core::sdk::{CommandError, Find, Records, Value, anyhow};
+use karb_core::sdk::{CommandError, Find, Records, Value};
 use std::collections::HashSet;
 
 /// The bookings on `day` in one of `statuses`, of a provider that exists.
@@ -33,15 +33,7 @@ pub async fn day_screen_bookings(
     records: &mut Records<'_>,
     day: &str,
 ) -> Result<i64, CommandError> {
-    let shown = [
-        "booked",
-        "confirmed",
-        "attended",
-        "no_show",
-        "pending_approval",
-        "pending_payment",
-    ];
-    bookings_on(records, day, &shown).await
+    bookings_on(records, day, crate::staff::SHOWN).await
 }
 
 /// The bookings on `day` that still wait for the staff to confirm them
@@ -100,19 +92,17 @@ pub async fn pending_approvals(
 pub type HoursRow = (String, String, String);
 
 /// The weekly hours written for providers that are still valid, oldest first.
+/// A text the rule does not have is empty.
 pub async fn provider_hours(records: &mut Records<'_>) -> Result<Vec<HoursRow>, CommandError> {
     let rows = records.find("availability_rule", &Find::all()).await?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, rule) = parts(row)?;
+        let (_, rule) = parts(row)?;
         if rule["provider"].is_null() || !rule["valid_until"].is_null() {
             continue;
         }
-        let must = |field: &str| {
-            text(&rule, field)?
-                .ok_or_else(|| CommandError::Other(anyhow::anyhow!("{id}: no {field}")))
-        };
-        out.push((must("weekday")?, must("start")?, must("end")?));
+        let of = |field: &str| text(&rule, field).map(Option::unwrap_or_default);
+        out.push((of("weekday")?, of("start")?, of("end")?));
     }
     Ok(out)
 }
