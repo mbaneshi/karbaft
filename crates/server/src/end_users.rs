@@ -227,12 +227,6 @@ async fn delete_files(
     by: &Actor,
     cause: Option<&str>,
 ) -> anyhow::Result<()> {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
-    )
-    .bind(subject_id)
-    .fetch_all(&state.pool)
-    .await?;
     let ctx = Ctx {
         actor: by.clone(),
         clock: state.clock.clone(),
@@ -241,7 +235,7 @@ async fn delete_files(
         lang: None,
     };
     let storage = &state.files.storage;
-    for id in ids {
+    for id in storage.ids_of(subject_id).await? {
         delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
     }
     Ok(())
