@@ -20,6 +20,8 @@ Joined by 13 on #1630, each on the one before; none pushed before #1630 is in:
 2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line.
 3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`).
 
+4. **The dashboard's own words by language** (`claude/own-words` `eee8e122a`, #1633): final, first of the dashboard's next set, after 1 and 2; not joined yet. Its full browser suite ran at `92aa56c73` (1,112 green), not again after the join with `dev`; the repair for a piece that does not arrive comes on top of it.
+
 Behind them, not joined yet: `claude/row-booking-code-c` (`dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-stop-waits` (`df9f585b2`) and `claude/row-cancel-limit-words` (`8870f40eb`); the studio (`claude/files-step-studio-last` `01a4cc10f`) and the home links (`claude/files-step-home-links` `7848aab77`); `claude/ready-roles` (#1627); `m.step` with #1613. Alone, each: the wallet's line of batch 9; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors.
 
 For `train/checks`: the lines of `sheet_crate.rs` and `error_words.rs` in `scripts/boundary-check`; three lines of CODEOWNERS (`/crates/brand/`, `/crates/sheet/`, `/crates/pages/`).
