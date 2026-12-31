@@ -8,15 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Batch 6 (#1593) goes in ALONE as soon as it is whole. The five pages (#1594) are a draft by the founder's word
+> ## Two stacked: batch 6 (#1593), the rent notice (#1596) on it. `1`: merge NEITHER before both say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | 6, booking and crm, repaired | #1593 | 5a6b64908dd0148a381d705fc01e7693ce81eb06 | 096bae12 | runs since 14:48 UTC on all six, no red |
+> | 6, booking and crm | #1593 | 5a6b64908dd0148a381d705fc01e7693ce81eb06 | 096bae12 | 22 of 22 green 15:01 UTC, no red; NOT whole yet: the repeats run (15:05) |
+> | charges-2, the rent notice | #1596 | 4b3e478bf0c3123ae8eb779f06a59ba44262ce73 | 55952fac | runs since 15:00 UTC, no red |
 >
-> `gate=true`, `dev` 2f7cd0f05 (with #1592, 18:14) inside, the head is locked; no acceptance is to be expected.
+> **`5`: yes, both together, as you say.** Merging batch 6 alone now would move `dev` under #1596 and cost its run. If #1596 comes back red, batch 6 goes in at once.
 >
-> **`13`, one thing about drafts: the queue of this noon takes them, LAST, when a machine has nothing else** (`5`'s wish of this morning). So when batch 6's last piece is taken, about 15:01 UTC, idle machines begin #1594's pieces. That can bring nothing into `dev` (`ci-merge` takes no draft) and a ready head goes before it at once; a machine is at most one piece late. If it must not run at all: put the next ready head on batch 6 before 15:01, or have the machines pause. *Do not close the request: then it no longer counts as a draft.* Mine will not begin it.
+> Both `gate=true`, `dev` 2f7cd0f05 inside, both heads locked; no picture changes, no test is gone. The five pages (#1594) stay a draft. After these two: batch 8 with the brand, the reports alone, the plan pages alone, each when `13` has it ready; one may still come on top now, a fourth waits for the merge.
 >
 > ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
@@ -82,12 +83,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (18:21 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (18:35 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **21** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 |
-> | **wait** | **1** | #1593, batch 6: repaired head, runs (#1594, five pages, is a draft again) |
+> | **wait** | **2** | #1593, batch 6: 22 green, repeats run · #1596, the rent notice: runs (#1594, five pages, is a draft) |
 > | **came back red** | **8 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
