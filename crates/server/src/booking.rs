@@ -965,7 +965,7 @@ fn choices_of(row: &serde_json::Value) -> BookingQuery {
 
 /// One booking row's data, if it exists.
 async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
-    match crate::booking_facts::booking_data(&state.modules, &state.pool, id).await {
+    match crate::booking_facts::booking_data((&state.modules, &state.pool), id).await {
         Ok(r) => r,
         Err(e) => {
             tracing::warn!(error = %e, "booking lookup failed");
@@ -1005,8 +1005,7 @@ fn plain_time(hm: String) -> String {
 async fn names(state: &AppState, row: &serde_json::Value) -> Result<BookingNames, Response> {
     let s = |k: &str| row[k].as_str().unwrap_or_default();
     crate::booking_facts::booking_names(
-        &state.modules,
-        &state.pool,
+        (&state.modules, &state.pool),
         s("service"),
         Some(s("location")),
         s("provider"),
@@ -1263,7 +1262,8 @@ async fn service_zone(
     service: &str,
 ) -> Result<Option<&'static str>, CommandError> {
     let names =
-        crate::booking_facts::booking_names(&state.modules, &state.pool, service, None, "").await?;
+        crate::booking_facts::booking_names((&state.modules, &state.pool), service, None, "")
+            .await?;
     Ok(names.timezone.as_deref().and_then(dates::zone))
 }
 

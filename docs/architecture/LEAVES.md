@@ -28,15 +28,15 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,696 | 25 | 15 |
+| Booking | the `appointments` module | 1,684 | 26 | 15 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
-| Tasks and colleagues' work | the `work` module | 246 | 6 | 3 |
+| Tasks and colleagues' work | the `work` module | 244 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
 | Search engines | the `seo` module | 396 | 0 | 10 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,269 | 106 | 33 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,266 | 106 | 33 |
 | Page builder and look | a shared program | 18,564 | 84 | 235 |
 | Visitor numbers | a shared program | 2,935 | 2 | 11 |
 | Members and plans | a shared program | 3,297 | 45 | 16 |

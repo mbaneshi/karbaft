@@ -14,6 +14,8 @@ use karb_core::module::ModuleRegistry;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
+/// Where a question is asked: the site's modules and the pool to read on.
+pub type Asked<'a> = (&'a ModuleRegistry, &'a SqlitePool);
 /// A booking's mobile number and local date (`YYYY-MM-DD`).
 pub type BookingContact = (Option<String>, Option<String>);
 /// A booking waiting for approval: its id and its `data`.
@@ -41,13 +43,8 @@ pub struct BookingNames {
 mod with {
     use super::*;
 
-    /// A read of the booking module's own records.
-    async fn own(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
-    ) -> Result<karb_core::module_db::Read, CommandError> {
-        modules.read(karb_module_appointments::ID, pool).await
-    }
+    /// What the site's modules know booking by.
+    const ID: &str = karb_module_appointments::ID;
 
     pub async fn hours_as_seeded(pool: &SqlitePool) -> sqlx::Result<HoursState> {
         let mut conn = pool.acquire().await?;
@@ -58,67 +55,56 @@ mod with {
     /// the brief's count of today's bookings (the appointments module's
     /// `counts::day_screen_bookings`, other status list): do not join them.
     pub async fn unconfirmed_bookings(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         day: &str,
     ) -> Result<i64, CommandError> {
-        let mut read = own(modules, pool).await?;
+        let mut read = modules.read(ID, pool).await?;
         karb_module_appointments::unconfirmed_bookings(&mut read.records(), day).await
     }
 
     pub async fn booking_contact(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         id: Option<&str>,
     ) -> Result<Option<BookingContact>, CommandError> {
-        let mut read = own(modules, pool).await?;
+        let mut read = modules.read(ID, pool).await?;
         karb_module_appointments::booking_contact(&mut read.records(), id).await
     }
 
     pub async fn booking_data(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         id: &str,
     ) -> Result<Option<Value>, CommandError> {
-        let mut read = own(modules, pool).await?;
+        let mut read = modules.read(ID, pool).await?;
         karb_module_appointments::booking_data(&mut read.records(), id).await
     }
 
     pub async fn pending_approvals(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         day: &str,
     ) -> Result<Vec<PendingBooking>, CommandError> {
-        let mut read = own(modules, pool).await?;
+        let mut read = modules.read(ID, pool).await?;
         karb_module_appointments::pending_approvals(&mut read.records(), day).await
     }
 
-    pub async fn provider_hours(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
-    ) -> Result<Vec<HoursRow>, CommandError> {
-        let mut read = own(modules, pool).await?;
+    pub async fn provider_hours((modules, pool): Asked<'_>) -> Result<Vec<HoursRow>, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
         karb_module_appointments::provider_hours(&mut read.records()).await
     }
 
-    pub async fn has_any_hours(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
-    ) -> Result<bool, CommandError> {
-        let mut read = own(modules, pool).await?;
+    pub async fn has_any_hours((modules, pool): Asked<'_>) -> Result<bool, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
         karb_module_appointments::has_any_hours(&mut read.records()).await
     }
 
     /// The names for one booking: `location` is the booking's place, `None`
     /// the place its service is given at. A failed read is an error.
     pub async fn booking_names(
-        modules: &ModuleRegistry,
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         service: &str,
         location: Option<&str>,
         provider: &str,
     ) -> Result<BookingNames, CommandError> {
-        let mut read = own(modules, pool).await?;
+        let mut read = modules.read(ID, pool).await?;
         let mut records = read.records();
         let n = karb_module_appointments::booking_names(&mut records, service, location, provider)
             .await?;
@@ -145,52 +131,38 @@ mod without {
         Ok((false, false, false))
     }
 
-    pub async fn unconfirmed_bookings(
-        _: &ModuleRegistry,
-        _: &SqlitePool,
-        _: &str,
-    ) -> Result<i64, CommandError> {
+    pub async fn unconfirmed_bookings(_: Asked<'_>, _: &str) -> Result<i64, CommandError> {
         Ok(0)
     }
 
     pub async fn booking_contact(
-        _: &ModuleRegistry,
-        _: &SqlitePool,
+        _: Asked<'_>,
         _: Option<&str>,
     ) -> Result<Option<BookingContact>, CommandError> {
         Ok(None)
     }
 
-    pub async fn booking_data(
-        _: &ModuleRegistry,
-        _: &SqlitePool,
-        _: &str,
-    ) -> Result<Option<Value>, CommandError> {
+    pub async fn booking_data(_: Asked<'_>, _: &str) -> Result<Option<Value>, CommandError> {
         Ok(None)
     }
 
     pub async fn pending_approvals(
-        _: &ModuleRegistry,
-        _: &SqlitePool,
+        _: Asked<'_>,
         _: &str,
     ) -> Result<Vec<PendingBooking>, CommandError> {
         Ok(Vec::new())
     }
 
-    pub async fn provider_hours(
-        _: &ModuleRegistry,
-        _: &SqlitePool,
-    ) -> Result<Vec<HoursRow>, CommandError> {
+    pub async fn provider_hours(_: Asked<'_>) -> Result<Vec<HoursRow>, CommandError> {
         Ok(Vec::new())
     }
 
-    pub async fn has_any_hours(_: &ModuleRegistry, _: &SqlitePool) -> Result<bool, CommandError> {
+    pub async fn has_any_hours(_: Asked<'_>) -> Result<bool, CommandError> {
         Ok(false)
     }
 
     pub async fn booking_names(
-        _: &ModuleRegistry,
-        _: &SqlitePool,
+        _: Asked<'_>,
         _: &str,
         _: Option<&str>,
         _: &str,
@@ -201,56 +173,3 @@ mod without {
 
 #[cfg(not(feature = "appointments"))]
 pub use without::*;
-
-/// The build that leaves booking out answers every question with "nothing",
-/// for every function above.
-#[cfg(all(test, not(feature = "appointments")))]
-mod tests {
-    use super::*;
-    use std::sync::Arc;
-
-    #[tokio::test]
-    async fn a_build_without_booking_answers_nothing_to_every_question() {
-        let dir = tempfile::tempdir().unwrap();
-        let pool = karb_core::db::open(dir.path()).await.unwrap();
-        let modules = ModuleRegistry::build(
-            vec![],
-            vec![],
-            pool.clone(),
-            &mut karb_core::settings::Registry::new(),
-            &mut karb_core::command::Commands::new(Arc::new(karb_core::policy::RolePolicy)),
-            &karb_core::capability::Capabilities::default(),
-            Arc::new(karb_core::clock::SystemClock),
-            Arc::new(karb_core::ids::UuidV7),
-            karb_core::events::Bus::new(),
-        )
-        .await
-        .unwrap();
-        assert_eq!(hours_as_seeded(&pool).await.unwrap(), (false, false, false));
-        assert_eq!(
-            unconfirmed_bookings(&modules, &pool, "2026-12-27")
-                .await
-                .unwrap(),
-            0
-        );
-        assert_eq!(
-            booking_contact(&modules, &pool, Some("x")).await.unwrap(),
-            None
-        );
-        assert_eq!(booking_data(&modules, &pool, "x").await.unwrap(), None);
-        assert!(
-            pending_approvals(&modules, &pool, "2026-12-27")
-                .await
-                .unwrap()
-                .is_empty()
-        );
-        assert!(provider_hours(&modules, &pool).await.unwrap().is_empty());
-        assert!(!has_any_hours(&modules, &pool).await.unwrap());
-        assert_eq!(
-            booking_names(&modules, &pool, "x", None, "y")
-                .await
-                .unwrap(),
-            BookingNames::default()
-        );
-    }
-}

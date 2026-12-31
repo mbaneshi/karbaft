@@ -156,7 +156,7 @@ impl RunRules {
     /// How many of `day`'s bookings still wait for a confirmation. Not the same
     /// query as the brief's count of today's bookings (other status list): do not join them.
     async fn unconfirmed(&self, day: &str) -> Result<i64, CommandError> {
-        crate::booking_facts::unconfirmed_bookings(&self.modules, &self.pool, day).await
+        crate::booking_facts::unconfirmed_bookings((&self.modules, &self.pool), day).await
     }
 
     /// One task a day for tomorrow's unconfirmed bookings; past days' tasks
