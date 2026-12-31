@@ -2,7 +2,7 @@ use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
     flash::Flash,
-    forms::{BuyerLimits, RateLimiter},
+    forms::RateLimiter,
     health,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
@@ -100,8 +100,6 @@ pub struct AppState {
     pub intake_limiter: Arc<RateLimiter>,
     /// Refused sends waiting for their redirect to be read ([`Flash`]).
     pub flash: Arc<Flash>,
-    /// The store's order, request and payment-note sends ([`BuyerLimits`]).
-    pub buyer_limits: Arc<BuyerLimits>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
     pub booking_limiter: Arc<RateLimiter>,
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
@@ -583,6 +581,30 @@ fn spawn_link_poller(
 
 const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
+const LIMITS_FORGET_EVERY: Duration = Duration::from_secs(60);
+
+/// Drops what the modules' limits counted once its window is over, so that no
+/// key waits for another call to leave the memory.
+fn spawn_limits_keeping(
+    tasks: &Arc<TaskBoard>,
+    modules: Arc<ModuleRegistry>,
+    clock: Arc<dyn Clock>,
+) {
+    supervise_on(tasks, "limits-keeping", move || {
+        let (modules, clock) = (modules.clone(), clock.clone());
+        async move {
+            let mut tick = tokio::time::interval(LIMITS_FORGET_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                for (_, address) in modules.addresses() {
+                    address.limits().forget(clock.now());
+                }
+            }
+        }
+    });
+}
+
 /// Runs the retention sweep at start-up and then daily (H0-4). Errors are
 /// logged and retried at the next tick; a panic restarts it (H0-5).
 fn spawn_retention_sweep(
@@ -823,6 +845,7 @@ pub async fn build_app_with(
     crate::health::spawn_audit_verifier(state.clone());
     spawn_visit_flushes(&state);
     crate::health::spawn_write_probe(state.clone());
+    spawn_limits_keeping(&state.tasks, state.modules.clone(), state.clock.clone());
     spawn_retention_sweep(
         &state.tasks,
         state.pool.clone(),
@@ -1249,7 +1272,6 @@ async fn build_parts(
         inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         flash: Arc::default(),
-        buyer_limits: Arc::new(BuyerLimits::new()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         beacon_limiter: Arc::new(RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)),
