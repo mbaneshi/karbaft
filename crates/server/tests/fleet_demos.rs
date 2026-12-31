@@ -974,3 +974,21 @@ async fn a_row_that_is_no_json_refuses_a_listing() {
     assert!(refused.is_err(), "{refused:?}");
     assert_eq!(w.row(&id).await.1["listed"], false);
 }
+
+/// With the module off the door is like any address the site does not have:
+/// the owner's list of old addresses is asked.
+#[cfg(feature = "redirects")]
+#[tokio::test]
+async fn a_door_of_a_switched_off_module_follows_an_old_address() {
+    let w = world().await;
+    w.run(
+        "redirects_rule.create",
+        json!({"data": {"from": "/demo/dental", "to": "/about", "kind": "moved"}}),
+    )
+    .await
+    .unwrap();
+    w.enable(false).await;
+    let (status, headers, body) = w.get("/demo/dental").await;
+    assert_eq!(status, StatusCode::MOVED_PERMANENTLY, "{body}");
+    assert_eq!(headers[header::LOCATION], "/about");
+}
