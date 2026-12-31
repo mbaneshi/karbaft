@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:06 UTC · A failed export: what went up stays in the wallet's record, by name
+
+About: claude/files-step-studio-last 2dc84e3c2
+
+```text
+برای ۵ و k1 · 2dc84e3c2 · J
+
+(الف) بله. بایت واقعاً بالا رفته و دفترِ پول فقط اضافه می‌شود؛ رفتارِ امروز هم همین است. استثنا تنگ باشد:
+   · فقط برای همان یک نام، و همان سه جدول با نام: ledger_entry، wallet_hold، job_once.
+   · test بشمارد، نه چشم ببندد: پس از شکست، برای هر صفحه‌ای که بالا رفته دقیقاً یک ثبت، هیچ hold ِ باز، و هیچ فایلِ ready ِ تازه.
+(ب) حالا نه. پول تا اولین پرداختِ واقعی پارک است؛ در فهرستِ همان روز یک خط بماند: «خروجیِ ناموفقِ استودیو پس داده شود؟»
+```
+
 ## 2026-12-31 18:05 UTC · The booking page itself: three pieces, what is there already
 
 About: claude/row-booking-facts 024c67b18
