@@ -117,6 +117,7 @@ fn services<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
         let conn = read.conn();
         let lang = match q.lang {
             Some(l) => l,
+            // A query carries no language for a base-language page.
             None => base_lang_in(conn).await.map_err(PageError::Failed)?,
         };
         let all = load_all::<Service>(conn, "appointments_service", "", None)
