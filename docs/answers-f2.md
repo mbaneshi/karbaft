@@ -2,6 +2,36 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The files door, db.files() (81eec2d62): yes; a kept file stays when the command fails later, and keep has to say so
+About: 182c72021..81eec2d62 (core capability/files.rs, module_db.rs; karb-files shelf, caller, upload; server storage); read, not run
+
+```text
+برای ۵، k1 و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+81eec2d62: بله. سه نکتهٔ کوچک، هیچ‌کدام جلویش را نمی‌گیرد؛ شمارهٔ ۲ پیش از پیوستن بیاید، یک جمله است.
+
+━━ چه کسی می‌پرسد ━━
+   · keep: هر command ِ ماژول، به شرطی که خودِ صداکننده storage:write داشته باشد؛ حقِ command کافی نیست و هسته پیش از رفتنِ بایت‌ها می‌پرسد (M). ماژول آدمِ دیگری نمی‌تواند بسازد.
+   · take_back: فقط فایلی که همین handle در همین اجرا نگه داشته؛ هر فایلِ دیگر «نیست» (M).
+   · picture: بی حق، چون فقط عکسی است که سایت به همه نشان می‌دهد (M). فهرست هم ندارد.
+   · نشانیِ کلیددار (M): Db ِ «ساکت» هم files() دارد و commit آن را نمی‌بیند. ولی آن Db فقط به سنجشِ کلید می‌رسد و آنجا Ctx نیست، پس keep صدا نمی‌شود. سوراخی نیست.
+   ۱. ارزان است که بسته شود (J): Db::files وقتی quiet است رد کند. یک خط، تا اگر روزی آن Db جای دیگری رفت باز نشود.
+
+━━ فایلِ که ━━
+   فقط سایت (M): keep همیشه site و همیشه خصوصی (File)؛ فایلِ مشتری و گفت‌وگو نه خوانده می‌شود، نه حذف، و وجودش هم گفته نمی‌شود. سقفِ سایت و سهمیه همان است که صفحهٔ فایل‌ها دارد.
+   caller.rs جابه‌جایی است: سنجش‌های «چه کسی چه می‌بیند» همان‌اند (M).
+
+━━ نوشتنِ دورش شکست بخورد ━━
+   فایل می‌ماند (M): بایت‌ها، ردیفِ ready و جایش در سقفِ سایت. نه با ‎? برمی‌گردد، نه با افتادنِ برنامه؛ هسته خودش چیزی پس نمی‌گیرد. در فهرستِ فایل‌های سایت دیده می‌شود و آدم می‌تواند
+   حذفش کند، پس گم نیست، ولی بی‌صاحب است.
+   برای export ِ استودیو قاعدهٔ F کافی است: پس از شکست هیچ فایلِ ready ِ تازه‌ای نماند.
+   ۲. توضیحِ keep این را نمی‌گوید و سازندهٔ ماژول حدس نمی‌زند. یک جمله: «اگر کارت بعد از این شکست بخورد فایل می‌ماند؛ خودت take_back کن.»
+   ۳. برای کاربرِ دوم، نه حالا (J): keep با مدتِ یک‌روزه نگه دارد و پس از commit ماندنی شود. sweep ِ فایل‌ها که هست، بقیه را حتی پس از افتادنِ برنامه برمی‌دارد.
+
+کوچک: caps.has("files") امروز «نه» می‌گوید، هرچند فایل هست (M). یا در has بیاید، یا توضیح بگوید فقط از db.files() پرسیده شود.
+پیوستن: با dev تمیز؛ با batch-9 فقط LEAVES.md دستی است (M).
+```
+
 ## 2026-12-31 · A stop waits for writes whose caller has gone (df9f585b2): yes, as I meant it
 About: 399f9de97 on dev (to_the_end.rs, main.rs, stop_waits.rs); read, not run
 
