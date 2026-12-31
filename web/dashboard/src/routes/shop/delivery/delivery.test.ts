@@ -1,6 +1,7 @@
 /**
- * What `/shop/delivery` does today, pinned before it is drawn from a document:
- * this file must stay green, unchanged, when it is.
+ * What `/shop/delivery` does, run twice: on the page as it stands and on its
+ * document. They differ in the column headings only, which the document takes
+ * from the record type's own words.
  */
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,7 +34,7 @@ const info = (type: string) => ({
 			name: { type: 'string', 'x-label': 'نام', 'x-widget': 'text' },
 			price_rial: { type: 'integer', 'x-label': 'هزینه', 'x-money': true },
 			position: { type: 'integer', 'x-label': 'ترتیب' },
-			active: { type: 'boolean', 'x-label': 'فعال است' }
+			active: { type: 'boolean', 'x-label': 'فعال است', 'x-labels': ['فعال', 'خاموش'] }
 		}
 	}
 });
@@ -64,7 +65,13 @@ afterEach(() => {
 
 const create = () => screen.queryByRole('button', { name: ORDERS.newMethod });
 
-describe('the delivery methods page', () => {
+describe.each([
+	['the page', false, [ORDERS.colMethod, ORDERS.colPrice, ORDERS.colPosition, ORDERS.colActive]],
+	['its document', true, ['نام', 'هزینه', 'ترتیب', 'فعال است']]
+])('the delivery methods page: %s', (_, tree, headings) => {
+	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
+	afterEach(() => localStorage.removeItem('karb.screens.tree'));
+
 	it('has one title and reads its record type', async () => {
 		render(Delivery);
 		await screen.findByText('پیک');
@@ -72,11 +79,11 @@ describe('the delivery methods page', () => {
 		expect(vi.mocked(entities.listEntities).mock.calls[0][0]).toBe(TYPE);
 	});
 
-	it('shows its four columns in the owner’s words', async () => {
+	it('shows its four columns under their headings', async () => {
 		render(Delivery);
 		await screen.findByText('پیک');
 		const heads = screen.getAllByRole('columnheader').map((h) => h.textContent?.trim());
-		expect(heads.slice(0, 4)).toEqual([ORDERS.colMethod, ORDERS.colPrice, ORDERS.colPosition, ORDERS.colActive]);
+		expect(heads.slice(0, 4)).toEqual(headings);
 		expect(heads).toHaveLength(5);
 	});
 

@@ -9,7 +9,7 @@ import { READ, type Item, type ReadState, type RecordsSource } from './reads';
 export type ReadAnswer =
 	| { state: 'none' }
 	| { state: 'pending' }
-	| { state: 'error'; message: string }
+	| { state: 'error'; message: string; off?: boolean }
 	| { state: 'item'; item: Item }
 	| { state: 'records'; source: RecordsSource }
 	| { state: 'items'; items: Item[] };
@@ -63,7 +63,11 @@ export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
 	if (a.state !== 'records') return null;
 	const s = a.source;
-	return defined({ ...own, columns: s.entity.columns, load: s.load, reveal: s.revealSlot });
+	// The document names the columns and their order; a named one is open, even one a list keeps closed.
+	const named = Array.isArray(p.columns) ? [...new Set(p.columns as string[])].flatMap((k) => s.entity.columns.filter((c) => c.key === k)) : [];
+	const columns = named.length ? [...named, ...s.entity.columns.filter((c) => !named.includes(c))] : s.entity.columns;
+	const visible = named.length ? named.map((c) => c.key) : undefined;
+	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot, emptyTitle: p.emptyTitle, emptyText: p.emptyText });
 }
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {

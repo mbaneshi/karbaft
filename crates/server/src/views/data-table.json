@@ -2,7 +2,7 @@
   "type": "data-table",
   "label": "جدول داده",
   "hint": "",
-  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
+  "description": "Rows of one table or record type with sorting, typed filters, column choice, masked cells and keyset paging. To list records, bind entities.list with bind.where.type. `columns` names the fields, in order; headings are the fields' labels and each value is written by its field's schema: a choice by its label, money in the site's currency, a date in the site's calendar, a yes/no by the field's two words, a related record by its title, a list as its count. A phone, a long text, a list or a nested value starts closed unless named. A child view-action whose href has {{item.id}} is drawn on each row, any other one under the empty words. Someone who may not write gets a view icon for the edit one. When the module is off the table shows offText and the write buttons go.",
   "group": "data",
   "schema": {
     "type": "object",
@@ -10,7 +10,11 @@
       "label",
       "pageSize",
       "selectable",
-      "tools"
+      "tools",
+      "columns",
+      "emptyTitle",
+      "emptyText",
+      "offText"
     ],
     "required": [
       "label"
@@ -37,6 +41,29 @@
         "type": "boolean",
         "x-label": "ابزار پالایش و ستون",
         "default": true
+      },
+      "columns": {
+        "type": "array",
+        "x-label": "ستون‌ها، به همین ترتیب",
+        "x-description": "For entities.list: the record fields to show, in this order; updated_at is the last change. Each must be a field of the record type. Fields not named start hidden; the column menu, when tools is on, shows them.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان فهرست خالی",
+        "x-description": "Heading shown when there are no rows."
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن فهرست خالی",
+        "x-description": "Sentence under that heading; left out for someone who may not write."
+      },
+      "offText": {
+        "type": "string",
+        "x-label": "متن وقتی این بخش خاموش است",
+        "x-description": "Shown in place of the table when the record type's module is switched off."
       }
     }
   },

@@ -1106,5 +1106,9 @@
 	"دکمهٔ تازه": "New button",
 	"سرصفحه": "Page head",
 	"عنوان و دکمه": "Title and button",
-	"کالاها را دسته‌بندی کنید.": "Sort your goods into categories."
+	"کالاها را دسته‌بندی کنید.": "Sort your goods into categories.",
+	"ستون‌ها، به همین ترتیب": "Columns, in this order",
+	"عنوان فهرست خالی": "Title of the empty list",
+	"متن فهرست خالی": "Text of the empty list",
+	"متن وقتی این بخش خاموش است": "Text while this section is off"
 }

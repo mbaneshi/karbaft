@@ -22,13 +22,26 @@
       {
         "id": "rows",
         "type": "data-table",
-        "props": { "label": "text:SHOP.categories", "pageSize": 25, "tools": false },
+        "props": {
+          "label": "text:SHOP.categories",
+          "pageSize": 25,
+          "tools": false,
+          "columns": ["name", "attributes", "published", "updated_at"],
+          "emptyTitle": "text:SHOP.categoriesEmptyTitle",
+          "emptyText": "text:SHOP.categoriesEmptyText",
+          "offText": "text:SHOP.off"
+        },
         "bind": { "from": "entities.list", "where": { "type": "shop_category" } },
         "children": [
           {
             "id": "edit",
             "type": "view-action",
             "props": { "label": "text:edit", "href": "/shop/categories/{{item.id}}", "icon": "pencil" }
+          },
+          {
+            "id": "first",
+            "type": "view-action",
+            "props": { "label": "text:SHOP.firstCategory", "href": "/shop/categories/new", "may": "shop_category:write", "icon": "plus" }
           }
         ]
       }

@@ -14,14 +14,16 @@ import { modules } from '$lib/api/modules';
 import type { ViewBind } from '$lib/api/views';
 import type { HistoryLoader, PatternColumn } from '$lib/components/patterns';
 import { allowed } from '$lib/menu';
+import { showAmount } from '$lib/money';
 import { problemMessage } from '$lib/messages';
 import { ENTITIES } from '$lib/messages/entities';
 import { UI } from '$lib/messages/ui';
 import { readOnly, usable } from '$lib/moduleState';
 import { enumOptions, orderedFields } from '$lib/schemaFields';
+import { session } from '$lib/session.svelte';
 import type { EntityInfo, EntityRow, FieldSchema } from '$lib/types';
 import { commandRunner } from '../../routes/daftar/describe';
-import type { RecordsSource } from './reads';
+import { RouteOff, type RecordsSource } from './reads';
 
 export const RECORD_READS = ['entities.list', 'entities.row'];
 
@@ -34,23 +36,39 @@ const refused = <T>(p: Promise<T>): Promise<T> =>
 
 function kindOf(f: FieldSchema): PatternColumn['kind'] {
 	const types = [f.type ?? 'string'].flat();
-	if (f.enum || f['x-ref']) return 'text';
+	// Money and a yes/no are written out as words (`shownOf`).
+	if (f.enum || f['x-ref'] || f['x-money'] || (types.includes('boolean') && f['x-labels'])) return 'text';
 	if (types.includes('integer')) return 'integer';
 	if (types.includes('number')) return 'real';
 	if (types.includes('boolean')) return 'boolean';
-	if (types.includes('array') || types.includes('object') || f.$ref) return 'json';
+	// A list is written as how many it holds.
+	if (types.includes('array')) return 'integer';
+	if (types.includes('object') || f.$ref) return 'json';
 	return f['x-widget'] === 'date' || f['x-widget'] === 'datetime' ? 'datetime' : 'text';
 }
 
 /** A number to call, and what is too long for a cell: a list does not lay these open for everyone who passes the screen. */
 function foldedOf(f: FieldSchema): boolean {
-	return f['x-type'] === 'phone' || kindOf(f) === 'json' || ['textarea', 'markdown'].includes(f['x-widget'] ?? '');
+	return f['x-type'] === 'phone' || kindOf(f) === 'json' || [f.type].flat().includes('array') || ['textarea', 'markdown'].includes(f['x-widget'] ?? '');
 }
 
 /** The record's fields in the order of its form, then its last change: the one column the route sorts by. It filters by none. */
 function columnsOf(info: EntityInfo): PatternColumn[] {
 	const fields = orderedFields(info.schema).map(([key, f]) => ({ key, label: f['x-label'] ?? key, kind: kindOf(f), sortable: false, filterable: false, folded: foldedOf(f) }));
 	return [...fields, { key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true, filterable: false }];
+}
+
+/** A stored value as a list writes it, by what its field's schema says. */
+export function shownOf(f: FieldSchema, value: unknown, titles?: Record<string, string>): unknown {
+	if (value === null || value === undefined) return null;
+	if (Array.isArray(value)) return value.length;
+	if (f.enum) return enumOptions(f, String(value)).find((o) => o.value === String(value))?.label ?? value;
+	if (f['x-ref'] && titles && typeof value === 'string') return titles[value] ?? UI.refRemoved;
+	// In rials, as the record's own form takes it.
+	if (f['x-money'] && typeof value === 'number') return showAmount(value, session.currency, 'rial');
+	// A yes/no in the schema's own two words, yes first; without them the table says yes or no.
+	if (typeof value === 'boolean') return f['x-labels']?.[value ? 0 : 1] ?? value;
+	return value;
 }
 
 /**
@@ -62,10 +80,7 @@ function cellsOf(info: EntityInfo, data: Record<string, unknown>, titles?: Recor
 	const cells: Row['cells'] = {};
 	for (const [key, f] of orderedFields(info.schema)) {
 		const stored = data[key] ?? (then ? null : (f.default ?? null));
-		let value = stored === '' ? null : stored;
-		if (f.enum && value !== null) value = enumOptions(f, String(value)).find((o) => o.value === String(value))?.label ?? value;
-		if (f['x-ref'] && titles && typeof value === 'string') value = titles[value] ?? UI.refRemoved;
-		cells[key] = { state: 'value', value };
+		cells[key] = { state: 'value', value: shownOf(f, stored === '' ? null : stored, titles) };
 	}
 	return cells;
 }
@@ -81,7 +96,9 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 	const info = home?.entities.find((e) => e.type === type);
 	if (!home || !info) {
 		// The route says why: no such type, no right, or the module is off.
-		await refused(listEntities(type, { limit: 1 }));
+		await listEntities(type, { limit: 1 }).catch((e: unknown) => {
+			throw e instanceof Problem && e.status === 404 ? new RouteOff(problemMessage(e)) : refusal(e);
+		});
 		throw new Error(`no record type ${type}`);
 	}
 	const known = info;
