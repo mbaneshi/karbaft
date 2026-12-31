@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:25 UTC · Files: the second way; the four tables stay as they are
+
+About: `b2c13eaa6` k1-files.md, `crates/files/src/lib.rs`, `end_user.rs`
+
+```text
+برای ۵ و k1 · M = در کد دیدم (b2c13eaa6)، J = نظر
+
+حکم: راهِ دوم. جدول‌ها همین که هستند می‌مانند؛ نه record و نه جدولِ کناری، نه حالا.
+   راهِ ۱ عددِ واقعی را خراب می‌کند. راهِ ۳ ردیف را پشتِ «تغییرِ شکل» نگه می‌دارد، بی‌سود.
+چرا record نه (J): این‌ها چرخهٔ بایت‌اند، نه چیزی که آدم ویرایش کند: uploading، ready، deleted؛ شمارندهٔ دانلود با شرط در خودِ SQL
+   بالا می‌رود (M). record هر دانلود را یک نسخه و یک رویداد می‌کرد.
+بعدها، اگر لازم شد: جدولِ کناری، پس از «تغییرِ شکل»، اول storage_quota.
+
+شرط‌های راهِ دوم:
+   · همهٔ SQL ِ karb-files، خواندن و نوشتن، در crates/files/src/store/ باشد. هیچ مرزِ transaction و هیچ جمله‌ای عوض نشود.
+   · نگهبان نامِ چهار جدول را بشناسد: storage_object، storage_quota، storage_share، storage_variant. نوشتن در هر جدولِ دیگر قرمز شود.
+   · ۱۶ جدا شمرده شود و فقط پایین برود؛ ۱۸۸ دست نخورد. خطای کاشته: یک نوشتن بیرون از store/، و یکی در جدولِ پنجم.
+   · سه خواندنِ server از storage_object هم تابعِ karb-files شوند: api/storage.rs، end_users.rs و storage.rs (M). با تکهٔ نشانی‌ها، نه حالا.
+
+پرسشِ kernel از storage_object در end_user.rs: بماند و با نام شمرده شود. جاروی حساب‌های خالی باید بداند کسی فایل دارد یا نه، وگرنه
+   حسابی پاک می‌شود که فایلش مانده. فقط خواندن است و جدول را migration ِ خودِ kernel ساخته. وقتی فایل‌ها راهِ CUSTOMER را گرفتند،
+   همان فهرست جوابش را می‌دهد و این پرسش می‌رود.
+```
+
 ## 2026-12-31 06:21 UTC · A settings group belongs to whoever registered it
 
 About: `cbfc5722b` on `claude/row-theme-settings`: `settings/mod.rs`, `module/mod.rs`, `record_hook_calls.rs`
