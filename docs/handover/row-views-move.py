@@ -12,6 +12,7 @@ edit. A new view file: add its name to VIEWS. A new reach into the server or
 the kernel: decide where it goes, then teach the script.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -193,9 +194,18 @@ def main():
     ratchet = "crates/server/tests/boundary_ratchet.json"
     lines = read(ratchet).splitlines(keepends=True)
     mine = [l for l in lines if l.strip().startswith('"crates/server/src/views.rs":')]
-    if len(mine) > 1 or (mine and not mine[0].rstrip().endswith(",")):
-        problems.append(f"{ratchet}: the views.rs count is not where it can be taken out")
-    edits[ratchet] = "".join(l for l in lines if l not in mine)
+    if len(mine) > 1:
+        problems.append(f"{ratchet}: the views.rs count stands twice")
+    elif mine:
+        at = lines.index(mine[0])
+        if not mine[0].rstrip().endswith(","):  # last of its list
+            lines[at - 1] = lines[at - 1].rstrip().rstrip(",") + "\n"
+        del lines[at]
+    edits[ratchet] = "".join(lines)
+    try:
+        json.loads(edits[ratchet])
+    except ValueError as e:
+        problems.append(f"{ratchet}: not JSON after the edit: {e}")
 
     counter = "crates/core/tests/leaves_map.rs"
     text = read(counter)
