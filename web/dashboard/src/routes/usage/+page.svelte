@@ -8,6 +8,8 @@
 	import { EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { DataTable, StatCard, type TableColumn, type TableQuery } from '$lib/components/data';
 	import { localPage } from '$lib/components/patterns';
+	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
+	import type { TableData } from '$lib/components/patterns/ReportPanel.data';
 	import { faDigits } from '$lib/components/digits';
 	import { LATIN } from '$lib/i18n';
 	import { USAGE } from '$lib/messages/usage';
@@ -73,7 +75,6 @@
 
 	const col = (key: string, label: string, kind: TableColumn['kind'] = 'text'): TableColumn => ({ key, label, kind });
 
-	const totalsCols = [col('capability', USAGE.capability), col('spent', USAGE.spent), col('uses', USAGE.uses, 'integer'), col('quantity', USAGE.quantity, 'integer')];
 	const holdsCols = [col('capability', USAGE.capability), col('amount', USAGE.amount), col('at', USAGE.at, 'datetime'), col('expires', USAGE.expires, 'datetime')];
 	const ledgerCols = [
 		col('at', USAGE.at, 'datetime'),
@@ -113,12 +114,17 @@
 		)
 	);
 
-	const totals = $derived(
-		toRows(
-			(status?.totals ?? []).map((t) => ({ id: t.capability, capability: capabilityLabel(t.capability), spent: rial(t.spent_rial), uses: t.uses, quantity: t.quantity })),
-			'id'
-		)
-	);
+	/** One row per capability: a few by nature. The holds are up to a hundred, so they keep the table with pages. */
+	const totals = $derived<TableData>({
+		shape: 'table',
+		keyLabel: USAGE.capability,
+		measures: [
+			{ key: 'spent', label: USAGE.spent, format: 'rial' },
+			{ key: 'uses', label: USAGE.uses },
+			{ key: 'quantity', label: USAGE.quantity }
+		],
+		rows: (status?.totals ?? []).map((t) => ({ key: t.capability, label: capabilityLabel(t.capability), values: { spent: t.spent_rial, uses: t.uses, quantity: t.quantity } }))
+	});
 	const holds = $derived(
 		toRows(
 			(status?.holds ?? []).map((h) => ({ id: h.id, capability: capabilityLabel(h.capability), amount: rial(h.amount_rial), at: h.at, expires: h.expires_at })),
@@ -158,19 +164,12 @@
 		<StatCard label={USAGE.available} value={status.available_rial} format="rial" compare={false} />
 	</div>
 
-	<section aria-labelledby="usage-totals">
-		<h2 id="usage-totals">{USAGE.totalsTitle}</h2>
-		{#if totals.length === 0}
-			<EmptyState title={USAGE.empty} icon="meter" />
-		{:else}
-			<DataTable label={USAGE.totalsTitle} columns={totalsCols} load={local(totals)} tools={false} />
-		{/if}
-	</section>
+	<div class="part"><ReportPanel title={USAGE.totalsTitle} data={totals} emptyTitle={USAGE.empty} /></div>
 
 	<section aria-labelledby="usage-holds">
 		<h2 id="usage-holds">{USAGE.holdsTitle}</h2>
 		{#if holds.length === 0}
-			<EmptyState title={USAGE.empty} icon="wallet" />
+			<p class="none">{USAGE.empty}</p>
 		{:else}
 			<DataTable label={USAGE.holdsTitle} columns={holdsCols} load={local(holds)} tools={false} />
 		{/if}
@@ -234,7 +233,8 @@
 		gap: var(--space-gap-stack);
 		margin-block-end: var(--space-gap-section);
 	}
-	section {
+	section,
+	.part {
 		margin-block-end: var(--space-gap-section);
 	}
 	h2 {
@@ -246,6 +246,11 @@
 		background: var(--color-surface-raised);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
+	}
+	.none {
+		margin: 0;
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 	.hint {
 		margin: 0 0 var(--space-gap-stack);

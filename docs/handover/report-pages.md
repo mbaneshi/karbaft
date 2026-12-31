@@ -83,4 +83,11 @@ have them listed. Against the picture the founder saw, two words differ, both G'
 - `stat-card` takes `null`, a number nobody could count: "unknown", never zero. `view-action` has the icon `phone` and the look `quiet`.
 - The plain table's scrolling box is a group, not a region: it had its panel's name a second time (axe, at 360).
 
-Afterwards: the two small tables of `/usage`.
+## `/usage`: one of its two small tables (`claude/reports-usage`)
+
+"Used per capability" is a plain table. The open holds are not: the server answers up to a hundred of them, over the plain table's fifty, so they keep the table with pages.
+Nothing in either is one line in place of a box. Heights, made-up data, before and after: with rows 1,101 and 1,094 at 1280, 1,798 and 1,566 at 360; empty 1,229 and 963,
+1,571 and 1,306. `docs/handover/pictures/usage-tables-<full|empty>-<width>.png`, before on the left; the red errors there are lists the pictures' made-up server does not
+answer. **Open, the founder's:** at 1280 two looks of table stand under each other. The reference pictures of `/usage` change once more with this.
+
+With this the reports are done: nothing of the nine pages is left here.
