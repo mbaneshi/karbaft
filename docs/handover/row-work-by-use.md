@@ -2,6 +2,11 @@
 
 31 December 2026, by m1. New: `claude/row-work` `ecb2a75e7`. Old: `train/b2` `ecb8cdad3`.
 
+**Which head.** The scenarios ran on `ecb2a75e7` against `ecb8cdad3`, not yet on `6fb669d93`, today's head.
+Read, not run: from the one to the other the program changes in two places. `registry.rs`: the named reads hold the gate weakly
+(train B's repair, `f34ba46ea`). `pass.rs`: a stored group that does not read says "settings group task_rules" in its error, and still
+fails the run. Neither touches an answer below, except that error text (see "Differs as announced").
+
 **Verdict: it can go in. One difference is not in the commit's list and needs a yes (finding 1); one is small (finding 2). No task is lost, made twice or closed wrongly.**
 
 Two folders, two target folders, the same scenario file in both, made-up data, ids and times now numbered.
