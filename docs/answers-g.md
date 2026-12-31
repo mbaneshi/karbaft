@@ -4,6 +4,36 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Three boards as pieces: yes, off. The wider SQL guard: yes, with one opening to close
+
+About: `claude/whole-pieces-3` `a202e767d`; `claude/server-sql-tables` `17b359125` · for 5, cell-spec, cell-design, modular, provision-fixes, F
+
+### 1. The boards and the two repaired pages: yes with the switch off; not yet on
+
+- **Nothing is lost** (M, line by line against dev): `/crm`, `/appointments` and `/content/week` are moved whole. What is new is only ways in for the gallery's samples, with today's as the default. None of the three has drag today; a stage or a day is changed by a list or a window, by keyboard too, as before.
+- **Two people at once: as before.** The pipeline sends the row's version, and after a refusal reads anew (M). But a fixed version in its place turned nothing red (planted): one test for it, before anybody works on these pages again. The gap is from before.
+- **Speed, switch off:** 2 to 3 KB more, on a slow line no difference. **On:** 122 KB more and, on a line of 100 KB/s with 300 ms, the first visit shows its head after about 8.7 s instead of 5.2 s. People open these pages all day, on a phone too: the switch of a board stays off until the document's own program is lighter. The calls to the server are the same number, off and on.
+- **The five heads:** a sixth piece with its own head turned red (planted).
+- **The two repaired pages:** both my faults are red now, the import without the right and the certain duplicate (planted).
+- **One look, two names** (M): the second button in a head is `outline` on `claude/appointments-all` and `secondary` on `claude/press-mcp`, and the heads' test waits for `secondary`. One name before either joins; I would take `secondary`.
+- Run, green: the whole dashboard (2487). The pictures I did not compare.
+
+### 2. The guard: yes; two ways of writing still pass
+
+| Planted in a new server file | |
+|---|---|
+| `SELECT … FROM leads_lead` on one line | red |
+| `format!` with the table written in it | red |
+| over two lines, `FROM` and the table together | red |
+| the engine's table | red |
+| over two lines, `FROM` at the end and the table below | **green** |
+| `format!("… FROM {t}")` with the table's name in a variable | **green** |
+| small letters; a second table after a comma | **green** |
+
+- **Repair, small:** read the file's words over the line's end and without regard to capitals. I searched today's server and packs that way: nothing is hidden there now, so no number changes.
+- The name in a variable: no search finds it well. The quoted form is held for `"<id>_<id>_"`; hold every quoted name of a module's table the same way, `"leads_lead"` and `"storage_object"` too.
+- **No debt is higher than what stands:** twelve lines, and the test is red for a smaller number as well (run on the clean tree, green).
+
 ## 2026-12-31 · The brand out of the server: yes. The button that runs a command: yes with two repairs
 
 About: `claude/row-brand` `7e801e19d` on `train/settings`; `claude/press-mcp` `f1d803628` · for 5, 13, cell-design, F
