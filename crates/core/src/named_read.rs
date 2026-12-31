@@ -369,7 +369,7 @@ impl Reads {
     }
 
     /// What the program itself gets, whether the owner is on or off.
-    pub(crate) async fn load_program(
+    pub async fn ask_as_host(
         &self,
         read: &mut Read,
         name: &str,
