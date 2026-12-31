@@ -49,7 +49,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,736 | 32 | 35 |
 | Dashboard shell | a shared program | 2,561 | 62 | 15 |
-| Dashboard views | `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,286 | 7 | 0 |
+| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,286 | 7 | 0 |
 | Stays: server | the program that starts, listens and hands out | 8,721 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,394 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |

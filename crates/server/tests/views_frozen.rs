@@ -17,12 +17,18 @@ fn read(file: &str) -> String {
 #[test]
 fn the_served_list_is_the_dashboard_copy() {
     karb_server::views::install().unwrap();
-    let body = json!({"views": view::views_json(), "reads": view::reads_json()});
-    let text = serde_json::to_string_pretty(&body).unwrap() + "\n";
-    assert!(
-        read("../../web/dashboard/e2e/fixtures/views.json") == text,
-        "the served list is not web/dashboard/e2e/fixtures/views.json"
-    );
+    let copy: Value =
+        serde_json::from_str(&read("../../web/dashboard/e2e/fixtures/views.json")).unwrap();
+    assert_eq!(json!(view::views_json()), copy["views"]);
+    // The copy also lists the modules' reads, which need a started site;
+    // `tests/views.rs` measures those.
+    let kept: Vec<&Value> = copy["reads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["route"] != "GET /v1/reads/{name}")
+        .collect();
+    assert_eq!(json!(view::reads_json()), json!(kept));
 }
 
 #[test]
