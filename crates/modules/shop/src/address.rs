@@ -1,7 +1,7 @@
 //! What a delivery address looks like in each country: data the order form
 //! and the order's own check both read.
 
-use karb_core::sdk::Country;
+use karb_core::sdk::{Country, anyhow};
 
 /// Iran's provinces, as the order form offers them and an order takes them.
 pub const PROVINCES: [&str; 31] = [
@@ -60,11 +60,16 @@ const PORTUGAL: Address = Address {
     postal_bad: "shop.order.postal_bad_pt",
 };
 
-/// Exhaustive on purpose: a new country does not build until it has a rule.
-pub(crate) fn of(country: Country) -> &'static Address {
+/// A country with no rule here is refused, never given another's; a test holds
+/// that each file in `countries/` has one.
+pub(crate) fn of(country: Country) -> anyhow::Result<&'static Address> {
     match country {
-        Country::Pt => &PORTUGAL,
-        _ => &IRAN,
+        Country::Ir => Ok(&IRAN),
+        Country::Pt => Ok(&PORTUGAL),
+        _ => {
+            let code: &str = country.into();
+            anyhow::bail!("shop: no delivery address rule for country {code}")
+        }
     }
 }
 
@@ -128,11 +133,27 @@ mod as_it_was {
             let pt = old(&s, "####-###");
             iran += usize::from(ir.is_some());
             portugal += usize::from(pt.is_some());
-            assert_eq!(of(Country::Ir).postcode(&s), ir, "IR {s:?}");
-            assert_eq!(of(Country::Pt).postcode(&s), pt, "PT {s:?}");
+            assert_eq!(of(Country::Ir).unwrap().postcode(&s), ir, "IR {s:?}");
+            assert_eq!(of(Country::Pt).unwrap().postcode(&s), pt, "PT {s:?}");
         }
         assert!(iran > 500 && portugal > 500, "{iran} {portugal}");
-        assert_eq!(of(Country::Ir).regions, PROVINCES);
-        assert!(of(Country::Pt).regions.is_empty());
+        assert_eq!(of(Country::Ir).unwrap().regions, PROVINCES);
+        assert!(of(Country::Pt).unwrap().regions.is_empty());
+    }
+
+    #[test]
+    fn every_country_file_has_a_rule() {
+        let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../countries");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(files).unwrap() {
+            let entry = entry.unwrap();
+            if entry.path().join("profile.toml").is_file() {
+                let code = entry.file_name().into_string().unwrap();
+                let country = serde_json::from_value::<Country>(code.clone().into()).unwrap();
+                assert!(of(country).is_ok(), "{code} has no delivery address rule");
+                seen += 1;
+            }
+        }
+        assert!(seen > 0, "no country file read");
     }
 }
