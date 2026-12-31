@@ -1,4 +1,5 @@
 use crate::asked::Asked;
+use crate::capability::files::Files;
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::inbox_item::Waits;
@@ -172,7 +173,7 @@ impl Declared {
             commands,
             writes: (!matches!(self.who, Who::Anyone | Who::Key)).then_some(self.writes_on_get),
             notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
-            db: self.db.clone(),
+            pictures: self.db.as_ref().and_then(Db::pictures),
             house: None,
             holder: None,
             version: "",
@@ -209,7 +210,8 @@ pub struct Request {
     writes: Option<&'static [&'static str]>,
     /// What [`Request::write`] writes with.
     notes: Option<Db>,
-    db: Option<Db>,
+    /// For [`Request::picture`], which only reads.
+    pictures: Option<Files>,
     method: Method,
     takes: Takes,
     body: Vec<u8>,
@@ -300,10 +302,10 @@ impl Request {
     /// The bytes of a picture the site shows to anyone, as
     /// [`Files::picture`](crate::capability::files::Files::picture).
     pub async fn picture(&self, id: &str, max: u64) -> Result<Vec<u8>, Refuse> {
-        let Some(db) = &self.db else {
-            return Err(Refuse::Failed("no module's data here".to_owned()));
+        let Some(files) = &self.pictures else {
+            return Err(Refuse::Failed("no files here".to_owned()));
         };
-        let said = db.files()?.picture(id, max).await;
+        let said = files.picture(id, max).await;
         said.map_err(|e| Refuse::Said {
             status: e.status,
             code: e.code,

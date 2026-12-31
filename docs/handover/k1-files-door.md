@@ -26,3 +26,7 @@
 1. `picture` for `media` only: yes. A logo that is none is refused by name (`studio.render.logo`), as Studio does.
 2. Inside a `Tx`: the comment is enough.
 3. The shop's tables in `packs/home_links.rs`: with the shop in the build, on or off, the host asks `shop.unpublished`; without it, files with an address under `/products/` stay in the home as they are. A branch of its own.
+
+## `F2`: yes (`f6044b531`), and its three small ones are in
+
+`keep` says that a file stays when the work after it fails; an address's handle is refused the files (`CapabilityMissing`), with a test; `has("files")` knows them. For a second user, later: keep for a day, and lasting only after the commit.

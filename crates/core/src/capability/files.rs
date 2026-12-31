@@ -47,7 +47,8 @@ pub struct Files {
 }
 
 impl Files {
-    /// Keeps a file of the site; the caller needs `storage:write`.
+    /// Keeps a file of the site; the caller needs `storage:write`. If your
+    /// work fails after this, the file stays: take it back yourself.
     pub async fn keep(
         &mut self,
         ctx: &Ctx,

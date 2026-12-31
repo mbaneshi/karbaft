@@ -110,10 +110,16 @@ impl Db {
         self.inner.caps.has(name)
     }
 
-    /// The site's files, to keep one or read a public picture.
+    /// The site's files, to keep one or read a public picture. Not for an
+    /// address for a key: its handle notes only what needs no event.
     pub fn files(&self) -> Result<Files, CommandError> {
-        let missing = || CommandError::CapabilityMissing("files".into());
-        self.inner.caps.files().ok_or_else(missing)
+        let files = self.inner.caps.files().filter(|_| !self.quiet);
+        files.ok_or_else(|| CommandError::CapabilityMissing("files".into()))
+    }
+
+    /// The same for an address, which is handed only their reading half.
+    pub(crate) fn pictures(&self) -> Option<Files> {
+        self.inner.caps.files()
     }
 
     /// The agent's door, for a command that must know what it would offer.

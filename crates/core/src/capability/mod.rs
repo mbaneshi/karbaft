@@ -72,7 +72,9 @@ impl Capabilities {
             names: names
                 .into_iter()
                 .map(Into::into)
-                .filter(|n| n != "sms" && n != "messenger" && n != "ai" && n != "payments")
+                .filter(|n| {
+                    n != "sms" && n != "messenger" && n != "ai" && n != "payments" && n != "files"
+                })
                 .collect(),
             sms: Vec::new(),
             abroad: false,
@@ -125,6 +127,7 @@ impl Capabilities {
             "messenger" => !self.messenger.is_empty(),
             "ai" => !self.ai.is_empty(),
             "payments" => self.payments.is_some(),
+            "files" => self.files.is_some(),
             other => self.names.contains(other),
         }
     }
