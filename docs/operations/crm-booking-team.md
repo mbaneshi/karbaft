@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 19:05 UTC. `claude/moves-2` 5a02bbdd7 (tree 4aa662b6) is ready for your word:** page-draw 650163dc7, with batch 8 in it, on train/fix-4 6b7ac1d96. Ten guards, clippy with and without the default modules, 572 unit tests, `boundary-rises` and the Rust part of `join-current` green; the dashboard's names not checked here. **For 5: batch 8 is inside it;** if batch 8 goes first by itself, nothing changes for this head but the join. Batch 9's server suite is running.
+
 **31 December, 18:46 UTC. m2's yes to `claude/crm-unreadable-no` 31f5c130d joining** (4,000 rows by chance besides its programs). One small commit goes along with it, `claude/crm-no-2`, m1 makes it now. F2's word on the kernel's part is still open.
 
 **Two questions for F, nothing is built before the answer:**
