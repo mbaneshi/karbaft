@@ -99,8 +99,8 @@ const THINGS: PublicPage = PublicPage {
 fn good(m: &mut ModuleBuilder) {
     m.entity::<Ask>();
     m.entity::<Thing>();
-    m.public_page(THINGS);
-    m.public_page(PublicPage {
+    m.address(THINGS);
+    m.address(PublicPage {
         path: "/things",
         intake: None,
         ..THINGS
@@ -190,7 +190,7 @@ async fn a_disabled_module_has_no_sitemap() {
 async fn a_page_on_a_kernel_address_stops_the_boot() {
     let e = boot_error(|m| {
         m.entity::<Ask>();
-        m.public_page(PublicPage {
+        m.address(PublicPage {
             path: "/blog/{slug}",
             ..THINGS
         });
@@ -203,7 +203,7 @@ async fn a_page_on_a_kernel_address_stops_the_boot() {
 #[tokio::test]
 async fn a_prefix_claimed_by_another_module_stops_the_boot() {
     let other = |m: &mut ModuleBuilder| {
-        m.public_page(PublicPage {
+        m.address(PublicPage {
             path: "/things",
             load: hello,
             template: "qq/x.html",
@@ -220,7 +220,7 @@ async fn a_prefix_claimed_by_another_module_stops_the_boot() {
 async fn a_template_outside_the_module_folder_stops_the_boot() {
     let e = boot_error(|m| {
         m.entity::<Ask>();
-        m.public_page(THINGS);
+        m.address(THINGS);
         m.templates(&[("pp/thing.html", ""), ("base.html", "")]);
     })
     .await;
@@ -231,7 +231,7 @@ async fn a_template_outside_the_module_folder_stops_the_boot() {
 async fn a_page_whose_template_is_missing_stops_the_boot() {
     let e = boot_error(|m| {
         m.entity::<Ask>();
-        m.public_page(THINGS);
+        m.address(THINGS);
     })
     .await;
     assert!(e.contains("pp/thing.html"), "{e}");
@@ -241,7 +241,7 @@ async fn a_page_whose_template_is_missing_stops_the_boot() {
 async fn intake_must_name_an_intake_entity_of_the_module() {
     let e = boot_error(|m| {
         m.entity::<Thing>();
-        m.public_page(PublicPage {
+        m.address(PublicPage {
             intake: Some("pp_thing"),
             ..THINGS
         });
@@ -250,7 +250,7 @@ async fn intake_must_name_an_intake_entity_of_the_module() {
     .await;
     assert!(e.contains("pp_thing"), "{e}");
     let e = boot_error(|m| {
-        m.public_page(PublicPage {
+        m.address(PublicPage {
             intake: Some("lead"),
             ..THINGS
         });

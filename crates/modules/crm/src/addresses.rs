@@ -1,9 +1,7 @@
 //! The addresses of offers and demo links: a draft offer's preview for the
 //! person about to make it ready, and the public demo tracking link.
 
-use karb_core::sdk::{
-    Address, Answer, CommandError, Refuse, Request, Who, async_trait, link_preview,
-};
+use karb_core::sdk::{Address, Answer, CommandError, Refuse, Request, Who, async_trait};
 use serde_json::json;
 
 /// `GET /v1/offers/{id}/preview`: the page's data comes from
@@ -77,7 +75,7 @@ impl Address for DemoOpen {
             return Err(Refuse::NotFound);
         }
         // A public sample notes nothing about a visitor.
-        let record = !req.head && !link_preview(&req.user_agent) && !req.forms_closed;
+        let record = !req.head && !req.link_preview() && !req.forms_closed;
         let input = json!({ "tag": tag, "record": record });
         match req.run("crm.demo_link.open", input).await {
             Ok(v) => match v["demo_url"].as_str() {
