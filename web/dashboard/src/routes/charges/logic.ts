@@ -55,13 +55,13 @@ export function requestId(): string {
 
 /** The line broke or the server gave no answer: the money may be written, or not (`once.ts`). */
 export class NotKnown extends Error {}
-/** The last try under this id was written after all; what this one says else was not. */
+/** An earlier try under this id had been written, and this one was not. */
 export class Earlier extends Error {}
 
 /** The words for a refusal, by its field code. */
 export function message(e: unknown): string {
 	if (e instanceof NotKnown) return KIT.notKnown;
-	if (e instanceof Earlier) return CHARGES.errors.reused;
+	if (e instanceof Earlier) return KIT.earlier;
 	if (!(e instanceof Problem)) return NETWORK_ERROR;
 	const code = Object.values(e.error_codes ?? {})[0];
 	const known = (CHARGES.errors as Record<string, string>)[String(code)];

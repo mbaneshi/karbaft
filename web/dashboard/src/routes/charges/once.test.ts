@@ -124,6 +124,8 @@ describe('money is written once, whatever the line does', () => {
 			expect(rows).toHaveLength(1);
 			expect(new Set(sent(d.name)).size).toBe(1);
 			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			// It had been recorded and this one was not: said, and not as an error.
+			expect(toasts.items.map((t) => [t.text, t.tone])).toEqual([[KIT.earlier, 'info']]);
 		});
 
 		it(`${d.what}: not known: it says so, and the rows are read again`, async () => {
@@ -176,11 +178,33 @@ describe('money is written once, whatever the line does', () => {
 		line = ['answer lost'];
 		await pay(); await save('charges.payment.record'); await close();
 		await pay(); await type(CHARGES.amount, '50'); await save('charges.payment.record');
-		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(CHARGES.errors.reused));
+		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(KIT.earlier));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(rows).toHaveLength(1);
 		await pay(); await type(CHARGES.amount, '50'); await save('charges.payment.record');
 		expect(rows.map((r) => r.input.amount_rial)).toEqual([1_000_000, 500]);
+	});
+
+	it('the same charge on a unit, meant twice: the second is told it was not written, the third writes it', async () => {
+		render(Unit);
+		line = ['answer lost'];
+		const charge = DIALOGS[2];
+		await charge.open(); await charge.fill(); await save(charge.name); await close();
+		await charge.open(); await charge.fill(); await save(charge.name);
+		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(KIT.earlier));
+		expect(rows).toHaveLength(1);
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await charge.open(); await charge.fill(); await save(charge.name);
+		expect(rows).toHaveLength(2);
+	});
+
+	it('"again" with nothing kept from before (another tab had the id) is told too, never as recorded', async () => {
+		render(Month);
+		const as = vi.mocked(commands.runCommand).getMockImplementation()!;
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string, input: Input) => (name === 'charges.payment.record' ? { line: 1, again: true } : as(name, input))) as never);
+		await pay(); await save('charges.payment.record');
+		await waitFor(() => expect(toasts.items.map((t) => t.text)).toEqual([KIT.earlier]));
+		expect(localStorage.length).toBe(0);
 	});
 
 	it('another expense of the same amount is not lost in silence', async () => {
@@ -189,7 +213,7 @@ describe('money is written once, whatever the line does', () => {
 		const expense = DIALOGS[1];
 		await expense.open(); await expense.fill(); await save(expense.name); await close();
 		await expense.open(); await expense.fill(); await type(CHARGES.expenseTitle, 'چیز دیگر'); await save(expense.name);
-		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(CHARGES.errors.reused));
+		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(KIT.earlier));
 	});
 
 	it('a browser that keeps nothing: the payment is written all the same, and once', async () => {
@@ -203,14 +227,12 @@ describe('money is written once, whatever the line does', () => {
 		expect(rows).toHaveLength(1);
 	});
 
-	it('what is kept in the browser says nothing of the money: no amount, no words', async () => {
+	it('what is kept in the browser is the id and nothing else', async () => {
 		render(Month);
 		line = ['answer lost'];
 		await pay(); await type(CHARGES.tracking, 'TRACK-77'); await save('charges.payment.record');
-		const all = JSON.stringify({ ...localStorage });
-		expect(all).toContain('karb.once:charges.payment.record:l1');
-		expect(all).not.toContain('TRACK-77');
-		expect(all).not.toContain('1000000');
+		expect(Object.keys({ ...localStorage })).toEqual(['karb.once:charges.payment.record:l1']);
+		expect(localStorage.getItem('karb.once:charges.payment.record:l1')).toMatch(/^[0-9a-f]{32}$/);
 	});
 
 	it("another lease's payment has its own id", async () => {

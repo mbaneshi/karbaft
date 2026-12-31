@@ -16,6 +16,7 @@ export const KIT = {
 	retry: 'Tentar novamente',
 	/** After a write whose answer never came, where the same sent again is written once. */
 	notKnown: 'Não se sabe se isto ficou registado. Guarde o mesmo outra vez: se já ficou, não é escrito duas vezes.',
+	earlier: 'O anterior já tinha ficado registado. Este não ficou: veja a lista e introduza-o outra vez se ainda for preciso.',
 	errorTitle: 'Algo correu mal',
 	emptyTitle: 'Nada aqui',
 	noPhoto: 'Sem fotografia',

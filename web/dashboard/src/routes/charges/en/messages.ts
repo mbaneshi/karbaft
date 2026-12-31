@@ -129,7 +129,6 @@ export const CHARGES = {
 		required: 'Say what it is.',
 		has_money: 'This unit has money lines in this building and stays in it.',
 		fixed: 'This lease has money lines: its tenant and unit stay. End it and make a new lease.',
-		reused: 'The last one was recorded after all. Look at what was recorded first.',
 		overlap: 'This unit has another lease in these days.',
 		no_unit: 'No such unit in this building.',
 		date: 'Not a date.',

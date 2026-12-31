@@ -16,6 +16,7 @@ export const KIT = {
 	retry: 'Try again',
 	/** After a write whose answer never came, where the same sent again is written once. */
 	notKnown: 'It is not known whether this was recorded. Save the same again: if it was, it is not written twice.',
+	earlier: 'The last one had been recorded. This one was not: look at the list, and enter it again if it is still needed.',
 	errorTitle: 'Something went wrong',
 	emptyTitle: 'Nothing here',
 	noPhoto: 'No photo',

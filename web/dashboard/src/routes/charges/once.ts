@@ -1,30 +1,23 @@
 import { Problem } from '$lib/api';
 import { Earlier, NotKnown, requestId, run } from './logic';
 
-/** Kept in this browser, so a page or a tab opened anew still has it: the id and a mark of what was sent, never the words. */
+/** Kept in this browser, so a page or a tab opened anew still has it: the id and nothing else. */
 const at = (name: string, about: string) => `karb.once:${name}:${about}`;
-const mark = (text: string) => String([...text].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)!) | 0, 7));
-
-interface Held {
-	id: string;
-	/** A mark of the first try. A later one may be the one that was written; then `Earlier` only sends the person to look. */
-	sent: string;
-}
 /** Where the browser keeps nothing: a payment is never stopped by that. */
-const here = new Map<string, Held>();
+const here = new Map<string, string>();
 
-function read(key: string): Held | undefined {
+function read(key: string): string | undefined {
 	try {
-		return JSON.parse(localStorage.getItem(key) ?? 'null') ?? here.get(key);
+		return localStorage.getItem(key) ?? here.get(key);
 	} catch {
 		return here.get(key);
 	}
 }
-function keep(key: string, held: Held) {
+function keep(key: string, id: string) {
 	try {
-		localStorage.setItem(key, JSON.stringify(held));
+		localStorage.setItem(key, id);
 	} catch {
-		here.set(key, held);
+		here.set(key, id);
 	}
 }
 function drop(key: string) {
@@ -45,16 +38,16 @@ const refused = (e: unknown): e is Problem => e instanceof Problem && e.status >
  * about this try and not about the one before. `about` is whose money it is (a
  * lease, a building): another's has an id of its own.
  *
- * The server compares an id's subject and amount only. A try that differs in
- * the rest and is answered with "again" was not written either: `Earlier` too.
+ * The server's "again" means that this time nothing was written, so it is always
+ * said (`Earlier`), never taken for "done": the same money can be meant twice.
+ * The id is gone by then, and the next try writes.
  */
 export async function runOnce<T extends { again?: boolean } | undefined>(name: string, about: string, input: Record<string, unknown>): Promise<T> {
 	const key = at(name, about);
 	const before = read(key);
-	const sent = mark(JSON.stringify(input));
-	const id = before?.id ?? requestId();
+	const id = before ?? requestId();
 	// Before it is sent: the page may be gone before the answer is here.
-	if (!before) keep(key, { id, sent });
+	if (!before) keep(key, id);
 	let got: T;
 	try {
 		got = await run<T>(name, { ...input, request_id: id });
@@ -68,6 +61,6 @@ export async function runOnce<T extends { again?: boolean } | undefined>(name: s
 		throw e;
 	}
 	drop(key);
-	if (got?.again && before && before.sent !== sent) throw new Earlier();
+	if (got?.again) throw new Earlier();
 	return got;
 }

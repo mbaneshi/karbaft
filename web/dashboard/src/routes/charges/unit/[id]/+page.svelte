@@ -82,7 +82,7 @@
 		} catch (e) {
 			if (e instanceof Earlier) {
 				close();
-				toasts.show(message(e), 'danger', 0);
+				toasts.show(message(e), 'info', 0);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
