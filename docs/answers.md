@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:39 UTC · The visitor's write path stays in the server: 05:34 holds
+
+About: claude/page-rest b4ab65734
+
+```text
+برای ۵ و contract-file · claude/page-rest b4ab65734 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+حرفِ 05:34 برقرار است؛ در 19:36 جا انداختم، اشتباه از من بود. می‌ماند، زیرِ «Stays: server»:
+   action.rs: run، admit، Outcome، VisitorAction، address_key، unwrapped؛ و در forms.rs همان خطی که run را صدا می‌زند.
+   دلیل، یک جمله: «تنها راهی که نوشتهٔ یک ناشناس به command می‌رسد، برای فرمِ صفحه و برای صفحهٔ هر ماژول؛ مرز یک جا و دستِ میزبان است.»
+   پس به هیچ ماژول یا برنامهٔ مشترکی داده نمی‌شود، مثلِ درِ سایتِ نمونه.
+می‌رود، با قدمِ ۴: صفحه‌های اعلان و کشیدنِ دوبارهٔ فرم به karb-public، field_message و field_errors به karb-words.
+عدد را پس از بریدن بشمارید؛ ۳۳۰ شمارِ پیش از جابه‌جایی‌هاست. جملهٔ 19:36 بشود: «میزبان رندر، راهِ نوشتنِ بازدیدکننده و لبهٔ مسیرها را
+نگه می‌دارد.» ترتیبِ پنج قدم: بله؛ قدمِ ۱ و خطِ رضایت همین حالا.
+```
+
 ## 2026-12-31 19:36 UTC · The page builder after piece 10: the menu, the consent line, what stays
 
 About: claude/page-draw 80580b6ca
