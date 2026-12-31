@@ -7,7 +7,7 @@ use karb_core::settings::{
     base_lang_in, country_in, currency_in, messages_go_out, store_country, zone_in,
 };
 use karb_core::types::phone::Country;
-use karb_core::{db, hand_over};
+use karb_core::{db, hand_over_site};
 use sqlx::SqlitePool;
 
 async fn fresh() -> (SqlitePool, tempfile::TempDir) {
@@ -142,7 +142,7 @@ async fn name_address_sample_and_ready_languages() {
         assert_eq!(site(&pool).await.name, None, "{name}");
     }
     written(&pool, "site", r#"{"name":" Shop "}"#).await;
-    hand_over(&pool, "https://shop.example/", true)
+    hand_over_site(&pool, "https://shop.example/", true)
         .await
         .unwrap();
     let s = site(&pool).await;
@@ -165,4 +165,31 @@ async fn name_address_sample_and_ready_languages() {
         publish(&pool, "settings", "chrome", lang, lang == "en").await;
     }
     assert_eq!(site(&pool).await.languages, [Lang::En]);
+}
+
+#[tokio::test]
+async fn a_database_in_memory_keeps_no_address() {
+    let memory = async || {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for table in [
+            r#"CREATE TABLE settings ("group" TEXT, value TEXT)"#,
+            "CREATE TABLE site_page (id TEXT, data TEXT)",
+            "CREATE TABLE translation (target_type TEXT, target_id TEXT, lang TEXT, published INTEGER)",
+        ] {
+            sqlx::query(table).execute(&pool).await.unwrap();
+        }
+        pool
+    };
+    let (one, other) = (memory().await, memory().await);
+    hand_over_site(&one, "https://shop.example/", true)
+        .await
+        .unwrap();
+    for pool in [&one, &other] {
+        let s = site(pool).await;
+        assert_eq!((s.address, s.sample), (None, false));
+    }
 }

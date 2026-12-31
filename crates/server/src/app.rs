@@ -1160,7 +1160,7 @@ async fn build_parts(
     if sample {
         renderer.mark_sample();
     }
-    karb_core::hand_over(&pool, config.base_url.as_str(), sample).await?;
+    karb_core::hand_over_site(&pool, config.base_url.as_str(), sample).await?;
     let renderer = Arc::new(renderer);
     let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
     // The one door for a model call; the engine reaches it through `agent.gate`.

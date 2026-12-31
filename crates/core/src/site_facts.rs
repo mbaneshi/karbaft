@@ -151,9 +151,13 @@ static HOSTS: Mutex<BTreeMap<String, (String, bool)>> = Mutex::new(BTreeMap::new
 
 const FILE: &str = "SELECT file FROM pragma_database_list WHERE name = 'main'";
 
-/// The server says at start where this site is and whether it is a sample.
-pub async fn hand_over(pool: &SqlitePool, address: &str, sample: bool) -> anyhow::Result<()> {
+/// The server says at start where this site is and whether it is a sample. A
+/// database in memory has no file to know it by, so nothing is kept of it.
+pub async fn hand_over_site(pool: &SqlitePool, address: &str, sample: bool) -> anyhow::Result<()> {
     let file: String = sqlx::query_scalar(FILE).fetch_one(pool).await?;
+    if file.is_empty() {
+        return Ok(());
+    }
     let facts = (address.to_owned(), sample);
     HOSTS
         .lock()
@@ -170,10 +174,10 @@ const FACTS: &str = r#"
     SELECT "group", value FROM settings
     WHERE "group" IN ('country', 'currency', 'timezone', 'languages', 'site')
     UNION ALL
-    SELECT 'ready', t.lang FROM translation t JOIN site_page p ON p.id = t.target_id
+    SELECT 'ready', t.lang FROM translation t
     WHERE t.target_type = 'page' AND t.published = 1
-      AND CASE WHEN json_valid(p.data)
-          THEN json_extract(p.data, '$.slug') = 'home' AND json_extract(p.data, '$.published') = 1 END
+      AND t.target_id = (SELECT id FROM site_page
+          WHERE json_extract(data, '$.slug') = 'home' AND json_extract(data, '$.published') = 1)
       AND (SELECT count(*) FROM translation s WHERE s.lang = t.lang AND s.published = 1
            AND s.target_type = 'settings' AND s.target_id IN ('site', 'chrome')) = 2
     UNION ALL
@@ -188,7 +192,7 @@ pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site>
     let languages = json("languages").unwrap_or_default();
     let ready = |lang: &Lang| rows.iter().any(|(g, v)| g == "ready" && v == lang.as_str());
     let name = json("site").and_then(|v| Some(v["name"].as_str()?.trim().to_owned()));
-    let host = match row("file") {
+    let host = match row("file").filter(|f| !f.is_empty()) {
         Some(file) => {
             let all = HOSTS.lock().map_err(|_| anyhow!("host facts"))?;
             all.get(file).cloned()
