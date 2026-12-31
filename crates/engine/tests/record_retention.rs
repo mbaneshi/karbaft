@@ -243,3 +243,21 @@ async fn a_swept_workflow_run_keeps_its_key() {
     assert_eq!(again, first);
     assert!(ids(&pool, RUNS).await.is_empty());
 }
+
+/// OWES F's law (`core/tests/timed_jobs.rs`): one finished chat run whose input
+/// is no JSON stops the removal of every old run, each day again. When it is
+/// repaired this is red: then `sweep_records` answers, and only "odd" is left.
+#[tokio::test]
+async fn owes_one_unreadable_run_keeps_every_old_run() {
+    let pool = pool().await;
+    for id in ["odd", "sound"] {
+        run(&pool, id, "done", 91).await;
+    }
+    sqlx::query("UPDATE engine_run SET kind = 'chat', input = '{cut off' WHERE id = 'odd'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let failed = sweep_records(&pool, now()).await.unwrap_err();
+    assert!(failed.to_string().contains("malformed JSON"), "{failed}");
+    assert_eq!(ids(&pool, RUNS).await, ["odd", "sound"]);
+}

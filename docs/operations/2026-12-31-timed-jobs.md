@@ -31,7 +31,27 @@ Each is repaired by the owner of its module (5, 31 December):
 
 My order for repair: the two with money, then the two retentions, then the rest. `OWES` in the test may only fall. For whose error it is: `CommandError::row_fault()`.
 
-Not in the list, because they are no `JobDecl`: the kernel's retention sweep, the engine's tick, the health probe and the storage sweep, which have loops of their own in `server/src`. Not looked at.
+## The four loops that are no `JobDecl`
+
+They have loops of their own in `server/src`, so the guard doesn't see them. Tried on 31 December, nothing repaired.
+
+| Loop | Goes through rows | One odd row | What a person would notice | Owner, as far as I can see |
+|---|---|---|---|---|
+| **The daily retention sweep** (`core/src/retention.rs`) | yes, every type with a rule, then the kernel's own tables | **one fault.** A conversation (`channels_thread`) whose data is no JSON stops the whole sweep, every day. What comes after it is kept longer than set: conversations, their messages, tasks, the texts of sent messages, accounts nobody used for long, sign-in codes | nothing: one line in the server's log each day | the rule is in `modules/channels`: open. The sweep: the kernel, `accounts` |
+| **Its first part, the engine's old runs** (`engine/src/retention.rs`) | yes, 90 days | **the same fault.** One finished chat run whose input is no JSON, and no old run goes, for anybody. The kernel's part goes on | the same | the engine: open |
+| The engine's tick, every minute | yes | no fault. Eight kinds of odd run before a sound one: the sound one is done in the same tick. A run whose approval can't be looked up is counted, the others go on (there was a test) | an odd run ends as failed or is tried again when its lease is over | the engine: open |
+| The health probe, every 30 seconds | no, one write | one work | the site says of itself that it isn't ready | – |
+| The storage sweep, every hour | yes, each file by itself | no fault. Four kinds of odd key, of an expired and of an unfinished file: the sound ones go | an odd file stays; when all fail the sweep still ends as if all were well, which the law doesn't want | `karb-files`: open |
+
+How likely: no command writes a row that is no JSON. It takes a damaged file, a hand in the database or an old version. In 7 of the 11 types with a rule such a row can't even be written, because an index reads the data.
+
+**A row that keeps only itself.** A booking without a readable start is never taken, because the rule goes by the start: if it holds a name and a number, they stay for good. That is booking, so mine; a rule "or, without a start, by the day it was made" would do it. It changes what is deleted, so I ask first.
+
+How to repair the two, for the owner: ask `json_valid(t.data)` first, inside a `CASE`, because SQLite promises no order for `AND`; an unreadable row goes by the day it was made. One place would hold it for every type to come: the kernel's `candidates_sql` can't, the rule is the module's own text.
+
+Tests: `server/tests/retention_odd_rows.rs` (every type with a rule and five kinds of odd row; its two short lists of what fails today may only get shorter, and a new type with the fault is red), `engine/tests/record_retention.rs` `owes_one_unreadable_run_keeps_every_old_run` (red when repaired, and says what then holds), `engine/tests/workflow.rs` `an_odd_run_holds_no_other_back`, `files/tests/storage.rs` `an_odd_file_keeps_no_other_past_its_day`.
+
+Not looked at: the other loops of the server (the audit check, the visit counts, the phone alarm, the link poller, the fleet's poller and demo check).
 
 ## Repaired
 

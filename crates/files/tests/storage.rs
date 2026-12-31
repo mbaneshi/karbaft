@@ -382,6 +382,39 @@ async fn the_sweep_removes_expired_files_and_abandoned_uploads() {
     assert!(r.tombstones >= 2, "{r:?}");
 }
 
+/// One file whose key is odd, or whose bytes the store can't remove, before a
+/// sound one: the sound one goes, of the expired and of the unfinished.
+#[tokio::test]
+async fn an_odd_file_keeps_no_other_past_its_day() {
+    for key in ["", "../outside", "o/no such file", "\u{0}"] {
+        let t = setup().await;
+        let ctx = human();
+        let mut files = Vec::new();
+        for _ in 0..2 {
+            let mut req = start("s", 4);
+            req.expires_in_hours = Some(1);
+            files.push(upload(&t, &ctx, req, b"temp").await.id);
+            let upload = t.s.start_upload(&ctx, start("s", 100)).await.unwrap();
+            files.push(upload.file.id);
+        }
+        // No two files may have one key.
+        for (id, tail) in files.iter().zip(["", "2"]) {
+            sqlx::query("UPDATE storage_object SET blob_key = ? WHERE id = ?")
+                .bind(format!("{key}{tail}"))
+                .bind(id)
+                .execute(&t.pool)
+                .await
+                .unwrap();
+        }
+        let later = Arc::new(FixedClock(Utc::now() + Duration::hours(25)));
+        t.s.sweep(later).await.unwrap();
+        for id in &files[2..] {
+            let gone = t.s.get(id, Scope::All).await;
+            assert!(matches!(gone, Err(StorageError::NotFound)), "{key:?}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn usage_is_metered_through_the_wallet() {
     let prices = PriceList {
