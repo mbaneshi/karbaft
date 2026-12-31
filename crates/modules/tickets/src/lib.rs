@@ -6,6 +6,7 @@
 
 mod commands;
 mod customer;
+mod forget;
 mod mine;
 mod owner;
 mod record;
@@ -36,5 +37,9 @@ impl Module for Tickets {
         }
         m.address(customer::New);
         m.address(customer::Answering);
+        m.command_with(|db| forget::Forget { db });
+        for subscription in forget::SUBSCRIPTIONS {
+            m.on(subscription);
+        }
     }
 }

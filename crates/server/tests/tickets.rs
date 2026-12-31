@@ -4,10 +4,12 @@
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use karb_core::auth::create_user;
+use karb_core::auth::{Actor, create_user};
 use karb_core::config::Config;
+use karb_core::ctx::Ctx;
 use karb_core::end_user;
 use karb_server::app::{AppState, build_app};
+use karb_server::end_users::erase_account;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -277,4 +279,108 @@ async fn a_customer_writes_and_answers_on_their_own_alone() {
     // Somebody else is not held back.
     let (status, _) = post(mine, Some(&first), new).await;
     assert_eq!(status, StatusCode::CREATED);
+}
+
+/// Reads the log for new events and runs what they asked for.
+async fn follow(s: &AppState) {
+    let job = Ctx::system(Actor::job(&["subscription:system"]));
+    s.commands
+        .run(&job, "subscription.scan", json!({}))
+        .await
+        .unwrap();
+    s.jobs.run_due().await.unwrap();
+}
+
+async fn erase(s: &AppState, id: &str) {
+    assert!(erase_account(s, id, &Actor::system(), None).await.unwrap());
+}
+
+async fn count(s: &AppState, sql: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned()))
+        .fetch_one(&s.pool)
+        .await
+        .unwrap()
+}
+
+const LEFT: &str = "SELECT COUNT(*) FROM tickets_ticket";
+
+/// A site with sign-in on, one customer and one ticket of theirs, and one
+/// typed for a caller; the subscriptions have begun.
+async fn with_a_ticket(dir: &std::path::Path) -> (Router, AppState, String, String) {
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir)
+    };
+    let (app, s) = build_app(config).await.unwrap();
+    follow(&s).await;
+    let owner = person(&app, &s, "t-owner", &["*:*"]).await;
+    let (one, _) = customer(&s, "09120000001").await;
+    for (subject, whose) in [("رازِ موضوع", Some(&one)), ("تلفنی", None)] {
+        let mut data = json!({"subject": subject, "body": "رازِ متن"});
+        if let Some(whose) = whose {
+            data["subject_id"] = json!(whose);
+        }
+        let body = Some(json!({ "data": data }));
+        let (status, made) = call(&app, "POST", "/v1/entities/ticket", Some(&owner), body).await;
+        assert_eq!(status, StatusCode::OK, "{made}");
+    }
+    (app, s, one, owner)
+}
+
+#[tokio::test]
+async fn an_erased_accounts_tickets_go_and_the_log_says_so_without_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, s, one, _) = with_a_ticket(dir.path()).await;
+    erase(&s, &one).await;
+    assert_eq!(count(&s, LEFT).await, 2, "it happens after, not with");
+    follow(&s).await;
+    // The one typed for a caller has no account and stays.
+    assert_eq!(count(&s, LEFT).await, 1);
+    let deleted = "SELECT COUNT(*) FROM event_log WHERE event = 'ticket.deleted'";
+    assert_eq!(count(&s, deleted).await, 1);
+    let words = "SELECT COUNT(*) FROM event_log WHERE entity_type = 'ticket' \
+                 AND (IFNULL(before, '') || IFNULL(after, '')) LIKE '%راز%'";
+    assert_eq!(count(&s, words).await, 0);
+}
+
+/// The program stops after the account is gone and before the module heard:
+/// the next start catches up.
+#[tokio::test]
+async fn a_stop_in_between_is_caught_up_at_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, s, one, _) = with_a_ticket(dir.path()).await;
+    erase(&s, &one).await;
+    drop(app);
+    s.pool.close().await;
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (_app, s) = build_app(config).await.unwrap();
+    follow(&s).await;
+    assert_eq!(count(&s, LEFT).await, 1);
+}
+
+/// NOT WHAT IS WANTED, written down so it is seen: with the module switched
+/// off at that moment the job is skipped for good, and the ticket stays after
+/// the module is back. A question for F (`tickets-account-deletion.md`).
+#[tokio::test]
+async fn a_module_switched_off_at_that_moment_misses_the_deletion() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, s, one, owner) = with_a_ticket(dir.path()).await;
+    let switch = async |on: bool| {
+        let input = Some(json!({"module": "tickets", "enabled": on}));
+        let uri = "/v1/commands/modules.set_enabled";
+        let (status, out) = call(&app, "POST", uri, Some(&owner), input).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+    };
+    switch(false).await;
+    erase(&s, &one).await;
+    follow(&s).await;
+    switch(true).await;
+    follow(&s).await;
+    assert_eq!(count(&s, LEFT).await, 2, "the deletion was lost");
+    let failed = "SELECT COUNT(*) FROM job_once WHERE command = 'tickets.forget' \
+                  AND status = 'failed' AND last_outcome = 'skipped'";
+    assert_eq!(count(&s, failed).await, 1);
 }
