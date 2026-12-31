@@ -254,7 +254,10 @@ impl Address for Buy {
         };
         let slug = req.param("slug");
         match plans::checkout(&host.payments, &host.pool, &ctx, subject, slug).await {
-            Ok(start) => Ok(Answer::Leave(start.redirect_url)),
+            Ok(start) => Ok(Answer::Leave {
+                to: start.redirect_url,
+                keep: None,
+            }),
             Err(CommandError::NotFound(_)) => Ok(notice(
                 404,
                 "plans.not_found",
