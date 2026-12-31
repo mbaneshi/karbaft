@@ -9,7 +9,7 @@
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
 //!   field of the entity: honeypot, limits (a buyer's own for the store's
-//!   sends, `forms::BuyerLimits`), `<entity>.intake` as an anonymous visitor; success answers 303 to the record's own address
+//!   sends, those its module declares), `<entity>.intake` as an anonymous visitor; success answers 303 to the record's own address
 //!   where it has one (`crate::action`), else to `<address>?sent=1`; field
 //!   errors re-render the page. On a visitor's own page (cart, checkout,
 //!   order) a refusal is a redirect too (`crate::flash`), so Back and reload
@@ -394,7 +394,7 @@ async fn submit(
         Lane::Base => None,
         Lane::Lang(l, _) => Some(*l),
     };
-    match action::run(state, &act, client, &fields, lang, "").await {
+    match action::run(state, &act, client, &fields, lang, "", Some(at.limits())).await {
         Outcome::Created { next: Some(next) } => see(
             state,
             match lang {

@@ -10,7 +10,9 @@ use crate::forms::{closed, rate_limited};
 use crate::public::server_error;
 use crate::wording::t;
 use axum::response::Response;
+use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
+use karb_core::limits::{Limits, Refused, Used};
 use karb_core::site::action::{action_of, default_input, intake};
 use karb_core::site::{Page, acts_of};
 use karb_core::{
@@ -22,7 +24,7 @@ use karb_core::{
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 /// What a visitor's submit runs.
 pub(crate) struct VisitorAction {
@@ -119,7 +121,7 @@ pub(crate) enum Outcome {
         errors: BTreeMap<String, String>,
         values: BTreeMap<String, String>,
     },
-    /// A buyer's send over a bound ([`crate::forms::BuyerLimits`]): nothing
+    /// A buyer's send over a bound ([`admit`]): nothing
     /// ran; `values` is what was typed, to be shown again.
     Limited { values: BTreeMap<String, String> },
     /// No turn at the database's write lock in time (`CommandError::Busy`):
@@ -192,7 +194,8 @@ const CHOSEN: &[&str] = &["payment_method"];
 
 /// What a buyer sends on a module page: `(type, the field that names what it
 /// is about, whether it makes a new order or request)`. These are limited by
-/// [`crate::forms::BuyerLimits`] instead of the one limit of every other form.
+/// the limits their module declares instead of the one limit of every other
+/// form.
 const BUYER: &[(&str, &str, bool)] = &[
     ("shop_order", "items", true),
     ("shop_request", "product", true),
@@ -219,6 +222,26 @@ fn first(fields: &[(String, String)], name: &str) -> Option<String> {
     Some(v.trim().to_owned())
 }
 
+/// A buyer's send against the store's limits: `sends` counts it whatever
+/// follows; what comes back is given back when nothing was stored. `purchase`:
+/// the send makes a new order or request, not a note on one.
+fn admit<'a>(
+    limits: &Arc<Limits>,
+    client: &str,
+    subject: &str,
+    purchase: bool,
+    now: DateTime<Utc>,
+) -> Result<Used, Refused<'a>> {
+    // Kept counted: nothing gives a send back.
+    let _ = limits.take(&[("sends", client)], now)?;
+    let about = format!("{client} {subject}");
+    let mut asks = vec![("subjects", about.as_str())];
+    if purchase {
+        asks.push(("purchases", client));
+    }
+    limits.take(&asks, now)
+}
+
 /// The steps, in this order. `lang` is the language the page was shown in.
 pub(crate) async fn run(
     state: &AppState,
@@ -227,6 +250,7 @@ pub(crate) async fn run(
     fields: &[(String, String)],
     lang: Option<Lang>,
     mark: &str,
+    limits: Option<&Arc<Limits>>,
 ) -> Outcome {
     // 1. Closed unless an enabled module takes this record in.
     let perms = state.modules.intake_perms();
@@ -346,13 +370,16 @@ pub(crate) async fn run(
             data.insert("token".to_owned(), json!(token));
             format!("{prefix}{token}?placed=1")
         });
-    let admitted = match buyer {
-        Some((_, subject, purchase)) => {
+    let admitted = match buyer.zip(limits) {
+        Some(((_, subject, purchase), limits)) => {
             let subject = data.get(*subject).and_then(Value::as_str).unwrap_or("");
-            let now = state.clock.now();
-            match state.buyer_limits.admit(client, subject, *purchase, now) {
-                Some(admitted) => Some(admitted),
-                None => return Outcome::Limited { values },
+            match admit(limits, client, subject, *purchase, state.clock.now()) {
+                Ok(used) => Some(used),
+                Err(Refused::Full(_)) => return Outcome::Limited { values },
+                Err(_) => {
+                    let why = "the module declares no such limit";
+                    return Outcome::Answer(server_error(state, "form limits", &why));
+                }
             }
         }
         None => None,
@@ -380,7 +407,7 @@ pub(crate) async fn run(
     if done.is_err()
         && let Some(admitted) = admitted
     {
-        state.buyer_limits.release(admitted);
+        admitted.give_back();
     }
     match done {
         Ok(_) => Outcome::Created { next: address },

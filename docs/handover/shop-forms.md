@@ -80,15 +80,14 @@ the `again` of a repeated send included. The subject is kept hashed. Refused:
 - Stored: the claim; an unpaid order becomes `claimed`; the owner is told the
   order's number only.
 
-## What `POST` on `76ae08776` does not yet do
+## What has moved: the counting
 
-An address for anyone may not take a body ("who sends a body only by a page's
-form"), and a page says neither method nor body. `Answer` has no way to draw a
-page again with errors and typed values, to answer 303 within the site, or to
-run an intake command with the visitor's rights. So these three forms cannot
-become `POST` addresses on this base without more kernel work.
+The shop declares `sends`, `subjects` and `purchases` (`m.limit`), the server
+takes them from the page's own limits (`server/action.rs`, `admit`), and
+`forms::BuyerLimits` is gone. The order of steps is unchanged: only the
+intake's fields are read, the key is made, the form's own part is filled in,
+the limits are asked, the intake runs. The keys are now hashed by the kernel
+with a secret made at each start, and are dropped by its keeping every minute.
 
-What can move today without it: the counting. The page `POST` stays as it is,
-the shop declares `sends`, `subjects` and `purchases` with `m.limit`, the
-server takes them from the page's own limits, and `BuyerLimits` goes. This
-needs `claude/limits-b2` merged into the base.
+The form's own part (`token`, `page`, `payment_method`, where to go after)
+still stands in the server until an `Address` can say it.
