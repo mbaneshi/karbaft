@@ -34,7 +34,7 @@ const FILES: Record<string, ScreenDocument> = {
 
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
-const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources'].includes(n)) as SwitchedScreen[];
+const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources', 'bazdid-pages', 'bazdid-clicks', 'bazdid-devices', 'bazdid-paths', 'bazdid-places'].includes(n)) as SwitchedScreen[];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -98,7 +98,7 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is off for every screen on merge', () => {
-		expect(NAMES.length).toBe(9);
+		expect(NAMES.length).toBe(14);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
 		expect(SWITCHED.length).toBe(5);
 		for (const name of SWITCHED) {
@@ -109,7 +109,7 @@ describe('screen documents', () => {
 
 	it('a screen with one drawing has no switch', () => {
 		// The operator home and the visits overview and live pages have one drawing, their document.
-		for (const name of ['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources'] as const) {
+		for (const name of ['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources', 'bazdid-pages', 'bazdid-clicks', 'bazdid-devices', 'bazdid-paths', 'bazdid-places'] as const) {
 			expect(Object.hasOwn(TREE_SCREENS, name)).toBe(false);
 			expect(SCREENS[name].screen).toBe(name);
 		}
@@ -366,12 +366,42 @@ describe('screen names', () => {
 describe('a document that follows its read', () => {
 	const routes = import.meta.glob('../../routes/**/*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
-	// The timer stands in the route and the route does not read the document: this ties the two.
-	it('has a route whose text holds a timer, and the other way round (a text search, not a run)', () => {
+	// The timer stands in the shared report host, which reads the document; a route with its own drawing holds none.
+	it('is asked again by the host that reads `follow`, and no other route holds a timer for it (a text search, not a run)', () => {
+		const host = routes['../../routes/bazdid/ReportScreen.svelte'];
+		expect(host).toContain('.follow');
+		expect(host).toContain('setInterval(');
 		for (const [name, doc] of Object.entries(SCREENS)) {
-			const drawn = Object.values(routes).filter((code) => code.includes(`SCREENS['${name}']`));
+			// A page names its document itself, or hands the name to the host.
+			const drawn = Object.values(routes).filter((code) => code.includes(`SCREENS['${name}']`) || code.includes(`screen="${name}"`));
 			expect(drawn.length, name).toBeGreaterThan(0);
-			expect(drawn.some((code) => code.includes('setInterval(')), name).toBe(doc.follow === true);
+			expect(drawn.some((code) => code.includes('setInterval(')), name).toBe(false);
+			if (doc.follow) expect(drawn.some((code) => code.includes('<ReportScreen ')), name).toBe(true);
+		}
+	});
+});
+
+describe('money in a document', () => {
+	const cards = (n: ViewNode): ViewNode[] => [...(n.props?.format ? [n] : []), ...(n.children ?? []).flatMap(cards)];
+	const files = import.meta.glob('./*.json', { import: 'default', eager: true }) as Record<string, ScreenDocument>;
+	/** Words for a unit of money, in the dashboard's three languages. */
+	const UNIT = /تومان|ریال|یورو|toman|rial|euro|€/i;
+
+	it("a label over the site's money names no unit: the site says it", async () => {
+		for (const lang of ['fa', 'en', 'pt']) {
+			vi.resetModules();
+			localStorage.setItem('karb.dashboard.lang', lang);
+			const { SCREENS: worded } = await import('./index');
+			for (const [name, d] of Object.entries(worded)) for (const n of cards(d.root)) if (n.props?.format === 'money') expect(String(n.props.label ?? n.props.title), `${name} (${lang})`).not.toMatch(UNIT);
+		}
+		localStorage.removeItem('karb.dashboard.lang');
+		vi.resetModules();
+	});
+
+	it("rial stands only in our wallet's screens, and the site's money never in them", () => {
+		for (const [file, d] of Object.entries(files)) {
+			const wallet = JSON.stringify(d).includes('"wallet.');
+			for (const n of cards(d.root)) expect(n.props?.format, file).not.toBe(wallet ? 'money' : 'rial');
 		}
 	});
 });

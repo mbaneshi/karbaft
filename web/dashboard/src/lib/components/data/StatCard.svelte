@@ -8,7 +8,9 @@
 	/**
 	 * One headline number with its change against the previous period. The
 	 * change reads as words and an arrow, not colour alone; `better` says
-	 * which direction is good (bounce rate: `down`).
+	 * which direction is good (bounce rate: `down`). How tall it is, the row says
+	 * (`data-cards` on what holds the row): low when no card of it has anything to
+	 * compare, one height for all. A card in no row is the page's own number: tall.
 	 */
 	let {
 		label,
@@ -35,6 +37,8 @@
 		compare?: boolean;
 	} = $props();
 
+	/** It has more to show than its number: then its whole row is tall. */
+	const full = $derived(compare || (!!series && series.length > 1));
 	let stripW = $state(0);
 	const t = $derived(trend(value, previous));
 	const moved = $derived(t.direction === 'up' || t.direction === 'down');
@@ -51,7 +55,7 @@
 	);
 </script>
 
-<article class="stat" aria-label={label}>
+<article class={["stat", { full }]} aria-label={label}>
 	<p class="label" aria-hidden="true">{label}</p>
 	<p class="value">{formatValue(value, format)}</p>
 	{#if compare}
@@ -94,6 +98,15 @@
 		border-radius: var(--radius-card);
 		color: var(--color-text-default);
 		min-inline-size: 0;
+	}
+	:global([data-cards]:not(:has(.stat.full))) .stat {
+		gap: 0;
+		padding-block: 0.6rem;
+	}
+	:global([data-cards]:not(:has(.stat.full))) .value {
+		font-size: var(--font-size-lg);
+		font-weight: 600;
+		line-height: inherit;
 	}
 	.label {
 		margin: 0;

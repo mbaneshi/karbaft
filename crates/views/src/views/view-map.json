@@ -1,0 +1,194 @@
+{
+  "type": "view-map",
+  "label": "نقشه",
+  "hint": "",
+  "description": "Numbers by country on a map of the world and, where the program has a map of the site's own country, by province in a second tab. The country is the site's, never the document's. Stands above a list of the same rows: colour is never the only way to read a number.",
+  "group": "data",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "title",
+      "measure",
+      "data",
+      "inside",
+      "status",
+      "error",
+      "emptyTitle",
+      "emptyText",
+      "note"
+    ],
+    "required": [
+      "title",
+      "measure",
+      "data"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-label": "عنوان"
+      },
+      "measure": {
+        "type": "string",
+        "x-label": "نام عدد"
+      },
+      "data": {
+        "x-fact": true,
+        "x-label": "کشورها",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "inside": {
+        "x-fact": true,
+        "x-label": "استان‌ها",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "status": {
+        "type": "string",
+        "x-label": "وضعیت",
+        "enum": [
+          "loading",
+          "ready",
+          "error"
+        ],
+        "x-labels": [
+          "در حال بارگذاری",
+          "آماده",
+          "خطا"
+        ],
+        "default": "ready"
+      },
+      "error": {
+        "type": "string",
+        "x-label": "پیام خطا",
+        "default": ""
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان حالت خالی"
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن حالت خالی"
+      },
+      "note": {
+        "type": "string",
+        "x-label": "یادداشت"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "map",
+      "label": "نقشه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "any",
+  "fixtures": [
+    {
+      "id": "world",
+      "label": "جهان و کشورِ سایت",
+      "node": {
+        "id": "world",
+        "type": "view-map",
+        "props": {
+          "title": "روی نقشه",
+          "measure": "بازدید",
+          "data": [
+            {
+              "key": "IR",
+              "value": 4300
+            },
+            {
+              "key": "US",
+              "value": 490
+            },
+            {
+              "key": "DE",
+              "value": 120
+            }
+          ],
+          "inside": [
+            {
+              "key": "IR-23",
+              "value": 3200
+            },
+            {
+              "key": "IR-10",
+              "value": 1100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "empty",
+      "label": "خالی با دلیل",
+      "node": {
+        "id": "empty",
+        "type": "view-map",
+        "props": {
+          "title": "روی نقشه",
+          "measure": "بازدید",
+          "data": [],
+          "emptyTitle": "در این بازه داده‌ای نیست"
+        }
+      }
+    },
+    {
+      "id": "error",
+      "label": "خطا",
+      "node": {
+        "id": "error",
+        "type": "view-map",
+        "props": {
+          "title": "روی نقشه",
+          "measure": "بازدید",
+          "data": null,
+          "status": "error",
+          "error": "ارتباط با سرور برقرار نشد."
+        }
+      }
+    }
+  ]
+}

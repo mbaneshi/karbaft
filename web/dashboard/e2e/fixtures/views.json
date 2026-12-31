@@ -2,6 +2,38 @@
   "reads": [
     {
       "fields": [
+        "rows",
+        "more"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "کلیک‌های ثبت‌شده",
+      "name": "bazdid.clicks",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/clicks",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "classes",
+        "os",
+        "browsers",
+        "screens"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "دستگاه‌های بازدید",
+      "name": "bazdid.devices",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/devices",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
         "visitors",
         "last_seen",
         "at",
@@ -10,7 +42,7 @@
       "filters": [],
       "label": "بازدیدکنندگان هم‌اکنون",
       "name": "bazdid.live",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/live",
       "shape": "scalar"
     },
@@ -36,8 +68,58 @@
       ],
       "label": "نمای کلی بازدید",
       "name": "bazdid.overview",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/overview",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "rows",
+        "more",
+        "entries",
+        "exits"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "صفحه‌های پربازدید",
+      "name": "bazdid.pages",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/pages",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "sessions",
+        "avg_session_seconds",
+        "flows"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "مسیرهای بازدید",
+      "name": "bazdid.paths",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/paths",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "rows",
+        "more",
+        "countries",
+        "provinces"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "مکان‌های بازدید",
+      "name": "bazdid.places",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/places",
       "shape": "scalar"
     },
     {
@@ -323,7 +405,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -332,7 +415,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "height": {
@@ -749,7 +833,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -758,7 +843,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "size": {
@@ -1656,7 +1742,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -1665,7 +1752,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "height": {
@@ -1919,7 +2007,7 @@
       "version": 1
     },
     {
-      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
+      "description": "Title, range caption and the view the data shape calls for (scalar, series, ranking, or a table whose rows have an order of their own), with its loading, error and empty states.",
       "fixtures": [
         {
           "id": "scalar",
@@ -2231,6 +2319,57 @@
           }
         },
         {
+          "id": "table",
+          "label": "جدول با ترتیب خودش",
+          "node": {
+            "id": "table",
+            "props": {
+              "data": {
+                "keyLabel": "روز",
+                "measures": [
+                  {
+                    "key": "calls",
+                    "label": "تماس"
+                  },
+                  {
+                    "key": "messages",
+                    "label": "پیام"
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "2026-12-08",
+                    "label": "۱۷ آذر",
+                    "values": {
+                      "calls": 0,
+                      "messages": 2
+                    }
+                  },
+                  {
+                    "key": "2026-12-07",
+                    "label": "۱۶ آذر",
+                    "values": {
+                      "calls": 3,
+                      "messages": null
+                    }
+                  },
+                  {
+                    "key": "2026-12-06",
+                    "label": "۱۵ آذر",
+                    "values": {
+                      "calls": 1,
+                      "messages": 0
+                    }
+                  }
+                ],
+                "shape": "table"
+              },
+              "title": "روزها"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
           "id": "empty",
           "label": "خالی با دلیل",
           "node": {
@@ -2396,6 +2535,33 @@
                   "rows"
                 ],
                 "type": "object"
+              },
+              {
+                "properties": {
+                  "dimensions": {
+                    "type": "array"
+                  },
+                  "keyLabel": {
+                    "type": "string"
+                  },
+                  "measures": {
+                    "type": "array"
+                  },
+                  "rows": {
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "shape": {
+                    "const": "table"
+                  }
+                },
+                "required": [
+                  "shape",
+                  "keyLabel",
+                  "measures",
+                  "rows"
+                ],
+                "type": "object"
               }
             ],
             "x-fact": true,
@@ -2489,6 +2655,12 @@
           "hint": "",
           "id": "ranking",
           "label": "رتبه‌بندی"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "table",
+          "label": "جدول"
         }
       ],
       "version": 1
@@ -2790,7 +2962,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -2799,7 +2972,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "hint": {
@@ -3082,14 +3256,16 @@
             "enum": [
               "s",
               "m",
-              "l"
+              "l",
+              "xl"
             ],
             "type": "string",
             "x-label": "فاصله",
             "x-labels": [
               "کم",
               "میانه",
-              "زیاد"
+              "زیاد",
+              "خیلی زیاد"
             ]
           },
           "label": {
@@ -3100,13 +3276,17 @@
             "default": "card",
             "enum": [
               "card",
-              "wide"
+              "figure",
+              "wide",
+              "chart"
             ],
             "type": "string",
             "x-label": "کمینهٔ پهنا",
             "x-labels": [
               "کارت",
-              "پهن"
+              "رقم",
+              "پهن",
+              "نمودار"
             ]
           }
         },
@@ -3197,6 +3377,273 @@
           "hint": "",
           "id": "head",
           "label": "سرصفحه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Numbers by country on a map of the world and, where the program has a map of the site's own country, by province in a second tab. The country is the site's, never the document's. Stands above a list of the same rows: colour is never the only way to read a number.",
+      "fixtures": [
+        {
+          "id": "world",
+          "label": "جهان و کشورِ سایت",
+          "node": {
+            "id": "world",
+            "props": {
+              "data": [
+                {
+                  "key": "IR",
+                  "value": 4300
+                },
+                {
+                  "key": "US",
+                  "value": 490
+                },
+                {
+                  "key": "DE",
+                  "value": 120
+                }
+              ],
+              "inside": [
+                {
+                  "key": "IR-23",
+                  "value": 3200
+                },
+                {
+                  "key": "IR-10",
+                  "value": 1100
+                }
+              ],
+              "measure": "بازدید",
+              "title": "روی نقشه"
+            },
+            "type": "view-map"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "خالی با دلیل",
+          "node": {
+            "id": "empty",
+            "props": {
+              "data": [],
+              "emptyTitle": "در این بازه داده‌ای نیست",
+              "measure": "بازدید",
+              "title": "روی نقشه"
+            },
+            "type": "view-map"
+          }
+        },
+        {
+          "id": "error",
+          "label": "خطا",
+          "node": {
+            "id": "error",
+            "props": {
+              "data": null,
+              "error": "ارتباط با سرور برقرار نشد.",
+              "measure": "بازدید",
+              "status": "error",
+              "title": "روی نقشه"
+            },
+            "type": "view-map"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نقشه",
+      "reads": {
+        "source": "any"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "کشورها"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن حالت خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان حالت خالی"
+          },
+          "error": {
+            "default": "",
+            "type": "string",
+            "x-label": "پیام خطا"
+          },
+          "inside": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "استان‌ها"
+          },
+          "measure": {
+            "type": "string",
+            "x-label": "نام عدد"
+          },
+          "note": {
+            "type": "string",
+            "x-label": "یادداشت"
+          },
+          "status": {
+            "default": "ready",
+            "enum": [
+              "loading",
+              "ready",
+              "error"
+            ],
+            "type": "string",
+            "x-label": "وضعیت",
+            "x-labels": [
+              "در حال بارگذاری",
+              "آماده",
+              "خطا"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title",
+          "measure",
+          "data"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "measure",
+          "data",
+          "inside",
+          "status",
+          "error",
+          "emptyTitle",
+          "emptyText",
+          "note"
+        ]
+      },
+      "slots": [],
+      "type": "view-map",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "map",
+          "label": "نقشه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One date range for a screen: a preset or a range of days, kept in the address; with compare, a switch for the previous period.",
+      "fixtures": [
+        {
+          "id": "compare",
+          "label": "با مقایسه",
+          "node": {
+            "id": "range",
+            "props": {
+              "compare": true,
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "بدون مقایسه",
+          "node": {
+            "id": "plain",
+            "props": {
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بازهٔ تاریخ",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "default": false,
+            "type": "boolean",
+            "x-label": "مقایسه با دورهٔ قبل"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام بازه"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "compare"
+        ]
+      },
+      "slots": [],
+      "type": "view-range",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "range",
+          "label": "بازهٔ تاریخ"
         }
       ],
       "version": 1

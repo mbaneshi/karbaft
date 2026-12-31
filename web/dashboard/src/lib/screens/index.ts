@@ -30,6 +30,11 @@ import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { HOME } from '$lib/messages/home';
 import bazdidLive from './bazdid-live.json';
 import bazdidSources from './bazdid-sources.json';
+import bazdidPages from './bazdid-pages.json';
+import bazdidPaths from './bazdid-paths.json';
+import bazdidPlaces from './bazdid-places.json';
+import bazdidClicks from './bazdid-clicks.json';
+import bazdidDevices from './bazdid-devices.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
@@ -40,10 +45,10 @@ import shopRequest from './shop-request.json';
 import { guideFor } from '$lib/messages/guides';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
+export type SwitchedScreen = Exclude<ScreenName, 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -104,6 +109,11 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'bazdid-live': document(worded(bazdidLive, BAZDID)),
 	'bazdid-sources': document(worded(bazdidSources, BAZDID)),
+	'bazdid-pages': document(worded(bazdidPages, BAZDID)),
+	'bazdid-paths': document(worded(bazdidPaths, BAZDID)),
+	'bazdid-places': document(worded(bazdidPlaces, BAZDID)),
+	'bazdid-clicks': document(worded(bazdidClicks, BAZDID)),
+	'bazdid-devices': document(worded(bazdidDevices, BAZDID)),
 	'daftar-table': document(daftarTable),
 	'shop-categories': document(worded(shopCategories, { SHOP, why: guideFor('/shop/categories')?.why, edit: SHOP.editCategory('{name}') })),
 	'shop-delivery': document(worded(shopDelivery, { ORDERS, SHOP, why: guideFor('/shop/delivery')?.why, edit: ORDERS.editMethod('{name}') })),
