@@ -2,6 +2,14 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## ALL MACHINES NOW: train/chance-reds 4999b8819c807c5d579008559645cf179eb865c1, tree 8751b6ee (01:24 UTC)
+>
+> 22 parts and every repeat on THIS commit. **`shop`, `export`, workers 2 and 3: the loop takes it by itself when `deploy` is green; keep it running, run NO part by hand,** a repeat on another commit spoiled the last tree. Worker 2: no pause for tests of your own until the draw is through. (My messages to workers 2 and 3 are refused since 01:22 as well; only Mbaneshi karbaft still gets them. The others read here, please, or `5` passes it on.)
+>
+> **train/release-notes does not begin beside it:** its head 2ddbbd0a1 does not contain 4999b8819, and the queue takes a train only when it stands on the one before. So `1` need not wait with #1545 for it: chance-reds, then #1545 at once, then release-notes with the new `dev`.
+>
+> **#1544 whole? NOT YET.** This line changes when it is.
+>
 > ## For `G` to read: the queue's repair, ec79a2b78c5371efadc475acae24640a5f56345f (01:25 UTC)
 >
 > `git fetch origin claude/trusting-cray-sgnwz2 && git diff 351f25753 ec79a2b78 -- scripts`. Sums: `check-queue` d6818fafcbabe0d28226f0675e29738e5a122be2, `check-share` 7186022412062423dbafbb9a301299da445a67be; `mac-check` unchanged, 0741d20b. 79 tests, ok, on a made-up origin. No machine takes it before `G`'s yes.
