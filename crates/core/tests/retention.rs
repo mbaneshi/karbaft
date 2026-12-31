@@ -843,3 +843,47 @@ async fn the_databases_error_ends_the_sweep() {
     assert!(failed.contains("disk full"), "{failed}");
     assert_eq!(left(&t, "test_talk").await, ["a", "b"]);
 }
+
+/// A row somebody writes while the sweep is at work: the rule is asked again
+/// in the write that would delete it. The trigger stands for that person, who
+/// comes between the sweep's question and its second row.
+#[tokio::test]
+async fn a_row_written_while_the_sweep_is_at_work_stays() {
+    let live = until(60);
+    for (what, sql) in [
+        (
+            "its day moved",
+            format!("UPDATE test_talk SET data = '{live}' WHERE id = 'b'"),
+        ),
+        (
+            "written anew",
+            format!(
+                "UPDATE test_talk SET created_at = '{}' WHERE id = 'b'",
+                to_db(t0() + Duration::days(39))
+            ),
+        ),
+    ] {
+        for odd in [false, true] {
+            let t = setup().await;
+            let defs = talks(&t).await;
+            for (id, day) in [("a", 0), ("b", 1), ("c", 2)] {
+                stored(&t, "test_talk", id, &until(2), day).await;
+            }
+            if odd {
+                // Then the sweep asks the second way, and so must the delete.
+                stored(&t, "test_talk", "odd", "{cut off", 0).await;
+            }
+            let trigger = format!(
+                "CREATE TRIGGER person AFTER DELETE ON test_talk WHEN OLD.id = 'a' BEGIN {sql}; END"
+            );
+            let trigger = sqlx::query(sqlx::AssertSqlSafe(trigger));
+            trigger.execute(&t.pool).await.unwrap();
+            let swept = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+            assert_eq!(swept.unwrap().purged, 2, "{what}, odd {odd}");
+            let kept = if odd { vec!["b", "odd"] } else { vec!["b"] };
+            assert_eq!(left(&t, "test_talk").await, kept, "{what}, odd {odd}");
+            let events = "SELECT COUNT(*) FROM event_log WHERE event = 'talk.purged'";
+            assert_eq!(count(&t.pool, events).await, 2, "{what}");
+        }
+    }
+}
