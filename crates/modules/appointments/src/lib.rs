@@ -26,6 +26,7 @@ pub mod readiness;
 mod release;
 pub mod rows;
 mod schedule;
+mod sql;
 mod staff;
 pub mod switches;
 pub mod tracking;
