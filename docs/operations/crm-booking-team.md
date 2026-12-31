@@ -8,6 +8,16 @@ Nothing at the moment. The founder allowed the steward to push to `claude/crm-*`
 
 m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a count by reading is off by one or two; `OR`, `IN` and `lower` become one or two finds and a filter in Rust; a tie once broken by rowid is now broken by id, write it down; an unfinished branch that is pushed is worth more than a finished one nobody sees.
 
+## The line for data (the founder, 31 December, 06:26 Tehran)
+
+The full text: `NOW.md` on `supervisor`, top; F's conditions: `docs/answers.md` on `claude/f-answers`, 02:55 UTC. For crm and booking:
+
+1. Simple reads by `Records`, as before. Another module's table never by SQL. Writes only by the kernel, a goal.
+2. A complex read of the module's OWN tables (join, `OR`, `IN`, a sum, or measured slower with `find`) may stay SQL, in one folder of the module. **Nobody forces a query into `find` any more.**
+3. **Nobody makes that folder yet.** m2 builds the one sample, appt-1, on `claude/appt-1-sql`; the founder sees its page first.
+4. What was moved and isn't slower stays. What got slower goes back, or waits for the folder: `closed`, the demo link, the day's count (29 -> 43 ms, in the first piece), the pulse (56 -> 82 ms).
+5. So every moved query comes with its time before and after. No number, no join.
+
 ## Later, with its reason
 
 | What | Waits for |
@@ -45,6 +55,19 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 02:59 UTC. The second piece shrinks to what is not slower.** The question about the pulse's price is answered by the line for data: it waits.
+
+| Set | Head | In the second piece? |
+|---|---|---|
+| crm-1 | 4d66fe931 | yes |
+| appt-2b | 9ed789b27 | yes |
+| crm-3 | 5ada9efc8 | the pulse no; the referral ask if it isn't slower. m1 splits it |
+| crm-4 | 433966748 | good: 3,283 lines compared, 136 messages, the same receivers, texts and order. Its times are missing, and it stands on crm-3 |
+| appt-5b | a15a71e8a | times missing; reminders, so m1 looks at it too |
+| crm-2 | 6e42aacc6 | not on b2 yet |
+
+First in line is m2's sample.
 
 **31 December, 02:49 UTC. crm-1, crm-3 and appt-2b are on b2 and join without a conflict** (tried here only, module tests running). On that tree: raw queries 322 -> 303, SQLite-only lines 431 -> 396, `.conn()` 402 -> 378, storage types 259 -> 244; nothing rises.
 
