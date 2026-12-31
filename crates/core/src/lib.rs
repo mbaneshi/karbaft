@@ -68,11 +68,11 @@ pub(crate) mod stored_shapes;
 pub mod subscription;
 #[cfg(feature = "testkit")]
 pub mod testkit;
-pub mod text;
+pub use karb_base::text;
 pub mod translation;
 pub(crate) mod translation_text;
 pub mod types;
-pub(crate) mod validate;
+pub(crate) use karb_base::validate;
 pub mod view;
 pub mod wallet;
 pub mod wording;
