@@ -27,11 +27,11 @@ Tried, not only read: `claude/appt-hook-try` `b33c1bc85` (NOT for joining) adds 
 | 1, 2 | yes; the job's command must be the module's own, else an error | `67d111f08`; I see no check of the command there |
 | 3 | yes: the id alone, after `on_deleted`, on delete, erase and purge | not yet |
 | 4 | yes, 01:32 UTC: `hook.records()` gives all types of the same module, read only | **not yet** |
-| 5 | half: "the same two on `Tx` too; one function, two callers" | **not yet** |
+| 5 | yes, 07:36 UTC: `tx.hook`, and `at` and `cancel_key` do not come on `Tx`. Its description says, and a test shows, that a write through it still needs an event; the error names the type | **not yet** |
 
-On 5: `at` and `cancel_key` on `Tx` alone still leave two functions, because `Tx` and `RecordHook` are two types with the same names on them. `tx.hook(...)` gives F's one function (11 lines in the try) and then `Tx` needs neither. Open, beside `add_rows` below.
+Open is only `add_rows`, below.
 
-F's conditions for the change, taken over: a `false` of `add_row` ignored is the planted fault, beside the moved booking that keeps its old reminder; a running job is not cancelled and the new time waits, with a test; the time of a day-long booking is measured (8 and 24 hours are below).
+F's conditions for the change, taken over: a `false` of `add_row` ignored is the planted fault (`booking.rs.txt` sees it, `booking-holds` does not), beside the moved booking that keeps its old reminder; a running job is not cancelled and the new time waits, with a test; the time of a day-long booking is measured (8 and 24 hours are below).
 
 ## Line by line
 
@@ -108,4 +108,4 @@ About 45 lines in `side_table.rs` and 9 on the hook. `add_row` could become a ca
 
 The guards and clippy were not run on the try. Eight requests at once and the by-use scenarios were not run on it: they belong to the real change. `forget` is only planned.
 
-**I wait for** 3 and 4 from accounts, and F's word on 5 and on `add_rows`. Then the change is in `occupancy.rs`, `schedule.rs`, `model.rs` and `due.rs`.
+**I wait for** 3, 4, 5 and the check of the job's command from accounts, and F's word on `add_rows`. Then the change is in `occupancy.rs`, `schedule.rs`, `model.rs` and `due.rs`.
