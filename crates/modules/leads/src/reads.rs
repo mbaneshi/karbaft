@@ -1,5 +1,6 @@
 //! What another module may read of the requests, by name (the task rules make
-//! a task for a new one). Ids and yes/no only: nothing of the person.
+//! a task for a new one, and it says when a drafted follow-up waits). Ids and
+//! yes/no only: nothing of the person.
 
 use karb_core::sdk::{CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json};
 
@@ -7,7 +8,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
     m.named_read(
         NamedRead::new("leads.new_since")
             .rows("requests")
-            .gives(&["id"])
+            .gives(&["id", "drafted"])
             .narrow_by(&["since"])
             .load(|read, asked| Box::pin(new_since(read, asked))),
     );
@@ -30,14 +31,16 @@ fn is_new(row: &Value) -> Result<bool, CommandError> {
 }
 
 /// The new requests that came at `since` (as `to_db` writes it) or later, the
-/// oldest first.
+/// oldest first. `drafted`: a follow-up to it waits for a person's decision.
 async fn new_since(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     let since = asked["since"].as_str().unwrap_or_default();
     let found = Find::all().ge("created_at", since);
+    let drafted = read.proposed("lead.followup.send").await?;
     let mut requests = Vec::new();
     for row in read.records().find("lead", &found).await? {
         if is_new(&row)? {
-            requests.push(json!({"id": row["id"]}));
+            let waits = drafted.iter().any(|id| row["id"] == id.as_str());
+            requests.push(json!({"id": row["id"], "drafted": waits}));
         }
     }
     Ok(json!({ "requests": requests }))
