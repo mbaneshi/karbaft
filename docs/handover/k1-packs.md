@@ -19,7 +19,7 @@ What still ties the server's half, `sample_site.rs` (259 lines, what stands befo
 ## What is not a pure move
 
 - `&AppState` is `&Site`, twelve fields of an open site; the public functions take `&impl Host`, which `AppState` is (`app.rs`). Callers and tests are unchanged.
-- **The brand's name** is handed in once (`karb_packs::install_brand_name`), as for the modules. A pack read before another brand is known is still an error.
+- **The brand's name** is handed in once (`karb_packs::install_brand_name`), as for the modules. See the next part for a pack read before it.
 - **Two settings groups the packs may not name,** `brain` (the engine's) and `phone` (the page builder's): a pack holds them as data, and the host says what each is (`Host::shaped`), once, before anything is written. What is stored is the same to the byte. **One difference:** a pack whose `brain` or `phone` is malformed is refused with other words ("pack `x`: brain: unknown field ...", without line and column), and when the site is already open, not while the file is read; `pack directions`, which opens no site, no longer notices it. Nothing is written in either case.
 - The recipe's command went into `main.rs`.
 - **Two guards look at `crates/packs` too** (`debt_guard.rs`, `boundary_ratchet.rs`): four ties to modules moved along with the files. Without this the number would have fallen though nothing was untied. It stays 105.
@@ -29,6 +29,18 @@ The 31 queries moved along, none is gone: a second job.
 ## On `train/3`
 
 The sample sentences are taken from `karb-words`, no second copy. `karb-packs` does not depend on the engine (13's find, 5's decision): see `Host::shaped`. `INTAKE_HEADER` is `karb-fleet-net`'s, `INTAKE_DISCARDED` the packs'. `sdk_boundary` refuses `karb_packs`, `karb_files` and `karb_base` in a module (F2's wish). `packs` goes into `OTHER_CRATES` with r1's row; `fill_brand` asks `karb-brand` (`1f9089898`) when it is in.
+
+## A pack read before the brand is an error (one commit on `train/who-3` `e6dcb2807`, not for a batch yet)
+
+Before, `fill_brand` put our own brand's name where none was installed. Now it refuses: "a pack was read before the site's brand". `karb-packs` reads no `brand.toml` any more.
+
+**One path of the program did that: `karb pack directions`,** which opens no site. It now says so aloud (`brand::install_own`), and prints the same: every shipped pack, as text and as JSON, 26 of 26. `pack apply`, with a recipe too, `pack demo-remove` and everything that opens a site read the brand first (`load_site`, `build_state`, `install_for`). There is no `karb pack check`.
+
+`pack::by_name` and `marked_pack` can fail now, so they give a `Result`. The packs' own tests install a made-up name. In the server 46 tests read a pack before any site was open and got the name unseen; they name the brand in their first line now, 30 places. **For who builds a test that reads a pack without a site:** `karb_server::brand::install_own().unwrap();`. It shows only when the test runs in a process of its own.
+
+Checked: the 35 programs whose tests read packs, 517 tests, each in its own process, none failed; `karb-packs` 29; clippy on both; the source guards; `same.py` against `e6dcb2807`: 69 works, 449 commands, no difference. Not run: the 22 parts. `provision-fixes`: the 47 scenarios once more on this head, please.
+
+`dev` `c0b45714b` is in, and the row for `crates/packs/src/lib.rs` in `brand_only.rs` is out (`G`, `ef5df401c`). On that head again: 37 programs, 520 tests, each in its own process, none failed; clippy; the source guards. Then `dev` `73309119c`, with a new test (`taken_slug.rs`) that read a pack the old way and would not have built after the join: 38 programs, 524 tests, none failed. For the batch after batch 4.
 
 ## Checked
 

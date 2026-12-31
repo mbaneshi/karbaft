@@ -12,7 +12,7 @@ content-type: application/problem+json
 
 == an owner: /v1/mcp/types
 200
-headers: content-length content-type
+headers: cache-control content-length content-type
 content-type: application/json
 
 == on=true no session: /v1/api/names
@@ -29,7 +29,7 @@ content-type: application/problem+json
 
 == an owner: /v1/api/names
 200
-headers: content-length content-type
+headers: cache-control content-length content-type
 content-type: application/json
 
 == on=false no session: /v1/mcp/types

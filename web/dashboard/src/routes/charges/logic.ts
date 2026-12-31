@@ -4,6 +4,8 @@ import { faDigits, parseNumber } from '$lib/components/digits';
 import { jalaliDay, jalaliMonthLength, toJalali } from '$lib/jalali';
 import { LATIN } from '$lib/i18n';
 import { problemMessage } from '$lib/messages';
+import { KIT } from '$lib/messages/kit';
+import { Earlier, NotKnown } from '$lib/once';
 import { CHARGES } from './messages';
 
 /** The server keeps rials; people here read and type toman. */
@@ -46,14 +48,10 @@ export function monthOptions(now = new Date()): { value: string; label: string }
 export const day = (iso: string) => jalaliDay(iso.slice(0, 10));
 export { jalaliMonthLength };
 
-/** An id the server takes once; works on a plain-http box too. */
-export function requestId(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(16));
-	return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /** The words for a refusal, by its field code. */
 export function message(e: unknown): string {
+	if (e instanceof NotKnown) return KIT.notKnown;
+	if (e instanceof Earlier) return KIT.earlier;
 	if (!(e instanceof Problem)) return NETWORK_ERROR;
 	const code = Object.values(e.error_codes ?? {})[0];
 	const known = (CHARGES.errors as Record<string, string>)[String(code)];

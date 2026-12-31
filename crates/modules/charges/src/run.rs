@@ -4,7 +4,7 @@
 //! A lease that begins or ends inside the month is not split: whoever held
 //! the unit on the 1st owes the whole month.
 
-use crate::ledger::now;
+use crate::book::{self, Recorded};
 use crate::{MAX_RIAL, month, month_name, other, person, refused};
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, Value, anyhow, async_trait, jalali, json, sqlx,
@@ -100,12 +100,13 @@ async fn compute(
     if found.is_none() {
         return Err(CommandError::EntityNotFound);
     }
-    // Every active unit, and any unit someone holds.
+    // Every active unit, and any unit someone holds. The `+` lets SQLite use
+    // the leases' index by unit.
     let rows: Vec<UnitRow> = sqlx::query_as(
         "SELECT u.id, json_extract(u.data, '$.label'), l.id, json_extract(l.data, '$.tenant'),
                 json_extract(l.data, '$.rent_rial')
          FROM charges_charges_unit u
-         LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.unit') = u.id
+         LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.unit') = +u.id
               AND json_extract(l.data, '$.from') <= ?2
               AND coalesce(nullif(json_extract(l.data, '$.until'), ''), '9999-12-31') >= ?2
          WHERE json_extract(u.data, '$.building') = ?1
@@ -259,55 +260,13 @@ impl Command for Post {
                 "no lease is in force on the 1st",
             ));
         }
-        let at = now(ctx);
-        let run = sqlx::query(
-            "INSERT INTO charges_run (building_id, month, request_id, items, posted_by, posted_at)
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&wanted.building)
-        .bind(&month.month)
-        .bind(&request_id)
-        .bind(serde_json::to_string(&month.items).map_err(anyhow::Error::from)?)
-        .bind(&ctx.actor.username)
-        .bind(&at)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .last_insert_rowid();
-        let mut lines = 0;
-        for item in &month.items {
-            let (Some(lease), Some(tenant)) = (&item.lease, &item.tenant) else {
-                continue;
-            };
-            for (kind, title, rial) in [
-                ("rent", "اجاره", item.rent_rial),
-                ("charge", "شارژ مشترک", item.share_rial),
-            ] {
-                if rial == 0 {
-                    continue;
-                }
-                sqlx::query(
-                    "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month,
-                         amount_rial, title, run_id, by_user, at, building_id)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                )
-                .bind(kind)
-                .bind(&item.unit)
-                .bind(lease)
-                .bind(tenant)
-                .bind(&month.month)
-                .bind(rial)
-                .bind(title)
-                .bind(run)
-                .bind(&ctx.actor.username)
-                .bind(&at)
-                .bind(&wanted.building)
-                .execute(tx.conn())
-                .await
-                .map_err(other)?;
-                lines += 1;
-            }
-        }
+        let month_of = Recorded {
+            building: &wanted.building,
+            month: &month.month,
+            request_id: &request_id,
+            items: &month.items,
+        };
+        let (run, lines) = book::record_month(&mut tx, ctx, month_of).await?;
         tx.audit(
             ctx,
             Audit {

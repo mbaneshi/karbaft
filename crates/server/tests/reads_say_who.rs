@@ -8,8 +8,6 @@ use std::path::Path;
 const UNNAMED: &[(&str, &str)] = &[
     // The public site's own records.
     ("server/src/app.rs", "\"public\""),
-    // Keys, not customers.
-    ("server/src/api/mcp.rs", "MODULE"),
     ("modules/all/src/lib.rs", "\"aliases\""),
     ("modules/all/src/lib.rs", "\"redirects\""),
 ];

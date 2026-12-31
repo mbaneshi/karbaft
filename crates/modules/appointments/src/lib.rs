@@ -110,11 +110,13 @@ impl Module for Appointments {
             lane: Lane::Default,
         });
         m.setup(occupancy::SETUP);
+        m.setup(occupancy::grid());
         m.setup(hold::codes());
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
         m.setup(due::alerts());
         m.setup(schedule::SETUP);
+        m.setup(schedule::jobs());
         block::register(m);
     }
 }

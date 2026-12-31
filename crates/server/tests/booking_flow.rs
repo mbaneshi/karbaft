@@ -22,7 +22,7 @@ async fn pack_with_booking_block_refused_without_appointments_module() {
     )
     .await
     .unwrap();
-    let mut p = pack::by_name("professional").unwrap();
+    let mut p = pack::by_name("professional").unwrap().unwrap();
     p.posts.clear();
     p.plans.clear();
     // This build has no modules at all; the booking block is what is refused.
@@ -1014,6 +1014,47 @@ mod flow {
         assert!(l.retry_after(MOBILE, now()).is_none(), "only one spent");
         l.record(MOBILE, now());
         assert!(l.retry_after(MOBILE, now()).is_some());
+    }
+}
+
+/// A caller who goes away while the code is on its way.
+#[cfg(feature = "appointments")]
+mod caller_gone {
+    use crate::booking_common::*;
+    use serde_json::json;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_held_time_still_gets_its_code() {
+        let t = setup(Setup {
+            settings: json!({"sms_code": true}),
+            ..Setup::default()
+        })
+        .await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        t.sms.slow.store(true, Ordering::SeqCst);
+        {
+            let call = hold(&t, &token, MOBILE, &[]);
+            let sending = async {
+                while !t.sms.asked.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            tokio::select! {
+                _ = call => panic!("answered before the message was taken"),
+                () = sending => {}
+            }
+        }
+        assert_eq!(booking_rows(&t).await[0]["status"], "held");
+        t.sms.slow.store(false, Ordering::SeqCst);
+        for _ in 0..200 {
+            if t.sms.count() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(t.sms.count(), 1, "the time is held and no code was sent");
     }
 }
 

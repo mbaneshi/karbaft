@@ -2,7 +2,8 @@
 //! file under `web/dashboard/src/lib/screens/` is `{screen, arguments, root}`
 //! whose `root` is a view tree the kernel accepts, as written and with its
 //! arguments' examples filled in. The files are read from disk at test time:
-//! nothing is embedded, no site boots, and no feature is needed.
+//! nothing is embedded. One test boots a site with the shop in it, to know every
+//! record type; the others need no feature.
 
 use karb_core::site::node::Node;
 use karb_core::view::{self, Writer, check_view};
@@ -198,7 +199,14 @@ fn every_screen_document_passes_check_view() {
             "bazdid-overview",
             "bazdid-sources",
             "daftar-table",
-            "operator-home"
+            "operator-home",
+            "shop-categories",
+            "shop-category",
+            "shop-delivery",
+            "shop-delivery-method",
+            "shop-product",
+            "shop-request",
+            "shop-requests",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );
@@ -367,4 +375,192 @@ fn no_server_source_names_the_documents() {
         &mut found,
     );
     assert!(found.is_empty(), "{found:?} names a screen document");
+}
+
+/// Every record type the program serves: name -> (schema, title field).
+#[cfg(feature = "shop")]
+async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use karb_core::auth::create_user;
+    use karb_core::config::Config;
+    use karb_server::app::build_app;
+    use tower::ServiceExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let login = Request::post("/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"username": "admin", "password": "pw-123456"}).to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(login).await.unwrap();
+    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    let get = Request::get("/v1/modules")
+        .header(header::COOKIE, cookie.split(';').next().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let res = app.oneshot(get).await.unwrap();
+    assert!(res.status().is_success(), "/v1/modules: {}", res.status());
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let modules: Value = serde_json::from_slice(&body).unwrap();
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    modules
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["entities"].as_array().cloned().unwrap_or_default())
+        .map(|e| {
+            (
+                text(&e["type"]),
+                (e["schema"].clone(), text(&e["title_field"])),
+            )
+        })
+        .collect()
+}
+
+#[cfg(feature = "shop")]
+fn nodes<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
+    out.push(node);
+    for child in node["children"].as_array().into_iter().flatten() {
+        nodes(child, out);
+    }
+}
+
+/// A list's columns, a record page's title and its badge: a name that is no
+/// field is found here, not on a person's screen: a list passes over a name it
+/// does not know. The documents name the shop's records, so it needs the shop.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn the_fields_a_document_names_are_fields_of_its_record_type() {
+    let types = record_types().await;
+    let mut checked = 0;
+    let mut badges = vec![];
+    for (stem, lang, doc) in documents() {
+        let file = name(&stem, &lang);
+        let mut all = vec![];
+        nodes(&doc["root"], &mut all);
+        for node in all {
+            let from = node["bind"]["from"].as_str().unwrap_or_default();
+            let mut named: Vec<&str> = vec![];
+            for column in node["props"]["columns"].as_array().into_iter().flatten() {
+                named.push(match column.as_str() {
+                    Some(name) => name,
+                    None => {
+                        let label = column["label"].as_str().unwrap_or_default();
+                        assert!(
+                            label.starts_with("text:"),
+                            "{file}: a column's label is a text: key, not {label:?}"
+                        );
+                        column["field"].as_str().unwrap()
+                    }
+                });
+            }
+            if let Some(badge) = node["props"]["badge"].as_str() {
+                named.push(badge);
+                let record = node["bind"]["where"]["type"].as_str().unwrap();
+                badges.push(format!("{record}.{badge}"));
+                let field = &types[record].0["properties"][badge];
+                assert!(
+                    field["type"] == "boolean"
+                        && field["x-labels"].as_array().is_some_and(|w| w.len() == 2),
+                    "{file}: a badge is a yes/no with two words of its own, not {badge}"
+                );
+            }
+            let titled = node["type"] == "view-head" && !from.is_empty();
+            if named.is_empty() && !titled {
+                continue;
+            }
+            assert!(
+                from.starts_with("entities."),
+                "{file}: add the fields of the read {from:?} to this test"
+            );
+            let record = node["bind"]["where"]["type"].as_str().unwrap();
+            let (schema, title) = types
+                .get(record)
+                .unwrap_or_else(|| panic!("{file}: no record type {record}"));
+            if titled {
+                named.push(title);
+            }
+            for column in named {
+                assert!(
+                    column == "updated_at" || schema["properties"].get(column).is_some(),
+                    "{file}: {record} has no field {column}"
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 19);
+    // Which fields carry a badge is a short, known list: a colour is decided per field.
+    assert_eq!(
+        badges,
+        ["shop_category.published", "shop_product.published"]
+    );
+}
+
+/// A table's search field is the read's own `q`: only on a read that has one,
+/// and never beside a search the document fixed.
+#[test]
+fn a_table_s_search_field_is_the_read_s_own_q() {
+    setup();
+    fn walk(node: &Value, out: &mut Vec<Value>) {
+        if node["type"] == "data-table" && node["props"]["search"] == true {
+            out.push(node.clone());
+        }
+        for c in node["children"].as_array().into_iter().flatten() {
+            walk(c, out);
+        }
+    }
+    for (stem, lang, doc) in documents() {
+        let mut found = vec![];
+        walk(&doc["root"], &mut found);
+        for node in found {
+            let from = node["bind"]["from"].as_str().unwrap_or_default();
+            assert!(
+                ["entities.list", "daftar.browse"].contains(&from),
+                "{}: {from} has no q",
+                name(&stem, &lang)
+            );
+            assert!(
+                node["bind"]["where"]["q"].is_null(),
+                "{}",
+                name(&stem, &lang)
+            );
+        }
+    }
+    for from in ["entities.list", "daftar.browse"] {
+        let read = view::read(from).unwrap_or_else(|| panic!("no read {from}"));
+        assert!(read.filters.contains(&"q"), "{from}");
+    }
+}
+
+/// A table's one-field filter is the entity route's `by`: on no other read.
+#[test]
+fn a_table_s_filter_is_the_entity_route_s() {
+    fn walk(node: &Value, out: &mut Vec<Value>) {
+        if node["type"] == "data-table" && !node["props"]["filter"].is_null() {
+            out.push(node.clone());
+        }
+        for c in node["children"].as_array().into_iter().flatten() {
+            walk(c, out);
+        }
+    }
+    for (stem, lang, doc) in documents() {
+        let mut found = vec![];
+        walk(&doc["root"], &mut found);
+        for node in found {
+            assert_eq!(
+                node["bind"]["from"],
+                "entities.list",
+                "{}",
+                name(&stem, &lang)
+            );
+        }
+    }
 }

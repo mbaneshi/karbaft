@@ -494,6 +494,50 @@ async fn the_assistant_is_never_given_a_record_as_stored() {
     }
 }
 
+/// What a screen document alone may say on a table: the assistant is not told
+/// of it, and an answer that says it is refused.
+#[tokio::test]
+async fn a_table_s_document_props_are_closed_to_the_assistant() {
+    let t = setup().await;
+    let closed = [
+        ("columns", json!(["title"])),
+        ("emptyTitle", json!("هیچ")),
+        ("emptyText", json!("هیچ")),
+        ("emptyIcon", json!("folder")),
+        ("offText", json!("هیچ")),
+        ("search", json!(true)),
+        ("filter", json!("published")),
+    ];
+    let mut script_ = vec![tool("read__views", json!({}))];
+    for (key, value) in &closed {
+        let mut props = json!({"label": "نوشته‌ها"});
+        props[*key] = value.clone();
+        let node = json!({"id": "a", "type": "data-table", "props": props,
+            "bind": {"from": "daftar.browse", "where": {"table": "site_post"}}});
+        script_.push(show(&json!({ "children": [node] })));
+    }
+    script_.push(text("نشد."));
+    script(&t, script_);
+    let said = json!({"text": "نوشته‌ها را نشان بده", "views": true});
+    let reply = chat(&t, &t.owner, said).await;
+    assert!(reply["view"].is_null(), "{reply}");
+    let results = tool_results(&t.ai);
+    let views = results[0]["views"].as_array().expect("the catalogue");
+    let table = views.iter().find(|v| v["type"] == "data-table").unwrap();
+    for (key, _) in &closed {
+        assert!(table["props"]["properties"].get(key).is_none(), "{key}");
+    }
+    assert!(table["props"]["properties"].get("label").is_some());
+    // Only three answers are tried in one turn; each names its own prop.
+    for ((key, _), result) in closed.iter().zip(&results[1..4]) {
+        assert_ne!(result["shown"], true, "{key}: {result}");
+        assert!(
+            result.to_string().contains(&format!("props/{key}")),
+            "{key}: {result}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_view_s_values_reach_neither_the_model_nor_the_reply() {
     let t = setup().await;

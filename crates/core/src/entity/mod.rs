@@ -3,10 +3,12 @@
 
 mod agent_read;
 pub mod commands;
+mod only;
 pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
+pub use only::Only;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -62,11 +64,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     const RETENTION_DAYS: Option<u32> = None;
     /// Narrows the retention rule: an SQL condition the sweep ANDs onto
     /// `t.created_at < ?1`, where `t` is this entity's row and `?1` the
-    /// cutoff (now minus `RETENTION_DAYS`, same text format as
-    /// `created_at`/`updated_at`). E.g. keep a contact while it has recent
-    /// activity:
+    /// cutoff (now minus `RETENTION_DAYS`, written as `created_at` is).
+    /// E.g. keep a contact while it has recent activity (without the `+`,
+    /// SQLite passes over the reference's index: every row for every row):
     /// `Some("t.updated_at < ?1 AND NOT EXISTS (SELECT 1 FROM crm_deal d
-    /// WHERE json_extract(d.data, '$.contact') = t.id AND d.updated_at >= ?1)")`.
+    /// WHERE json_extract(d.data, '$.contact') = +t.id AND d.updated_at >= ?1)")`.
     /// Needs `RETENTION_DAYS`; checked against the schema at boot.
     const RETENTION_WHERE: Option<&'static str> = None;
     /// Top-level fields whose *values* may be copied into the event log
@@ -856,6 +858,20 @@ impl EntityStore {
         limit: u32,
         order: ListOrder,
     ) -> anyhow::Result<Value> {
+        self.list_only(def, q, None, after, limit, order).await
+    }
+
+    /// Like `list_ordered`, narrowed to the rows `only` names (made by the
+    /// same `def`), inside the one query, so paging counts only those.
+    pub async fn list_only(
+        &self,
+        def: &EntityDef,
+        q: Option<&str>,
+        only: Option<&Only>,
+        after: Option<&str>,
+        limit: u32,
+        order: ListOrder,
+    ) -> anyhow::Result<Value> {
         let limit = limit.clamp(1, 200);
         let pattern = q
             .map(search_key)
@@ -884,18 +900,35 @@ impl EntityStore {
                 }
             }
         };
+        // ?5 is the field's default, ?6 onwards the values asked for.
+        let narrowed = only.map_or_else(String::new, |o| {
+            let marks: Vec<String> = (0..o.values.len()).map(|i| format!("?{}", i + 6)).collect();
+            format!(
+                "AND COALESCE(json_extract(data, '$.\"{}\"'), ?5) IN ({})",
+                o.field,
+                marks.join(",")
+            )
+        });
         let sql = format!(
             "SELECT id, version, data, updated_at FROM {} WHERE (?1 IS NULL OR search_key LIKE ?1 ESCAPE '\\')
-             AND {keyset} ORDER BY {sort} LIMIT ?4",
+             {narrowed} AND {keyset} ORDER BY {sort} LIMIT ?4",
             def.table
         );
-        let mut rows: Vec<(String, i64, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
+        let mut query = sqlx::query_as(AssertSqlSafe(sql))
             .bind(pattern)
             .bind(cursor_at)
             .bind(cursor_id)
-            .bind(i64::from(limit) + 1)
-            .fetch_all(&self.pool)
-            .await?;
+            .bind(i64::from(limit) + 1);
+        if let Some(o) = only {
+            for value in std::iter::once(&o.default).chain(&o.values) {
+                // SQLite reads a stored true/false as 1/0.
+                query = match value {
+                    Value::Bool(b) => query.bind(i64::from(*b)),
+                    other => query.bind(other.as_str()),
+                };
+            }
+        }
+        let mut rows: Vec<(String, i64, String, String)> = query.fetch_all(&self.pool).await?;
         let next = if rows.len() > limit as usize {
             rows.truncate(limit as usize);
             rows.last().map(|r| match order {
