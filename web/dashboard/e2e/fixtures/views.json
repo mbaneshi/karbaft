@@ -3312,7 +3312,7 @@
     },
     {
       "accepts": "actions",
-      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name.",
+      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name. badge: the name of a yes/no field of that record which has two words of its own; its word is shown beside the buttons.",
       "fixtures": [
         {
           "id": "with-action",
@@ -3351,6 +3351,11 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "badge": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string",
+            "x-label": "نشان وضعیت"
+          },
           "description": {
             "type": "string",
             "x-label": "توضیح"
@@ -3366,7 +3371,8 @@
         "type": "object",
         "x-order": [
           "title",
-          "description"
+          "description",
+          "badge"
         ]
       },
       "slots": [],

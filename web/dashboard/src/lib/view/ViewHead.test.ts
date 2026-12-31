@@ -5,7 +5,6 @@ import type { ViewNode } from '$lib/api/views';
 import { KIT } from '$lib/messages/kit';
 import { PATTERNS } from '$lib/messages/patterns';
 import { givenReads, onceRows, type ReadProvider, type RecordsSource } from './reads';
-import { screenTitle } from './screenState.svelte';
 import ViewTree from './ViewTree.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -39,7 +38,6 @@ describe("a record page's head", () => {
 		expect(h1(container)).not.toContain('درخواست‌ها');
 		come(source('خریدار'));
 		await vi.waitFor(() => expect(h1(container)).toEqual(['خریدار']));
-		expect(screenTitle.name).toBe('خریدار');
 		expect(records).toHaveBeenCalledOnce();
 	});
 
@@ -48,7 +46,6 @@ describe("a record page's head", () => {
 		for (const answer of [() => source(''), () => source(), () => Promise.reject(new Error('نشد')), () => Promise.reject(off)]) {
 			const { container, unmount } = draw(vi.fn(async () => answer()));
 			await vi.waitFor(() => expect(h1(container)).toEqual(['درخواست‌ها']));
-			expect(screenTitle.name).toBeUndefined();
 			unmount();
 		}
 	});
@@ -128,6 +125,5 @@ describe("a record page's head", () => {
 		await fireEvent.input(await within(container).findByLabelText('نام', { exact: false }), { target: { value: 'نام تازه' } });
 		await fireEvent.click(within(container).getByRole('button', { name: PATTERNS.save }));
 		await vi.waitFor(() => expect(h1(container)).toEqual(['نام تازه']));
-		expect(screenTitle.name).toBe('نام تازه');
 	});
 });

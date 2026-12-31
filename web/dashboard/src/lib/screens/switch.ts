@@ -21,7 +21,9 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'outbox': false,
 	translations: false,
 	daftar: false,
-	'daftar-query': false
+	'daftar-query': false,
+	'shop-category': false,
+	'shop-delivery-method': false
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */

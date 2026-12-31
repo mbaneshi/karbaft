@@ -48,7 +48,7 @@
 	"آیا بیمه می‌پذیرید؟": "Do you accept insurance?",
 	"آیکون زبانهٔ مرورگر": "Browser tab icon",
 	"ابزار پالایش و ستون": "Filter and column tools",
-  "خانهٔ جست‌وجو": "Search field",
+	"خانهٔ جست‌وجو": "Search field",
   "پالایش با یک خانه": "Filter by one field",
 	"اتاق انتظار": "Waiting room",
 	"اتاق انتظار کودکان و دندان‌پزشک کودک داریم تا اولین تجربهٔ فرزندتان خوشایند باشد.": "We have a children's waiting room and a children's dentist, so your child's first visit is a pleasant one.",
@@ -1205,5 +1205,6 @@
 	"بدون حذف": "Without delete",
 	"نام خانه": "Field name",
 	"عنوان ستون": "Column heading",
-	"شکل": "Look"
+	"شکل": "Look",
+	"نشان وضعیت": "State badge"
 }
