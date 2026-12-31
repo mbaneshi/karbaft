@@ -76,10 +76,9 @@
     "crates/visits/src/store/visits.rs": 11
   },
   "L4": {
-    "crates/server/src/api/commands.rs": 1,
     "crates/server/src/api/keyed.rs": 1,
     "crates/server/src/api/mcp.rs": 2,
-    "crates/server/src/api/mod.rs": 7,
+    "crates/server/src/api/mod.rs": 6,
     "crates/server/src/api/studio.rs": 1,
     "crates/server/src/app.rs": 4,
     "crates/server/src/booking.rs": 1,
