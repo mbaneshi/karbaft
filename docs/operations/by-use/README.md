@@ -101,6 +101,8 @@ The grid's own refusal can't be reached by the booking commands one after the ot
 
 `booking-lists` and `booking-hours`, dev `f47975323` against `claude/appt-reads-2` `b2466c49f`: a place that is not JSON is an error in both; the old one says `malformed JSON` or `EOF while parsing`, the new one `<id>: its data is not JSON`. A visitor or an owner sees neither.
 
+`crm-inbox`, batch 5 against batch 6: a deal whose stored data is JSON `null` is an internal error where it was "not found" or "a required field is missing"; refused in both. `booking-grid`: three lines in a database broken on purpose, on the page of batch 6.
+
 ## Times
 
 Old and new take turns, and the one that begins changes each round; at least six rounds; the medians of the rounds are given, not one mean. On 31 December a cancel looked 0.5 ms slower only because the old program had always run first.
