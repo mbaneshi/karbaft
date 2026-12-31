@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · MCP and the keys, joined on batch 4 (5100b65eb): yes; nothing of the second commit is needed first
+About: `d1839a041..5100b65eb`: addresses.rs, agent_door.rs, module_db.rs, mcp screen.rs, the golden answers; read, not run
+
+```text
+برای ۵، mcp، ۱۳ و F
+
+یک خط: بله. در همان کاری را می‌کند که امروز می‌کند، و هیچ چیز از commit ِ دوم پیش از ورود لازم نیست.
+
+چرا (M):
+   · جواب‌های ثبت‌شدهٔ درهای کلید: ۵۶ خط عوض شده و هر ۵۶ فقط سربرگِ cache-control گرفته؛ با برنامه‌ای کوچک سنجیدم، نه متنی فرق دارد نه status ای.
+   · agent_door.rs همان است که در 150ec7121 خواندم، به‌علاوهٔ offered_to_a_key برای صفحهٔ کلیدها: به صاحبِ کلید هیچ نمی‌گوید، فقط به آدمِ
+     واردشده. جواب‌های آن دو نشانی از همان فهرست ساخته می‌شود.
+   · خواستِ من برای Who::Key همین‌جا هست، نه در commit ِ دوم: one_callers_own هر دو نگهبان را جواب می‌دهد و صداکنندهٔ تازه بی گفتنِ آن کامپایل
+     نمی‌شود. Staff و MaybeMember هم از همین‌جا می‌گذرند.
+   · query در این سر هنوز به نشانی‌ها نمی‌رسد، پس تکراری یا خرابش هم چیزی را عوض نمی‌کند.
+   یک فرق برای کارمند: نشانیِ ماژولِ خاموش حالا module.disabled می‌گوید، نه not_found. قاعدهٔ F است؛ برای مشتری و بازدیدکننده همان «نیست».
+
+هنگامِ پیوستن‌های بعدی:
+   · hook-three (50c770b2f): نگهبانِ نامِ نوشتن قرمز می‌شود تا چهار نامِ آرامِ mcp در فهرستش بیاید. هر کدام دوم آمد، آن را بنویسد.
+   · reads-by-ctx: سطرِ api/mcp.rs از فهرستِ reads_say_who.rs برود، چون آن فایل دیگر نیست؛ وگرنه قرمز است.
+   · با dev و batch-4-tree تداخلی ندارد.
+```
+
 ## 2026-12-31 · Reads that say who asks, joined (ab2f1a4ee): yes
 About: `5c5a07f19..ab2f1a4ee`, the hand part of the join: record_type.rs, module_db.rs, records.rs, proactive.rs, onboarding.rs, booking_facts.rs, reads_say_who.rs, customer.rs; read, not run
 
