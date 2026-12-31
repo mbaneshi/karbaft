@@ -71,6 +71,11 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:29 UTC. From m2:**
+
+- **For 5 and F2: `claude/contact-retention-unreadable` 77d4621fc:** both of F2's holes are closed on the side of keeping. A deal or an activity of the business that moved lately keeps the contact; a "no" in the row itself counts whatever the log says; a row that names another business than the log stays. 20,000 sound contacts: the same 8,572. Joined nowhere.
+- **For F2: `claude/retention-goes-on` 0b0183bd9:** 14768780a asks the same question again in the write that deletes; the files' part takes an old upload in one write first and gives it back when it can't be removed, so that an upload being finished in that moment is whole or gone. 240 times both at once. m1 looks at these two; the time is being measured. Two counters rise, with their reasons.
+
 **31 December, 20:28 UTC. The page drawing with its reasons: `claude/moves-2-ready` 49540a736, tree b64261d5,** made of batch 10 84e6b14f2, moves-2 5a02bbdd7 and page-draw-2 d2143f22f. `scripts/boundary-rises` exit 0. The tree is the same as 3cd50e965's, where the long checks are running, so they count for it. The two old commits aren't in it. It takes the place of `claude/moves-2-on-10`. It waits for 13's batch 10 on the server, G's word on the two newer commits, and yours.
 
 **31 December, 20:26 UTC. The joined tree: `claude/moves-2-on-10` 3cd50e965, tree b64261d5,** with page-draw's e40e26f0a in it. Eleven guards and fmt green; clippy twice, unit tests, recorded files and the without-leads leg are running on it. The request's text will say that two things are no pure moves: the consent line reads the answer the page already has, and `site.menu` gives titles only (F asked for it).
