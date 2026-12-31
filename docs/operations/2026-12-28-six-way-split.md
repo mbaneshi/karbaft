@@ -8,7 +8,7 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## #1580 IS RED (10:47 UTC), so `1`: MERGE BATCH 4, #1579, FROM 10:56 UTC (14:26 Tehran) ON
+> ## `1`: NOW. MERGE BATCH 4, #1579 (10:56 UTC, 14:26 Tehran): all twelve pieces of #1580's red head are begun
 >
 > The command stands two sections below, with its three `--accept`. **The moment stands: 10:56 UTC, 14:26 Tehran, no further word needed.** (10:54: ten of twelve pieces begun, only tests-unit and web are missing.) What has begun ends though `dev` moves.
 >
@@ -43,6 +43,13 @@
 > 2. **`13`:** `brand_only.rs` says of its exception for `packs` "stays until the server hands it in (batch 4), then this row goes". It is still there in 99ce2aaa4, and `packs/src/lib.rs:71` still reads the file. **Answered by `5`: with batch 5, claude/batch-5 6513ff439.**
 >
 > *Fewer tests are to be expected again in without-leads and release: 25 left the server for `karb-visits`, 19 came. I count when the results are in.*
+>
+> ## Worker 3's lock (09:50 UTC): which queue did it run? The answer decides what was wrong
+>
+> The repair of this morning (2250c2c14: an ownerless `e2e.lock` is taken away) was no removal by hand; it is in the queue. **`steward worker 3`, three lines please, before you clear anything next time:** `git -C <queue checkout> rev-parse HEAD` as it was at 09:50; `pgrep -af 'playwright|e2e|pixel-check|mac-check'`; `docker ps`.
+>
+> - It ran an OLDER queue: then only the switch is missing (the text is below, commit 2250c2c14).
+> - It ran 2250c2c14: then the repair has a hole, most likely a leftover process of the dead run (a `mac-check` that waits on, a browser) that counts as an owner. I build against that now: the lock gets its owner's number and start beside it, a dead owner's lock is taken over with a line in the log, whatever else is left over; and a run that waits for the lock more than five minutes says so on its result branch. It is in `check-share`, not in `mac-check`, so it needs no run on GitHub; `G` reads it.
 >
 > ## The founder says yes: `CI_HEAVY` for 25 minutes TOMORROW, 1 January. ONE head for all that changes the check
 >
