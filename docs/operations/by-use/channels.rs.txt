@@ -1,0 +1,119 @@
+//! channels by use: a person writes to a contact and answers on a thread, by
+//! SMS and Bale; read and unread. Prints every answer to the file named by OUT.
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_module_channels::testing::{ChannelsForTests, SEED_THREAD, seed_thread};
+use karb_module_crm::Crm;
+use std::collections::BTreeMap;
+use std::io::Write;
+
+struct Rng(u64);
+impl Rng {
+    fn n(&mut self, max: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % max
+    }
+    fn of<'a>(&mut self, xs: &[&'a str]) -> &'a str {
+        xs[self.n(xs.len())]
+    }
+}
+
+async fn dump(s: &Site, out: &mut Vec<String>) {
+    for t in ["channels_channels_thread", "channels_channels_message", "crm_crm_contact"] {
+        let sql = format!("SELECT id || ' v' || version || ' ' || data FROM {t} ORDER BY rowid");
+        let rows: Vec<(Option<String>,)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(s.pool()).await.unwrap();
+        out.extend(rows.into_iter().map(|r| format!("{t} {:?}", r.0)));
+    }
+    let ev: Vec<(String,)> = sqlx::query_as("SELECT 'event ' || event || ' ' || coalesce(entity_id, '') || ' ' || coalesce(after, '') FROM event_log ORDER BY seq")
+        .fetch_all(s.pool()).await.unwrap();
+    out.extend(ev.into_iter().map(|e| e.0));
+    out.extend(s.outbox().await.into_iter().map(|m| format!("message {m:?}")));
+}
+
+#[tokio::test]
+async fn by_use() {
+    let mut out = Vec::new();
+    let mut seen: BTreeMap<String, u32> = BTreeMap::new();
+    for seed in 1..=24u64 {
+        out.push(format!("== site {seed}"));
+        let mut r = Rng(seed * 7919);
+        let s = Site::new(vec![Box::new(Crm), Box::new(ChannelsForTests)]).await;
+        if seed % 4 != 0 {
+            s.run("crm.outreach.settings_set", json!({"optout_line": "لغو ارسال: عدد ۱۱ را بفرستید"})).await.unwrap();
+        }
+        let mut now: DateTime<Utc> = "2026-12-17T05:00:00Z".parse().unwrap();
+        let business = s.create("crm_business", json!({"name": "کسب نمونه", "city": "شیراز"})).await.unwrap();
+        let mut contacts: Vec<(String, String, String)> = Vec::new();
+        for n in 0..8 {
+            let phone = format!("0912000{seed:02}{n:02}");
+            let bale = format!("{}", 1000 + seed * 100 + n);
+            let mut data = json!({"business": business, "name": format!("مخاطب {n}"), "how_obtained": "نمونه"});
+            if r.n(6) != 0 { data["phone"] = json!(phone); }
+            if r.n(3) != 0 { data["bale_id"] = json!(bale); }
+            data["offers_ok"] = json!(r.n(2) == 0);
+            data["do_not_contact"] = json!(r.n(10) == 0);
+            contacts.push((s.create("crm_contact", data).await.unwrap(), phone, bale));
+        }
+        let mut threads: Vec<String> = Vec::new();
+        for step in 0..300 {
+            now += Duration::seconds([1, 61, 601, 3600, 7200, 43_200, 86_400][r.n(7)]);
+            let c = r.n(contacts.len());
+            let (contact, phone, bale) = contacts[c].clone();
+            let contact = if r.n(30) == 0 { "gone".to_owned() } else { contact };
+            let thread = if threads.is_empty() || r.n(25) == 0 { "gone".to_owned() } else { threads[r.n(threads.len())].clone() };
+            let body = match r.n(30) { 0 => String::new(), 1 => "ب".repeat(5000), 2 => "   ".to_owned(), _ => format!("سلام {step}") };
+            let (kind, got) = match r.n(12) {
+                0..=2 => {
+                    let input = json!({"contact_id": contact, "channel": r.of(&["sms", "sms", "sms", "sms", "bale", "bale", "bale", "bale", "bale", "email"]),
+                        "body": body, "purpose": r.of(&["service", "service", "service", "service", "service", "marketing", "marketing", "other"])});
+                    ("send", s.run_at(s.owner(), "channels.send", input, now).await)
+                }
+                3..=5 => ("reply", s.run_at(s.owner(), "channels.reply", json!({"thread_id": thread, "body": body}), now).await),
+                6 | 7 => {
+                    let channel = r.of(&["sms", "bale"]);
+                    let address = if channel == "sms" { phone.clone() } else { bale.clone() };
+                    let at = (now - Duration::seconds([0, 3600, 86_399, 86_400, 200_000][r.n(5)])).to_rfc3339_opts(SecondsFormat::Millis, true);
+                    let inbound = (r.n(3) != 0).then_some("سلام، وقت دارید؟");
+                    let with = (r.n(10) != 0).then_some(contact.as_str());
+                    ("seed", s.run_at(s.owner(), SEED_THREAD, seed_thread(channel, &address, with, Some(&at), inbound), now).await)
+                }
+                8 => ("threads", s.run_at(s.owner(), "channels.threads", json!({"state": if r.n(3) == 0 { Some("open") } else { None }, "channel": if r.n(3) == 0 { Some("bale") } else { None }, "limit": if r.n(3) == 0 { 3 } else { 200 }}), now).await),
+                9 => ("thread", s.run_at(s.owner(), "channels.thread", json!({"thread_id": thread}), now).await),
+                10 => ("mark_read", s.run_at(s.owner(), "channels.mark_read", json!({"thread_id": thread}), now).await),
+                _ => {
+                    // A contact who says stop, or a row a hand has spoiled.
+                    let what = r.n(5);
+                    if r.n(3) != 0 { continue; }
+                    let sql = [
+                        "UPDATE crm_crm_contact SET data = json_set(data, '$.do_not_contact', json('true')) WHERE rowid = (SELECT rowid FROM crm_crm_contact ORDER BY rowid LIMIT 1 OFFSET 1)",
+                        "UPDATE crm_crm_contact SET data = json_set(data, '$.do_not_contact', json('false'))",
+                        "UPDATE crm_crm_contact SET data = json_remove(data, '$.phone') WHERE rowid = (SELECT rowid FROM crm_crm_contact ORDER BY rowid LIMIT 1 OFFSET 2)",
+                        "UPDATE crm_crm_contact SET data = json_remove(data, '$.name') WHERE rowid = (SELECT rowid FROM crm_crm_contact ORDER BY rowid LIMIT 1 OFFSET 3)",
+                        "DELETE FROM crm_crm_contact WHERE rowid = (SELECT max(rowid) FROM crm_crm_contact)",
+                    ][what];
+                    let done = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(s.pool()).await.map(|d| d.rows_affected()).map_err(|e| e.to_string());
+                    out.push(format!("{step} hand {what} {done:?}"));
+                    continue;
+                }
+            };
+            if let Ok(v) = &got {
+                if let Some(id) = v["thread_id"].as_str() { threads.push(id.to_owned()); }
+            }
+            let label = match &got {
+                Ok(v) if v["refused"].is_string() => format!("{kind} {}", v["refused"].as_str().unwrap()),
+                Ok(_) => format!("{kind} done"),
+                Err(_) => format!("{kind} error"),
+            };
+            *seen.entry(label).or_default() += 1;
+            out.push(format!("{step} {kind} {got:?}"));
+        }
+        dump(&s, &mut out).await;
+    }
+    for (k, n) in &seen {
+        println!("{n:6} {k}");
+    }
+    let mut f = std::fs::File::create(std::env::var("OUT").unwrap()).unwrap();
+    for l in &out { writeln!(f, "{}", l.replace('\n', "\\n")).unwrap(); }
+}

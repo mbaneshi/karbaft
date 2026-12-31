@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:53 UTC. Fourteen module scenarios stand in `docs/operations/by-use/`** (m1's four, worker 1's shop and channels are joined), with one command for all: `run-scenarios OLD NEW FOLDER`. It runs now for the first time, dev 8072a7405 against `train/3` 517e2ecf4. Worker 1 has compared shop and channels already: 10,111 lines, 0 differ; 16,555 lines, all differences the one new field `contacts_on`.
+
 **31 December, 06:50 UTC. The fourth piece is whole for batch 4: `claude/crm-booking-6` e9b875bdc, also `try/crm-booking-6`, on `train/3` 517e2ecf4.** G yes, both conditions met. Run on exactly this commit: clippy of the workspace with mcp 0; crm, booking and shop 602 passed (`slots_yardstick` left out); 17 server test files 221 passed; the build without booking 1; the system map 1. By use: the visitor's hold 9,447 lines, 0 differ. **Not yet:** crm's six reads by a second session (m2, running), the 22 parts, dev 8072a7405 (WHO step 1) taken in.
 
 **31 December, 06:45 UTC.** The list of old items (worker 1, `claude/old-items-1` 2222cbb22, #1569) is checked by the steward: all 161 are in it, none twice; 20 to close, 141 still useful; for every one to close the issue it lives on in is open and not on the same list, and every file named exists in dev. It goes to the founder now; nothing is closed before the yes. m2: crm's six reads by use, then booking's hook line by line. dev is 8072a7405 (WHO step 1); the fourth piece's server tests: 133 passed so far, none red.
