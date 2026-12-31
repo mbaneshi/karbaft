@@ -1,58 +1,82 @@
 # Side tables: the names, to write a module against
 
-By `accounts`, 31 December. F's yes of 30 December, 23:49 UTC. The inside is
-being built; a name here changes only if the code shows it must, and then it is
-said here.
+By `accounts`, 31 December. As the code is at `21fd4587b` (`claude/side-table`); it replaces the page written before
+the inside was built.
 
 ## Declaring
 
 ```rust
-SideTable::new("fleet_site_day")
-    .shape(1)
-    .key("host_id", Column::Id)       // one to three of these
-    .key("site", Column::Id)
-    .key("day", Column::Day)
-    .required("line_json", Column::Machine { max: 4096, made_by: "The host agent writes it." })
-    .kept_for(400, "day")             // or .goes_with(TYPE), or .kept_for_ever("why")
+// in the module's `register`
+m.setup(
+    SideTable::new("fleet_site_day")
+        .key("host_id", Column::Id) // one to three of these
+        .key("site", Column::Id)
+        .key("day", Column::Day)
+        .required("line_json", Column::Machine { max: 4096, made_by: "The host agent writes it." })
+        .optional("seen", Column::Flag)
+        .unique(&["host_id", "day"]) // a rule over several columns, if there is one
+        .kept_for_ever("why the rows stay"),
+);
 ```
 
-`.unique(&["post_id", "channel"])` for a rule over several columns.
+A table says one of two things, or the program does not start:
 
-| kind | holds | read back as |
+- `.goes_with(TYPE)`: the row goes when the module's record of the same key is deleted. A table with one key column only.
+- `.kept_for_ever("why")`: the rows stay.
+
+Names of tables and columns are `a-z`, `0-9` and `_`. `.shape` stays 1: the kernel cannot add a later column yet.
+
+| kind | holds | given and read back as |
 |---|---|---|
-| `Id`, `Moment` | as today | text |
+| `Id` | up to 100 bytes, no space or control character | text |
+| `Moment` | RFC 3339 | text |
 | `Day` | `2026-12-31` | text |
 | `Number` | a whole number | number |
-| `Flag` | `0` or `1` | true or false |
+| `Flag` | yes or no | true or false |
 | `Word(&["a", "b"])` | these words, nothing else | text |
-| `Hash` | a digest | text |
-| `Machine { max, made_by }` | text a program made, at most `max` bytes | text |
+| `Hash` | up to 128 bytes, no space | text |
+| `Machine { max, made_by }` | text a program made, at most `max` bytes; `made_by` says who | text |
 
-A person's words, never. Every value is passed as text, as today (`"3"`, `"1"`);
-empty text on an optional column means no value. No numbering by the database.
+A person's words, never. No numbering by the database.
 
-## Reading and writing, on `Read` and `Tx`
+## Reading and writing
 
 ```rust
-row(&t, key)                        // as today: a table with one key column
-add_row(&t, first_key, values)      // the other key columns are in `values`
-set_row(&t, key, values)            // as today
-rows(&t, &find)                     // many; equal rows come by the key columns
-set_rows(&t, &find, values)         // Tx: how many were changed
-drop_rows(&t, &find)                // Tx: how many went
+// Read and Tx
+row(&t, key)                     // a table with one key column; the row without its key
+rows(&t, &find)                  // whole rows; equal ones come by the key columns
+// Tx only
+add_row(&t, first_key, values)   // the other key columns are in `values`
+set_row(&t, key, values)         // a table with one key column; false: no such row
+drop_rows(&t, &find)             // how many went
 ```
 
-`find` is the records' `Find` (`eq ne lt le gt ge`, `order_by`, `descending`,
-`limit`) with one more: `.empty(column)`, the column holds nothing. There is no
-`IN`, no `OR`, no join, no sum, one sort column.
+`values` is `&[(&str, Value)]`, as in `Find`: `json!("text")`, `json!(3)`, `json!(true)`, and `Value::Null` for no value
+(an optional column). Empty text is a value, not "no value".
+
+`add_row` answers `false` when the key or a uniqueness is taken, and leaves that row as it is. Anything else that is
+wrong is an error.
+
+`find` is the records' `Find` (`eq ne lt le gt ge`, `order_by`, `descending`, `limit`). `drop_rows` needs at least one
+condition and takes no order or limit. There is no `IN`, no `OR`, no join, no sum, one sort column.
+
+## Not there until its first user
+
+`set_rows` (many rows at once), `Find::empty` (a column that holds nothing) and `kept_for` (rows that go after so many
+days). Their code and tests are on `claude/side-table-later`. A table inside a record hook comes with its first user
+from `crm` or `booking`.
 
 ## For a maker
 
-The module's `CREATE TABLE` stays as it is, so the stored shape does not change
-by a byte; the declaration is given beside it and the kernel checks at start
-that the two agree.
+**The kernel writes `CREATE TABLE`.** Take the module's own statement out. A site that already has the table keeps it:
+at start the stored table must mean what is declared (columns, their types, which may be empty, the key, what is
+unique), or the program does not start and names the column. A column the declaration does not know, which a row can be
+written without, is only logged: a newer version added it.
 
-**First:** `mcp_api_grant`, `mcp_api_request`, `mcp_api_idempotency`,
-`mcp_key_unpublished`, `content_plan`. **Stay SQL** because the database numbers
-their rows: `charges_reminder`, `crm_stage_change`. `occupancy` last (it asks
+So a declaration for an existing table copies its meaning exactly. If the old table has something a declaration cannot
+say (a `CHECK`, a default on a declared column, another type), say so before writing: a new site would be made without
+it.
+
+**First:** `mcp_api_grant`, `mcp_api_request`, `mcp_api_idempotency`, `mcp_key_unpublished`, `content_plan`.
+**Stay SQL** because the database numbers their rows: `charges_reminder`, `crm_stage_change`. `occupancy` last (it asks
 for several calendars at once).
