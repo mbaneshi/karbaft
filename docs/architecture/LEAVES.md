@@ -32,7 +32,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,669 | 24 | 14 |
+| Booking | the `appointments` module | 1,657 | 24 | 12 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
@@ -50,7 +50,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Notices and inbox | a shared program | 678 | 12 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,736 | 32 | 34 |
-| Dashboard shell | a shared program | 2,561 | 62 | 15 |
+| Dashboard shell | a shared program | 2,543 | 60 | 15 |
 | Stays: server | the program that starts, listens and hands out | 8,728 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,475 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |

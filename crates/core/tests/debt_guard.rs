@@ -57,7 +57,7 @@ const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 188;
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 361;
+const MODULE_CONNECTIONS_TAKEN: usize = 362;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -95,7 +95,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 87;
+const SERVER_TO_MODULE_LINES: usize = 86;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes

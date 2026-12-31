@@ -91,9 +91,8 @@ async fn holds(conn: &mut SqliteConnection, sql: &'static str) -> sqlx::Result<b
 
 /// For the owner's first-steps list: whether the site has booking hours at
 /// all, whether any provider or any of those hours is still as a pack wrote
-/// it (`system` made it), and whether it has a provider. A direct call from
-/// the server, like [`first_missing_step`]; reads only, answers the same
-/// whether the module is on or off.
+/// it (`system` made it), and whether it has a provider. The module's owner
+/// step is judged from it; reads only.
 pub async fn hours_as_seeded(conn: &mut SqliteConnection) -> sqlx::Result<(bool, bool, bool)> {
     sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM appointments_availability_rule), \
