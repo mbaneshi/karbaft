@@ -91,8 +91,7 @@
     "crates/server/src/pack.rs": 1,
     "crates/server/src/proactive.rs": 6,
     "crates/server/src/readiness.rs": 1,
-    "crates/server/src/status.rs": 1,
-    "crates/server/src/views.rs": 2
+    "crates/server/src/status.rs": 1
   },
   "L5": {
     "crates/server/src/brief.rs": 2,

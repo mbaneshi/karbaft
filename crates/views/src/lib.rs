@@ -6,7 +6,6 @@
 //! `views_assistant.json` names the views the assistant may place in an
 //! answer (stage 6b-3); an offer is not part of a served Definition.
 
-use karb_core::module::ModuleRegistry;
 use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
@@ -167,27 +166,6 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
     ]
 }
 
-/// Lists the dashboard reads the modules declared (`NamedRead::screen`),
-/// served at `GET /v1/reads/{name}`. A second declaration of a name that
-/// differs from the first is refused.
-pub fn install_module_reads(modules: &ModuleRegistry) -> anyhow::Result<()> {
-    for r in modules.screen_reads().screens() {
-        let decl = ReadDecl {
-            name: r.name,
-            label: r.label,
-            shape: Shape::Scalar,
-            filters: r.filters,
-            fields: r.fields.leak(),
-            route: MODULE_READ,
-            permission: r.right,
-        };
-        view::register_read(&r.owner, decl)?;
-    }
-    Ok(())
-}
-
-pub(crate) const MODULE_READ: &str = "GET /v1/reads/{name}";
-
 /// Registers the reads, then every Definition (owner "server"), then the
 /// assistant's offers; the error names the file. The same again is a no-op
 /// (a process may boot twice), also at the same moment: one boot registers
@@ -199,12 +177,12 @@ pub fn install() -> anyhow::Result<()> {
         view::register_read(owner, r)?;
     }
     for (type_, json) in DEFINITIONS {
-        let file = format!("crates/server/src/views/{type_}.json");
+        let file = format!("crates/views/src/views/{type_}.json");
         let v: ViewDecl = serde_json::from_str(json).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
         anyhow::ensure!(v.type_ == type_, "{file}: its type is {}", v.type_);
         view::register("server", v).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
     }
-    let file = "crates/server/src/views_assistant.json";
+    let file = "crates/views/src/views_assistant.json";
     let offers: BTreeMap<String, Offer> =
         serde_json::from_str(ASSISTANT).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
     for (type_, offer) in offers {

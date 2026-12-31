@@ -117,7 +117,7 @@ impl T {
 }
 
 fn views_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/views")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../views/src/views")
 }
 
 #[tokio::test]
