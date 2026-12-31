@@ -37,7 +37,7 @@ For 2, 3 and 5 it would do to hold on any of the four names said twice, whatever
 | A reminder card for a request, a booking and an offer (the new part in `server/proactive.rs`) | none is filed while a row is broken; after the repair it is filed at the next round. A card from before: a press is refused with `unreadable_no` and isn't used up, a press after the repair sends |
 | The two indexes on 5,000 businesses and 5,000 contacts (the same SQL in a script) | built in 23 ms, 50,000 in 229 ms; empty on a sound site; a row broken, made `null`, repaired or deleted by another program afterwards is in or out of it at once |
 | The start's own repair on an old site with a broken business, run before the indexes | goes through |
-| Six places made to forget the question, one at a time | each red |
+| Five places made to forget the question, one at a time (on 996b5a818, the head before) | each red |
 
 Not tried by me: v0.18.58 on the same file (the author did), the browser, `record.owner_unknown` beyond reading it.
 
