@@ -124,9 +124,27 @@ async fn a_caller_is_a_key_that_shows_no_address() {
     a.called_from("203.0.113.7");
     b.called_from("203.0.113.7");
     assert_eq!(a.caller(), b.caller());
-    assert!(!a.caller().contains("203"));
     b.called_from("203.0.113.8");
     assert_ne!(a.caller(), b.caller());
+    // A key is random at every start, so only a whole address may be looked
+    // for: a part of one turns up by chance.
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    for n in 100..200_u8 {
+        let octets = [198, 151, n, 213];
+        let address = octets.map(|o| o.to_string()).join(".");
+        let forms = [
+            address.clone(),
+            address.replace('.', ""),
+            hex(&octets),
+            hex(address.as_bytes()),
+        ];
+        a.called_from(&address);
+        let key = a.caller();
+        assert!(key.bytes().all(|c| c.is_ascii_hexdigit()), "{key}");
+        for form in &forms {
+            assert!(!key.contains(form), "the key holds {form}");
+        }
+    }
 }
 
 #[tokio::test]
