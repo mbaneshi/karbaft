@@ -60,6 +60,7 @@ mod side_rows;
 pub mod side_table;
 pub mod site;
 pub(crate) mod site_facts;
+pub use site_facts::hand_over;
 pub mod staff;
 pub mod storage;
 pub(crate) mod storage_config;

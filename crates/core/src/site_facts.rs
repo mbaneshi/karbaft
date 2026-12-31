@@ -5,11 +5,13 @@ use crate::command::{CommandError, FieldErrors};
 use crate::money::Currency;
 use crate::text::Lang;
 use crate::types::phone::{Country, local_mobile};
-use anyhow::Context;
+use anyhow::{Context, anyhow};
 use serde_json::Value;
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Site {
     pub country: Country,
     pub currency: Currency,
@@ -18,6 +20,16 @@ pub struct Site {
     pub lang: Lang,
     /// Whether a confirmation or reminder is worth queueing.
     pub messages: bool,
+    /// The name the owner wrote; `None` until one is written.
+    pub name: Option<String>,
+    /// The site's full address, the config's `base_url`; `None` where no
+    /// server handed it over (a command line, a test).
+    pub address: Option<String>,
+    /// Whether the site is a sample, as the server found it at start.
+    pub sample: bool,
+    /// The second languages a visitor can read a whole site in; [`Self::lang`]
+    /// is not among them.
+    pub languages: Vec<Lang>,
 }
 
 impl Site {
@@ -47,21 +59,60 @@ pub(crate) fn rial_only(currency: Currency) -> Result<(), CommandError> {
     )))
 }
 
-/// The four rows in one query. Each is read as its own reader in
-/// [`crate::settings`] reads it, but an unknown stored country fails the whole.
+/// The name a site shows while its owner has written none.
+const UNWRITTEN_NAME: &str = "سایت من";
+
+/// What the host knows of a site and its database does not, by database file.
+static HOSTS: Mutex<BTreeMap<String, (String, bool)>> = Mutex::new(BTreeMap::new());
+
+const FILE: &str = "SELECT file FROM pragma_database_list WHERE name = 'main'";
+
+/// The server says at start where this site is and whether it is a sample.
+pub async fn hand_over(pool: &SqlitePool, address: &str, sample: bool) -> anyhow::Result<()> {
+    let file: String = sqlx::query_scalar(FILE).fetch_one(pool).await?;
+    let facts = (address.to_owned(), sample);
+    HOSTS
+        .lock()
+        .map_err(|_| anyhow!("host facts"))?
+        .insert(file, facts);
+    Ok(())
+}
+
+/// The rows, the ready languages and the file's name in one query. Each is read
+/// as its own reader reads it, but an unknown stored country fails the whole.
+/// A language is ready when the home page, the site's name and the menu and
+/// footer are published in it.
+const FACTS: &str = r#"
+    SELECT "group", value FROM settings
+    WHERE "group" IN ('country', 'currency', 'timezone', 'languages', 'site')
+    UNION ALL
+    SELECT 'ready', t.lang FROM translation t JOIN site_page p ON p.id = t.target_id
+    WHERE t.target_type = 'page' AND t.published = 1
+      AND CASE WHEN json_valid(p.data)
+          THEN json_extract(p.data, '$.slug') = 'home' AND json_extract(p.data, '$.published') = 1 END
+      AND (SELECT count(*) FROM translation s WHERE s.lang = t.lang AND s.published = 1
+           AND s.target_type = 'settings' AND s.target_id IN ('site', 'chrome')) = 2
+    UNION ALL
+    SELECT 'file', file FROM pragma_database_list WHERE name = 'main'"#;
+
 pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        r#"SELECT "group", value FROM settings
-           WHERE "group" IN ('country', 'currency', 'timezone', 'languages')"#,
-    )
-    .fetch_all(conn)
-    .await?;
+    let rows: Vec<(String, String)> = sqlx::query_as(FACTS).fetch_all(conn).await?;
     let row = |group: &str| rows.iter().find(|(g, _)| g == group).map(|(_, v)| v);
     let json = |group: &str| row(group).and_then(|v| serde_json::from_str::<Value>(v).ok());
     let country = json("country").unwrap_or_default();
     let zone = match row("timezone") {
         Some(v) => serde_json::from_str::<Value>(v).context("the stored zone")?,
         None => Value::Null,
+    };
+    let languages = json("languages").unwrap_or_default();
+    let ready = |lang: &Lang| rows.iter().any(|(g, v)| g == "ready" && v == lang.as_str());
+    let name = json("site").and_then(|v| Some(v["name"].as_str()?.trim().to_owned()));
+    let host = match row("file") {
+        Some(file) => {
+            let all = HOSTS.lock().map_err(|_| anyhow!("host facts"))?;
+            all.get(file).cloned()
+        }
+        None => None,
     };
     Ok(Site {
         country: match row("country") {
@@ -77,9 +128,15 @@ pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site>
             .as_str()
             .and_then(|z| z.parse().ok())
             .unwrap_or(chrono_tz::Asia::Tehran),
-        lang: json("languages")
-            .and_then(|v| serde_json::from_value(v.get("base")?.clone()).ok())
-            .unwrap_or_default(),
+        lang: serde_json::from_value(languages["base"].clone()).unwrap_or_default(),
         messages: row("country").is_none() || country["sms"] == true,
+        name: name.filter(|n| !n.is_empty() && n != UNWRITTEN_NAME),
+        sample: host.as_ref().is_some_and(|h| h.1),
+        address: host.map(|h| h.0),
+        languages: serde_json::from_value::<Vec<Lang>>(languages["enabled"].clone())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(ready)
+            .collect(),
     })
 }
