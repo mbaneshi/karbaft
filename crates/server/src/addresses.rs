@@ -29,6 +29,7 @@ use std::sync::RwLock;
 pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Router<AppState>> {
     // A path is one module's: it alone may answer a second method on it.
     let mut owners = HashMap::new();
+    rights_apart(&state.modules.addresses())?;
     for (module, address) in state.modules.addresses() {
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
@@ -78,6 +79,29 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         app = merged.map_err(refused)?;
     }
     Ok(app)
+}
+
+/// A customer's right opens a door to customers alone: a command that accepts
+/// a visitor is out of everyone else's reach by it.
+fn rights_apart(all: &[(&str, &Declared)]) -> anyhow::Result<()> {
+    for (_, member) in all {
+        let Who::Member(right) = member.who else {
+            continue;
+        };
+        let path = member.path;
+        anyhow::ensure!(
+            !right.ends_with(":intake"),
+            "the address {path} is for customers: its right {right} is an intake right"
+        );
+        if let Some((_, open)) = all.iter().find(|(_, a)| a.who == Who::Visitor(right)) {
+            let open = open.path;
+            anyhow::bail!(
+                "the addresses {path} and {open} share the right {right}: \
+                 one is for customers, one for any visitor"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// That no route stands at `path` yet, under any method: the router would let

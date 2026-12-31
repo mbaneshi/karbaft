@@ -92,15 +92,12 @@ pub fn normalize_in(raw: &str, country: Country) -> Result<String, CodeError> {
 /// and holding `perms`, the right of the address they stand on.
 pub fn actor(subject_id: &str, perms: Vec<String>) -> Actor {
     Actor {
-        sub: format!("{SUBJECT}{subject_id}"),
+        sub: format!("{}{subject_id}", crate::auth::CUSTOMER_SUB),
         username: String::new(),
         perms,
         kind: ActorKind::Visitor,
     }
 }
-
-/// How the log names a customer; [`Actor::customer`] reads it back.
-pub(crate) const SUBJECT: &str = "end_user:";
 
 /// Issues a fresh code for `raw_phone`, replacing any earlier one. Refused
 /// within [`RESEND_SECS`] of the last code for the same phone. The caller

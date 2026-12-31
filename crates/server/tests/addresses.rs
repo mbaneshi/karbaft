@@ -1392,15 +1392,13 @@ impl Address for Theirs {
         Who::Member("theirs:see")
     }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
-        let input = json!({"customer": req.member()});
-        let body = req.run(SeeTheirs::NAME, input).await;
+        let body = req.run(SeeTheirs::NAME, json!({})).await;
         let body = body.map_err(Refuse::Command)?;
         Ok(Answer::Data { status: 200, body })
     }
 }
 
-/// Takes the customer from its input: so only a visitor may call it, and the
-/// address above is what fills the input.
+/// Reads the customer from who is acting: only a visitor may call it.
 struct SeeTheirs;
 
 #[async_trait]
@@ -1415,8 +1413,8 @@ impl Command for SeeTheirs {
     }
     type Input = Value;
     type Output = Value;
-    async fn execute(&self, _: &Ctx, input: Value) -> Result<Value, CommandError> {
-        Ok(input)
+    async fn execute(&self, ctx: &Ctx, _: Value) -> Result<Value, CommandError> {
+        Ok(json!({"customer": ctx.actor.customer()}))
     }
 }
 
@@ -1536,7 +1534,7 @@ impl Address for OneOfTheirs {
         Who::Member("theirs:see")
     }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
-        let input = json!({"customer": req.member(), "id": req.param("id")});
+        let input = json!({"id": req.param("id")});
         let body = req.run(TheirRecord::NAME, input).await;
         let body = body.map_err(Refuse::Command)?;
         Ok(Answer::Data { status: 200, body })
@@ -1557,8 +1555,8 @@ impl Command for TheirRecord {
     }
     type Input = Value;
     type Output = Value;
-    async fn execute(&self, _: &Ctx, input: Value) -> Result<Value, CommandError> {
-        let own = format!("of-{}", input["customer"].as_str().unwrap_or_default());
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let own = format!("of-{}", ctx.actor.customer().unwrap_or_default());
         match input["id"] == json!(own) {
             true => Ok(input),
             false => Err(CommandError::EntityNotFound),
@@ -1811,7 +1809,9 @@ async fn the_log_names_the_customer_and_keeps_nothing_else_of_them() {
         .await
         .unwrap();
     // After the account is gone the log holds their id and nothing of theirs.
-    let held = "SELECT actor || COALESCE(before, '') || COALESCE(after, '') FROM event_log";
+    let held = "SELECT actor || entity_id || COALESCE(before, '') || COALESCE(after, '') \
+                || COALESCE(cause, '') || COALESCE(changed, '') FROM event_log \
+                UNION ALL SELECT entity_id || value || COALESCE(author, '') FROM revisions";
     let rows: Vec<String> = sqlx::query_scalar(held)
         .fetch_all(&t.state.pool)
         .await
@@ -1820,4 +1820,68 @@ async fn the_log_names_the_customer_and_keeps_nothing_else_of_them() {
     assert!(!rows.iter().any(|r| r.contains("9120000001")));
     let chain = karb_core::eventlog::verify(&t.state.pool).await.unwrap();
     assert_eq!(chain.first_bad_seq, None);
+}
+
+/// The same customer id on two sites is two strangers: each log holds its own.
+#[tokio::test]
+async fn two_sites_with_one_customer_id_hold_nothing_of_each_other() {
+    let mut logs = Vec::new();
+    for _ in 0..2 {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Sayings));
+        let (_, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+            .await
+            .unwrap();
+        let actor = end_user::actor("the-same-id", vec!["theirs:see".to_owned()]);
+        let ctx = Ctx::system(actor);
+        let said = state.commands.run(&ctx, "theirs.say", json!({})).await;
+        let said = said.unwrap()["id"].as_str().unwrap().to_owned();
+        let ids = "SELECT entity_id FROM event_log WHERE actor = 'end_user:the-same-id'";
+        let ids: Vec<String> = sqlx::query_scalar(ids)
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(ids, [said.as_str()]);
+        logs.push(said);
+    }
+    assert_ne!(logs[0], logs[1]);
+}
+
+/// Gives any visitor the right a customer's address names.
+struct OpenToAll;
+
+#[async_trait]
+impl Address for OpenToAll {
+    fn path(&self) -> &'static str {
+        "/v1/open"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("theirs:see")
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Opened;
+
+impl Module for Opened {
+    fn manifest(&self) -> &'static str {
+        "id = \"opened\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(OpenToAll);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_right_given_to_any_visitor_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Opened));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("/v1/theirs and /v1/open share"), "{said}");
 }
