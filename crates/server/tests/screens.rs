@@ -33,6 +33,7 @@ fn carried(stem: &str) -> bool {
     let module = |name: &str| stem.starts_with(&format!("{name}-"));
     (cfg!(feature = "appointments") || !module("appointments"))
         && (cfg!(feature = "charges") || !module("charges"))
+        && (cfg!(feature = "mcp") || !module("mcp"))
 }
 
 /// The reads and the view Definitions, once for the whole test binary.
