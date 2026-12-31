@@ -323,6 +323,8 @@ async fn rows_under_several_key_columns_are_listed_set_and_dropped() {
     let no_day = [("hits", json!(1))];
     assert!(tx.add_row(&t, "c", &no_day).await.is_err(), "no day");
     assert!(tx.row(&t, "a").await.is_err(), "one key is not enough");
+    let down = [("up", json!(false))];
+    assert!(tx.set_row(&t, "a", &down).await.is_err(), "nor to set");
     assert!(tx.rows(&t, &Find::all().eq("nope", 1)).await.is_err());
     assert!(tx.rows(&t, &Find::all().order_by("nope")).await.is_err());
     assert_eq!(tx.drop_rows(&t, &one).await.unwrap(), 1);
@@ -333,6 +335,30 @@ async fn rows_under_several_key_columns_are_listed_set_and_dropped() {
         .await
         .unwrap();
     tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_table_says_how_long_its_rows_stay() {
+    let base = || SideTable::new("rec_mark").key("thing", Column::Id);
+    let kept = base().kept_for_ever("the list of kinds");
+    assert!(build(kept).await.is_ok());
+    let two = || base().key("day", Column::Day);
+    let four = two().key("a", Column::Id).key("b", Column::Id);
+    let nobody = Column::Machine {
+        max: 9,
+        made_by: "",
+    };
+    for (why, table) in [
+        ("no reason", base().kept_for_ever("")),
+        ("two keys go with no record", two().goes_with("thing")),
+        ("four keys", four.kept_for_ever("x")),
+        (
+            "text from nobody",
+            base().optional("note", nobody).kept_for_ever("x"),
+        ),
+    ] {
+        assert!(build(table).await.is_err(), "{why}");
+    }
 }
 
 /// A site's table made earlier, however it was written, is taken when it means
