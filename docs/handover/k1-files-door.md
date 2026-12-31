@@ -1,5 +1,7 @@
 # `db.files()`: the site's files for a module's command
 
+**Where I stand (for 5):** the files' three reads of `storage_object` are calls of `karb-files` since `df6f26fe8`; no batch had taken it. Now on `train/settings` `08dc24a71`: **`claude/files-step-door-d`**, not `-door-c`. The rest of Studio is begun on it, `pack_seed` with it. The shop's two tables in `packs/home_links.rs` are a question, below.
+
 **Take `claude/files-step-door-c`** (on `claude/batch-5` `b17d56107`): the last code commit is `4ffbef074`, and the three below it are the addresses' piece, `df6f26fe8`, `e36f6f9e3`, `fba7097be`. Not `claude/files-step-door`, `-door-b` or `claude/files-step-addresses-b`: the first has a commit that does not build, and all three carry `394b134e2` of batch 4, a rise without its `Raises:` line, which batch 5 has left out. The code is the same. The name is on `F`'s closed list ("only when Studio's turn has come"); 5 asked for it now. **For `F` to read: this is a new door of the kernel.**
 
 | In a command | Meaning |
@@ -25,3 +27,5 @@
 2. **Inside a `Tx`:** is the comment enough, or should the handle be refused while this module holds one?
 
 **Next, in Studio:** its `Shelf` is filled by this handle, and the export becomes a command. That needs `Refuse::Said`, so it waits for MCP.
+
+3. **The shop's tables in `packs/home_links.rs` (found by `provision-fixes`).** I have not changed it, for two reasons. A named read is asked by a module, and the packs are a tool of the host: there is no door by which they ask. And the code reads the tables on purpose: "a build without the shop still knows which product addresses another build left unpublished". A named read says nothing there, or with the shop switched off, and the export of a home would then carry addresses of hidden products. Proposal: a door for the host (`ModuleRegistry::ask_as_host(name)`) for a built shop, and with no shop in the build the export leaves out every address under `/products/`, the safe side. Which?
