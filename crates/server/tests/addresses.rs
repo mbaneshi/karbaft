@@ -9,12 +9,16 @@ use axum::{
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
+use karb_core::sdk::{
+    Address, Answer, Autonomy, Caller, Command, CommandError, Db, Entity, ModuleBuilder,
+    PublicPage, Refuse, Who, async_trait,
+};
 use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     config::Config,
     ctx::Ctx,
+    end_user,
     module::Module,
     wallet::{self, PriceList, UnitPrice, WalletCtx},
 };
@@ -149,10 +153,18 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Visitor(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Anyone => None,
+            Who::Person(_) | Who::Anyone | Who::Member(_) => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
+    let customers: Vec<(&str, &str)> = all
+        .iter()
+        .filter_map(|(_, a)| match a.who {
+            Who::Member(right) => Some((a.path, right)),
+            Who::Person(_) | Who::Anyone | Who::Visitor(_) => None,
+        })
+        .collect();
+    assert_eq!(customers, [] as [(&str, &str); 0]);
     // Anyone's addresses are the pages, which `h0_safety` lists one by one,
     // and these texts of the shared program for the public side.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
@@ -1513,4 +1525,552 @@ async fn an_address_that_takes_a_route_of_the_server_is_refused_at_start() {
         refused,
         "module taken: the address /healthz is taken by another route"
     );
+}
+
+/// An address for a signed-in customer, and the command it runs for them.
+struct Theirs;
+
+#[async_trait]
+impl Address for Theirs {
+    fn path(&self) -> &'static str {
+        "/v1/theirs"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = req.run(SeeTheirs::NAME, json!({})).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+/// Reads the customer from who is acting: only a visitor may call it.
+struct SeeTheirs;
+
+#[async_trait]
+impl Command for SeeTheirs {
+    const NAME: &'static str = "theirs.see";
+    const DESCRIPTION: &'static str = "What one customer may see.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    fn reads(&self) -> bool {
+        true
+    }
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, _: Value) -> Result<Value, CommandError> {
+        Ok(json!({"customer": ctx.actor.customer()}))
+    }
+}
+
+struct Customers;
+
+impl Module for Customers {
+    fn manifest(&self) -> &'static str {
+        "id = \"theirs\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(SeeTheirs);
+        m.address(Theirs);
+    }
+}
+
+/// A customer signed in by a code: their id and their cookie.
+async fn customer(t: &T, phone: &str) -> (String, String) {
+    let now = t.state.clock.now();
+    let code = end_user::issue_code(&t.state.pool, phone, now)
+        .await
+        .unwrap()
+        .code;
+    let ids = t.state.ids.clone();
+    let inside = end_user::verify_code(&t.state.pool, phone, &code, now, ids.as_ref())
+        .await
+        .unwrap();
+    let cookie = format!("karb_member={}", inside.token);
+    (inside.subject_id, cookie)
+}
+
+#[tokio::test]
+async fn a_customers_address_knows_who_they_are_and_nobody_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let (one, first) = customer(&t, "09120000001").await;
+    let (two, second) = customer(&t, "09120000002").await;
+    assert_ne!(one, two);
+    // Nobody, a made-up cookie and the owner's dashboard session are not one.
+    for cookie in ["", "karb_member=made-up", admin.as_str()] {
+        let (status, headers, _) = call(&t, Method::GET, "/v1/theirs", cookie).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{cookie:.12}");
+        assert_private(&headers, "refused");
+    }
+    for (cookie, id, other) in [(&first, &one, &two), (&second, &two, &one)] {
+        // Naming another customer in the address changes nothing.
+        let uri = format!("/v1/theirs?customer={other}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, cookie).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_private(&headers, "given");
+        let body: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(body, json!({"customer": id}));
+    }
+    // The command itself is not the owner's to run, whatever their rights: so
+    // nobody writes in a customer's name.
+    let (status, out) = command(&t, &admin, "theirs.see", json!({"customer": one})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{out}");
+    // A session past its end, and one whose account is gone, are nobody's.
+    let ended = "UPDATE end_user_session SET expires_at = '2000-01-01T00:00:00.000Z' \
+                 WHERE end_user_id = ?";
+    let query = sqlx::query(ended).bind(&one);
+    assert_eq!(
+        query.execute(&t.state.pool).await.unwrap().rows_affected(),
+        1
+    );
+    karb_server::end_users::erase_account(&t.state, &two, &Actor::system(), None)
+        .await
+        .unwrap();
+    for cookie in [&first, &second] {
+        let (status, _, _) = call(&t, Method::GET, "/v1/theirs", cookie).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+/// With customer sign-in off, a session that is still there opens nothing.
+#[tokio::test]
+async fn a_customers_address_is_shut_where_sign_in_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (_, cookie) = customer(&t, "09120000001").await;
+    let (status, _, _) = call(&t, Method::GET, "/v1/theirs", &cookie).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// One record of the customer's, outside `/v1/`: the command says "not there"
+/// for any other id.
+struct OneOfTheirs;
+
+#[async_trait]
+impl Address for OneOfTheirs {
+    fn path(&self) -> &'static str {
+        "/theirs/{id}"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let input = json!({"id": req.param("id")});
+        let body = req.run(TheirRecord::NAME, input).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct TheirRecord;
+
+#[async_trait]
+impl Command for TheirRecord {
+    const NAME: &'static str = "theirs.one";
+    const DESCRIPTION: &'static str = "One record of a customer's.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    fn reads(&self) -> bool {
+        true
+    }
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let own = format!("of-{}", ctx.actor.customer().unwrap_or_default());
+        match input["id"] == json!(own) {
+            true => Ok(input),
+            false => Err(CommandError::EntityNotFound),
+        }
+    }
+}
+
+static THEIR_PAGE: PublicPage = PublicPage {
+    path: "/theirs/page",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "pages/page.html",
+    intake: None,
+};
+
+struct TheirPage;
+
+#[async_trait]
+impl Address for TheirPage {
+    fn path(&self) -> &'static str {
+        THEIR_PAGE.path
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&THEIR_PAGE)
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Pages;
+
+impl Module for Pages {
+    fn manifest(&self) -> &'static str {
+        "id = \"pages\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.templates(&[("pages/page.html", "")]);
+        m.address(TheirPage);
+    }
+}
+
+struct Records;
+
+impl Module for Records {
+    fn manifest(&self) -> &'static str {
+        "id = \"records\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(TheirRecord);
+        m.address(OneOfTheirs);
+    }
+}
+
+#[tokio::test]
+async fn a_page_for_a_signed_in_customer_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Pages));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("a page is for anyone"), "{said}");
+}
+
+#[tokio::test]
+async fn anothers_record_and_a_missing_one_look_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Records));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (one, cookie) = customer(&t, "09120000001").await;
+    let (two, _) = customer(&t, "09120000002").await;
+    let ask = async |id: String| {
+        let (status, _, body) = call(&t, Method::GET, &format!("/theirs/{id}"), &cookie).await;
+        (status, body.replace(&id, "ID"))
+    };
+    assert_eq!(ask(format!("of-{one}")).await.0, StatusCode::OK);
+    let another = ask(format!("of-{two}")).await;
+    assert_eq!(another.0, StatusCode::NOT_FOUND);
+    assert_eq!(another, ask("of-nobody".to_owned()).await);
+}
+
+struct Writes;
+
+#[async_trait]
+impl Address for Writes {
+    fn path(&self) -> &'static str {
+        "/v1/theirs/writes"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    fn writes_on_get(&self) -> &'static [&'static str] {
+        &["theirs.see"]
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Writers;
+
+impl Module for Writers {
+    fn manifest(&self) -> &'static str {
+        "id = \"writers\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Writes);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_address_that_writes_on_a_get_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Writers));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("writes nothing on a GET"), "{said}");
+}
+
+/// A record holding what a customer wrote.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Said {
+    text: String,
+}
+
+impl Entity for Said {
+    const TYPE: &'static str = "said";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "text";
+    const RETENTION_DAYS: Option<u32> = Some(30);
+}
+
+/// A customer's command: it writes in their name, so it wants one.
+struct Say {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for Say {
+    const NAME: &'static str = "theirs.say";
+    const DESCRIPTION: &'static str = "What a customer says.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, _: Value) -> Result<Value, CommandError> {
+        if ctx.actor.customer().is_none() {
+            let reason = "for a signed-in customer".to_owned();
+            return Err(CommandError::Forbidden { reason });
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let data = json!({"text": "a-private-sentence"});
+        let (id, _) = tx.create(ctx, Said::TYPE, data).await?;
+        tx.commit().await?;
+        Ok(json!({"id": id}))
+    }
+}
+
+struct SayHere;
+
+#[async_trait]
+impl Address for SayHere {
+    fn path(&self) -> &'static str {
+        "/v1/theirs/say"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    fn method(&self) -> Asks {
+        Asks::Post
+    }
+    fn takes(&self) -> Takes {
+        Takes::Json(100)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = req.run(Say::NAME, json!({})).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Sayings;
+
+impl Module for Sayings {
+    fn manifest(&self) -> &'static str {
+        "id = \"sayings\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Said>();
+        m.command_with(|db| Say { db });
+        m.address(SayHere);
+    }
+}
+
+#[tokio::test]
+async fn the_log_names_the_customer_and_keeps_nothing_else_of_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sayings));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (one, cookie) = customer(&t, "09120000001").await;
+    let (status, _, body) = post(&t, "/v1/theirs/say", &cookie, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let who = "SELECT actor, actor_kind FROM event_log WHERE entity_type = 'said'";
+    let row: (String, String) = sqlx::query_as(who).fetch_one(&t.state.pool).await.unwrap();
+    assert_eq!(row, (format!("end_user:{one}"), "visitor".to_owned()));
+    // The record says the same.
+    let by = "SELECT created_by FROM sayings_said";
+    let by: Option<String> = sqlx::query_scalar(by)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(by, Some(format!("end_user:{one}")));
+    // A staff session is not a customer's.
+    let admin = signed_in(&t, "admin").await;
+    let (status, out) = command(&t, &admin, "theirs.say", json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{out}");
+    karb_server::end_users::erase_account(&t.state, &one, &Actor::system(), None)
+        .await
+        .unwrap();
+    // After the account is gone the log holds their id and nothing of theirs.
+    let held = "SELECT actor || entity_id || COALESCE(before, '') || COALESCE(after, '') \
+                || COALESCE(cause, '') || COALESCE(changed, '') FROM event_log \
+                UNION ALL SELECT entity_id || value || COALESCE(author, '') FROM revisions";
+    let rows: Vec<String> = sqlx::query_scalar(held)
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    assert!(!rows.iter().any(|r| r.contains("a-private-sentence")));
+    assert!(!rows.iter().any(|r| r.contains("9120000001")));
+    let chain = karb_core::eventlog::verify(&t.state.pool).await.unwrap();
+    assert_eq!(chain.first_bad_seq, None);
+}
+
+/// The same customer id on two sites is two strangers: each log holds its own.
+#[tokio::test]
+async fn two_sites_with_one_customer_id_hold_nothing_of_each_other() {
+    let mut logs = Vec::new();
+    for _ in 0..2 {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Sayings));
+        let (_, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+            .await
+            .unwrap();
+        let actor = end_user::actor("the-same-id", vec!["theirs:see".to_owned()]);
+        let ctx = Ctx::system(actor);
+        let said = state.commands.run(&ctx, "theirs.say", json!({})).await;
+        let said = said.unwrap()["id"].as_str().unwrap().to_owned();
+        let ids = "SELECT entity_id FROM event_log WHERE actor = 'end_user:the-same-id'";
+        let ids: Vec<String> = sqlx::query_scalar(ids)
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(ids, [said.as_str()]);
+        logs.push(said);
+    }
+    assert_ne!(logs[0], logs[1]);
+}
+
+/// Gives any visitor the right a customer's address names.
+struct OpenToAll;
+
+#[async_trait]
+impl Address for OpenToAll {
+    fn path(&self) -> &'static str {
+        "/v1/open"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("theirs:see")
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Opened;
+
+impl Module for Opened {
+    fn manifest(&self) -> &'static str {
+        "id = \"opened\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(OpenToAll);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_right_given_to_any_visitor_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Opened));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("/v1/theirs and /v1/open share"), "{said}");
+}
+
+/// A customer's address that names a right every visitor is given.
+struct Named(&'static str);
+
+#[async_trait]
+impl Address for Named {
+    fn path(&self) -> &'static str {
+        "/v1/given"
+    }
+    fn who(&self) -> Who {
+        Who::Member(self.0)
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Naming(&'static str);
+
+impl Module for Naming {
+    fn manifest(&self) -> &'static str {
+        "id = \"given\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Named(self.0));
+    }
+}
+
+#[tokio::test]
+async fn a_customers_address_may_not_name_a_visitors_own_right() {
+    for (right, why) in [
+        ("lead:intake", "is an intake right"),
+        ("appointment:visit", "is a visitor's"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Naming(right)));
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let said = format!("{:#}", built.err().expect("the start is refused"));
+        assert!(said.contains(why), "{said}");
+    }
 }

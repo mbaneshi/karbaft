@@ -302,26 +302,27 @@ fn f22_module_dependencies_are_allow_listed() {
 /// The crates that are neither a module nor a shared program, each with its own
 /// place. A new crate is in one of the two lists, so that the guards which
 /// read the modules read it from its first day.
-const OTHER_CRATES: [&str; 19] = [
-    "agent",
-    "base",
-    "contract",
-    "core",
-    "countries",
-    "daftar",
-    "docs",
-    "engine",
-    "fleet-net",
-    "fleet-proto",
-    "hub",
-    "look",
-    "media",
-    "modules",
-    "providers",
-    "server",
-    "tree",
-    "views",
-    "words",
+const OTHER_CRATES: [&str; 20] = [
+    "crates/agent",
+    "crates/base",
+    "crates/contract",
+    "crates/core",
+    "crates/countries",
+    "crates/daftar",
+    "crates/docs",
+    "crates/engine",
+    "crates/fleet-net",
+    "crates/fleet-proto",
+    "crates/hub",
+    "crates/look",
+    "crates/media",
+    "crates/modules",
+    "crates/packs",
+    "crates/providers",
+    "crates/server",
+    "crates/tree",
+    "crates/views",
+    "crates/words",
 ];
 
 #[test]
@@ -329,7 +330,9 @@ fn a_new_crate_is_held_from_its_first_day() {
     let mut unknown = Vec::new();
     for entry in std::fs::read_dir(repo_root().join("crates")).unwrap() {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-        if !OTHER_CRATES.contains(&name.as_str()) && !SHARED_PROGRAMS.contains(&name.as_str()) {
+        if !OTHER_CRATES.contains(&format!("crates/{name}").as_str())
+            && !SHARED_PROGRAMS.contains(&name.as_str())
+        {
             unknown.push(name);
         }
     }
@@ -620,7 +623,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 12_780;
+const LINES_IN_A_CIRCLE: usize = 12_848;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

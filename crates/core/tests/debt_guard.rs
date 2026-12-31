@@ -84,7 +84,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
 /// address that takes data says of itself, to 113 by `NamedRead`.
-const SDK_NAMES: usize = 113;
+const SDK_NAMES: usize = 114;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -747,7 +747,12 @@ fn ways_to_register() -> usize {
 fn server_to_module_lines() -> usize {
     let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
     let mut n = 0;
-    for file in src_files(&root().join("crates/server")) {
+    // The packs left the server on 31 December; their ties are counted on.
+    let packs = src_files(&root().join("crates/packs"));
+    for file in src_files(&root().join("crates/server"))
+        .into_iter()
+        .chain(packs)
+    {
         let source = lex(&read(&file), true);
         n += lines_with(&source, |l| {
             l.contains("karb_module_")

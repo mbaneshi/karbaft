@@ -4,7 +4,9 @@
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
 use crate::app_mounts::none_match;
-use crate::forms::{ClientKey, too_many};
+use crate::end_users::Subject;
+use crate::forms::too_many;
+use crate::limiter::ClientKey;
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
@@ -17,7 +19,7 @@ use axum::{
     routing::{MethodFilter, on},
 };
 use karb_core::address::{Answer, Declared, Refuse, Takes, Who, text_type};
-use karb_core::{auth::Actor, command::CommandError, policy::Decision, storage::content};
+use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
 use minijinja::{Value, context};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
@@ -29,6 +31,7 @@ use std::sync::RwLock;
 pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Router<AppState>> {
     // A path is one module's: it alone may answer a second method on it.
     let mut owners = HashMap::new();
+    rights_apart(&state.modules.addresses())?;
     for (module, address) in state.modules.addresses() {
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
@@ -43,6 +46,7 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             Some(_) => {}
             None => free(&app, route).map_err(refused)?,
         }
+        let member = matches!(address.who, Who::Member(_));
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
@@ -69,13 +73,41 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         if is_api(route) {
             one = one.layer(from_fn(crate::origin::same_origin));
         }
-        if private {
+        // What a customer is told is theirs alone, declared or not.
+        if private || member {
             one = one.layer(map_response(crate::module_pages::private));
         }
         let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
         app = merged.map_err(refused)?;
     }
     Ok(app)
+}
+
+/// A customer's right opens a door to customers alone: a command that accepts
+/// a visitor is out of everyone else's reach by it.
+fn rights_apart(all: &[(&str, &Declared)]) -> anyhow::Result<()> {
+    for (_, member) in all {
+        let Who::Member(right) = member.who else {
+            continue;
+        };
+        let path = member.path;
+        anyhow::ensure!(
+            !right.ends_with(":intake"),
+            "the address {path} is for customers: its right {right} is an intake right"
+        );
+        anyhow::ensure!(
+            right != crate::booking::VISIT,
+            "the address {path} is for customers: its right {right} is a visitor's"
+        );
+        if let Some((_, open)) = all.iter().find(|(_, a)| a.who == Who::Visitor(right)) {
+            let open = open.path;
+            anyhow::bail!(
+                "the addresses {path} and {open} share the right {right}: \
+                 one is for customers, one for any visitor"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// That no route stands at `path` yet, under any method: the router would let
@@ -103,6 +135,11 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     }
     if at.who == Who::Anyone && !(reads && bare) {
         return Err("is for anyone, who changes nothing but by a page's form");
+    }
+    let member = matches!(at.who, Who::Member(_));
+    // A customer writes by POST, never by opening a link.
+    if member && !at.writes_on_get().is_empty() {
+        return Err("is a customer's address, which writes nothing on a GET");
     }
     Ok(())
 }
@@ -148,12 +185,19 @@ async fn caller(
     who: Who,
     parts: &mut Parts,
 ) -> Result<(Actor, RawPathParams), Response> {
+    let mut member = None;
     let person = match who {
         Who::Person(_) => {
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
         Who::Visitor(_) | Who::Anyone => None,
+        // The customer's own session, read before anything else of the call.
+        Who::Member(_) => {
+            let subject = Subject::from_request_parts(parts, state).await;
+            member = Some(subject.map_err(IntoResponse::into_response)?.0);
+            None
+        }
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
@@ -175,7 +219,14 @@ async fn caller(
             let denied = CommandError::Forbidden { reason: denied };
             Err(Problem::from(denied).into_response())
         }
-        (Who::Visitor(right), _) => Ok((Actor::visitor(vec![right.to_owned()]), params)),
+        (Who::Visitor(right) | Who::Member(right), _) => {
+            let right = vec![right.to_owned()];
+            let actor = match member {
+                Some(id) => end_user::actor(&id, right),
+                None => Actor::visitor(right),
+            };
+            Ok((actor, params))
+        }
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
         (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
@@ -184,7 +235,7 @@ async fn caller(
 
 /// A person's data is never kept by anyone on the way.
 fn kept_by_nobody(at: &Declared, mut res: Response) -> Response {
-    if matches!(at.who, Who::Person(_)) {
+    if matches!(at.who, Who::Person(_) | Who::Member(_)) {
         let none = HeaderValue::from_static("no-store");
         res.headers_mut().insert(header::CACHE_CONTROL, none);
     }
@@ -295,7 +346,9 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             };
             res
         }
-        Ok(Answer::Text { keep: Some(_), .. }) if matches!(at.who, Who::Person(_)) => {
+        Ok(Answer::Text { keep: Some(_), .. })
+            if matches!(at.who, Who::Person(_) | Who::Member(_)) =>
+        {
             server_error(&state, what, &"a person's text is kept by nobody")
         }
         Ok(Answer::Text {
@@ -339,6 +392,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         Err(Refuse::Command(e)) if is_api(what) || at.takes != Takes::Nothing => {
             Problem::from(e).into_response()
         }
+        // What is not there, or not the caller's, is the same page.
+        Err(Refuse::Command(CommandError::EntityNotFound)) => not_found(&state).await,
         Err(Refuse::Command(e)) => server_error(&state, what, &format!("{e:?}")),
         Err(Refuse::Failed(e)) if is_api(what) => {
             Problem::internal(&anyhow::anyhow!("{what}: {e}")).into_response()

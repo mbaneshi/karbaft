@@ -2,8 +2,8 @@ use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
     flash::Flash,
-    forms::RateLimiter,
     health,
+    limiter::RateLimiter,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
     public::{self},
@@ -136,6 +136,48 @@ pub struct AppState {
     pub end_users: Arc<crate::end_users::EndUsers>,
     /// Dashboard sign-in by phone code: senders and throttles (#192).
     pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
+}
+
+/// What `karb pack` and `karb home` need of the open site.
+impl karb_packs::Host for AppState {
+    fn site(&self) -> karb_packs::Site {
+        karb_packs::Site {
+            pool: self.pool.clone(),
+            read_pool: self.read_pool.clone(),
+            settings: self.settings.clone(),
+            registry: self.registry.clone(),
+            modules: self.modules.clone(),
+            commands: self.commands.clone(),
+            entities: self.entities.clone(),
+            storage: self.files.storage.clone(),
+            clock: self.clock.clone(),
+            ids: self.ids.clone(),
+            data_dir: self.config.data_dir.clone(),
+            base_url: self.config.base_url.clone(),
+            booking_module: crate::booking::MODULE,
+            control_room: self.config.control_room.is_some(),
+        }
+    }
+
+    fn shaped(&self, group: &str, value: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+        use karb_core::settings::SettingsGroup;
+        fn of<G: SettingsGroup>(value: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+            Ok(serde_json::to_value(serde_json::from_value::<G>(value)?)?)
+        }
+        match group {
+            "brain" => of::<karb_engine::agent::Brain>(value),
+            "phone" => of::<crate::phone_ui::PhoneSettings>(value),
+            _ => anyhow::bail!("no settings group {group} for a pack"),
+        }
+    }
+
+    async fn ready_languages(&self) -> Vec<karb_core::text::Lang> {
+        crate::language::available(self).await.1
+    }
+
+    async fn retired(&self, lang: karb_core::text::Lang) -> bool {
+        crate::language::retired(self, lang).await
+    }
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -635,6 +677,8 @@ fn spawn_retention_sweep(
                         end_user_accounts = r.end_users.accounts,
                         end_user_sessions = r.end_users.sessions,
                         end_user_codes = r.end_users.codes,
+                        customer_records = r.customer_records,
+                        customer_records_unowned = r.customer_unowned,
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
                         user_codes = r.user_codes,
@@ -1145,6 +1189,7 @@ async fn build_parts(
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
     modules.check_waiting_rights(&commands)?;
+    modules.check_customers()?;
     crate::views::install_module_reads(&modules)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;

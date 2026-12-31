@@ -14,7 +14,7 @@
 
 use crate::{
     app::AppState,
-    forms::{ClientKey, RateLimiter},
+    limiter::{ClientKey, RateLimiter},
     public::{base_ctx, server_error},
 };
 use async_trait::async_trait;

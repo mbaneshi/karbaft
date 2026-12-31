@@ -50,7 +50,7 @@ use axum::{
     routing::{delete, get, post},
 };
 use karb_core::{
-    auth::{Actor, ActorKind},
+    auth::Actor,
     ctx::Ctx,
     end_user,
     policy::Decision,
@@ -225,12 +225,7 @@ impl FromRequestParts<AppState> for StorageCaller {
                         || crate::app_mounts::member_storage_open(state)) =>
             {
                 Ok(StorageCaller {
-                    ctx: ctx(Actor {
-                        sub: format!("subject:{subject}"),
-                        username: "end-user".into(),
-                        perms: Vec::new(),
-                        kind: ActorKind::Visitor,
-                    }),
+                    ctx: ctx(karb_core::end_user::actor(&subject, Vec::new())),
                     own: Some(subject),
                     limits: resolver.limits(),
                     site_only: false,

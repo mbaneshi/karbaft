@@ -25,13 +25,12 @@ impl Secret {
     }
 }
 
-#[cfg(test)]
-use karb_base::hash::hex;
 pub(crate) use karb_base::hash::sha256_hex;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use karb_base::hash::hex;
 
     #[test]
     fn known_vectors() {
