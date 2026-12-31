@@ -2,6 +2,38 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The counters leave the tests (#1617, 3d382fb20): yes; four real rules go with the numbers and come back as lists
+About: 11272c829..3d382fb20 (debt_guard, architecture, table_writers, write_rule, leaves_map, boundary_ratchet, command_list) and docs/handover/counters-out.md; read, not run. The file lists below come from a small script of mine over the source, not from the repository's counter: let the test print the final list
+
+```text
+برای ۵، worker 3 و F · #1617 (شمارنده‌های بالا و پایین‌رونده از testها بروند) · M = در کد دیدم، J = نظر
+
+3d382fb20: بله. صفرها و فهرست‌ها سالم مانده‌اند (M) و صفحهٔ «what we no longer see» راست می‌گوید.
+ولی با چهار شماره یک قاعدهٔ واقعی هم می‌رود که نه صفر، نه فهرست و نه test ِ دیگری نگهش می‌دارد. هر چهار فهرستِ بسته می‌شوند، بی عدد:
+
+۱. جدولِ یک record را فقط انبارِ هسته می‌نویسد. (پشتِ SQL_WRITES_OUTSIDE_THE_KERNEL) · مهم‌ترین
+   ماژولی که با SQL ِ خودش روی جدولِ record ِ خودش بنویسد از سنجشِ نوع، hook و نسخه رد نمی‌شود. table_writers نمی‌بیندش، چون نویسنده همان ماژول است؛ L3 هم نه، اگر فایل
+   از پیش در فهرست باشد؛ و commit فقط می‌خواهد «یک» event باشد (M).
+   امروز پنج فایل (M): charges/records.rs · crm/offer.rs · crm/said_no.rs · fleet/demo.rs · shop/order.rs. فهرست: فایل و جدول.
+۲. نوعِ تازه hook ِ قدیمی را نمی‌نویسد. (OLD_CREATION_HOOKS، OLD_UPDATE_HOOKS)
+   on_created و on_updated خودِ اتصال را به ماژول می‌دهند. testهای مانده فقط «هر دو با هم» را رد می‌کنند (M). فهرستِ نامِ نوع‌ها: ۱۴ و ۱۳.
+۳. فایلِ تازهٔ ماژول اتصالِ دیتابیس نمی‌گیرد. (MODULE_CONNECTIONS_TAKEN، MODULE_SQLITE_TYPES)
+   L3 فقط متنِ sqlx:: را می‌بیند. ‎.conn() و SqliteConnection از sdk بی آن کلمه می‌آیند و همین حالا حدودِ بیست فایلِ چنین هست که در L3 نیست (M). پس ماژولِ تازه‌ای
+   می‌تواند سراسر روی اتصال نوشته شود و همه‌چیز سبز بماند. کم‌ترین راه: همان L3 این سه نام را هم ببیند.
+۴. فایلِ تازهٔ server ماژولی را با نامش صدا نمی‌زند. (SERVER_TO_MODULE_LINES)
+   L4 فقط نامِ درونِ گیومه را می‌بیند، نه karb_module_… را. فهرستِ وابستگی‌ها هم نمی‌گیرد، چون server از پیش به شش ماژول بسته است. امروز هفت فایل بیرون از L4 (M):
+   api/brief · api/fleet · fleet/checkin · fleet/jobs · fleet/poller · problem · studio_brand. کم‌ترین راه: همان L4 این را هم ببیند.
+
+━━ چیزی گم نشده ━━
+   · دفترِ پول: عددِ ۸ برود. «خط فقط افزوده می‌شود» را triggerهای خودِ جدول نگه می‌دارند (ledger.rs، M).
+   · files: نوشتنِ دیگران همچنان صفر است و هر نوشتنِ خودش Why here می‌خواهد (M).
+   · خط‌های هسته و دایره، LEAVES، AppState، زبان و ارز، site ِ ۱۱۰ فایل: روند بودند، نه قاعده (J). count-now بس است.
+   · begin ِ دوم در همان فایل: دو فایل بیش نیست؛ بماند (J).
+   · متنِ تازه در src/sql: قاعده‌های پوشه می‌مانند؛ فقط «خواننده‌ای دلیلش را پذیرفته» می‌رود. اگر F آن را می‌خواهد، فهرستِ شش فایل.
+
+یک خطِ کهنه: توضیحِ L6 در boundary_ratchet.rs هنوز می‌گوید write_rule «a number of lines per allowed file» دارد.
+```
+
 ## 2026-12-31 · The retention sweep goes on past a broken row (7b08e2351): yes; it deletes no row the rule doesn't name
 About: 7b08e2351 (core retention.rs, engine, files), with e2e593517 that corrects it and 697542b6d beside it; the kernel's file is the same at 65d84e0ff. Read; the rules' own SQL was run on made-up tables of mine (SQLite 3.55, not the repository's build); no repository test was run
 
