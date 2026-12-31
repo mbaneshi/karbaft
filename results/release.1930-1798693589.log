@@ -1,0 +1,136 @@
+   Compiling karb-countries v0.1.0 (/root/karb-share/tree/crates/countries)
+   Compiling karb-look v0.1.0 (/root/karb-share/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/root/karb-share/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/root/karb-share/tree/crates/server)
+   Compiling karb-theme v0.1.0 (/root/karb-share/tree/crates/theme)
+   Compiling karb-markdown v0.1.0 (/root/karb-share/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/root/karb-share/tree/crates/docs)
+   Compiling karb-agent v0.1.0 (/root/karb-share/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/karb-share/tree/crates/contract)
+   Compiling karb-core v0.1.0 (/root/karb-share/tree/crates/core)
+   Compiling karb-module-crm v0.1.0 (/root/karb-share/tree/crates/modules/crm)
+   Compiling karb-module-fleet v0.1.0 (/root/karb-share/tree/crates/modules/fleet)
+   Compiling karb-module-knowledge v0.1.0 (/root/karb-share/tree/crates/modules/knowledge)
+   Compiling karb-module-faq v0.1.0 (/root/karb-share/tree/crates/modules/faq)
+   Compiling karb-module-blocks v0.1.0 (/root/karb-share/tree/crates/modules/blocks)
+   Compiling karb-words v0.1.0 (/root/karb-share/tree/crates/words)
+   Compiling karb-provider-stripe v0.1.0 (/root/karb-share/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/karb-share/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/root/karb-share/tree/crates/providers/smsgate)
+   Compiling karb-provider-bale v0.1.0 (/root/karb-share/tree/crates/providers/bale)
+   Compiling karb-engine v0.1.0 (/root/karb-share/tree/crates/engine)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/karb-share/tree/crates/providers/kavenegar)
+   Compiling karb-daftar v0.1.0 (/root/karb-share/tree/crates/daftar)
+   Compiling karb-provider-s3 v0.1.0 (/root/karb-share/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/karb-share/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/karb-share/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/karb-share/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/karb-share/tree/crates/providers/mellipayamak)
+   Compiling karb-module-leads v0.1.0 (/root/karb-share/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/root/karb-share/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 13s
+214 programs in 269 processes, 4 at once
+
+===== role_reads (exit 101)
+
+running 7 tests
+test an_open_read_needs_a_sign_in_and_lists_only_what_is_permitted ... ok
+test every_read_asks_for_a_permission_or_says_why_not ... FAILED
+test every_read_route_has_a_row ... FAILED
+test no_limited_role_holds_the_permission_for_record_less_tables ... ok
+test the_inbox_shows_a_source_to_its_read_permission_and_no_other ... ok
+test the_named_permission_alone_opens_a_closed_read ... ok
+test each_role_reads_what_the_table_says_and_nothing_more ... ok
+
+failures:
+
+---- every_read_asks_for_a_permission_or_says_why_not stdout ----
+
+thread 'every_read_asks_for_a_permission_or_says_why_not' (22238) panicked at crates/server/tests/role_reads.rs:407:9:
+/reads/{name}: give it a permission in ASKS or a reason in OPEN, not both
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- every_read_route_has_a_row stdout ----
+
+thread 'every_read_route_has_a_row' (22239) panicked at crates/server/tests/role_reads.rs:213:5:
+add a row for ["/reads/{name}"]
+
+
+failures:
+    every_read_asks_for_a_permission_or_says_why_not
+    every_read_route_has_a_row
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.33s
+
+
+
+===== roles (exit 101)
+
+running 7 tests
+test a_draft_post_is_the_writers_to_see_and_not_the_secretarys ... ok
+test a_role_with_one_permission_reads_that_and_nothing_else ... FAILED
+test a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else ... FAILED
+test a_shop_colleague_reaches_orders_and_nothing_else ... FAILED
+test the_dashboard_knows_the_same_roles ... ok
+test a_writer_reaches_pages_posts_and_media_and_no_customer_data ... FAILED
+test the_owner_still_reaches_what_the_roles_cannot ... ok
+
+failures:
+
+---- a_role_with_one_permission_reads_that_and_nothing_else stdout ----
+
+thread 'a_role_with_one_permission_reads_that_and_nothing_else' (27177) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else stdout ----
+
+thread 'a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else' (27259) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+
+---- a_shop_colleague_reaches_orders_and_nothing_else stdout ----
+
+thread 'a_shop_colleague_reaches_orders_and_nothing_else' (27672) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+
+---- a_writer_reaches_pages_posts_and_media_and_no_customer_data stdout ----
+
+thread 'a_writer_reaches_pages_posts_and_media_and_no_customer_data' (27725) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+
+
+failures:
+    a_role_with_one_permission_reads_that_and_nothing_else
+    a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else
+    a_shop_colleague_reaches_orders_and_nothing_else
+    a_writer_reaches_pages_posts_and_media_and_no_customer_data
+
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.25s
+
+
+
+1421 passed, 6 failed, 2 ignored in 162 s; the longest:
+      21 s  cli
+      17 s  language_public
+      14 s  assistant_parity
+      13 s  fleet_jobs
+      12 s  fleet_demos
+      12 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_5
+      11 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_7
+      11 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_1
+not passed: role_reads, roles
+    Finished `test` profile [unoptimized] target(s) in 0.18s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
