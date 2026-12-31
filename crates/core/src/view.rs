@@ -507,14 +507,19 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         let holds = |t: &str| {
             t == VIEW_ROOT || lookup(t).is_some_and(|x| holds_child(x.decl.accepts, &n.type_))
         };
-        // The page's head, and its only h1: the first child of the view.
         let lost_head = n.type_ == "view-head" && p.at != "/view/children/0";
+        let href = n.props["href"].as_str().filter(|_| n.type_ == ACTION);
+        let no_row = [VIEW_ROOT, "view-head"].contains(&p.parent.as_str());
         let structural = if !crate::site::change::id_ok(&n.id) {
             Some(("/id", "node.id"))
         } else if !fresh {
             Some(("/id", "node.taken"))
         } else if !holds(&p.parent) || lost_head {
             Some(("", "node.parent"))
+        } else if href.is_some_and(|h| no_row && h.contains("{{")) {
+            Some(("/props/href", "view.path"))
+        } else if href.is_some_and(|h| h.ends_with("/new")) && n.props["may"].is_null() {
+            Some(("/props/may", "required"))
         } else if n.style.is_some() {
             Some(("/style", "style.not_allowed"))
         } else if n.version.is_some() {
@@ -747,7 +752,6 @@ fn schema_check(props: &Value, l: &Loaded, paths: &[&str]) -> Vec<(String, Strin
         .collect()
 }
 
-/// Whether a view that accepts `a` holds a view of type `child`.
 fn holds_child(a: ViewAccepts, child: &str) -> bool {
     a == ViewAccepts::Views || (a == ViewAccepts::Actions && child == ACTION)
 }

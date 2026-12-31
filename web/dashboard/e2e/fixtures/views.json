@@ -2738,7 +2738,8 @@
             "props": {
               "href": "/shop/categories/new",
               "icon": "plus",
-              "label": "دستهٔ تازه"
+              "label": "دستهٔ تازه",
+              "may": "shop_category:write"
             },
             "type": "view-action"
           }
@@ -2989,7 +2990,8 @@
                 "props": {
                   "href": "/shop/categories/new",
                   "icon": "plus",
-                  "label": "دستهٔ تازه"
+                  "label": "دستهٔ تازه",
+                  "may": "shop_category:write"
                 },
                 "type": "view-action"
               }

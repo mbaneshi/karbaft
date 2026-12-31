@@ -198,7 +198,8 @@ fn every_screen_document_passes_check_view() {
             "bazdid-overview",
             "bazdid-sources",
             "daftar-table",
-            "operator-home"
+            "operator-home",
+            "shop-categories",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );

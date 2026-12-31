@@ -1042,6 +1042,15 @@ fn a_head_is_first_and_holds_only_actions() {
         person(vec![head(card.clone())]),
         at("/view/children/0/children/0", "node.parent")
     );
+    let goes = |href: &str| json!({"id": "a", "type": "view-action", "props": {"label": "x", "href": href}});
+    assert_eq!(
+        person(vec![head(goes("/a/{{item.id}}"))]),
+        at("/view/children/0/children/0/props/href", "view.path")
+    );
+    assert_eq!(
+        person(vec![head(goes("/a/new"))]),
+        at("/view/children/0/children/0/props/may", "required")
+    );
     assert_eq!(
         person(vec![card, head(action)]),
         at("/view/children/1", "node.parent")

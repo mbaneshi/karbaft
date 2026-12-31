@@ -36,6 +36,7 @@ export const entry: CatalogEntry = {
             "props": {
               "label": "دستهٔ تازه",
               "href": "/shop/categories/new",
+              "may": "shop_category:write",
               "icon": "plus"
             }
           }
