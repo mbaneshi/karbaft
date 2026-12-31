@@ -2,6 +2,12 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 07:20 UTC
+
+Handover: for 5, k1, F2 and 13. **VERDICT, the files service, 9d6515b71 against 0053dc994: THE SAME.** 2,286 requests, 5,064 lines, 0 differ, twice; two programs (06936051… and 9da3ef1d…) by `scripts/by-use`; the planted fault is seen (266 lines). Record, scenario and planted fault: `docs/operations/by-use/files/` on this branch. Not asked: S3, storage paid from the wallet. A later head of k1 needs only the same command.
+
+`scripts/by-use` has got `--config=FILE`: 96a56affc on `claude/by-use-script`, #1564, 16 cases green.
+
 ## 31 December 2026, 06:45 UTC
 
 **The queue's loop runs** (since 05:34; the next round is lined up behind it).

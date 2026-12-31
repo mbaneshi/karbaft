@@ -1,0 +1,28 @@
+diff --git a/crates/files/src/lib.rs b/crates/files/src/lib.rs
+index f21b04db5..c56d23fb5 100644
+--- a/crates/files/src/lib.rs
++++ b/crates/files/src/lib.rs
+@@ -924,8 +924,8 @@ impl Storage {
+             .bind(id)
+             .fetch_all(&self.pool)
+             .await?;
+-        for v in variants {
+-            self.blob.delete(&BlobKey::parse(&v)?).await?;
++        for v in variants.iter().skip(1) {
++            self.blob.delete(&BlobKey::parse(v)?).await?;
+         }
+         self.blob.delete(&BlobKey::parse(key)?).await?;
+         sqlx::query(store::variant::REMOVE)
+diff --git a/crates/files/src/store/share.rs b/crates/files/src/store/share.rs
+index d436b940f..e383068ce 100644
+--- a/crates/files/src/store/share.rs
++++ b/crates/files/src/store/share.rs
+@@ -26,7 +26,7 @@ pub const CLOSE: &str =
+ /// at once never pass the limit. No event: the wallet's entry is the trace.
+ pub const SPEND: &str = "UPDATE storage_share SET downloads = downloads + 1
+              WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?
+-               AND (max_downloads IS NULL OR downloads < max_downloads)
++               AND (max_downloads IS NULL OR downloads <= max_downloads)
+              RETURNING id, object_id, downloads";
+ 
+ /// Why here: a download that could not be paid for is not spent. No event.
