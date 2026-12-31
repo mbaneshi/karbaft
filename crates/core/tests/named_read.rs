@@ -466,7 +466,7 @@ async fn a_reader_lacks_what_its_one_source_lacks_and_two_stop_the_start() {
 fn with_screen(right: &'static str) -> NamedRead {
     NamedRead::new("people.by_screen")
         .value("first")
-        .gives(&["name"])
+        .of::<There>()
         .screen("p", right)
         .load(|read, asked| Box::pin(by_name(read, asked)))
 }
@@ -503,6 +503,8 @@ macro_rules! row_of {
     };
 }
 row_of!(NoLabel, name: String);
+row_of!(EmptyLabel, #[schemars(extend("x-label" = " "))] name: String);
+row_of!(Hidden, #[schemars(extend("x-label" = "l", "x-hidden" = true))] phone: String);
 row_of!(Listing, #[schemars(extend("x-label" = "l"))] names: Vec<String>);
 row_of!(Nested, #[schemars(extend("x-label" = "l"))] there: There);
 row_of!(MadeUpWord, #[schemars(extend("x-label" = "l", "x-colour" = "red"))] name: String);
@@ -541,7 +543,7 @@ async fn a_part_of_a_type_gives_its_fields_and_says_how_they_are_shown() {
     assert_eq!(one.fields, ["name", "note", "owed_rial", "all"]);
     for (key, rows) in [("first", false), ("all", true)] {
         let part = &one.parts[key];
-        assert_eq!(part["rows"], rows);
+        assert_eq!(part["list"], rows);
         let field = &part["schema"]["properties"]["owed_rial"];
         assert_eq!(
             (&field["x-label"], &field["x-money"]),
@@ -559,6 +561,8 @@ async fn a_part_of_a_type_gives_its_fields_and_says_how_they_are_shown() {
 async fn a_shown_part_that_does_not_say_how_stops_the_start() {
     for (read, why) in [
         (shown_as::<NoLabel> as fn() -> NamedRead, "name: no x-label"),
+        (shown_as::<EmptyLabel>, "name: no x-label"),
+        (shown_as::<Hidden>, "phone: x-hidden in a read"),
         (shown_as::<Listing>, "names: not one plain value"),
         (shown_as::<Nested>, "there: not one plain value"),
         (shown_as::<MadeUpWord>, "x-colour at /properties/name"),
@@ -568,6 +572,18 @@ async fn a_shown_part_that_does_not_say_how_stops_the_start() {
         let e = format!("{e:#}");
         assert!(e.contains("people.day: first") && e.contains(why), "{e}");
     }
+}
+
+/// Names alone do not say how a field is shown.
+#[tokio::test]
+async fn a_screen_does_not_take_a_part_that_only_gives_names() {
+    let read = || good().screen("p", "person:read");
+    let e = site(vec![Box::new(People(read))]).await.err().unwrap();
+    let e = format!("{e:#}");
+    assert!(
+        e.contains("people.by_name: first") && e.contains("say `of` a type"),
+        "{e}"
+    );
 }
 
 #[test]

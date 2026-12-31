@@ -103,14 +103,16 @@ impl NamedRead {
     }
 
     /// The fields of the part before it that another module gets, whatever
-    /// else `load` answers.
+    /// else `load` answers. A read with a screen says [`NamedRead::of`].
     pub fn gives(mut self, fields: Fields) -> NamedRead {
         self.last().fields = fields.iter().map(|f| (*f).to_owned()).collect();
         self
     }
 
     /// The fields of the part before it are `T`'s, with the words that say how
-    /// each is shown. What `load` answers for the part is a `T`.
+    /// each is shown. What `load` answers for the part is a `T`. A field whose
+    /// type is an enum needs `#[schemars(inline)]` on that enum, as in a record,
+    /// or it is "not one plain value".
     pub fn of<T: JsonSchema>(mut self) -> NamedRead {
         let schema = serde_json::to_value(schemars::schema_for!(T)).expect("schema serializes");
         let part = self.last();
@@ -155,10 +157,11 @@ impl NamedRead {
         ensure!(one, "named read {}: two values", self.name);
         let mut parts = Map::new();
         for p in &self.parts {
-            let Some(schema) = &p.schema else { continue };
-            let shown = words(schema).map(|()| schema);
+            let shown = p.schema.as_ref();
+            let shown = shown.context("shown on a screen: say `of` a type, not `gives`");
+            let shown = shown.and_then(|s| words(s).map(|()| s));
             let shown = shown.with_context(|| format!("named read {}: {}", self.name, p.key))?;
-            parts.insert(p.key.to_owned(), json!({"rows": p.rows, "schema": shown}));
+            parts.insert(p.key.to_owned(), json!({"list": p.rows, "schema": shown}));
         }
         let of = |p: &Part| {
             if p.rows {
@@ -212,7 +215,7 @@ pub struct ScreenRead {
     pub right: &'static str,
     pub fields: Vec<String>,
     pub filters: Fields,
-    /// By key: `{rows, schema}`, the schema with a record's words.
+    /// By key: `{list, schema}`, the schema with a record's words.
     pub parts: Value,
 }
 
@@ -229,7 +232,13 @@ fn words(schema: &Value) -> anyhow::Result<()> {
         };
         let single = |t: &Value| t.is_string() && t != "object" && t != "array";
         ensure!(types.iter().all(single), "{name}: not one plain value");
-        ensure!(field["x-label"].is_string(), "{name}: no x-label");
+        let label = field["x-label"].as_str().unwrap_or_default().trim();
+        ensure!(!label.is_empty(), "{name}: no x-label");
+        // The page would get the value all the same: leave the field out.
+        ensure!(
+            field.get("x-hidden").is_none(),
+            "{name}: x-hidden in a read"
+        );
     }
     Ok(())
 }

@@ -56,7 +56,7 @@ export interface ReadInfo {
 	route: string;
 	permission: string;
 	/** A module's own read: each part of its answer by key, rows or one object, its fields with a record's words (`x-label`, `x-money`). */
-	parts?: Record<string, { rows: boolean; schema: ObjectSchema }>;
+	parts?: Record<string, { list: boolean; schema: ObjectSchema }>;
 }
 
 export const views = () => request<{ views: ViewDefinition[]; reads: ReadInfo[] }>('GET', VIEWS_PATHS.views);

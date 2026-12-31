@@ -158,7 +158,8 @@ pub struct ReadDecl {
 /// One part of a module's read: one object, or rows of them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReadPart {
-    pub rows: bool,
+    /// Rows, not one object.
+    pub list: bool,
     /// The object schema, with the words a record's has (`x-label`, `x-money`).
     pub schema: Value,
 }

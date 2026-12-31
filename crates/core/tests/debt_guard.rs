@@ -1242,13 +1242,23 @@ fn quoted(s: &str) -> Vec<String> {
     s.split('"').skip(1).step_by(2).map(str::to_owned).collect()
 }
 
-/// The fields of `struct {name}`, which stands in the file of its read. A field
-/// under another name in the answer would not be found: none is renamed.
+/// The fields of `struct {name}`, which stands in the file of its read. Each is
+/// given under its own name and always: a field that is renamed, laid flat (its
+/// own fields would leave unseen), skipped or named `r#..` is refused.
 fn fields_of(code: &str, name: &str) -> Vec<String> {
-    let body = code.split(&format!("struct {name} {{")).nth(1);
-    let body = body.unwrap_or_else(|| panic!("struct {name} is not in the file of its read"));
+    let start = format!("struct {name} {{");
+    let (before, body) = code
+        .split_once(&start)
+        .unwrap_or_else(|| panic!("struct {name} is not in the file of its read"));
     let body = body.split("\n}").next().unwrap();
-    assert!(!body.contains("rename"), "struct {name} renames a field");
+    let above = before.rsplit("\n\n").next().unwrap();
+    for word in ["rename", "flatten", "skip", "r#"] {
+        let found = above.contains(word) || body.contains(word);
+        assert!(
+            !found,
+            "struct {name}: `{word}` hides a field from NAMED_READS"
+        );
+    }
     let named = |l: &str| {
         let l = l.trim().trim_start_matches("pub ");
         let field = l.split_once(':')?.0;
@@ -1256,6 +1266,27 @@ fn fields_of(code: &str, name: &str) -> Vec<String> {
         (!field.is_empty() && field.chars().all(word)).then(|| field.to_owned())
     };
     body.lines().filter_map(named).collect()
+}
+
+#[test]
+fn a_shown_struct_hides_no_field_from_the_list() {
+    let of = |above: &str, field: &str| {
+        let code = format!("fn a() {{}}\n\n{above}\nstruct There {{\n{field}\n    b: u8,\n}}\n");
+        std::panic::catch_unwind(move || fields_of(&code, "There")).ok()
+    };
+    let derive = "#[derive(Serialize)]";
+    let two = Some(vec!["a".to_owned(), "b".to_owned()]);
+    assert_eq!(of(derive, "    pub a: String,"), two);
+    for field in [
+        "    #[serde(rename = \"phone\")]\n    a: String,",
+        "    #[serde(flatten)]\n    a: Person,",
+        "    #[serde(skip_serializing_if = \"Option::is_none\")]\n    a: Option<u8>,",
+        "    r#type: String,",
+    ] {
+        assert_eq!(of(derive, field), None, "{field}");
+    }
+    let all = "#[derive(Serialize)]\n#[serde(rename_all = \"camelCase\")]";
+    assert_eq!(of(all, "    a: String,"), None);
 }
 
 /// The named reads and `asks` lines of every module, as [`NAMED_READS`].
