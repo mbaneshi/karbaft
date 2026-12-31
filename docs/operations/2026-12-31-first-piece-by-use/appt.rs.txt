@@ -1,0 +1,100 @@
+//! One program for two versions: booking's reads and writes that changed in v0.18.55.
+use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use karb_module_appointments::*;
+use karb_module_appointments::browse::slot_token;
+use std::io::Write;
+SHIM
+struct Rng(u64);
+impl Rng {
+    fn n(&mut self, max: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % max
+    }
+    fn pick(&mut self, xs: &[String]) -> String { xs[self.n(xs.len())].clone() }
+}
+
+async fn ask(s: &Site, r: &mut Rng, books: &[String], svcs: &[String], locs: &[String], provs: &[String], out: &mut Vec<String>) {
+    for d in 12..=20 {
+        let day = format!("2026-12-{d}");
+        out.push(format!("{day} shown {:?} unconfirmed {:?}", q!(s, day_screen_bookings, &day), q!(s, unconfirmed_bookings, &day)));
+        let p = q!(s, pending_approvals, &day).map(|v| v.into_iter().map(|(id, d)| (id, data(d))).collect::<Vec<_>>());
+        out.push(format!("{day} pending {p:?}"));
+    }
+    out.push(format!("hours {:?} any {:?}", q!(s, provider_hours), q!(s, has_any_hours)));
+    for b in books.iter().map(String::as_str).chain(["nope", ""]) {
+        out.push(format!("contact {:?} data {:?}", q!(s, booking_contact, Some(b)), q!(s, booking_data, b).map(|v| v.map(data))));
+    }
+    out.push(format!("contact none {:?}", q!(s, booking_contact, None)));
+    for _ in 0..12 {
+        let (v, l, p) = (r.pick(svcs), r.pick(locs), r.pick(provs));
+        let l = [Some(l.as_str()), None, Some("gone")][r.n(3)];
+        out.push(format!("names {:?}", q!(s, booking_names, &v, l, &p)));
+    }
+}
+
+#[tokio::test]
+async fn by_use() {
+    let mut out = Vec::new();
+    for seed in 1..=14u64 {
+        out.push(format!("== site {seed}"));
+        let mut r = Rng(seed * 104729);
+        let s = Site::new(vec![Box::new(Appointments)]).await;
+        s.link_owner_chat("42").await;
+        let (mut locs, mut svcs, mut provs, mut books) = (vec![], vec![], vec![], vec![]);
+        for (n, z) in [("یک", "Asia/Tehran"), ("دو", "Europe/Lisbon")] {
+            locs.push(s.create("location", json!({"name": n, "timezone": z, "address": "خیابان"})).await.unwrap());
+        }
+        for n in 0..3 {
+            svcs.push(s.create("service", json!({"name": format!("خدمت {n}"), "duration_min": 30, "location": locs[n % 2], "requires_approval": n == 1})).await.unwrap_or_else(|e| panic!("{e:?}")));
+            let p = s.create("provider", json!({"name": format!("پزشک {n}"), "title": "متخصص", "location": locs[n % 2]})).await.unwrap();
+            for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] {
+                s.create("availability_rule", json!({"provider": p, "weekday": wd, "start": "09:00", "end": "17:00"})).await.unwrap();
+            }
+            s.create("provider_service", json!({"provider": p, "service": svcs[n]})).await.unwrap();
+            provs.push(p);
+        }
+        let set = json!({"key": "site", "low_slots_alert": seed % 3 != 0, "low_slots_threshold": 1000, "low_slots_days": 1 + r.n(9), "sms_code": seed % 2 == 0});
+        out.push(format!("settings {:?}", s.create("booking_settings", set).await.map(|_| ())));
+        let mut now: DateTime<Utc> = "2026-12-12T05:00:00Z".parse().unwrap();
+        for step in 0..90 {
+            now += Duration::minutes([1, 5, 11, 45][r.n(4)]);
+            let n = r.n(3);
+            let mobile = ["09121234567", "۰۹۱۲۱۲۳۴۵۶۷", "+989351112233", "0912 123 45 67", "912", "", "+351912345678", "09351112233"][r.n(8)];
+            let start: DateTime<Utc> = format!("2026-12-{}T{:02}:{}:00Z", 13 + r.n(6), 6 + r.n(7), ["00", "30"][r.n(2)]).parse().unwrap();
+            let key = format!("k{}", r.n(60));
+            let say = match r.n(8) {
+                0..=2 => {
+                    let got = s.run_at(s.owner(), "appointment.book", json!({"service": svcs[n], "provider": provs[n], "start": start.to_rfc3339(), "name": "نام آزمایشی", "mobile": mobile, "answers": {}, "idempotency_key": key, "notify": false}), now).await;
+                    if let Ok(v) = &got && let Some(b) = v["booking"].as_str().or(v["id"].as_str()) { books.push(b.to_owned()); }
+                    format!("book {mobile} {got:?}")
+                }
+                3 | 4 => {
+                    let token = slot_token(&svcs[n], Some(&provs[n]), start);
+                    let got = s.run_at(s.owner(), "appointment.hold", json!({"token": token, "name": "نام آزمایشی", "mobile": mobile, "answers": {}, "idempotency_key": key}), now).await;
+                    let got = got.map(|mut v| { if let Some(b) = v["booking"].as_str() { books.push(b.to_owned()); } if v["code"].is_string() { v["code"] = json!("code"); } v });
+                    format!("hold {mobile} {got:?}")
+                }
+                5 => format!("low {:?}", s.run_at(s.owner(), "appointment.low_slots", json!({}), now).await.map_err(|e| e.code())),
+                _ => {
+                    let (t, set) = [
+                        ("booking", "json_remove(data,'$.mobile')"), ("booking", "json_set(data,'$.status',3)"), ("booking", "json_set(data,'$.provider','gone')"),
+                        ("booking", "json_remove(data,'$.start_at')"), ("booking", "json_set(data,'$.mobile',912)"), ("location", "json_remove(data,'$.timezone')"),
+                        ("location", "json_set(data,'$.timezone','Mars/Base')"), ("service", "json_remove(data,'$.name')"), ("provider", "json_remove(data,'$.title')"),
+                        ("availability_rule", "json_set(data,'$.valid_until','2027-01-01')"), ("availability_rule", "json_remove(data,'$.provider')"),
+                        ("booking", "'broken{'"), ("booking", "json_set(data,'$.status','pending_approval')"), ("service", "json_remove(data,'$.location')"),
+                        ("availability_rule", "json_remove(data,'$.weekday')"), ("location", "'broken{'"),
+                    ].get(r.n(if step < 80 { 14 } else { 16 })).copied().unwrap();
+                    let sql = format!("UPDATE appointments_{t} SET data = {set} WHERE rowid = (SELECT rowid FROM appointments_{t} ORDER BY rowid LIMIT 1 OFFSET {})", r.n(4));
+                    format!("hand {t} {set} {:?}", sqlx::query(sqlx::AssertSqlSafe(sql)).execute(s.pool()).await.map(|d| d.rows_affected()).map_err(|e| e.to_string()))
+                }
+            };
+            out.push(format!("{step} {say}"));
+            if step % 6 == 5 { ask(&s, &mut r, &books, &svcs, &locs, &provs, &mut out).await; }
+        }
+        for m in s.outbox().await { out.push(format!("outbox {m:?}")); }
+    }
+    let mut f = std::fs::File::create(std::env::var("OUT").unwrap()).unwrap();
+    for l in &out { writeln!(f, "{}", l.replace('\n', "\\n")).unwrap(); }
+}

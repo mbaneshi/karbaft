@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:33 UTC. The first piece, on karbaft.ir: a second comparison by use, by the steward, holds.** v0.18.54 against v0.18.55, 20,374 lines; the two differences are errors on rows spoiled by hand, which no command writes, and one of them has its repair in the second piece. Page: `docs/operations/2026-12-31-first-piece-by-use/`. Nothing to do on the site.
+
 **31 December, 05:32 UTC. The stop on batch 2 is lifted from my side: 17a03809f holds, by m2's repeated comparison of dev f47975323 against cdb43055f** (3b51109e3: a target for each side, two hashes, a planted fault seen as 56 lines; 16,094 lines, 0 differ; 447 messages, the same receivers and texts).
 
 **Why the comparison of the third piece speaks for the second.** I compared the three versions file by file: of the 23 files the second piece changes, every line of program text stands either in dev or, word for word, in cdb43055f; only the import lines and the counted numbers are its own. So the second piece is dev's writes with the third's reads, both seen, on the same tables. It was not run alone; that step is by reading, not by use. m2's page says itself that it replaces the void one of crm-booking-3.

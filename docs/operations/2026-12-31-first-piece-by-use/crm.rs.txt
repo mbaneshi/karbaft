@@ -1,0 +1,93 @@
+//! One program for two versions: crm's commands that changed in v0.18.55.
+use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use karb_module_crm::Crm;
+use std::io::Write;
+
+struct Rng(u64);
+impl Rng {
+    fn n(&mut self, max: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % max
+    }
+    fn of<'a>(&mut self, xs: &[&'a str]) -> &'a str {
+        xs[self.n(xs.len())]
+    }
+}
+
+async fn dump(s: &Site, out: &mut Vec<String>) {
+    for t in ["crm_crm_opportunity", "crm_crm_activity"] {
+        let sql = format!("SELECT id || ' v' || version || ' ' || updated_at || ' ' || data FROM {t} ORDER BY rowid");
+        let rows: Vec<(Option<String>,)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(s.pool()).await.unwrap();
+        out.extend(rows.into_iter().map(|r| format!("{t} {:?}", r.0)));
+    }
+    let ev: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT event, entity_id, after FROM event_log ORDER BY seq").fetch_all(s.pool()).await.unwrap();
+    out.extend(ev.into_iter().map(|e| format!("event {e:?}")));
+}
+
+#[tokio::test]
+async fn by_use() {
+    let mut out = Vec::new();
+    for seed in 1..=16u64 {
+        out.push(format!("== site {seed}"));
+        let mut r = Rng(seed * 7919);
+        let s = Site::new(vec![Box::new(Crm)]).await;
+        let mut now: DateTime<Utc> = "2026-12-20T05:00:00Z".parse().unwrap();
+        let mut opps = Vec::new();
+        for n in 0..8 {
+            let b = s.create("crm_business", json!({"name": format!("کسب {n}"), "city": "شیراز", "source": "osm", "source_ref": format!("osm:node/{seed}-{n}")})).await.unwrap();
+            for _ in 0..=r.n(2) {
+                opps.push(s.create("crm_opportunity", json!({"business": b, "title": "سایت"})).await.unwrap());
+            }
+        }
+        let mut tags = vec!["nope".to_owned(), String::new()];
+        for step in 0..350 {
+            now += Duration::seconds([5, 61, 299, 300, 301, 599, 600, 601, 3600][r.n(9)]);
+            let opp = if r.n(25) == 0 { "gone".to_owned() } else { opps[r.n(opps.len())].clone() };
+            let say = match r.n(10) {
+                0 | 1 => {
+                    let mut a = json!({"opportunity": opp, "kind": r.of(&["note", "call", "link_opened", "reply", "demo"]), "occurred_at": (now - Duration::seconds(r.n(1200) as i64)).to_rfc3339(), "summary": "یادداشت"});
+                    if r.n(2) == 0 { a["next_follow_up"] = json!((now + Duration::days(r.n(9) as i64)).to_rfc3339()); }
+                    if r.n(12) == 0 { a["summary"] = json!(""); }
+                    format!("log {:?}", s.run_at(s.owner(), "crm.log_activity", json!({"data": a}), now).await)
+                }
+                2 => {
+                    let url = r.of(&["https://a.example/x", "https://b.example/", "http://c.example", "javascript:1"]);
+                    let got = s.run_at(s.owner(), "crm.opportunity.attach_demo", json!({"opportunity": opp, "demo_url": url}), now).await;
+                    if let Ok(v) = &got { tags.push(v["tag"].as_str().unwrap().to_owned()); }
+                    format!("attach {got:?}")
+                }
+                3 => {
+                    let v = [json!(null), json!(0), json!(-1), json!(250_000_000)][r.n(4)].clone();
+                    format!("won {:?}", s.run_at(s.owner(), "crm.opportunity.mark_won", json!({"opportunity": opp, "value_rial": v}), now).await)
+                }
+                4 => {
+                    // Rows as a hand or an old program may have left them.
+                    let what = r.n(9);
+                    let (t, set) = [
+                        ("activity", "json_remove(data,'$.occurred_at')"), ("activity", "json_set(data,'$.kind',7)"),
+                        ("activity", "json_set(data,'$.occurred_at',20261220)"), ("activity", "json_remove(data,'$.kind')"),
+                        ("opportunity", "json_remove(data,'$.stage')"), ("opportunity", "json_set(data,'$.demo_url',5)"),
+                        ("opportunity", "json_remove(data,'$.title')"), ("opportunity", "'null'"), ("activity", "'broken{'"),
+                    ][what];
+                    if what >= 7 && r.n(3) > 0 { continue; }
+                    let sql = format!("UPDATE crm_crm_{t} SET data = {set} WHERE rowid = (SELECT rowid FROM crm_crm_{t} ORDER BY rowid LIMIT 1 OFFSET {})", r.n(12));
+                    format!("hand {what} {:?}", sqlx::query(sqlx::AssertSqlSafe(sql)).execute(s.pool()).await.map(|d| d.rows_affected()).map_err(|e| e.to_string()))
+                }
+                _ => {
+                    let tag = tags[r.n(tags.len())].clone();
+                    let who = s.visitor();
+                    let as_owner = r.n(3) == 0;
+                    format!("open {:?}", s.run_at(if as_owner { s.owner() } else { &who }, "crm.demo_link.open", json!({"tag": tag, "record": r.n(5) > 0}), now).await)
+                }
+            };
+            out.push(format!("{step} {say}"));
+        }
+        dump(&s, &mut out).await;
+    }
+    let mut f = std::fs::File::create(std::env::var("OUT").unwrap()).unwrap();
+    for l in &out { writeln!(f, "{}", l.replace('\n', "\\n")).unwrap(); }
+}

@@ -1,0 +1,2 @@
+macro_rules! q { ($s:expr, $f:ident $(, $a:expr)*) => {{ let mut c = $s.pool().acquire().await.unwrap(); $f(&mut c $(, $a)*).await.map_err(|e| { let _ = e; "error" }) }}; }
+fn data(v: String) -> Value { serde_json::from_str(&v).unwrap_or(Value::Null) }

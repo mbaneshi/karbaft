@@ -1,0 +1,2 @@
+macro_rules! q { ($s:expr, $f:ident $(, $a:expr)*) => {{ let mut c = $s.read_as("appointments").await; $f(&mut c.records() $(, $a)*).await.map_err(|e| { let _ = e; "error" }) }}; }
+fn data(v: Value) -> Value { v }
