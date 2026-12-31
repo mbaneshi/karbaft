@@ -2,11 +2,19 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:51 Tehran. `dev` is `f47975323`, tree `6ee35c93`: A (#1553), C (#1554) and B (#1556) are in; they are v0.18.55. **The founder picks the first three now; until then nothing goes onto `train/`.**
+Written 31 December 2026, 07:52 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A, C and B are in; they are v0.18.55. The founder has agreed to batches, one whole run for each.
 
-## Waiting for the choice
+## On the machines: batch 1
 
-**Batch 1, joined on `dev` and not pushed to `train/`:** `dc48b0888`, tree `e8e8d4be`: the other methods, the row Tasks (`6fb669d93`), D, booking switched off. The code of the four does not meet; only counted numbers and the release note did. Missing: the founder's word, G on booking switched off (joined last, so it can be left out), m1's word on the row Tasks, the small check (running), whole run, the image build (`deploy/Dockerfile` changed).
+#1560, `train/1`, head `3ca77c12b`, tree `b8c6f160`: the other methods (`6ca9b6ebb`), the row Tasks (`6fb669d93`), D (`69621b8cd`), booking switched off (`5a2542cb4`). Missing: whole run with the image build, G on booking switched off and on the last commit of the row Tasks, the result of the small check.
+
+## Next: batch 2, being joined on batch 1 by 13
+
+E, settings and the site's facts (`62a7f5368`), crm and booking's third step (`aaa6d9914`) with the ten reads (`f66b7bda8`), a page's form (`14222e693`) with the shop's forms and the limits (`175ca0c2d`), the sales numbers (`147a9f0f8`), the line budget that only prints (`c2d3785b1`), Bale (`66391b438`). Missing: worker 3's word on E, G on the alerts.
+
+Batch 3, what can be seen: widths and visits, ask before sending. Always alone: the signed-in customer, money, a stored shape, the grey look.
+
+## The pieces
 
 "Stands on" is what must be in `dev` before it. B is in, so a piece that names only B can be chosen alone. Take `dev` as the base now, no longer `train/b2`.
 
