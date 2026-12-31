@@ -1,13 +1,14 @@
 //! The server's names read and the rows it lists for its delivery check:
 //! direct calls, answered the same with the module on or off.
 
+mod own_site;
+
 use karb_core::sdk::json;
-use karb_core::sdk::testkit::TestSite as Site;
-use karb_module_appointments::{Appointments, BookingNames, booking_names};
+use karb_module_appointments::{BookingNames, booking_names};
 
 #[tokio::test]
 async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_off() {
-    let s = Site::new(vec![Box::new(Appointments)]).await;
+    let (s, db) = own_site::site().await;
     let loc = s
         .create(
             "location",
@@ -39,7 +40,7 @@ async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_of
     let some = |v: &str| Some(v.to_owned());
     for enabled in [true, false] {
         s.set_enabled("appointments", enabled).await;
-        let mut c = s.pool().acquire().await.unwrap();
+        let mut c = db.read().await.unwrap();
         // The booking's own place.
         assert_eq!(
             booking_names(&mut c, &svc, Some(&loc), &prov)
@@ -87,11 +88,34 @@ async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_of
 
 #[tokio::test]
 async fn a_failed_read_is_an_error_not_an_empty_answer() {
-    let s = Site::new(vec![Box::new(Appointments)]).await;
-    let mut c = s.pool().acquire().await.unwrap();
+    let (s, db) = own_site::site().await;
     karb_core::sdk::sqlx::query("ALTER TABLE appointments_location RENAME TO gone")
-        .execute(&mut *c)
+        .execute(s.pool())
         .await
         .unwrap();
+    let mut c = db.read().await.unwrap();
     assert!(booking_names(&mut c, "x", Some("y"), "z").await.is_err());
+}
+
+#[tokio::test]
+async fn a_stored_row_that_is_not_json_is_an_error_only_for_whom_it_is_asked() {
+    let (s, db) = own_site::site().await;
+    let loc = s
+        .create(
+            "location",
+            json!({"name": "شعبه", "timezone": "Asia/Tehran"}),
+        )
+        .await
+        .unwrap();
+    karb_core::sdk::sqlx::query("UPDATE appointments_location SET data = '{' WHERE id = ?")
+        .bind(&loc)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let mut c = db.read().await.unwrap();
+    assert!(booking_names(&mut c, "x", Some(&loc), "z").await.is_err());
+    assert_eq!(
+        booking_names(&mut c, "x", Some("y"), "z").await.unwrap(),
+        BookingNames::default()
+    );
 }
