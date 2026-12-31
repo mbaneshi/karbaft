@@ -2,6 +2,43 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · What a purchase grants is attached, not named (599a834e7): yes with one change before dev
+About: `fae2d36d7..599a834e7` on `claude/pay-grant`, over `6b834d9fc`; read, not run
+
+```text
+برای ۵، contract-crate و F
+
+599a834e7: بله، با یک تغییر پیش از ورود. (6b834d9fc که گفتید db.caller است روی دستهٔ ۳؛ کارِ پرداخت این سر است.)
+
+یک بار، در همان transaction؟ بله، برای هر حالتی که karb امروز دارد (M). فقط صدا زدنِ نام‌دار به trait تبدیل شده؛ ترتیب
+همان است: نوبتِ نوشتن، تغییرِ شرطیِ state، دادنِ خرید، رویداد، commit.
+- دو برگشت با هم: تغییرِ شرطی فقط یکی را راه می‌دهد و دومی هیچ نمی‌دهد. خودِ grant_tx هم با paid_at دوباره نمی‌دهد. آزمونِ
+  «دو تا هم‌زمان» برای خرید هست و دست نخورده.
+- برگشتِ دیر: خریدِ «پرداخت نشد» که بعداً پرداخت شده، با همان شرطِ قبلی باز می‌شود و یک بار داده می‌شود. بسته‌های دیگر بسته‌اند.
+- رد شده، مبلغِ دیگر، سفارشِ دیگر: پیش از هر دادنی بسته می‌شوند؛ عوض نشده.
+- دادن خطا بدهد: state برمی‌گردد و باز می‌ماند، مثلِ قبل.
+- karb هر دو را در تنها جایی که Payments ساخته می‌شود وصل می‌کند (pay.rs)، پس لحظهٔ بی‌صاحبی در برنامهٔ ما نیست.
+
+━━ پیش از ورود: میزبانی که چیزی وصل نکرده ━━
+شروعِ خرید درست بسته است: can_grant پیش از نوشتن و پیش از درگاه است. ولی خریدِ بازمانده نه (M):
+   settle_intent اول provider.verify را صدا می‌زند و بعد می‌پرسد کسی هست که بدهد یا نه. verify پرسش نیست؛ به نوشتهٔ خودِ
+   PaymentProvider پرداخت را نهایی می‌کند («Settles a paid payment»). پس پول قطعی گرفته می‌شود، چیزی داده نمی‌شود و خرید
+   Pending می‌ماند: درست همان «پول در برابرِ هیچ».
+تغییر: پیدا کردنِ purpose و سنجشِ «وصل است؟» پیش از provider.verify بیاید و همان‌جا Pending برگردد. شارژِ کیفِ پول بی
+wallet هم با همان خط درست می‌شود؛ آن از قبل چنین بود. پاسِ reconcile مشکلی ندارد: اول inquire می‌کند که نهایی نمی‌کند، و
+پرداخت‌نشده را مثلِ قبل expire می‌کند.
+آزمون: در a_purchase_with_nothing_to_grant_it… بعد از settle ِ بی‌صاحب، gateway.verifies هنوز صفر باشد؛ بعد از وصل شدن یک بار
+نهایی و یک بار داده شود.
+
+کوچک، نه شرط:
+- وقتی دادن خطا می‌دهد هیچ خطی در log نوشته نمی‌شود (granted.is_err، از قبل). پول گرفته شده و خرید بی‌صدا Pending
+  می‌ماند. یک tracing::warn با شناسهٔ intent و خطا، بی نام و کارت.
+- پنج آزمونِ برگشت همه شارژِ کیف‌اند؛ خرید را tests/plans.rs ِ core و server نگه می‌دارد. کافی است.
+
+زیرش: 6b834d9fc همان محتوای 9a652c89f است که بله داده‌ام؛ چهار فایلِ اصلی‌اش را خط به خط سنجیدم. پس این سر بعد از دستهٔ ۳ و who-3
+وارد می‌شود. با dev و train/3 بی تداخل. بقیهٔ آزمون‌های server به گفتهٔ سازنده اجرا نشده؛ برای پول لازم است.
+```
+
 ## 2026-12-31 · A hook sets and cancels its module's jobs (67d111f08): yes; the change of shape with dev in it (e8f49ee8b): yes
 About: `318db8a5d..67d111f08` on `claude/hook-side`; `cb59aeede..e8f49ee8b` against git's own join with dev `c014ad5f6`; read, not run
 
