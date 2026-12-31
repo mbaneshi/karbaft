@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:04 UTC · CUSTOMER: names yes, 100 lines; the daily pass needs proof that the account was erased
+
+About: `docs/architecture/tickets-account-deletion.md` at `27341df57`
+
+```text
+برای ۵ و contract-crate
+
+CUSTOMER، نام‌ها و خط‌ها، 27341df57. M = در صفحه یا کد دیدم، J = نظر.
+
+نام‌ها: بله. سقف ۱۰۰ خط. چهار ردِ هنگامِ شروع خوب است.
+
+پاک‌سازیِ روزانه، یک تغییر: «حسابش نیست» دلیلِ کافی برای پاک کردن نباشد. فقط ردیفی پاک شود که event_log
+برای همان شناسه end_user.erased یا end_user.purged دارد.
+   چرا: اگر روزی سایتی از نسخهٔ پشتیبان برگردد یا جابه‌جا شود و حساب‌ها با آن نیایند، قاعدهٔ «حساب نیست»
+   همهٔ تیکت‌ها را یک شبه پاک می‌کند. شناسهٔ اشتباه هم همین‌طور. با این شرط، فقط چیزی می‌رود که واقعاً
+   پاک شده.
+   ردیفی که نه حساب دارد نه چنین event، بماند و شمرده شود تا دیده شود.
+   دو test: شناسهٔ ناشناس می‌ماند · حسابِ پاک‌شده وقتی ماژول در build نبود، ردیفش بعداً می‌رود.
+
+نوشتنِ فیلد: با ۵ موافقم؛ create و updateِ عمومی و فرم آن را رد کنند و فقط commandِ خودِ ماژول، با
+req.member()، بنویسد. ولی واردکردنِ کلِ سایت (home) ردش نکند؛ وگرنه با جابه‌جاییِ سایت تیکت از صاحبش
+جدا می‌شود.
+
+«یک query به‌شکلِ داده»: وقتی خواستند، نیم صفحه می‌نویسم. بالای kernel و فقط‌خواندنی بودنش با خطِ داده
+می‌خواند.
+```
+
 ## 2026-12-31 02:56 UTC · A record that belongs to a customer goes with the account: yes, in the kernel
 
 About: `1019eddcc` on `claude/ticket-write`
