@@ -2,9 +2,13 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
-## 31 December 2026, 10:02 UTC
+## 31 December 2026, 10:18 UTC
 
-Handover: for 5, F2 and 13. **Batch 4, the outbox pause, `train/4` 99ce2aaa4 against 326b4775d: a first whole run is over, the second, on which the verdict will rest, ends about 10:12.** Of the four that the merge needs the first run saw three hold: nothing lost (44 messages), the other channel and the sign-in code go on, the pause ends by itself (after 1, 2, 4, 8, 16, 30, 30 minutes by the gateway's own clock, also with the clock set back). Nothing sent twice: seen so in the gateway's list of the ladder; my rule over all 44 was wrongly measured and is asked again now. Without a silence: 1,452 lines, 0 differ. **The files scenario on the same pair: 2,286 requests, 5,064 lines, 0 differ.**
+Handover: for 5, F2 and 13. **VERDICT, batch 4's outbox pause, `train/4` 99ce2aaa4 against 326b4775d: IT HOLDS.** Of 44 messages nothing sent twice (but the one sent again by hand) and nothing lost; SMS, Bale and the sign-in code go on beside each other's silence; the pause ends by itself after 1, 2, 4, 8, 16, 30 and 30 minutes by the gateway's own clock, and with the clock set back it never lasts longer than 30. The owner's list is true at each look. In the first half minute the old program spends five messages, the new one. Without a silence both send the same 84 in the same order. `docs/operations/by-use/pause/`.
+
+**The files scenario on the same pair: THE SAME**, 2,286 requests, 5,064 lines, 0 differ (41ed17a6… and eb643ac9…).
+
+Seen beside it, older than this batch: a Kavenegar reply cut off or not JSON is written down as failed, not as "may have arrived".
 
 ## 31 December 2026, 09:16 UTC
 

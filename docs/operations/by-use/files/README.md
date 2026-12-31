@@ -7,6 +7,8 @@
 | old | `0053dc994` | `0693605189a229d229d3ea53c2e52e31ca4750ff1893f64b00ecd5b169f62d3c` | 0.18.55-245-g0053dc994 |
 | new | `9d6515b71` | `9da3ef1de76f09ccb3fcb3bdb9c2b6dc62e5891c78cdb05ec28bfa136505854a` | 0.18.55-254-g9d6515b71 |
 
+`train/4`, `99ce2aaa4` against `326b4775d` (31 December, 09:44 UTC): 5,064 lines, 0 differ.
+
 Before that, the move alone, `f4165cd57` against `55924c08f`: 5,045 lines, 0 differ.
 
 **It can see a difference.** With `planted.patch` on the new program (a link gives one download too many; a deleted picture leaves its first small copy on the disk) 266 lines differ, and both faults are among them: `[shared 2]` answers 302 for 410, and 144 files lie on the disk for 143.
