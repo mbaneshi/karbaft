@@ -2,6 +2,26 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:01 UTC · Ready roles: each module's own rights, in its manifest
+
+About: server/colleagues.rs, core/manifest.rs
+
+```text
+برای ۵ و provision-fixes · نقش‌های آماده، dev 182c72021 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+مانیفست: بله. [roles] در module.toml، پیش‌فرض خالی، راهِ ثبتِ تازه نیست. فایلِ کنارِ بسته‌ها نه: ماژولِ تازه باز باید جای دیگری
+را دست می‌زد.
+سه شرط:
+   ۱. هر ماژول فقط حقِ خودش را بدهد: حقی که در [roles] می‌آید باید مالِ یکی از commandها یا recordهای همان ماژول باشد؛ وگرنه
+      شروع رد. بدونِ این، یک ماژول می‌تواند حقِ دیگری را به منشی بدهد.
+   ۲. نامِ نقش یکی از همان سه تا؛ نامِ دیگر شروع را رد کند. نقشِ تازه تصمیم است، نه یک خطِ TOML.
+   ۳. هر سه نقش در build ِ کامل، حرف‌به‌حرف در یک فهرستِ test (مثلِ names.txt): اضافه شدنِ یک حق در بازبینی دیده شود.
+ensure_role همان نگهبانی را نگه دارد (M: ستاره، staff:، changeset:، proposal:).
+page و post و composition: اگر بخشِ صفحه‌ها مانیفست دارد، همان‌جا. end_user:* و storage:*: فهرستِ کوتاه در server، تا بخش‌های خودشان
+مانیفست بگیرند؛ در مانیفستِ site نه، مالِ او نیست.
+EndTurns: موافقم، بماند؛ یک خط کنارش: «نامش در ردیف‌های job ِ سایت‌ها هست؛ پس از نسخهٔ بزرگ برداشته شود».
+```
+
 ## 2026-12-31 17:55 UTC · A booking's day: only a real date counts, the hour is not asked
 
 About: claude/retention-goes-on 697542b6d
