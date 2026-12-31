@@ -212,6 +212,7 @@ fn every_screen_document_passes_check_view() {
             "shop-category",
             "shop-delivery",
             "shop-delivery-method",
+            "shop-product",
             "shop-request",
             "shop-requests",
         ],
@@ -494,9 +495,12 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
             }
         }
     }
-    assert_eq!(checked, 17);
+    assert_eq!(checked, 19);
     // Which fields carry a badge is a short, known list: a colour is decided per field.
-    assert_eq!(badges, ["shop_category.published"]);
+    assert_eq!(
+        badges,
+        ["shop_category.published", "shop_product.published"]
+    );
 }
 
 /// A table's search field is the read's own `q`: only on a read that has one,

@@ -828,7 +828,11 @@
       "published": {
         "type": "boolean",
         "x-agent": true,
-        "x-label": "منتشر شود"
+        "x-label": "منتشر شود",
+        "x-labels": [
+          "منتشرشده",
+          "پیش‌نویس"
+        ]
       },
       "slug": {
         "pattern": "^[a-z0-9-]{1,60}$",
