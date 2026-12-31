@@ -291,13 +291,20 @@ impl Scan {
         {
             return Ok(());
         }
-        sqlx::query("INSERT INTO proactive_case (rule, subject, who, day) VALUES (?, ?, ?, ?)")
-            .bind(card.rule)
-            .bind(&card.subject)
-            .bind(hash(&card.phone))
-            .bind(&run.day)
-            .execute(&self.pool)
-            .await?;
+        let claimed = sqlx::query(
+            "INSERT INTO proactive_case (rule, subject, who, day) VALUES (?, ?, ?, ?)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(card.rule)
+        .bind(&card.subject)
+        .bind(hash(&card.phone))
+        .bind(&run.day)
+        .execute(&self.pool)
+        .await?;
+        // Another scan filed this case since `taken` looked: nothing new.
+        if claimed.rows_affected() == 0 {
+            return Ok(());
+        }
         let key = format!("{}:{}", card.rule, card.subject);
         let filed = self
             .proposals

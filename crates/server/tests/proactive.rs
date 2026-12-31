@@ -382,6 +382,26 @@ async fn do_not_contact_wins_before_and_after_the_card() {
     assert!(queued_to(&site, OTHER_PHONE).await.is_empty());
 }
 
+/// The site's job and a person can run the scan at the same moment: the
+/// second finds the case already filed and goes on, with no error.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_scans_at_once_both_answer_and_file_one_card_a_case() {
+    let site = clinic().await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    for n in 0..4 {
+        lead(&site, &format!("0912555000{n}")).await;
+    }
+    let due = days_later();
+    let (a, b, c, d) = tokio::join!(
+        scan(&site, due),
+        scan(&site, due),
+        scan(&site, due),
+        scan(&site, due)
+    );
+    assert_eq!(a + b + c + d, 4);
+    assert_eq!(cards(&site).await.len(), 4);
+}
+
 #[tokio::test]
 async fn the_day_has_a_ceiling() {
     let site = clinic().await;
