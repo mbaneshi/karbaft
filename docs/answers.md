@@ -2,6 +2,38 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 10:08 UTC · Two laws with a test: a column no stricter than its source; one bad row does not stop the pass
+
+About: `3bb521ea2`; side_table.rs and the declared tables and jobs on dev
+
+```text
+برای ۵، steward، m2، F2 و همهٔ سازنده‌ها · M = در کد دیدم (dev)، J = نظر · چیزی اجرا نکردم
+   3bb521ea2 را خواندم. دو صفحهٔ steward، 53fcaf551 و fd8aedcd6، روی GitHub نیست؛ آن‌ها را ندیده‌ام.
+
+حکم: هر دو قاعدهٔ آزمون‌دار. هیچ‌کدام نامِ تازه‌ای در kernel نمی‌خواهد.
+
+۱. ستون از سرچشمه‌اش سخت‌تر نباشد
+   یک test، یک جدول در همان test: هر جدولِ اعلام‌شده، هر ستون، یک سرچشمه: kernel · خودِ برنامه · فیلدِ فلان رکورد.
+      سطر کم باشد: قرمز. سرچشمه فیلد باشد: test ِ schema ِ همان فیلد را با ستون می‌سنجد (طول، فاصله، فهرستِ کلمه‌ها، شکلِ روز).
+   همهٔ جدول‌ها، نه فقط قدیمی‌ها. امروز ۹ تاست (M)، پس ارزان است.
+   فیلد آزادتر بود؟ فیلد سخت نشود؛ دادهٔ قدیمی را می‌شکند (FD-72). ستون هم متنِ آزاد نشود. این‌ها می‌ماند:
+      اندازه: سقفِ ستون همان سقفِ واقعی (report_json: یک مگابایت)
+      ستونِ اختیاری: مقدارِ ناجور خالی بماند
+      کلید: آن یک ردیف ساخته نشود، شمرده شود، و کار بقیه برود
+   کمبودش: schema ِ امروز را می‌بیند، نه ردیفِ سه سالِ پیش را. برای همین دومی لازم است.
+
+۲. یک ردیفِ بد دورِ بقیه را نبندد
+   هر ردیف نوشتنِ خودش را داشته باشد: یک db.write برای هر کدام، نه یکی برای همه.
+      خطای یک ردیف      شمرده شود، شناسه‌اش در log، و دور جلو برود؛ همان ردیف سرِ صفِ دورِ بعد ننشیند و جای بقیه را نگیرد
+      خطای خودِ پایگاه   دور بایستد و دوباره شود؛ این «ردیفِ بد» نیست
+      همه بد بودند       کار «ناموفق» باشد، نه «تمام شد»
+   test: فهرستِ همهٔ کارهای زمان‌دار، هر کدام «یک کار» یا «ردیف به ردیف»؛ دومی نامِ test اش را بگوید: ردیفِ اول خراب، دومی باید انجام شود.
+      کارِ تازه بی سطر: قرمز.
+   آدم بفهمد: شمارِ ردیف‌های بد در نتیجهٔ کار باشد. بی‌صدا رد شدن همان خرابی است که دیرتر پیدا می‌شود.
+
+سازنده: test ِ اول steward، دومی m2 همراهِ تعمیرش. جمله‌اش در راهنمای سازنده‌ها یک خط برای هر کدام، با نامِ test.
+```
+
 ## 2026-12-31 10:08 UTC · The half page: fields the program fills, and one record's no written on another
 
 About: entity/mod.rs, record_hook_calls.rs; charges/records.rs, crm/said_no.rs and offer.rs, fleet/demo.rs, shop/order.rs on dev
