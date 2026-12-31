@@ -9,14 +9,15 @@ Written 31 December 2026, 13:02 Tehran. `dev` is `73309119c`: v0.18.57 and, sinc
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
 | #1577 `train/pay` | what a purchase gives is attached; a payment is settled only when somebody can grant it. Alone: money | `326b4775d`, `1b15d41e` | F2 | worker 2: holds (`98e23b7ef`) | whole run |
-| #1579 `train/4` | batch 4: files and visitor numbers in libraries; crm and booking, the agent's door, the outbox pause, reads for pages, record hooks | `99ce2aaa4`, `cd23b325` | F, F2, G | the steward's 17 scenarios, files by worker 2; none for the visitor numbers, the MCP tables, the outbox pause and the hooks | whole run; 5 on the pieces without a run by use |
+| #1579 `train/4` | batch 4: files and visitor numbers in libraries; crm and booking, the agent's door, the outbox pause, reads for pages, record hooks | `99ce2aaa4`, `cd23b325` | F, F2, G | the steward's 17 scenarios, files by worker 2; none for the visitor numbers, the MCP tables, the outbox pause and the hooks | whole run; the runs by use of the visitor numbers, keys and MCP, and a silent gateway, begun by three sessions |
 
 Both are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
 ## Behind it, each a head on the one before
 
-1. **The pages, one line of commits:** `claude/pages-line`: karb-pages, theme, `pages.look`, the dashboard's shell, onboarding. Then brand (`1f9089898`); with it the server hands the built-in brand to the packs (k1), and its row leaves `brand_only.rs`.
-2. `by-use` with `--config` (`96a56affc`).
+1. **The dashboard's first pages from documents**, all switches off: `claude/screens-2`, joined by cell-spec on `99ce2aaa4`; it becomes `train/screens`. The third and last head that may wait.
+2. **The pages, one line of commits:** `claude/pages-line`: karb-pages, theme, `pages.look`, the dashboard's shell, onboarding. Then brand (`1f9089898`); with it the server hands the built-in brand to the packs (k1), and its row leaves `brand_only.rs`.
+3. Batch 5, joined by steward worker 1; `by-use` with `--config` (`96a56affc`).
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` and a call of `scripts/test-by-use`.
 
 ## For who joins or starts now
