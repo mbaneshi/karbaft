@@ -5,7 +5,7 @@ import { PROGRAM as PT_PROGRAM } from './pt/program';
 /** The open page is older than the program that answers it. */
 export const PROGRAM = bilingual(
 	{
-		changed: 'برنامه تازه شده است؛ صفحه را تازه کنید.',
+		changed: 'برنامه تازه شده است؛ صفحه را تازه کنید. اگر چیزی نوشته‌اید، اول ذخیره‌اش کنید.',
 		load: 'تازه کردن صفحه'
 	},
 	EN_PROGRAM,
