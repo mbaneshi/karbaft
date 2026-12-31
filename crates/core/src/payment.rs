@@ -15,13 +15,13 @@
 //! an open state (`created`, `redirected`) at most once, by a conditional
 //! update under SQLite's write lock, and the wallet credit is idempotent on
 //! the intent's `ref`. A purchase is granted the same way:
-//! [`crate::plans::grant_tx`] runs inside the verifying transaction and is
+//! The attached [`PurchaseSink`] runs inside the verifying transaction and is
 //! idempotent on the intent.
 //!
 //! The gateway's answer must match the intent: the paid amount, and the
 //! order id it reports (our `ref`), else nothing is credited or granted.
 
-use crate::capability::{PaymentError, PaymentProvider};
+use crate::capability::{PaymentError, PaymentProvider, Verified};
 use crate::clock::to_db;
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -55,6 +55,21 @@ pub trait WalletSink: Send + Sync {
         ctx: &Ctx,
         amount_rial: i64,
         reference: &str,
+    ) -> anyhow::Result<()>;
+}
+
+/// What grants a verified purchase: the program that sells. A site with none
+/// attached begins no purchase, and one left over stays open.
+#[async_trait]
+pub trait PurchaseSink: Send + Sync {
+    /// Grants what intent `intent_id` paid for inside `tx`, the transaction
+    /// that also marks the intent verified: both commit or neither does.
+    async fn grant_tx(
+        &self,
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        intent_id: &str,
+        verified: &Verified,
     ) -> anyhow::Result<()>;
 }
 
@@ -131,6 +146,7 @@ pub struct Payments {
     pool: SqlitePool,
     provider: Option<Arc<dyn PaymentProvider>>,
     wallet: Arc<OnceLock<Arc<dyn WalletSink>>>,
+    purchases: Arc<OnceLock<Arc<dyn PurchaseSink>>>,
     callback_url: url::Url,
 }
 
@@ -277,6 +293,7 @@ impl Payments {
             pool,
             provider,
             wallet: Arc::new(OnceLock::new()),
+            purchases: Arc::new(OnceLock::new()),
             callback_url,
         }
     }
@@ -284,6 +301,19 @@ impl Payments {
     /// Attaches the wallet; false if one was already attached.
     pub fn set_wallet(&self, wallet: Arc<dyn WalletSink>) -> bool {
         self.wallet.set(wallet).is_ok()
+    }
+
+    /// Attaches what grants a purchase; false if one was already attached.
+    pub fn set_purchases(&self, sink: Arc<dyn PurchaseSink>) -> bool {
+        self.purchases.set(sink).is_ok()
+    }
+
+    /// `CapabilityMissing` while nothing would grant a purchase.
+    pub fn can_grant(&self) -> Result<(), CommandError> {
+        match self.purchases.get() {
+            Some(_) => Ok(()),
+            None => Err(CommandError::CapabilityMissing("purchases".into())),
+        }
     }
 
     pub fn has_provider(&self) -> bool {
@@ -546,14 +576,14 @@ impl Payments {
         let purpose = Purpose::parse(&intent.purpose).ok_or_else(|| {
             CommandError::Other(anyhow::anyhow!("unknown intent purpose {}", intent.purpose))
         })?;
-        // A top-up needs the wallet attached; until it is, stay open.
-        let wallet = match purpose {
-            Purpose::Topup => match self.wallet.get() {
-                Some(w) => Some(w),
-                None => return Ok(Settlement::Pending),
-            },
-            Purpose::Purchase => None,
+        // Without what it pays for attached, an intent stays open.
+        let (wallet, purchases) = match purpose {
+            Purpose::Topup => (self.wallet.get(), None),
+            Purpose::Purchase => (None, self.purchases.get()),
         };
+        if wallet.is_none() && purchases.is_none() {
+            return Ok(Settlement::Pending);
+        }
         // One transaction: the guarded state change, the wallet credit (or
         // the purchase's grant) and
         // the event commit together or not at all. The guard is taken first,
@@ -577,12 +607,13 @@ impl Payments {
         if done == 0 {
             return Ok(Settlement::AlreadySettled);
         }
-        let granted = match wallet {
-            Some(w) => {
+        let granted = match (wallet, purchases) {
+            (Some(w), _) => {
                 w.topup_tx(&mut tx, ctx, intent.amount_rial, &intent.reference)
                     .await
             }
-            None => crate::plans::grant_tx(&mut tx, ctx, &intent.id, &verified).await,
+            (None, Some(p)) => p.grant_tx(&mut tx, ctx, &intent.id, &verified).await,
+            (None, None) => unreachable!("an intent with nothing attached returned above"),
         };
         if granted.is_err() {
             // Dropping `tx` rolls the state change back: the intent stays
