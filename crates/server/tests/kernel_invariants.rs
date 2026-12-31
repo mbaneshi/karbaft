@@ -57,6 +57,9 @@ const INFRASTRUCTURE: &[&str] = &[
     "bot_turn",
     "ai_invocation",
     "heartbeat",
+    // What the control room's poller saw (`fleet.report.keep`): declared unlogged.
+    "fleet_host_report",
+    "fleet_site_day",
     "pageview_daily",
     "visit_session",
     "visit_daily",
@@ -171,7 +174,13 @@ const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 /// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
 /// `outbox.delivery`: asks what became of the sent ones, and writes only that.
 /// `inbound.process`: marks an accepted provider event done or failed (F2c).
-const INFRA_RUNS: &[&str] = &["outbox.send", "outbox.delivery", "inbound.process"];
+/// `fleet.report.keep`: keeps what a host's agent answered, in unlogged tables.
+const INFRA_RUNS: &[&str] = &[
+    "outbox.send",
+    "outbox.delivery",
+    "inbound.process",
+    "fleet.report.keep",
+];
 
 // ---------------------------------------------------------------- fakes
 
@@ -1105,6 +1114,7 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "payment.reconcile" => Some("payment:system"),
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
+        "fleet.report.keep" => Some("fleet_report:write"),
         _ => None,
     };
     if let Some(permission) = job {
@@ -2269,6 +2279,9 @@ async fn prepare(w: &World, name: &str) -> Value {
         "probe.pin" => json!({"note": create(w, "probe_note").await}),
         // The control room's site requests: a new one, then each verb on a
         // row in the state it acts on.
+        "fleet.report.keep" => {
+            json!({"host": "host-1", "at": "2026-12-11T10:00:00Z", "error": "unreachable"})
+        }
         "fleet.site.request" => json!({"site": "k1-new", "pack": "professional",
             "business_name": "کلینیک", "city": "شیراز", "phone": "09125550000",
             "consent": true, "host_id": "host-1"}),
@@ -3222,6 +3235,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "outbox.delivery",
     // Marks an accepted provider event done or failed (infrastructure) and writes no event (F2c).
     "inbound.process",
+    // Writes only unlogged tables, what the poller saw; no event.
+    "fleet.report.keep",
     // Moves a bookmark and schedules run-once jobs (both infrastructure),
     // with each job's own event.
     "subscription.scan",
