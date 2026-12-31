@@ -35,6 +35,7 @@ async fn setup() -> T {
         "https://site.example/pay/callback".parse().unwrap(),
     );
     assert!(payments.set_wallet(Arc::new(FakeWallet::new(pool.clone()))));
+    assert!(payments.set_purchases(Arc::new(plans::PlanGrants)));
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(SavePlan::new(pool.clone()));
     commands.register(RefundPurchase::new(pool.clone()));
@@ -546,4 +547,40 @@ async fn a_checkout_is_closed_on_a_site_that_is_not_rial() {
     let err = format!("{:?}", r.unwrap_err());
     assert!(err.contains("currency_closed"), "{err}");
     assert_eq!(count(&t, "SELECT COUNT(*) FROM plan_purchase").await, 0);
+}
+
+/// With nothing attached to grant it, a purchase is not begun, and one already
+/// paid stays open until something is.
+#[tokio::test]
+async fn a_purchase_with_nothing_to_grant_it_is_not_begun_and_stays_open() {
+    let t = setup().await;
+    pro(&t).await;
+    let start = plans::checkout(&t.payments, &t.pool, &visitor_at(t0()), "sub-1", "pro")
+        .await
+        .unwrap();
+    let track = track_of(&t, &start.purchase_id).await;
+    t.gateway.pay(&track);
+    let without = Payments::new(
+        t.pool.clone(),
+        Some(t.gateway.clone() as Arc<dyn PaymentProvider>),
+        "https://site.example/pay/callback".parse().unwrap(),
+    );
+    let r = plans::checkout(&without, &t.pool, &visitor_at(t0()), "sub-2", "pro").await;
+    assert!(matches!(r, Err(CommandError::CapabilityMissing(_))));
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM plan_purchase").await, 1);
+    let settled = without.settle(&system_at(t0()), &track).await.unwrap();
+    assert_eq!(settled, Settlement::Pending);
+    // Nor is the gateway asked to take the money.
+    assert_eq!(t.gateway.verifies.load(Ordering::SeqCst), 0);
+    let held = plans::entitlements_for(&t.pool, "sub-1", t0())
+        .await
+        .unwrap();
+    assert!(held.is_empty());
+    let later = t.payments.settle(&system_at(t0()), &track).await.unwrap();
+    assert_eq!(later, Settlement::Credited);
+    assert_eq!(t.gateway.verifies.load(Ordering::SeqCst), 1);
+    let held = plans::entitlements_for(&t.pool, "sub-1", t0())
+        .await
+        .unwrap();
+    assert_eq!(held.items.len(), 1);
 }

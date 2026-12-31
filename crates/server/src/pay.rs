@@ -154,6 +154,7 @@ pub(crate) fn payments(
     let back = config.base_url.join("pay/callback")?;
     let payments = Payments::new(pool.clone(), caps.payments(), back);
     payments.set_wallet(std::sync::Arc::new(CoreWallet));
+    payments.set_purchases(std::sync::Arc::new(karb_core::plans::PlanGrants));
     Ok(payments)
 }
 
