@@ -6,7 +6,8 @@ use crate::{POST, StoredPost, bale_handle, invalid, other, stored_post, stored_p
 use chrono::{Datelike, Duration, NaiveDate, TimeZone};
 use karb_core::sdk::sqlx::{self, SqliteConnection};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, Tx, Value, async_trait, json, to_db, zone_in,
+    Audit, Autonomy, Column, Command, CommandError, Ctx, Db, Find, SideTable, Tx, Value, anyhow,
+    async_trait, json, to_db, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,19 @@ pub struct WeekInput {
     /// Any day of the week wanted; without it, this week.
     #[serde(default)]
     pub day: Option<String>,
+}
+
+/// The plan's rows. A post stands once per channel.
+pub(crate) fn table() -> SideTable {
+    SideTable::new("content_plan")
+        .key("id", Column::Id)
+        .required("post_id", Column::Id)
+        .required("channel", Column::Word(&["site", "bale"]))
+        .required("day", Column::Day)
+        .required("created_by", Column::Id)
+        .required("created_at", Column::Moment)
+        .unique(&["post_id", "channel"])
+        .kept_for_ever("an entry is taken out by hand")
 }
 
 /// What a write did: its event, with the values before and after, and what
@@ -151,110 +165,6 @@ fn today<Z: TimeZone>(ctx: &Ctx, zone: &Z) -> NaiveDate {
 }
 
 impl Plan<'_> {
-    /// A day a post may be planned for: a real date, today or later.
-    fn day(&self, text: &str) -> Result<String, CommandError> {
-        let day = date(text)?;
-        if day < self.today {
-            return Err(invalid("/day", "این روز گذشته است."));
-        }
-        Ok(day.to_string())
-    }
-
-    /// The first plan row `(post_id, channel, day)` that `rule` picks.
-    async fn planned(
-        &mut self,
-        rule: &'static str,
-        values: &[&str],
-    ) -> Result<Option<(String, String, String)>, CommandError> {
-        let sql = format!("SELECT post_id, channel, day FROM content_plan WHERE {rule}");
-        let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
-        for v in values {
-            q = q.bind(*v);
-        }
-        q.fetch_optional(&mut *self.conn).await.map_err(other)
-    }
-
-    /// Puts a post on a channel on a day. A post stands in the plan once per channel.
-    async fn add(&mut self, ctx: &Ctx, input: &AddInput) -> Result<Change, CommandError> {
-        let day = self.day(&input.day)?;
-        let channel = input.channel.name();
-        let post = stored_post(self.conn, &input.post_id).await?;
-        if input.channel == Channel::Site && post.published {
-            return Err(invalid("/post_id", "این نوشته همین حالا روی سایت است."));
-        }
-        let there = self
-            .planned("post_id = ? AND channel = ?", &[&input.post_id, channel])
-            .await?;
-        if there.is_some() {
-            return Err(invalid(
-                "/post_id",
-                "این نوشته برای این کانال در برنامه هست؛ روز آن را جابه‌جا کنید.",
-            ));
-        }
-        let id = ctx.ids.new_id();
-        sqlx::query(
-            "INSERT INTO content_plan (id, post_id, channel, day, created_by, created_at) \
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(&input.post_id)
-        .bind(channel)
-        .bind(&day)
-        .bind(&ctx.actor.sub)
-        .bind(to_db(ctx.clock.now()))
-        .execute(&mut *self.conn)
-        .await
-        .map_err(other)?;
-        Ok(Change {
-            event: "content_plan.created",
-            changed: &["channel", "day", "post_id"],
-            before: None,
-            after: Some(json!({"post_id": input.post_id, "channel": channel, "day": day})),
-            answer: json!({"id": id, "day": day}),
-            id,
-        })
-    }
-
-    /// Moves a planned post to another day, today or later.
-    async fn set_day(&mut self, input: &MoveInput) -> Result<Change, CommandError> {
-        let day = self.day(&input.day)?;
-        let was = self.planned("id = ?", &[&input.id]).await?;
-        let (_, _, was) = was.ok_or(CommandError::EntityNotFound)?;
-        sqlx::query("UPDATE content_plan SET day = ? WHERE id = ?")
-            .bind(&day)
-            .bind(&input.id)
-            .execute(&mut *self.conn)
-            .await
-            .map_err(other)?;
-        Ok(Change {
-            id: input.id.clone(),
-            event: "content_plan.moved",
-            changed: &["day"],
-            before: Some(json!({"day": was})),
-            after: Some(json!({"day": day})),
-            answer: json!({"id": input.id, "day": day}),
-        })
-    }
-
-    /// Takes a post out of the plan. The post and what was already sent stay.
-    async fn cancel(&mut self, input: &CancelInput) -> Result<Change, CommandError> {
-        let was = self.planned("id = ?", &[&input.id]).await?;
-        let (post_id, channel, day) = was.ok_or(CommandError::EntityNotFound)?;
-        sqlx::query("DELETE FROM content_plan WHERE id = ?")
-            .bind(&input.id)
-            .execute(&mut *self.conn)
-            .await
-            .map_err(other)?;
-        Ok(Change {
-            id: input.id.clone(),
-            event: "content_plan.cancelled",
-            changed: &["channel", "day", "post_id"],
-            before: Some(json!({"post_id": post_id, "channel": channel, "day": day})),
-            after: None,
-            answer: json!({"id": input.id}),
-        })
-    }
-
     /// The planned posts from the day `from` to the day `to`, both included.
     async fn items(&mut self, from: &str, to: &str) -> Result<Vec<Item>, CommandError> {
         let sql = format!(
@@ -327,6 +237,105 @@ impl Plan<'_> {
     }
 }
 
+/// A day a post may be planned for: a real date, today or later.
+fn plannable(text: &str, today: NaiveDate) -> Result<String, CommandError> {
+    let day = date(text)?;
+    if day < today {
+        return Err(invalid("/day", "این روز گذشته است."));
+    }
+    Ok(day.to_string())
+}
+
+/// The first plan row `(post_id, channel, day)` that `rule` picks.
+async fn planned(
+    tx: &mut Tx,
+    rule: &'static str,
+    values: &[&str],
+) -> Result<Option<(String, String, String)>, CommandError> {
+    let sql = format!("SELECT post_id, channel, day FROM content_plan WHERE {rule}");
+    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    for v in values {
+        q = q.bind(*v);
+    }
+    q.fetch_optional(tx.conn()).await.map_err(other)
+}
+
+/// Puts a post on a channel on a day. A post stands in the plan once per channel.
+async fn add(
+    tx: &mut Tx,
+    today: NaiveDate,
+    ctx: &Ctx,
+    input: &AddInput,
+) -> Result<Change, CommandError> {
+    let day = plannable(&input.day, today)?;
+    let channel = input.channel.name();
+    let post = stored_post(tx.conn(), &input.post_id).await?;
+    if input.channel == Channel::Site && post.published {
+        return Err(invalid("/post_id", "این نوشته همین حالا روی سایت است."));
+    }
+    let same = [input.post_id.as_str(), channel];
+    let there = planned(tx, "post_id = ? AND channel = ?", &same).await?;
+    if there.is_some() {
+        return Err(invalid(
+            "/post_id",
+            "این نوشته برای این کانال در برنامه هست؛ روز آن را جابه‌جا کنید.",
+        ));
+    }
+    let id = ctx.ids.new_id();
+    let row = [
+        ("post_id", json!(input.post_id)),
+        ("channel", json!(channel)),
+        ("day", json!(day)),
+        ("created_by", json!(ctx.actor.sub)),
+        ("created_at", json!(to_db(ctx.clock.now()))),
+    ];
+    if !tx.add_row(&table(), &id, &row).await? {
+        let lost = anyhow::anyhow!("content plan: the entry was not written");
+        return Err(CommandError::Other(lost));
+    }
+    Ok(Change {
+        event: "content_plan.created",
+        changed: &["channel", "day", "post_id"],
+        before: None,
+        after: Some(json!({"post_id": input.post_id, "channel": channel, "day": day})),
+        answer: json!({"id": id, "day": day}),
+        id,
+    })
+}
+
+/// Moves a planned post to another day, today or later.
+async fn set_day(tx: &mut Tx, today: NaiveDate, input: &MoveInput) -> Result<Change, CommandError> {
+    let day = plannable(&input.day, today)?;
+    let was = planned(tx, "id = ?", &[&input.id]).await?;
+    let (_, _, was) = was.ok_or(CommandError::EntityNotFound)?;
+    let moved = [("day", json!(day))];
+    tx.set_row(&table(), &input.id, &moved).await?;
+    Ok(Change {
+        id: input.id.clone(),
+        event: "content_plan.moved",
+        changed: &["day"],
+        before: Some(json!({"day": was})),
+        after: Some(json!({"day": day})),
+        answer: json!({"id": input.id, "day": day}),
+    })
+}
+
+/// Takes a post out of the plan. The post and what was already sent stay.
+async fn cancel(tx: &mut Tx, input: &CancelInput) -> Result<Change, CommandError> {
+    let was = planned(tx, "id = ?", &[&input.id]).await?;
+    let (post_id, channel, day) = was.ok_or(CommandError::EntityNotFound)?;
+    let this = Find::all().eq("id", input.id.clone());
+    tx.drop_rows(&table(), &this).await?;
+    Ok(Change {
+        id: input.id.clone(),
+        event: "content_plan.cancelled",
+        changed: &["channel", "day", "post_id"],
+        before: Some(json!({"post_id": post_id, "channel": channel, "day": day})),
+        after: None,
+        answer: json!({"id": input.id}),
+    })
+}
+
 /// Logs the change on its own transaction, commits and answers.
 async fn finish(mut tx: Tx, ctx: &Ctx, c: Change) -> Result<Value, CommandError> {
     let audit = Audit {
@@ -359,8 +368,7 @@ impl Command for Add {
         let mut tx = self.db.write(Self::NAME).await?;
         let zone = zone_in(tx.conn()).await.map_err(CommandError::Other)?;
         let today = today(ctx, &zone);
-        let conn = tx.conn();
-        let change = Plan { conn, today }.add(ctx, &input).await?;
+        let change = add(&mut tx, today, ctx, &input).await?;
         finish(tx, ctx, change).await
     }
 }
@@ -382,8 +390,7 @@ impl Command for Move {
         let mut tx = self.db.write(Self::NAME).await?;
         let zone = zone_in(tx.conn()).await.map_err(CommandError::Other)?;
         let today = today(ctx, &zone);
-        let conn = tx.conn();
-        let change = Plan { conn, today }.set_day(&input).await?;
+        let change = set_day(&mut tx, today, &input).await?;
         finish(tx, ctx, change).await
     }
 }
@@ -404,10 +411,7 @@ impl Command for Cancel {
 
     async fn execute(&self, ctx: &Ctx, input: CancelInput) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let zone = zone_in(tx.conn()).await.map_err(CommandError::Other)?;
-        let today = today(ctx, &zone);
-        let conn = tx.conn();
-        let change = Plan { conn, today }.cancel(&input).await?;
+        let change = cancel(&mut tx, &input).await?;
         finish(tx, ctx, change).await
     }
 }
