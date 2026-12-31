@@ -98,6 +98,22 @@ impl crate::module::ModuleRegistry {
         read.sees = crate::record_type::Sees::Nothing;
         Ok(read)
     }
+
+    /// What the program itself asks of a module, by the name of a read the
+    /// module declares: the same whether the module is on or off, `None` in a
+    /// build without it. A name its owner does not declare is an error.
+    pub async fn ask(
+        &self,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: serde_json::Value,
+    ) -> Result<Option<serde_json::Value>, crate::command::CommandError> {
+        let owner = name.split('.').next().unwrap_or_default();
+        let mut read = self.read(owner, pool).await?;
+        self.screen_reads()
+            .load_program(&mut read, name, narrow)
+            .await
+    }
 }
 
 impl<'a> crate::record_hook::RecordHook<'a> {

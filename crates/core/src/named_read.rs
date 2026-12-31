@@ -368,6 +368,44 @@ impl Reads {
         Ok(r.given(&answer).context(r.name)?)
     }
 
+    /// What the program itself gets, whether the owner is on or off.
+    pub(crate) async fn load_program(
+        &self,
+        read: &mut Read,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Option<Value>, CommandError> {
+        let Some((owner, r)) = self.all.get(name) else {
+            let owner = name.split('.').next().unwrap_or_default();
+            if self.own.contains_key(owner) {
+                return Err(anyhow!("{name}: no such read").into());
+            }
+            return Ok(None);
+        };
+        self.loaded(read, owner, r, narrow).await.map(Some)
+    }
+
+    async fn loaded(
+        &self,
+        read: &mut Read,
+        owner: &str,
+        r: &NamedRead,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        let known =
+            |(k, v): (&String, &Value)| r.narrow.contains(&k.as_str()) && plain(v) && !v.is_null();
+        if !narrow.as_object().is_some_and(|n| n.iter().all(known)) {
+            return Err(anyhow!("{}: narrowed by {:?}, each plain", r.name, r.narrow).into());
+        }
+        // The read is the owner's while it loads, and it asks nobody; after
+        // an error too it is the asker's again.
+        let theirs = (self.own(owner), None);
+        let mine = std::mem::replace(&mut read.hand, theirs);
+        let answer = r.load.expect("checked at the start")(read, narrow).await;
+        read.hand = mine;
+        Ok(r.given(&answer?).context(r.name)?)
+    }
+
     /// Every read with a screen names a right that `exists`, so a misspelt one
     /// does not pass unseen by the owner, who holds them all.
     pub(crate) fn checked<F: Fn(&str) -> bool>(&self, exists: F) -> anyhow::Result<F> {
@@ -410,17 +448,6 @@ impl Answers for Reads {
         let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {
             return Ok(None);
         };
-        let known =
-            |(k, v): (&String, &Value)| r.narrow.contains(&k.as_str()) && plain(v) && !v.is_null();
-        if !narrow.as_object().is_some_and(|n| n.iter().all(known)) {
-            return Err(anyhow!("{name}: narrowed by {:?}, each plain", r.narrow).into());
-        }
-        // The read is the owner's while it loads, and it asks nobody; after
-        // an error too it is the asker's again.
-        let theirs = (self.own(owner), None);
-        let mine = std::mem::replace(&mut read.hand, theirs);
-        let answer = r.load.expect("checked at the start")(read, narrow).await;
-        read.hand = mine;
-        Ok(Some(r.given(&answer?).context(r.name)?))
+        self.loaded(read, owner, r, narrow).await.map(Some)
     }
 }
