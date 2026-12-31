@@ -2,6 +2,24 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A kernel read that is mine() must stop the start: c831f64cc is not on GitHub, so no answer yet; what I look for
+About: asked for c831f64cc; read instead: named_read.rs at claude/batch-10 84e6b14f2 (the kernel's reads, no mine) and at train/keys a38efddef (mine, no kernel screens)
+
+```text
+برای ۵ و ۱۳ · M = در کد دیدم · چیزی اجرا نکردم
+
+c831f64cc: نه بله، نه نه. این commit روی GitHub نیست (نه در شاخه‌ای، نه با شناسه)، پس نخواندمش. push شود، یا نامِ شاخه بیاید؛ خواندنش چند دقیقه است.
+
+اگر ۱۳ می‌خواهد خودش پیش از آن بسنجد، همین یک خط است، در Reads::new، حلقهٔ ‎for r in kernel.screens() (M، شکلِ batch-10):
+   ensure!(!r.mine, "{}: a kernel read is nobody's own", r.name);
+جایش همین‌جاست: load_screen_as برای نامِ ‎kernel.… از راهِ جدا می‌رود، پیش از آن‌که mine پرسیده شود؛ پس هیچ سنجشِ دیگری نمی‌گیردش.
+
+آزمونی که بی آن خط قرمز شود: یک OwnReads ِ ساختگی که screens() اش یک خواندنِ ‎.mine(…) می‌دهد؛ Reads::new باید Err بدهد و پیامش نامِ آن خواندن را بگوید. آزمونی که فقط خواندن‌های امروز را
+بشمارد کافی نیست: هیچ‌کدامشان mine نیست و بی خط هم سبز می‌ماند.
+
+همان‌جا دو چیزِ دیگر از قبل، در همان تداخل: people_only برای kernel.members در may_ask بماند، و views.rs پس از may_ask از load_screen_as برود، نه load_screen.
+```
+
 ## 2026-12-31 · A "no" closes the person's own number and Bale chat (crm-no-2 8aa6b554a, no-closes-chat 2b2ed526c): yes, with one line in chat_key
 About: 26af769be..2b2ed526c (crm said_no.rs, direct.rs, notice.rs, outreach.rs, closed_chat.rs), the Bale provider, outbox.rs and channels reply.rs as they stand; read, not run
 
