@@ -2,6 +2,61 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The queue's repair from dev (a03a87df4, #1638): yes, with one word in the sort; and one question about which queue the machines run
+About: a03a87df4 (check-queue, check-share, holds.sh, mac-check and their tests), check-verdict and ci-merge beside it; read. The counting was tried on a small repository of mine; no script of the repository was run
+
+```text
+برای ۵ و worker 3 · #1638 · M = در کد دیدم یا امتحان شد، J = نظر
+
+a03a87df4: بله، پس از شمارهٔ ۲.
+
+۱. ماشینی خودش را خاموش می‌کند؟ به آن دلیل که گفته بودم نه (M): check-share و mac-check حالا همان holds را می‌پرسند، و آزمون با check-share و mac-check ِ واقعی است.
+   یک فاصلهٔ کوتاه می‌ماند (M): اگر dev میانِ تصمیمِ صف و fetch ِ check-share فایلی بگیرد که سر ندارد، check-share می‌ایستد و صف باز می‌گوید «this machine stops». امروز هم همین است. شاخهٔ
+   تازه‌ترِ صف (c7cccb2b6) این را «dropped» می‌گوید و ادامه می‌دهد؛ همان چند خط اینجا هم بیاید.
+۲. ترتیبِ ردیف (M): سری که روی دیگری است commit ِ بیشتری دارد و پشتِ آن می‌آید. جز یک حالت: اگر رویی فقط یک merge افزوده باشد، شمارِ هر دو یکی است و hash ترتیب را می‌گوید. آن وقت شاید رویی
+   جلو بیفتد و زیری «passed over» شود. گم نمی‌شود، چون درونِ رویی هست و log هم می‌گوید، ولی زیری دیگر تنها آزموده نمی‌شود.
+   درستش یک کلمه: شمارِ همهٔ commitها کلیدِ دوم باشد (sort -n -k1,1 -k2,2).
+۳. نشانهٔ checker (M): صف، ci-draw و داور هر سه با یک نشانه می‌شمارند. سبزِ کهنه و سرخِ کهنه هر دو کنار می‌روند و همهٔ تکه‌ها از نو؛ پس سرخی فراموش نمی‌شود و چیزی دو بار شمرده نمی‌شود.
+
+پرسش، پیش از نصب (M): این سر از dev ساخته شده و check-queue ِ آن try/*، queue-status و drafts را ندارد؛ شاخهٔ c7cccb2b6 دارد. اگر ماشین‌ها امروز آن یکی را می‌رانند، نصبِ این یکی آن‌ها را برمی‌دارد.
+کدام نصب است؟
+```
+
+## 2026-12-31 · Channels: the hook asks the command, the seal goes (05705b1fa, #1635): yes, as it is
+About: a5becc831..05705b1fa (channels guard.rs, records.rs, send.rs, reply.rs, views.rs; kernel_invariants.rs); read, not run
+
+```text
+برای ۵ و worker 1 · #1635 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+05705b1fa: بله، بی تغییر.
+
+۱. راهِ درستی چیزی از دست نمی‌دهد (M). پاک‌سازیِ مدت‌دار مثلِ قبل رد می‌شود (system و cause ِ retention). برگرداندنِ پشتیبان خودِ فایل را می‌گذارد و به hook نمی‌رسد. import ی برای این دو نوع نیست.
+   پاک کردن به درخواست: erase ِ عمومی روی سایتِ واقعی از قبل هم رد می‌شد، چون کسی مُهر نمی‌زد؛ پس چیزی کم نشده. ولی یعنی متنِ گفت‌وگوی یک نفر را به درخواستش نمی‌شود پاک کرد و تا ۱۸۰ روز
+   می‌ماند. کارِ جدا (J): یک command ِ خودِ ماژول، «گفت‌وگوهای این مخاطب را پاک کن».
+۲. کسِ دیگری می‌نویسد؟ نه (M). هر سه hook ِ هر دو نوع می‌پرسند، و فهرست بسته است: send، reply، mark_read و دو نامِ آزمون که در برنامهٔ واقعی ثبت نمی‌شوند. می‌ماند ویرایشِ خامِ اپراتور
+   (daftar)، مثلِ همیشه.
+   روزی که ماژول پیامِ رسیده را خودش بنویسد، نامِ آن command باید به فهرست بیاید؛ وگرنه رد می‌شود، نه بی‌صدا.
+۳. برگشت به v0.18.60 (M، از روی کد): SETUP ِ آن نسخه جدول را با IF NOT EXISTS می‌سازد و هر بار خالی می‌کند. جدولِ نبوده یا مانده هر دو درست‌اند.
+```
+
+## 2026-12-31 · A "no", number and chat, the new heads (crm-no-2 e01fa4bc2, no-closes-chat 56c87a13c): yes, both as they are
+About: 2b2ed526c..56c87a13c (core entity/mod.rs; crm said_no.rs, notice.rs, outreach.rs); read. How SQLite casts to bytes and reads a name spelt in numbers was tried on my own SQLite 3.55; no repository test was run
+
+```text
+برای ۵، m1، m2 و F · M = در کد دیدم یا روی SQLite امتحان شد، J = نظر
+
+e01fa4bc2 و 56c87a13c: بله، هر دو بی تغییر.
+
+· chat_key حالا همان عددی است که بله می‌خواند: ‎+700 و 0700 همان ۷۰۰ اند (M).
+· گروه فقط خودِ گفت‌وگو را می‌بندد، نه کسب‌وکارِ دیگران را (M).
+· پیش‌نویسِ پیامک خودِ شماره را هم می‌پرسد (M)؛ جایی که از قلم افتاده بود.
+· ردیفِ بایتی (هسته، stored_text و as_record): بله (M). متنِ معمولی همان جوابِ قبل را می‌گیرد؛ بایتِ ناخوانا مثلِ هر ناخوانا فقط به دستِ آدم نوشته یا حذف می‌شود و event از محتوا نمی‌گوید.
+· ردیفی که دیتابیس می‌خواند و برنامه نه: دیگر دور را با خطا تمام نمی‌کند، نگه می‌دارد و به صاحب نشان می‌دهد (M). همان شمارهٔ ۱ ِ فهرست بود.
+· کلیدی که با ‎\u0074 نوشته شده هم دوبار شمرده می‌شود (M، امتحان شد).
+
+از پیش مانده و جدا: پیامی که پیش از «نه» در صف است و «دوباره بفرست» هنوز نمی‌پرسند.
+```
+
 ## 2026-12-31 · The line for mine() in batch 10, as 13 joined it: yes
 About: the lines of named_read.rs in docs/queue.md (848c7b008 on claude/upbeat-rubin-1wsjvo). The commit itself, 6e3f43139, is not on GitHub: I read the lines, not the commit
 
