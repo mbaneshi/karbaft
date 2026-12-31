@@ -25,7 +25,7 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, Utc};
 use chrono_tz::Tz;
 use karb_core::auth::Actor;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
@@ -33,6 +33,7 @@ use karb_core::ctx::Ctx;
 use karb_core::jalali::persian_digits;
 use karb_core::jobs::{JobDecl, Lane};
 use karb_core::module::ModuleRegistry;
+use karb_core::module_db::Read;
 use karb_core::proposal::{NewProposal, Proposals, Provenance};
 use karb_core::settings::{SettingsGroup, SettingsStore, site::SiteSettings};
 use karb_core::types::phone::normalize_ir_mobile;
@@ -182,6 +183,29 @@ struct Card {
 
 const NEVER: &[&str] = &["do_not_contact", "needs_mobile"];
 
+/// A rule whose module says who waits.
+struct Rule {
+    rule: &'static str,
+    read: &'static str,
+    command: &'static str,
+    skip_held: &'static [&'static str],
+}
+
+const BOOKING: Rule = Rule {
+    rule: "booking",
+    read: "appointments.unapproved",
+    command: "appointment.approve_and_tell",
+    // A card that cannot be sent this evening is no help.
+    skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
+};
+
+const OFFER: Rule = Rule {
+    rule: "offer",
+    read: "crm.offers_unanswered",
+    command: "crm.offer.nudge",
+    skip_held: NEVER,
+};
+
 fn hash(phone: &str) -> String {
     let normal = normalize_ir_mobile(phone).unwrap_or_else(|| phone.to_owned());
     Sha256::digest(normal.as_bytes())
@@ -303,58 +327,70 @@ impl Scan {
         Ok(())
     }
 
-    #[cfg(feature = "appointments")]
+    /// Files a card for each case the rule's module says is waiting, by its
+    /// named read. The command is the rule's, never the row's.
+    async fn waiting(
+        &self,
+        ctx: &Ctx,
+        run: &mut Run,
+        rule: &Rule,
+        narrow: Value,
+    ) -> anyhow::Result<()> {
+        let told = {
+            let mut read = Read::begin(&self.pool).await?;
+            let reads = self.modules.screen_reads();
+            reads
+                .ask_as_host(&mut read, rule.read, narrow)
+                .await
+                .map_err(|_| anyhow::anyhow!("{} could not be read", rule.read))?
+        };
+        let now = ctx.clock.now();
+        for row in told
+            .iter()
+            .flat_map(|t| t["waiting"].as_array().into_iter().flatten())
+        {
+            let text = |name: &str| row[name].as_str().unwrap_or_default().to_owned();
+            let ttl = DateTime::parse_from_rfc3339(&text("until"))
+                .map(|until| until.with_timezone(&Utc) - now);
+            let (Ok(ttl), Ok(input)) = (ttl, serde_json::from_str(&text("input"))) else {
+                continue;
+            };
+            if ttl <= Duration::zero() {
+                continue;
+            }
+            let card = Card {
+                rule: rule.rule,
+                subject: text("subject"),
+                phone: text("person"),
+                command: rule.command,
+                input,
+                summary: text("summary"),
+                ttl,
+                skip_held: rule.skip_held,
+            };
+            self.file(ctx, run, card).await?;
+        }
+        Ok(())
+    }
+
+    /// The bookings of tomorrow still to approve, from the settings' hour of
+    /// this evening.
     async fn bookings(
         &self,
         ctx: &Ctx,
         run: &mut Run,
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
-        let now = ctx.clock.now();
-        let local = now.with_timezone(&self.tz);
+        let local = ctx.clock.now().with_timezone(&self.tz);
         if chrono::Timelike::hour(&local) < settings.booking_hour {
             return Ok(());
         }
         let Some(tomorrow) = local.date_naive().succ_opt() else {
             return Ok(());
         };
-        let rows = crate::booking_facts::pending_approvals(
-            (&self.modules, &self.pool),
-            &tomorrow.format("%Y-%m-%d").to_string(),
-        )
-        .await?;
-        for (id, data) in rows {
-            let Some(start) = data["start_at"]
-                .as_str()
-                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
-            else {
-                continue;
-            };
-            let ttl = start.with_timezone(&Utc) - now;
-            if ttl <= Duration::zero() {
-                continue;
-            }
-            use karb_module_appointments::{ID, approval_text};
-            let read = self.modules.read(ID, &self.pool).await;
-            let body = async { approval_text(&mut read?, &data).await }
-                .await
-                .map_err(|_| anyhow::anyhow!("a booking's message could not be written"))?;
-            let card = Card {
-                rule: "booking",
-                phone: data["mobile"].as_str().unwrap_or_default().to_owned(),
-                command: "appointment.approve_and_tell",
-                input: json!({"booking": id, "body": body}),
-                summary: format!(
-                    "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
-                ),
-                ttl,
-                // A card that cannot be sent this evening is no help.
-                skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
-                subject: id,
-            };
-            self.file(ctx, run, card).await?;
-        }
-        Ok(())
+        let day = tomorrow.format("%Y-%m-%d").to_string();
+        self.waiting(ctx, run, &BOOKING, json!({ "day": day }))
+            .await
     }
 
     async fn offers(
@@ -363,59 +399,8 @@ impl Scan {
         run: &mut Run,
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
-        use karb_module_crm::{ID, NUDGE_TEXT, nudge_target, unreminded_offers};
-        let now = ctx.clock.now();
-        let rows = {
-            let mut conn = self.pool.acquire().await?;
-            unreminded_offers(&mut conn).await?
-        };
-        for (id, opened) in rows {
-            let Ok(opened) = DateTime::parse_from_rfc3339(&opened) else {
-                continue;
-            };
-            let waited = now - opened.with_timezone(&Utc);
-            if waited < Duration::days(i64::from(settings.offer_days)) {
-                continue;
-            }
-            let read = self.modules.read(ID, &self.pool).await;
-            let target = async { nudge_target(&mut read?, id, now).await }
-                .await
-                .map_err(|_| anyhow::anyhow!("offer {id} could not be read"))?;
-            let Ok(target) = target else {
-                continue;
-            };
-            // Until the offer closes.
-            let Some(ttl) = NaiveDate::parse_from_str(&target.valid_until, "%Y-%m-%d")
-                .ok()
-                .and_then(|d| d.succ_opt())
-                .and_then(|d| {
-                    self.tz
-                        .from_local_datetime(&d.and_time(NaiveTime::MIN))
-                        .earliest()
-                })
-                .map(|end| end.with_timezone(&Utc) - now)
-                .filter(|ttl| *ttl > Duration::zero())
-            else {
-                continue;
-            };
-            let body = NUDGE_TEXT;
-            let card = Card {
-                rule: "offer",
-                subject: id.to_string(),
-                phone: target.phone,
-                command: "crm.offer.nudge",
-                input: json!({"id": id, "body": body}),
-                summary: format!(
-                    "صفحهٔ پیشنهاد «{}» باز شده و {} روز است پاسخی نیامده. متن آماده:\n{body}",
-                    target.business,
-                    persian_digits(&waited.num_days().to_string()),
-                ),
-                ttl,
-                skip_held: NEVER,
-            };
-            self.file(ctx, run, card).await?;
-        }
-        Ok(())
+        let narrow = json!({"now": ctx.clock.now().to_rfc3339(), "after": settings.offer_days});
+        self.waiting(ctx, run, &OFFER, narrow).await
     }
 
     /// The weekly working hours as written for the clinic's providers: per
@@ -600,7 +585,6 @@ impl Command for Scan {
             filed: 0,
         };
         // The booking first: it has only this evening.
-        #[cfg(feature = "appointments")]
         if settings.booking_enabled && self.modules.is_enabled("appointments") {
             self.bookings(ctx, &mut run, &settings).await?;
         }

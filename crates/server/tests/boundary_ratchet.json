@@ -80,7 +80,7 @@
     "crates/server/src/fleet/demos.rs": 2,
     "crates/packs/src/pack.rs": 1,
     "crates/server/src/lib.rs": 1,
-    "crates/server/src/proactive.rs": 6,
+    "crates/server/src/proactive.rs": 4,
     "crates/server/src/readiness.rs": 1,
     "crates/server/src/status.rs": 1
   },
