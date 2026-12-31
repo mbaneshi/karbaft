@@ -16,7 +16,7 @@
 		format = 'number',
 		width = 96,
 		height = 28,
-		series = 0,
+		series,
 		axis = false
 	}: {
 		values: number[];
@@ -25,12 +25,13 @@
 		format?: ValueFormat;
 		width?: number;
 		height?: number;
-		/** Categorical slot, 0-based. */
+		/** Categorical slot, 0-based; left out, the line stands alone and takes the accent colour. */
 		series?: number;
 		/** A baseline at zero and a soft fill under the line. */
 		axis?: boolean;
 	} = $props();
 
+	const color = $derived(series === undefined ? 'var(--color-text-brand)' : seriesColor(series));
 	const n = $derived(values.length);
 	const PAD = 4;
 	const y = $derived(linear([Math.min(...values, 0), Math.max(...values, 1)], [height - (axis ? 1 : 3), PAD]));
@@ -46,11 +47,11 @@
 		{#if axis}
 			<line class="base" x1="0" x2={width} y1={y(0)} y2={y(0)} />
 			{#if n > 1}
-				<path class="area" d="{d}L{x(n - 1).toFixed(1)} {y(0).toFixed(1)}L{x(0).toFixed(1)} {y(0).toFixed(1)}Z" style:fill={seriesColor(series)} />
+				<path class="area" d="{d}L{x(n - 1).toFixed(1)} {y(0).toFixed(1)}L{x(0).toFixed(1)} {y(0).toFixed(1)}Z" style:fill={color} />
 			{/if}
 		{/if}
-		<path class="line" {d} style:stroke={seriesColor(series)} />
-		<circle class="last" cx={x(n - 1)} cy={y(values[n - 1])} r="3" style:fill={seriesColor(series)} />
+		<path class="line" {d} style:stroke={color} />
+		<circle class="last" cx={x(n - 1)} cy={y(values[n - 1])} r="3" style:fill={color} />
 	{/if}
 </svg>
 

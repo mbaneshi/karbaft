@@ -3,6 +3,10 @@
 //! `karb_core` fails this test, so the surface a Karb is built against stays
 //! one reviewed list (`crates/core/src/sdk.rs`).
 
+#[path = "support/shared_programs.rs"]
+mod programs;
+
+use programs::shared_programs;
 use std::path::{Path, PathBuf};
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -19,12 +23,20 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Libraries that were the kernel's or the server's: a module reaches what they
+/// hold through `sdk`, or not at all.
+const NOT_FOR_MODULES: [&str; 3] = ["karb_base", "karb_files", "karb_packs"];
+
 /// Every `karb_core` path in `src` that does not go through `sdk`, as
 /// `line: text`. Comments are skipped.
 fn violations(src: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (n, line) in src.lines().enumerate() {
         let code = line.split("//").next().unwrap_or("");
+        if NOT_FOR_MODULES.iter().any(|name| code.contains(name)) {
+            out.push(format!("{}: {}", n + 1, line.trim()));
+            continue;
+        }
         let mut rest = code;
         while let Some(i) = rest.find("karb_core") {
             let after = rest[i + "karb_core".len()..].trim_start();
@@ -47,6 +59,10 @@ fn modules_use_only_the_sdk() {
     let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
     let mut files = Vec::new();
     rust_files(&modules, &mut files);
+    // A shared program sees the kernel as a module does.
+    for program in shared_programs(&modules.join("../..")) {
+        rust_files(&program, &mut files);
+    }
     // `all` is the binary's module list, not a module: it only names them.
     files.retain(|f| !f.starts_with(modules.join("all")));
     assert!(
@@ -78,8 +94,30 @@ fn the_scanner_catches_what_it_should() {
     assert_eq!(violations("use karb_core::{sdk::Ctx, notify};").len(), 1);
     assert_eq!(violations("use karb_core::sdkx::Ctx;").len(), 1);
     assert_eq!(violations("use karb_core;").len(), 1);
+    for name in NOT_FOR_MODULES {
+        assert_eq!(violations(&format!("use {name}::x::Y;")).len(), 1);
+    }
     assert_eq!(
         violations("x(karb_core::sdk::json!({}), karb_core::db::open)").len(),
         1
     );
+}
+
+/// Who acts is the kernel's to say: a module that built its own actor could
+/// name any customer. Its tests may.
+#[test]
+fn no_module_builds_an_actor() {
+    let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
+    let mut files = Vec::new();
+    rust_files(&modules, &mut files);
+    files.retain(|f| !f.ends_with("tests.rs") && !f.components().any(|c| c.as_os_str() == "tests"));
+    for f in &files {
+        let src = std::fs::read_to_string(f).unwrap();
+        let code = src.split("#[cfg(test)]\nmod ").next().unwrap_or("");
+        let built = code.lines().find(|l| {
+            let l = l.trim_start();
+            l.contains("Actor {") && !l.starts_with("//") && !l.contains("-> ")
+        });
+        assert_eq!(built, None, "{} builds an actor", f.display());
+    }
 }

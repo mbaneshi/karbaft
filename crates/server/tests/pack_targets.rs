@@ -1054,10 +1054,11 @@ async fn a_packs_phone_menu_is_for_a_new_site_only() {
     let d = language_pack("fa", "one");
     let plain = pack::load(d.path().to_str().unwrap()).unwrap();
     let mut folded = plain.clone();
-    folded.phone = Some(karb_server::phone_ui::PhoneSettings {
+    let phone = karb_server::phone_ui::PhoneSettings {
         fold_menu: true,
         ..Default::default()
-    });
+    };
+    folded.phone = Some(serde_json::to_value(phone).unwrap());
     let vars = pack::PackVars::default();
 
     let (new, _d) = site_with(vec![Box::new(SiteModule)]).await;
