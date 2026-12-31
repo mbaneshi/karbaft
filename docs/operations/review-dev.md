@@ -203,6 +203,19 @@ but one point).
   changed, a lock with nothing to make, only the table looked for, a type skipped, the call removed.
   **No test sees** the write lock taken late (`pool.begin()` for `begin_write_in`).
 
+## E, run again: batch 2 as a whole (38581dc10 against dev 87636e632)
+
+**Holds for the chat, the alerts and MCP's list: no difference but response times** (on0: 40 rows, on1: 9 rows, all
+`ai_invocation.latency_ms`) in every answer, row and model request; alerts and MCP identical. The scenarios are E's
+(below); **they do not try the rest of batch 2** (booking, the sales reads, the shop's forms, the words library).
+
+- Two targets, each empty at the start, so nothing could be reused (no `touch` needed there). sha256 begins: old
+  zz_compare 90f254a9f1475d96, zz_alerts 2a9509f98d0605e5; new zz_compare a76942200596f866, zz_alerts b4527b9d463fdcb3.
+- Planted fault (the chat's history read backwards, own target, files touched): 786ea1b9ad16a0a0, caught; the history
+  answer and two model requests differ.
+- Old side only, in a scratch copy: `engine_alerts`, its sink and the sink's `new` made public for the test.
+- Invented data, the tests' fake model, debug builds. Money, token and proposal limits: steward worker 1's, not run here.
+
 ## The assistant's move (74ca87ed0 against 69621b8cd, E): void, to be run again
 
 **Run it again.** Both worktrees built into one target folder, one after the other, and no hash was kept: I cannot tell
@@ -225,3 +238,5 @@ against dev f47975323**.
 - The same scenarios on e3806ee79 against a26f48e6a (before the trains were joined): no difference either.
 
 **Queue on steward worker 3 (for CI throughput): stopped 05:52 UTC, after browser-dashboard ended (run-81), for E's second run; it starts again when E's verdict stands.**
+
+**Queue on steward worker 3: started again 05:55 UTC; E's verdict stands above.**
