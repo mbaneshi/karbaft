@@ -59,8 +59,22 @@ impl crate::module::ModuleRegistry {
         let reads = self.inner.reads.clone();
         let own = of.map(|_| reads.own(module));
         read.hand = (own.unwrap_or_default(), Some((reads, module.to_owned())));
-        // A public page is anyone's.
-        read.sees = crate::record_type::Sees::Nothing;
+        // Nobody was named: a type with an owner is an error, not an empty
+        // list. `read_as` names the caller.
+        read.sees = crate::record_type::Sees::default();
+        Ok(read)
+    }
+
+    /// [`ModuleRegistry::read`] for `ctx`: of a customer's type it reaches
+    /// what [`crate::module_db::Db::caller`] would.
+    pub async fn read_as(
+        &self,
+        ctx: &crate::ctx::Ctx,
+        module: &str,
+        pool: &sqlx::SqlitePool,
+    ) -> Result<crate::module_db::Read, crate::command::CommandError> {
+        let mut read = self.read(module, pool).await?;
+        read.sees = crate::module_db::sees(ctx);
         Ok(read)
     }
 }

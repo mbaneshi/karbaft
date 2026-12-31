@@ -547,6 +547,29 @@ async fn a_customer_reaches_their_own_rows_and_nobody_reaches_them_unnamed() {
     }
 }
 
+/// What the server's read of a module reaches, for `ctx` or for nobody named.
+async fn served(s: &Site, ctx: Option<&Ctx>) -> Result<i64, CommandError> {
+    let mut read = match ctx {
+        Some(ctx) => s.registry.read_as(ctx, "rec", &s.pool).await?,
+        None => s.registry.read("rec", &s.pool).await?,
+    };
+    read.records().count("matter", &Find::all()).await
+}
+
+#[tokio::test]
+async fn the_servers_read_of_a_customers_type_says_who_asks() {
+    let s = site().await;
+    write(&s, "a", Some("one")).await;
+    write(&s, "b", Some("two")).await;
+    let e = served(&s, None).await;
+    assert!(format!("{e:?}").contains("db.caller"), "{e:?}");
+    let of = |actor| Ctx::system(actor);
+    assert_eq!(served(&s, Some(&of(customer("one")))).await.unwrap(), 1);
+    assert_eq!(served(&s, Some(&of(Actor::job(&[])))).await.unwrap(), 2);
+    let visitor = of(Actor::visitor(Vec::new()));
+    assert_eq!(served(&s, Some(&visitor)).await.unwrap(), 0);
+}
+
 /// How many of the records the reader of this answer reaches.
 async fn mine(read: &mut Read, _: Value) -> Result<Value, CommandError> {
     let n = read.records().count("matter", &Find::all()).await?;

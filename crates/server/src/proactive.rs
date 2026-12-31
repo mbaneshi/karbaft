@@ -319,7 +319,7 @@ impl Scan {
             return Ok(());
         };
         let rows = crate::booking_facts::pending_approvals(
-            (&self.modules, &self.pool),
+            (&self.modules, ctx, &self.pool),
             &tomorrow.format("%Y-%m-%d").to_string(),
         )
         .await?;
@@ -378,7 +378,7 @@ impl Scan {
             if waited < Duration::days(i64::from(settings.offer_days)) {
                 continue;
             }
-            let read = self.modules.read(ID, &self.pool).await;
+            let read = self.modules.read_as(ctx, ID, &self.pool).await;
             let target = async { nudge_target(&mut read?, id, now).await }
                 .await
                 .map_err(|_| anyhow::anyhow!("offer {id} could not be read"))?;
@@ -421,12 +421,12 @@ impl Scan {
 
     /// The weekly working hours as written for the clinic's providers: per
     /// weekday, merged ranges in minutes. Empty when none are written.
-    async fn hours(&self) -> anyhow::Result<[Vec<(u32, u32)>; 7]> {
+    async fn hours(&self, ctx: &Ctx) -> anyhow::Result<[Vec<(u32, u32)>; 7]> {
         let mut week: [Vec<(u32, u32)>; 7] = Default::default();
         if !cfg!(feature = "appointments") || !self.modules.is_enabled("appointments") {
             return Ok(week);
         }
-        let rows = crate::booking_facts::provider_hours((&self.modules, &self.pool)).await?;
+        let rows = crate::booking_facts::provider_hours((&self.modules, ctx, &self.pool)).await?;
         let minutes = |t: &str| {
             let (h, m) = t.split_once(':')?;
             Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)
@@ -457,8 +457,8 @@ impl Scan {
 
     /// Whether a card that is due may appear at `now`: within the working
     /// hours where they are written, else at any time.
-    async fn open_at(&self, now: DateTime<Utc>) -> anyhow::Result<bool> {
-        let week = self.hours().await?;
+    async fn open_at(&self, ctx: &Ctx, now: DateTime<Utc>) -> anyhow::Result<bool> {
+        let week = self.hours(ctx).await?;
         if week.iter().all(Vec::is_empty) {
             return Ok(true);
         }
@@ -605,7 +605,7 @@ impl Command for Scan {
         if settings.booking_enabled && self.modules.is_enabled("appointments") {
             self.bookings(ctx, &mut run, &settings).await?;
         }
-        let open = self.open_at(ctx.clock.now()).await?;
+        let open = self.open_at(ctx, ctx.clock.now()).await?;
         if open && settings.offer_enabled && self.modules.is_enabled("crm") {
             self.offers(ctx, &mut run, &settings).await?;
         }

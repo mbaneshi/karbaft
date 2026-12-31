@@ -215,7 +215,7 @@ async fn proposal(state: &AppState, ctx: &Ctx) -> anyhow::Result<Option<BriefPro
         Some("crm.offer.nudge") => "offer",
         _ => return Ok(None),
     };
-    let Receiver { name, phone, days } = receiver(state, &detail).await?;
+    let Receiver { name, phone, days } = receiver(state, ctx, &detail).await?;
     Ok(Some(BriefProposal {
         id,
         kind,
@@ -239,7 +239,7 @@ struct Receiver {
 
 /// The name is the one the command's preview shows; the number and the dates
 /// are on the record the command names.
-async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> {
+async fn receiver(state: &AppState, ctx: &Ctx, detail: &Value) -> anyhow::Result<Receiver> {
     let to = &detail["preview"]["sms"]["to"];
     // A lead's preview names the page too; the others give the name alone.
     let name = to.as_str().or_else(|| to["name"].as_str());
@@ -261,7 +261,7 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
             }
         }
         Some("appointment.approve_and_tell") => {
-            let row = booking_contact(state, detail["input"]["booking"].as_str()).await?;
+            let row = booking_contact(state, ctx, detail["input"]["booking"].as_str()).await?;
             if let Some((number, date)) = row {
                 phone = number;
                 days = date
@@ -272,7 +272,7 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
         Some("crm.offer.nudge") => {
             use karb_module_crm::{ID, nudge_target};
             if let Some(offer) = detail["input"]["id"].as_i64() {
-                let read = state.modules.read(ID, &state.pool).await;
+                let read = state.modules.read_as(ctx, ID, &state.pool).await;
                 phone = async { nudge_target(&mut read?, offer, now).await }
                     .await
                     .map_err(|_| anyhow::anyhow!("offer {offer} could not be read"))?
@@ -292,7 +292,8 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
 /// One booking's mobile and local date.
 async fn booking_contact(
     state: &AppState,
+    ctx: &Ctx,
     id: Option<&str>,
 ) -> anyhow::Result<Option<crate::booking_facts::BookingContact>> {
-    Ok(crate::booking_facts::booking_contact((&state.modules, &state.pool), id).await?)
+    Ok(crate::booking_facts::booking_contact((&state.modules, ctx, &state.pool), id).await?)
 }

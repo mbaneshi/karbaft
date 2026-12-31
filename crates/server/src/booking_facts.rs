@@ -10,12 +10,13 @@
 //! B) would replace this file. All of them only read.
 
 use karb_core::command::CommandError;
+use karb_core::ctx::Ctx;
 use karb_core::module::ModuleRegistry;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
 /// Where a question is asked: the site's modules and the pool to read on.
-pub type Asked<'a> = (&'a ModuleRegistry, &'a SqlitePool);
+pub type Asked<'a> = (&'a ModuleRegistry, &'a Ctx, &'a SqlitePool);
 /// A booking's mobile number and local date (`YYYY-MM-DD`).
 pub type BookingContact = (Option<String>, Option<String>);
 /// A booking waiting for approval: its id and its `data`.
@@ -52,48 +53,50 @@ mod with {
     }
 
     pub async fn booking_contact(
-        (modules, pool): Asked<'_>,
+        (modules, ctx, pool): Asked<'_>,
         id: Option<&str>,
     ) -> Result<Option<BookingContact>, CommandError> {
-        let mut read = modules.read(ID, pool).await?;
+        let mut read = modules.read_as(ctx, ID, pool).await?;
         karb_module_appointments::booking_contact(&mut read.records(), id).await
     }
 
     pub async fn booking_data(
-        (modules, pool): Asked<'_>,
+        (modules, ctx, pool): Asked<'_>,
         id: &str,
     ) -> Result<Option<Value>, CommandError> {
-        let mut read = modules.read(ID, pool).await?;
+        let mut read = modules.read_as(ctx, ID, pool).await?;
         karb_module_appointments::booking_data(&mut read.records(), id).await
     }
 
     pub async fn pending_approvals(
-        (modules, pool): Asked<'_>,
+        (modules, ctx, pool): Asked<'_>,
         day: &str,
     ) -> Result<Vec<PendingBooking>, CommandError> {
-        let mut read = modules.read(ID, pool).await?;
+        let mut read = modules.read_as(ctx, ID, pool).await?;
         karb_module_appointments::pending_approvals(&mut read.records(), day).await
     }
 
-    pub async fn provider_hours((modules, pool): Asked<'_>) -> Result<Vec<HoursRow>, CommandError> {
-        let mut read = modules.read(ID, pool).await?;
+    pub async fn provider_hours(
+        (modules, ctx, pool): Asked<'_>,
+    ) -> Result<Vec<HoursRow>, CommandError> {
+        let mut read = modules.read_as(ctx, ID, pool).await?;
         karb_module_appointments::provider_hours(&mut read.records()).await
     }
 
-    pub async fn has_any_hours((modules, pool): Asked<'_>) -> Result<bool, CommandError> {
-        let mut read = modules.read(ID, pool).await?;
+    pub async fn has_any_hours((modules, ctx, pool): Asked<'_>) -> Result<bool, CommandError> {
+        let mut read = modules.read_as(ctx, ID, pool).await?;
         karb_module_appointments::has_any_hours(&mut read.records()).await
     }
 
     /// The names for one booking: `location` is the booking's place, `None`
     /// the place its service is given at. A failed read is an error.
     pub async fn booking_names(
-        (modules, pool): Asked<'_>,
+        (modules, ctx, pool): Asked<'_>,
         service: &str,
         location: Option<&str>,
         provider: &str,
     ) -> Result<BookingNames, CommandError> {
-        let mut read = modules.read(ID, pool).await?;
+        let mut read = modules.read_as(ctx, ID, pool).await?;
         let mut records = read.records();
         let n = karb_module_appointments::booking_names(&mut records, service, location, provider)
             .await?;
