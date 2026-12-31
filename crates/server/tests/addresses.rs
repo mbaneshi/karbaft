@@ -10,6 +10,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
+use karb_core::sdk::{AgentRefused, CommandError, KeyHolder, Submitted};
 use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
@@ -20,8 +21,8 @@ use karb_core::{
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Map, Value, json};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use tower::ServiceExt;
 
 fn modules() -> Vec<Box<dyn Module>> {
@@ -150,7 +151,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Visitor(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Anyone => None,
+            Who::Person(_) | Who::Anyone | Who::Key => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
@@ -1459,4 +1460,124 @@ async fn bytes_come_as_sent_and_a_post_outlives_its_caller() {
     assert_eq!(done.load(Ordering::SeqCst), 0);
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     assert_eq!(done.load(Ordering::SeqCst), 1, "the work went on");
+}
+
+/// Two keys of one person: one for everything, one for products alone.
+struct Keyed(&'static str, Arc<OnceLock<String>>);
+
+#[async_trait]
+impl Address for Keyed {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Key
+    }
+    fn method(&self) -> Asks {
+        Asks::Post
+    }
+    async fn key(&self, token: &str) -> Result<Option<KeyHolder>, CommandError> {
+        let types = match token {
+            "all" => None,
+            "narrow" => Some(vec!["shop_category".to_owned()]),
+            _ => return Ok(None),
+        };
+        Ok(Some(KeyHolder {
+            person: self.1.get().expect("a person").clone(),
+            id: token.to_owned(),
+            cause: format!("keyed:{token}"),
+            types,
+            unpublished: false,
+        }))
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let input = json!({"module": "keyed", "enabled": true});
+        let ran = req.run("modules.set_enabled", input).await.is_ok();
+        let door = req.agent()?;
+        let names: Vec<String> = door.offered().into_iter().map(|o| o.command).collect();
+        let others = door
+            .submit("shop_product.find", &json!({"rows": "all"}), "mcp", "s")
+            .await;
+        let found = match door
+            .submit("shop_product.find", &json!({}), "mcp", "s")
+            .await
+        {
+            Ok(Submitted::Ran(_)) => "ran",
+            Ok(Submitted::Proposed(_)) => "proposed",
+            Err(AgentRefused::NotOffered) => "not offered",
+            Err(_) => "refused",
+        };
+        Ok(Answer::Data {
+            status: 200,
+            body: json!({
+                "ran": ran,
+                "reads": names.iter().any(|n| n == "shop_product.find"),
+                "found": found,
+                "others": others.is_ok(),
+                "version": !req.site().version.is_empty(),
+            }),
+        })
+    }
+}
+
+struct Keys(Arc<OnceLock<String>>);
+
+impl Module for Keys {
+    fn manifest(&self) -> &'static str {
+        "id = \"keyed\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Keyed("/v1/keyed", self.0.clone()));
+    }
+}
+
+#[tokio::test]
+async fn a_key_is_its_persons_agent_and_reaches_only_what_the_door_offers() {
+    let dir = tempfile::tempdir().unwrap();
+    let person = Arc::new(OnceLock::new());
+    let mut all = modules();
+    all.push(Box::new(Keys(person.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    person.set(id).unwrap();
+    let ask = |bearer: &str| {
+        let mut req = Request::post("/v1/keyed");
+        if !bearer.is_empty() {
+            req = req.header(header::AUTHORIZATION, format!("Bearer {bearer}"));
+        }
+        send(&t, req.body(Body::empty()).unwrap())
+    };
+    for bad in ["", "wrong"] {
+        let (status, headers, _) = ask(bad).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{bad}");
+        assert_eq!(headers[header::WWW_AUTHENTICATE], "Bearer");
+    }
+    let said = async |key: &str| {
+        let (status, _, body) = ask(key).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let all = json!({"ran": false, "reads": true, "found": "ran", "others": false,
+        "version": true});
+    assert_eq!(said("all").await, all);
+    let narrow = json!({"ran": false, "reads": false, "found": "not offered",
+        "others": false, "version": true});
+    assert_eq!(said("narrow").await, narrow);
+    let off = json!({"module": "keyed", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let (status, _, body) = ask("").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(body.contains("module.disabled"), "{body}");
 }

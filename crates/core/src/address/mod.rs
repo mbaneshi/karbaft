@@ -6,14 +6,17 @@ use crate::public_page::PublicPage;
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 use sqlx::SqlitePool;
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 mod answer;
+mod key;
 mod page;
 mod takes;
 mod who;
 pub use answer::{Answer, Refuse};
+pub use key::KeyHolder;
 pub use takes::{Method, Takes};
 pub use who::Who;
 
@@ -36,6 +39,11 @@ pub trait Address: Send + Sync + 'static {
     /// The commands that may write although this is a GET.
     fn writes_on_get(&self) -> &'static [&'static str] {
         &[]
+    }
+    /// For [`Who::Key`]: whose key `token` is. `None` for any key that does
+    /// not work, whatever the reason.
+    async fn key(&self, _token: &str) -> Result<Option<KeyHolder>, CommandError> {
+        Ok(None)
     }
     /// May send the caller to another site.
     fn leaves_site(&self) -> bool {
@@ -104,6 +112,10 @@ impl Declared {
         &self.limits
     }
 
+    pub async fn key(&self, token: &str) -> Result<Option<KeyHolder>, CommandError> {
+        self.address.key(token).await
+    }
+
     pub fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {
         self.address.fill(sent, path, key);
     }
@@ -137,7 +149,10 @@ impl Declared {
             forms_closed: false,
             ctx,
             commands,
-            writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
+            writes: (!matches!(self.who, Who::Anyone | Who::Key)).then_some(self.writes_on_get),
+            house: None,
+            holder: None,
+            version: "",
             method: self.method,
             takes: self.takes,
             body: Vec::new(),
@@ -177,6 +192,11 @@ pub struct Request {
     own: Hand,
     limits: Arc<Limits>,
     caller: String,
+    /// What [`Request::agent`] works with; kept without its type, so that
+    /// addresses do not reach back to the door built on them.
+    house: Option<Arc<dyn Any + Send + Sync>>,
+    holder: Option<KeyHolder>,
+    version: &'static str,
     /// This site's forms note nothing (a public sample). Not filled for a
     /// public page: its view writes nothing and its send is closed on its
     /// own path.
@@ -204,6 +224,27 @@ impl Request {
             Refused::Unknown(name) => Refuse::Failed(format!("no limit is declared as {name}")),
             Refused::NoKey(name) => Refuse::Failed(format!("the limit {name} got an empty key")),
         })
+    }
+
+    /// The server hands over what the site is, and whose key this is.
+    pub fn served(
+        &mut self,
+        version: &'static str,
+        house: Arc<dyn Any + Send + Sync>,
+        holder: Option<KeyHolder>,
+    ) {
+        (self.version, self.house, self.holder) = (version, Some(house), holder);
+    }
+
+    pub(crate) fn parts(&self) -> Parts<'_> {
+        (self.house.as_deref(), &self.ctx, self.holder.as_ref())
+    }
+
+    /// The host's facts.
+    pub fn site(&self) -> Host {
+        Host {
+            version: self.version,
+        }
     }
 
     pub fn param(&self, name: &str) -> &str {
@@ -242,6 +283,19 @@ impl Request {
         }
         self.commands.run(&self.ctx, name, input).await
     }
+}
+
+/// The house, who acts, and whose key it is.
+pub(crate) type Parts<'a> = (
+    Option<&'a (dyn Any + Send + Sync)>,
+    &'a Ctx,
+    Option<&'a KeyHolder>,
+);
+
+/// What an address is told of the program that serves it.
+pub struct Host {
+    /// The build's version.
+    pub version: &'static str,
 }
 
 /// Agents that only fetch a link to preview it; not `curl`, a person's test.

@@ -15,13 +15,17 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
-use karb_core::{auth::Actor, command::CommandError, policy::Decision};
+use karb_core::address::{Answer, Declared, KeyHolder, Refuse, Takes, Who};
+use karb_core::{
+    auth::{self, Actor, ActorKind},
+    command::CommandError,
+    policy::Decision,
+};
 use minijinja::{Value, context};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 /// Adds one route per declared address, whatever the module's state. One
 /// that takes a route already there is refused.
@@ -100,6 +104,9 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     if reads && !bare {
         return Err("is a GET, which takes no body");
     }
+    if at.who == Who::Key && !is_api(at.path) {
+        return Err("takes a key, and a key is used under /v1/ only");
+    }
     if at.who == Who::Anyone && !(reads && bare) {
         return Err("is for anyone, who changes nothing but by a page's form");
     }
@@ -140,6 +147,44 @@ fn nothing_here() -> Response {
     Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
 }
 
+/// A key that does not work: the answer never says why.
+fn no_key() -> Response {
+    let bearer = [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))];
+    (bearer, Problem::unauthorized()).into_response()
+}
+
+/// The person's agent a key stands for, and what the module says of the key.
+async fn keyed(
+    state: &AppState,
+    at: &Declared,
+    parts: &Parts,
+) -> Result<(Actor, KeyHolder), Response> {
+    let said = parts.headers.get(header::AUTHORIZATION);
+    let token = said
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(no_key)?;
+    let holder = match at.key(token).await {
+        Ok(Some(holder)) => holder,
+        Ok(None) => return Err(no_key()),
+        Err(e) => {
+            tracing::warn!(error = %e, "access key lookup failed");
+            return Err(no_key());
+        }
+    };
+    match auth::user_by_id(&state.pool, &holder.person).await {
+        // A key acts for a person, with the permissions they hold now.
+        Ok(Some(user)) if user.kind == ActorKind::Human => Ok((Actor::agent_for(&user), holder)),
+        Ok(_) => Err(no_key()),
+        Err(e) => {
+            tracing::warn!(error = %e, "access key user lookup failed");
+            Err(no_key())
+        }
+    }
+}
+
 /// Who is calling, when the address lets them in.
 async fn caller(
     state: &AppState,
@@ -152,7 +197,7 @@ async fn caller(
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
-        Who::Visitor(_) | Who::Anyone => None,
+        Who::Visitor(_) | Who::Anyone | Who::Key => None,
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
@@ -178,22 +223,44 @@ async fn caller(
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
         (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
+        // Answered by `keyed`, never here.
+        (Who::Key, _) => Err(no_key()),
     }
 }
 
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
-    let (actor, params) = match caller(&state, module, at.who, &mut parts).await {
-        Ok(caller) => caller,
-        Err(res) => return res,
+    let (actor, params, holder) = if at.who == Who::Key {
+        // An agent's address says the module is off, before any key.
+        if !state.modules.is_enabled(module) {
+            return Problem::module_disabled().into_response();
+        }
+        let (actor, holder) = match keyed(&state, at, &parts).await {
+            Ok(found) => found,
+            Err(res) => return res,
+        };
+        match RawPathParams::from_request_parts(&mut parts, &state).await {
+            Ok(params) => (actor, params, Some(holder)),
+            Err(e) => return e.into_response(),
+        }
+    } else {
+        match caller(&state, module, at.who, &mut parts).await {
+            Ok((actor, params)) => (actor, params, None),
+            Err(res) => return res,
+        }
     };
-    let ctx = crate::module_pages::caller_ctx(&state, actor);
+    let mut ctx = crate::module_pages::caller_ctx(&state, actor);
+    if let Some(holder) = &holder {
+        ctx.cause = Some(holder.cause.clone());
+    }
     let agent = parts.headers.get(header::USER_AGENT);
     let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("");
     let reads = state.read_pool.clone();
     let mut request = at.request(ctx, state.commands.clone(), reads, agent);
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
+    let house = Arc::new(state.agent_house());
+    request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
     let headers = parts.headers.iter();
     let headers = headers.filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_owned())));

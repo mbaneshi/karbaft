@@ -19,13 +19,14 @@
 //! records only, any other row answers as one that does not exist.
 
 use crate::{
+    address::{KeyHolder, Refuse, Request},
     auth::{Actor, ActorKind},
     command::{CommandError, Commands, FieldErrors},
-    command_tools::{OUR_NOTES, tool_name},
+    command_tools::{OUR_NOTES, parameters, tool_name},
     ctx::Ctx,
     entity::{EntityDef, EntityStore, partial},
     module::ModuleRegistry,
-    proposal::{ProposalStatus, Proposals, Submitted, Why},
+    proposal::{ProposalStatus, Proposals, Provenance, Submitted, Why, content_hash},
 };
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqlitePool};
@@ -64,6 +65,13 @@ pub struct Offered {
     pub takes: Value,
     /// Whether a call waits for the owner.
     pub waits: bool,
+}
+
+impl Offered {
+    /// The input as a tool's parameters.
+    pub fn parameters(&self) -> Value {
+        parameters(&self.takes)
+    }
 }
 
 /// What [`AgentDoor::submit`] is asked to file.
@@ -394,4 +402,110 @@ fn unhide(e: CommandError, swaps: &[(String, String)]) -> CommandError {
         told.insert(pointer.clone(), code, message);
     }
     CommandError::Invalid(told)
+}
+
+/// What the site hands a request so that it can offer and file.
+#[derive(Clone)]
+pub struct AgentHouse {
+    pub commands: Arc<Commands>,
+    pub modules: Arc<ModuleRegistry>,
+    pub entities: EntityStore,
+    pub proposals: Proposals,
+    pub pool: SqlitePool,
+}
+
+impl AgentHouse {
+    fn door(&self) -> AgentDoor<'_> {
+        AgentDoor {
+            commands: &self.commands,
+            modules: &self.modules,
+            entities: &self.entities,
+            proposals: &self.proposals,
+            pool: &self.pool,
+        }
+    }
+}
+
+/// The agent's door for one request. What the caller may reach is the key's,
+/// set by the kernel: a module passes no types, no rights and no rows.
+pub struct RequestAgent<'a> {
+    house: &'a AgentHouse,
+    ctx: &'a Ctx,
+    holder: Option<&'a KeyHolder>,
+}
+
+impl RequestAgent<'_> {
+    fn published_only(&self) -> bool {
+        self.holder.is_some_and(|h| !h.unpublished)
+    }
+
+    fn types(&self) -> Option<&[String]> {
+        self.holder.and_then(|h| h.types.as_deref())
+    }
+
+    /// What the caller is offered as an agent. A signed-in person, who has no
+    /// key, is told what their own agent would be offered at most.
+    pub fn offered(&self) -> Vec<Offered> {
+        let agent = match self.ctx.actor.kind {
+            ActorKind::Agent => self.ctx.actor.clone(),
+            _ => Actor::agent_for(&self.ctx.actor),
+        };
+        let door = self.house.door();
+        door.offered(&agent, self.types(), !self.published_only(), &[])
+    }
+
+    /// Holds `input` to what the key may see; `false`: it asked for more.
+    pub fn held(&self, command: &str, input: &mut Value) -> bool {
+        !self.published_only() || held_to_published(command, input)
+    }
+
+    /// Files a call of a caller with a key. The same call of the same key,
+    /// while its proposal waits, files nothing new.
+    pub async fn submit(
+        &self,
+        command: &str,
+        input: &Value,
+        origin: &str,
+        summary: &str,
+    ) -> Result<Submitted, Refused> {
+        let Some(holder) = self.holder else {
+            return Err(Refused::NotOffered);
+        };
+        let mut held = input.clone();
+        if !self.held(command, &mut held) {
+            return Err(Refused::OthersAsked);
+        }
+        let key = format!("{}:{}", holder.id, content_hash(command, &held));
+        let why = Why {
+            origin,
+            key: &key,
+            summary,
+            provenance: Provenance::Untrusted,
+        };
+        let ask = Ask {
+            command,
+            input: &held,
+            why,
+            types: self.types(),
+            also: &[],
+            published_only: self.published_only(),
+            share: None,
+        };
+        self.house.door().submit(self.ctx, ask).await
+    }
+
+    /// The fields a filed change leaves as they are.
+    pub fn kept(&self, command: &str, input: &Value) -> Option<Vec<String>> {
+        self.house.door().kept(command, input)
+    }
+}
+
+impl Request {
+    /// The agent's door, as this caller has it.
+    pub fn agent(&self) -> Result<RequestAgent<'_>, Refuse> {
+        let (house, ctx, holder) = self.parts();
+        let house = house.and_then(|h| h.downcast_ref::<AgentHouse>());
+        let house = house.ok_or_else(|| Refuse::Failed("no agent's door here".into()))?;
+        Ok(RequestAgent { house, ctx, holder })
+    }
 }
