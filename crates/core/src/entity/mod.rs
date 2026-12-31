@@ -15,6 +15,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
 use crate::record_type::RecordType;
+use crate::record_type::{Commanded, Kin};
 use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
@@ -286,6 +287,9 @@ pub struct EntityDef {
     pub(crate) side: Vec<(&'static str, &'static str)>,
     /// The side tables its module declared, for its hooks.
     pub(crate) tables: Vec<SideTable>,
+    /// Its module's record types and commands, for its hooks.
+    pub(crate) kin: Arc<[Kin]>,
+    pub(crate) commanded: Arc<Commanded>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -306,11 +310,16 @@ impl EntityDef {
         }
     }
 
-    fn hook<'a>(&'a self, conn: &'a mut SqliteConnection, ctx: &'a Ctx) -> RecordHook<'a> {
+    pub(crate) fn hook<'a>(
+        &'a self,
+        conn: &'a mut SqliteConnection,
+        ctx: &'a Ctx,
+    ) -> RecordHook<'a> {
         RecordHook {
             conn,
             ctx,
-            own: self.record_type(),
+            kin: &self.kin,
+            commanded: &self.commanded,
             module: &self.module,
             tables: &self.tables,
         }
@@ -410,6 +419,8 @@ impl EntityDef {
             on_deleted: on_deleted_of::<E>,
             side: Vec::new(),
             tables: Vec::new(),
+            kin: Arc::default(),
+            commanded: Arc::default(),
         }
     }
 

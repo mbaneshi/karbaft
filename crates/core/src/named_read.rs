@@ -21,6 +21,7 @@ use crate::command::CommandError;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
 use crate::module_db::{Answers, Own, Read};
+use crate::record_type::{Commanded, Kin};
 use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
 use serde_json::{Map, Value};
@@ -220,8 +221,14 @@ impl Reads {
                 let shown = m.reads.iter().any(|r| r == owner);
                 asks.insert((m.id.clone(), name.clone()), shown);
             }
-            let records = records.into_iter().map(Arc::new).collect();
-            own.insert(m.id.clone(), (records, tables, Default::default()));
+            let kin: Arc<[Kin]> = records.iter().map(|d| Kin::of(d.record_type())).collect();
+            let commanded: Arc<Commanded> = Arc::default();
+            let records = records.into_iter().map(|mut def| {
+                def.kin = kin.clone();
+                def.commanded = commanded.clone();
+                Arc::new(def)
+            });
+            own.insert(m.id.clone(), (records.collect(), tables, commanded));
         }
         for (asker, name) in asks.keys() {
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));

@@ -28,6 +28,26 @@ fn others() -> SideTable {
         .kept_for_ever("a test's")
 }
 
+fn seen() -> SideTable {
+    SideTable::new("rec_seen")
+        .key("id", Column::Id)
+        .kept_for_ever("a test's")
+        .unlogged("what a test saw")
+}
+
+/// A second type of the module.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Place {
+    name: String,
+}
+
+impl Entity for Place {
+    const TYPE: &'static str = "place";
+    const LABEL: &'static str = "جا";
+    const LABEL_PLURAL: &'static str = "جاها";
+    const TITLE_FIELD: &'static str = "name";
+}
+
 fn remind(id: &str) -> Once<'static> {
     static INPUT: Value = Value::Null;
     Once {
@@ -149,7 +169,9 @@ impl Module for Rec {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Note>();
+        m.entity::<Place>();
         m.setup(marks());
+        m.setup(seen());
         let out = self.0.clone();
         m.command_with(move |db| {
             *out.lock().unwrap() = Some(db.clone());
@@ -315,4 +337,37 @@ async fn a_hook_cancels_only_its_own_modules_job() {
         .unwrap();
     assert_eq!(other, "pending");
     assert_eq!(jobs(&pool).await, ["cancelled"]);
+}
+
+/// A pass gets the hook's handle: every type of the module to read, the
+/// module's commands for a job, and no commit without an event.
+#[tokio::test]
+async fn a_transaction_gets_the_hooks_handle() {
+    let (_dir, db, ctx, pool, ..) = site().await;
+    let mut tx = db.write("rec.fill").await.unwrap();
+    let (place, _) = tx
+        .create(&ctx, "place", json!({"name": "a"}))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = create(&db, &ctx, "a").await.unwrap();
+
+    let mut tx = db.write("rec.pass").await.unwrap();
+    let said = tx.hook(&ctx, "nope").err().unwrap().to_string();
+    assert!(said.contains("nope"), "{said}");
+    let mut hook = tx.hook(&ctx, "note").unwrap();
+    let all = Find::all().eq("id", place.as_str());
+    assert_eq!(hook.records().find("place", &all).await.unwrap().len(), 1);
+    let mut foreign = remind("x");
+    foreign.command = "other.nothing";
+    let said = hook.at(foreign).await.unwrap_err().to_string();
+    assert!(said.contains("other.nothing"), "{said}");
+    assert!(hook.add_row(&seen(), &id, &[]).await.unwrap());
+    // Unlogged in the transaction's own call, counted as any write in a hook's.
+    assert!(tx.commit().await.is_err());
+
+    let mut tx = db.write("rec.pass").await.unwrap();
+    assert!(tx.add_row(&seen(), &id, &[]).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(jobs(&pool).await, ["pending"]);
 }
