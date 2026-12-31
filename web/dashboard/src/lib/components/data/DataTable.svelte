@@ -6,6 +6,7 @@
 	import DatePicker from '../DatePicker.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
+	import Link from '../Link.svelte';
 	import NumberField from '../NumberField.svelte';
 	import Select from '../Select.svelte';
 	import Skeleton from '../Skeleton.svelte';
@@ -59,6 +60,8 @@
 		asked = '',
 		rowAction,
 		rowActionLabel = '',
+		named,
+		link,
 		onrowopen
 	}: {
 		/** Accessible name of the grid. */
@@ -91,6 +94,10 @@
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
+		/** The column a row is called by; the first one without it. */
+		named?: string;
+		/** Where the row's name leads: that cell is then a link. */
+		link?: (row: Row) => string;
 		/** The action column's header, read by screen readers only. */
 		rowActionLabel?: string;
 	} = $props();
@@ -183,8 +190,9 @@
 			? selected.filter((k) => !pageKeys.includes(k))
 			: [...selected, ...pageKeys.filter((k) => !selected.includes(k))];
 	}
+	const naming = $derived(shown.find((c) => c.key === named) ?? shown[0]);
 	function rowName(r: Row): string {
-		const first = shown[0];
+		const first = naming;
 		const c = first ? r.cells[first.key] : undefined;
 		return c?.state === 'value' && c.value !== null ? cellText(c, first.kind) : r.key;
 	}
@@ -532,7 +540,7 @@
 										{:else if cell && cell.value === null}
 											<span class="null"><span aria-hidden="true">—</span><span class="kit-visually-hidden">{KIT_DATA.empty}</span></span>
 										{:else}
-											<span class="v"><bdi>{cellText(cell, c.kind)}</bdi></span>
+											<span class="v"><bdi>{#if link && c === naming}<Link href={link(row)}>{cellText(cell, c.kind)}</Link>{:else}{cellText(cell, c.kind)}{/if}</bdi></span>
 										{/if}
 									</td>
 								{/each}

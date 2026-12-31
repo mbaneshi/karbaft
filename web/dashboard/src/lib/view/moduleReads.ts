@@ -1,0 +1,90 @@
+/**
+ * A module's declared read (`GET /v1/reads/{name}`) in a screen document: as
+ * one item, the fields of its one value and each of its row lists by name; as
+ * records, its one list, for a table. How a field is written is what its schema
+ * says, as a record's. The route keeps the right and the module's switch.
+ */
+import type { Row } from '$lib/api/daftar';
+import { modules } from '$lib/api/modules';
+import { Problem } from '$lib/api';
+import { screenRead } from '$lib/api/reads';
+import { views, type ReadInfo, type ViewBind } from '$lib/api/views';
+import { latinDigits } from '$lib/components/digits';
+import { LATIN } from '$lib/i18n';
+import { dayInWords } from '$lib/jalali';
+import { readOnly, usable } from '$lib/moduleState';
+import type { FieldSchema } from '$lib/types';
+import type { Item, RecordsSource } from './reads';
+import { cellsOf, fieldColumns } from './recordReads';
+import { refusalOf } from './screenState.svelte';
+
+export const MODULE_ROUTE = 'GET /v1/reads/{name}';
+
+/** A route's refusal in its own words; anything else is the connection. */
+const refused = <T>(p: Promise<T>): Promise<T> =>
+	p.catch((e: unknown) => {
+		throw refusalOf(e);
+	});
+
+const off = () => refusalOf(new Problem({ status: 404, code: 'module.disabled', title: '', detail: '' }));
+
+/** A day is written with its weekday; a time the program wrote in Persian digits, in this language's. */
+function written(f: FieldSchema, value: unknown): unknown {
+	if (typeof value !== 'string') return value;
+	if (f['x-widget'] === 'date') return dayInWords(value) || value;
+	return LATIN && /^[۰-۹:]+$/.test(value) ? latinDigits(value) : value;
+}
+
+/** One drawing asks for the list of declared reads once, however many blocks. */
+export function moduleReads(): { item(bind: ViewBind): Promise<Item>; records(bind: ViewBind): Promise<RecordsSource> } {
+	let listed: Promise<ReadInfo[]> | undefined;
+	async function declared({ from }: ViewBind): Promise<ReadInfo> {
+		// A declared read is `<module>.<name>`; nothing else is worth asking about.
+		if (!/^[a-z0-9_]+\.[a-z0-9_.]+$/.test(from)) throw new Error(`no read ${from}`);
+		listed ??= refused(views()).then((v) => v?.reads ?? []);
+		const known = (await listed).find((r) => r.name === from && r.route === MODULE_ROUTE);
+		if (!known) throw new Error(`no read ${from}`);
+		return known;
+	}
+	return {
+		async item(bind) {
+			await declared(bind);
+			const answer = await refused(screenRead<Record<string, unknown>>(bind.from, bind.where));
+			const item: Item = {};
+			for (const [key, part] of Object.entries(answer)) {
+				if (Array.isArray(part)) item[key] = part;
+				// The one value; absent (null) it gives none of its fields.
+				else if (part !== null) Object.assign(item, part);
+			}
+			return item;
+		},
+		async records(bind) {
+			const home = (await refused(modules())).find((m) => m.id === bind.from.split('.')[0]);
+			if (home && !usable(home)) throw off();
+			const read = await declared(bind);
+			const lists = Object.entries(read.parts ?? {}).filter(([, p]) => p.list);
+			if (lists.length !== 1) throw new Error(`${bind.from} is no list`);
+			const [key, { schema }] = lists[0];
+			const fields = Object.entries(schema.properties ?? {}) as [string, FieldSchema][];
+			// What is written out as words here is text to the table.
+			const days = fields.filter(([, f]) => f['x-widget'] === 'date').map(([k]) => k);
+			const columns = fieldColumns(schema)
+				.map((c) => ({ ...c, folded: c.folded || c.key === 'id', kind: days.includes(c.key) ? ('text' as const) : c.kind }));
+			const toRow = (r: Record<string, unknown>, i: number): Row => {
+				const cells = cellsOf({ schema }, r);
+				for (const [k, f] of fields) {
+					const cell = cells[k];
+					if (cell?.state === 'value') cells[k] = { state: 'value', value: written(f, cell.value) };
+				}
+				return { key: String(r.id ?? i), version: null, cells };
+			};
+			return {
+				locked: !!home && readOnly(home),
+				named: schema.properties?.name ? 'name' : undefined,
+				entity: { label: read.label, labelPlural: read.label, columns, titleColumn: schema.properties?.name ? 'name' : columns[0]?.key, schema, commands: {} },
+				// The read answers whole: how many is its own `limit`, and there is no next page.
+				load: () => refused(screenRead<Record<string, Record<string, unknown>[]>>(bind.from, bind.where)).then((a) => ({ rows: (a[key] ?? []).map(toRow), next: null }))
+			};
+		}
+	};
+}

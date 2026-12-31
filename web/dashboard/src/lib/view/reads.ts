@@ -52,6 +52,8 @@ export interface RecordsSource {
 	/** The list narrowed by one closed field; `undefined` for a field that is not closed. */
 	narrow?: (field: string) => Narrowing | undefined;
 	entity: EntityDescription;
+	/** The column a row is called by where the first one does not name it. */
+	named?: string;
 	load: ListLoader;
 	pageSize?: number;
 	loadRow?: RowLoader;

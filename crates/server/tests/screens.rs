@@ -2,8 +2,8 @@
 //! file under `web/dashboard/src/lib/screens/` is `{screen, arguments, root}`
 //! whose `root` is a view tree the kernel accepts, as written and with its
 //! arguments' examples filled in. The files are read from disk at test time:
-//! nothing is embedded. One test boots a site with the shop in it, to know every
-//! record type; the others need no feature.
+//! nothing is embedded. A site is built once, for the modules' own reads; a document
+//! that shows one is checked where the build holds the module.
 
 use karb_core::site::node::Node;
 use karb_core::view::{self, Writer, check_view};
@@ -28,10 +28,25 @@ fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/src/lib/screens")
 }
 
+/// Whether the build holds the module whose read the screen shows.
+fn carried(stem: &str) -> bool {
+    cfg!(feature = "appointments") || !stem.starts_with("appointments-")
+}
+
 /// The reads and the view Definitions, once for the whole test binary.
 fn setup() {
     static INSTALL: Once = Once::new();
-    INSTALL.call_once(|| karb_server::views::install().unwrap());
+    INSTALL.call_once(|| {
+        // A module's reads are known once a site is built with the module.
+        let build = async {
+            let dir = tempfile::tempdir().unwrap();
+            let config = karb_core::config::Config::minimal(dir.path());
+            let _site = karb_server::app::build_app(config).await.unwrap();
+        };
+        std::thread::spawn(|| tokio::runtime::Runtime::new().unwrap().block_on(build))
+            .join()
+            .unwrap();
+    });
 }
 
 /// The `.json` files of one folder as `(stem, document)`.
@@ -195,6 +210,8 @@ fn every_screen_document_passes_check_view() {
     assert_eq!(
         found,
         [
+            "appointments-all",
+            "appointments-past",
             "bazdid-live",
             "bazdid-overview",
             "bazdid-sources",
@@ -226,6 +243,9 @@ fn every_screen_document_passes_check_view() {
             json!(stem),
             "{file}: screen is the file's name"
         );
+        if !carried(stem) {
+            continue;
+        }
         let errors = check_view(&node_of(&doc["root"]), Writer::Person);
         assert!(errors.is_empty(), "{file}: {errors:?}");
     }
@@ -310,6 +330,9 @@ fn a_screen_filled_with_its_examples_still_passes() {
             arguments(&doc).is_empty() || root != doc["root"],
             "{file}: filling changed nothing"
         );
+        if !carried(&stem) {
+            continue;
+        }
         let errors = check_view(&node_of(&root), Writer::Person);
         assert!(errors.is_empty(), "{file}, filled: {errors:?}");
     }
@@ -374,7 +397,8 @@ fn no_server_source_names_the_documents() {
     assert!(found.is_empty(), "{found:?} names a screen document");
 }
 
-/// Every record type the program serves: name -> (schema, title field).
+/// Every record type the program serves: name -> (schema, title field), and
+/// every list of a module's read by the read's name.
 #[cfg(feature = "shop")]
 async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
     use axum::body::Body;
@@ -398,14 +422,17 @@ async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
         .unwrap();
     let res = app.clone().oneshot(login).await.unwrap();
     let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
-    let get = Request::get("/v1/modules")
-        .header(header::COOKIE, cookie.split(';').next().unwrap())
-        .body(Body::empty())
-        .unwrap();
-    let res = app.oneshot(get).await.unwrap();
-    assert!(res.status().is_success(), "/v1/modules: {}", res.status());
-    let body = res.into_body().collect().await.unwrap().to_bytes();
-    let modules: Value = serde_json::from_slice(&body).unwrap();
+    let get = async |path: &str| -> Value {
+        let get = Request::get(path)
+            .header(header::COOKIE, cookie.split(';').next().unwrap())
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(get).await.unwrap();
+        assert!(res.status().is_success(), "{path}: {}", res.status());
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice(&body).unwrap()
+    };
+    let (modules, views) = (get("/v1/modules").await, get("/v1/views").await);
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     modules
         .as_array()
@@ -418,6 +445,11 @@ async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
                 (e["schema"].clone(), text(&e["title_field"])),
             )
         })
+        .chain(views["reads"].as_array().unwrap().iter().flat_map(|r| {
+            let parts = r["parts"].as_object().into_iter().flatten();
+            let lists = parts.filter(|(_, part)| part["list"] == true);
+            lists.map(|(_, part)| (text(&r["name"]), (part["schema"].clone(), String::new())))
+        }))
         .collect()
 }
 
@@ -468,11 +500,13 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
             if named.is_empty() && !titled {
                 continue;
             }
-            assert!(
-                from.starts_with("entities."),
-                "{file}: add the fields of the read {from:?} to this test"
-            );
-            let record = node["bind"]["where"]["type"].as_str().unwrap();
+            if !carried(&stem) {
+                continue;
+            }
+            let record = match from.starts_with("entities.") {
+                true => node["bind"]["where"]["type"].as_str().unwrap(),
+                false => from,
+            };
             let (schema, title) = types
                 .get(record)
                 .unwrap_or_else(|| panic!("{file}: no record type {record}"));
@@ -481,14 +515,20 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
             }
             for column in named {
                 assert!(
-                    column == "updated_at" || schema["properties"].get(column).is_some(),
+                    (column == "updated_at" && record != from)
+                        || schema["properties"].get(column).is_some(),
                     "{file}: {record} has no field {column}"
                 );
                 checked += 1;
             }
         }
     }
-    assert_eq!(checked, 14);
+    let of_bookings = if cfg!(feature = "appointments") {
+        16
+    } else {
+        0
+    };
+    assert_eq!(checked, 14 + of_bookings);
 }
 
 /// A table's search field is the read's own `q`: only on a read that has one,

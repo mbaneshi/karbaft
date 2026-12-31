@@ -516,7 +516,8 @@
               "table",
               "folder",
               "map-pin",
-              "envelope"
+              "envelope",
+              "calendar"
             ],
             "type": "string",
             "x-description": "The sign over the empty words.",
@@ -525,7 +526,8 @@
               "جدول",
               "پوشه",
               "نشانی",
-              "نامه"
+              "نامه",
+              "تقویم"
             ]
           },
           "emptyText": {
@@ -2869,7 +2871,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button.",
       "fixtures": [
         {
           "id": "new",

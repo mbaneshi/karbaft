@@ -52,8 +52,11 @@ function foldedOf(f: FieldSchema): boolean {
 }
 
 /** The record's fields in the order of its form, then its last change: the one column the route sorts by. It filters by none. */
+export const fieldColumns = (schema: EntityInfo['schema']): PatternColumn[] =>
+	orderedFields(schema).map(([key, f]) => ({ key, label: f['x-label'] ?? key, kind: kindOf(f), sortable: false, filterable: false, folded: foldedOf(f) }));
+
 function columnsOf(info: EntityInfo): PatternColumn[] {
-	const fields = orderedFields(info.schema).map(([key, f]) => ({ key, label: f['x-label'] ?? key, kind: kindOf(f), sortable: false, filterable: false, folded: foldedOf(f) }));
+	const fields = fieldColumns(info.schema);
 	return [...fields, { key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true, filterable: false }];
 }
 
@@ -87,7 +90,7 @@ export function shownOf(f: FieldSchema, value: unknown, titles?: Record<string, 
  * by its title. A field the row lacks shows its default now; in the history
  * (`then`) it stays empty, for nobody had said it that day.
  */
-function cellsOf(info: EntityInfo, data: Record<string, unknown>, titles?: Record<string, string>, then = false): Row['cells'] {
+export function cellsOf(info: Pick<EntityInfo, 'schema'>, data: Record<string, unknown>, titles?: Record<string, string>, then = false): Row['cells'] {
 	const cells: Row['cells'] = {};
 	for (const [key, f] of orderedFields(info.schema)) {
 		const stored = data[key] ?? (then ? null : (f.default ?? null));

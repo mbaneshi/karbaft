@@ -93,14 +93,16 @@
           "table",
           "folder",
           "map-pin",
-          "envelope"
+          "envelope",
+          "calendar"
         ],
         "default": "table",
         "x-labels": [
           "جدول",
           "پوشه",
           "نشانی",
-          "نامه"
+          "نامه",
+          "تقویم"
         ],
         "x-description": "The sign over the empty words."
       },

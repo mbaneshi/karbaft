@@ -13,7 +13,7 @@ pub fn install_module_reads(modules: &ModuleRegistry) -> anyhow::Result<()> {
         let decl = ReadDecl {
             name: r.name,
             label: r.label,
-            shape: Shape::Scalar,
+            shape: shape_of(&r.parts),
             filters: r.filters,
             fields: r
                 .fields
@@ -27,6 +27,16 @@ pub fn install_module_reads(modules: &ModuleRegistry) -> anyhow::Result<()> {
         view::register_read(&r.owner, decl)?;
     }
     Ok(())
+}
+
+/// A read with one list of rows may be bound by a table too; with none or
+/// several, nothing says which list a table would take.
+fn shape_of(parts: &serde_json::Value) -> Shape {
+    let parts = parts.as_object().into_iter().flatten();
+    match parts.filter(|(_, part)| part["list"] == true).count() {
+        1 => Shape::Listed,
+        _ => Shape::Scalar,
+    }
 }
 
 pub(crate) const MODULE_READ: &str = "GET /v1/reads/{name}";
