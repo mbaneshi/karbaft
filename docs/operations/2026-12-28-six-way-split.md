@@ -8,6 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## THE THREE NUMBERS (11:00 Tehran, 31 December; renewed about every hour and at each change)
+>
+> | Since 05:00 Tehran | How many | Which, with the time |
+> |---|---|---|
+> | **went in** | **7** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 |
+> | **wait** | **4** | #1570 and #1571: whole, are merged now · #1572: red, gets a new head · #1573: stands on #1572 |
+> | **came back red** | **4 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` |
+>
+> Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
+>
 > ## `1`: MERGE #1570 AND #1571 FROM 07:34 UTC (11:04 Tehran) ON. Batch 3 is RED and needs a new head anyway
 >
 > The STOP of 07:22 is over. Six minutes later, not at once, so that the machines have begun the last parts of the red head and look for a second fault; what has begun ends though `dev` moves. The commands stand below, unchanged.
