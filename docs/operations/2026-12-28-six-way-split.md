@@ -2,7 +2,24 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## Batch 1 (#1560), 756475cee: 22 of 22 GREEN (05:12 UTC). Its three repeats (browser-site, mcp, clippy-without-leads) are all taken
+> ## BATCH 1 (#1560) IS WHOLE (05:18 UTC): 22 of 22, no red, all three repeats agree. `1`: with two acceptances
+>
+> ```bash
+> scripts/ci-merge 1560 756475ceecdb7c638b85c8b961bb3255a17c2eca --accept without-leads --accept release
+> ```
+>
+> **Why two acceptances: these parts have 19 and 18 tests fewer than train B. Looked at name by name, nothing is lost:** the 26 tests of `markdown.rs` (15) and `mathml.rs` (11) left the server for the crate `karb-markdown`; there they run in tests-unit. New ones of the server came: 1354 - 26 + 7 = 1335, 1446 - 26 + 8 = 1428. In the whole source 4,978 tests became 5,007. The reason is published by me; `release` was run by worker 2, so it is my word for it, not its own.
+>
+> *Three tests are gone by name because what they asked is no longer so, not for the green: `an_address_saying_what_is_not_built_stops_the_start` (PUT and DELETE are built now), `an_unknown_country_or_a_broken_zone_row_is_an_error` (a broken fact fails only who asks for it), `module_settings_group_fails_build` (a module may have its settings group). Each has a new one in its place. For `G`, if not read yet.*
+>
+> **Time: 33 minutes from the first piece to the last word, against 21 of train B.** The five other machines had their parts by 04:59; the last piece hung with worker 2 (browser-site 1,030 s instead of 250, most likely the lock) and came in at 05:12. Without that it would have been about 20. For two heads' worth of pieces that is still less than each by itself.
+>
+> **Before the merge: batch 2's old head can be looked at further only while `dev` stands still.** After it no machine takes 38581dc10 any more, and no scout branch helps (the same files on another commit are refused, and rightly). The queue does not stop at a red; the loops that run take its other parts by themselves.
+>
+> ## For `G`, for the gap after batch 2: f806ee08d4e1c88eb241f1bc78e088b46d9c5be3
+>
+> `git diff d6a3615b0 f806ee08d -- scripts`; check-queue as before, check-share 048b959ca5aa96c43fc05c2d40e2417873e9191a; 96 tests. One thing: before a browser part, `check-share` takes `e2e.lock` away when no playwright container and no playwright process runs and it is older than two minutes; docker that does not answer: it stays. In `check-share` and not in `mac-check`, whose sum must not change. A piece that hangs for another reason is opened again by the queue after 15 minutes, as today.
+>
 >
 > ## `13`: a SECOND red on batch 2, for the same new head (05:12 UTC)
 >
