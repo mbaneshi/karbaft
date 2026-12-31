@@ -28,6 +28,8 @@ The others write to the owner (`core/notify.rs`, `server/brief.rs`) or to a publ
 
 No table, field or stored shape changes.
 
+**Cost:** the question behind each message, alone in SQLite with 5,000 businesses and 5,000 contacts, old and new in turn, 40 rounds: 17.3 -> 19.0 ms. The whole program was not timed.
+
 ## Tried
 
 - `crm/tests/closed_chat.rs` (four tests), `channels/tests/reply.rs` (one, through the command). Five faults planted, one for each sender and one for the second business: each red.
