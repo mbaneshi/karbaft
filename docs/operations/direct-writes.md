@@ -1,14 +1,19 @@
 # The direct writes of crm, booking and shop
 
-For: 5 (every evening by 20:00 Tehran), m1, m2, steward worker 1, F. The goal is the founder's: 0 writes outside the kernel.
+For: 5 (every evening by 20:00 Tehran), m1, m2, steward worker 1, F. The goal, the founder's order as F worded it (31 December, 04:06 UTC): **no unnamed write.** Each goes through the kernel, or stands in the list of exceptions with its reason.
 
 ## The number, every evening
 
 Write statements in the module's source, by the steward's list below; one-time statements in `SETUP` and tests apart.
 
-| When | crm | booking | shop | Together | In dev |
-|---|---|---|---|---|---|
-| start, 31 December, 04:08 UTC (train/b2 `f34ba46ea`) | 43 | 15 | 8 | **66** | |
+| When | Module | Left | Through the kernel | Exception by name |
+|---|---|---|---|---|
+| start, 31 December, 04:08 UTC (train/b2 `f34ba46ea`) | crm | 43 | 0 (2 on `claude/set-rows`) | 0 |
+| | booking | 15 | 0 | 0 |
+| | shop | 7 | 0 | 1, the order counter |
+| | **together** | **65** | **0** | **1** |
+
+A statement counts as "through the kernel" only when it is in dev; what stands on a branch is in brackets.
 
 `SETUP` of crm holds 8 more. 5 counts 108 for all modules.
 
@@ -47,8 +52,17 @@ Write statements in the module's source, by the steward's list below; one-time s
 | 1 | `appointments_job_at`, the clean-up | a removal that asks a second table |
 | 5 | shop: `save` (2), the order counter, removal of claims by order, the claim's order (order.rs 436, 437, 647, 695, 969) | silent writes and hooks; the counter stays by name |
 
+## F's order (31 December, 04:06 UTC), and what of it fits today
+
+a) what is done on branches goes in; b) the simple side tables; c) hooks on `Tx`, a kernel step with one maker; d) tables with text become records after the change of shape.
+
+Under b) F names six of our tables. By the code on train/b2 three of them don't fit yet, and move to c):
+- `appointments_job_at`: `put` runs inside the booking's hook too, with a bare connection.
+- `crm_stage_change` and `crm_stage_seen`: written in the deal's hook; only the removal of `stage_seen` falls today. `stage_change` also has a counted number as key.
+- `crm_offer_seen`: the update fits; `add_row` can't give a number as key.
+
 ## Questions to F
 
-1. **Side rows inside a record hook.** Six tables of three modules write there (crm, booking, shop), 11 statements: the largest group after the offers. `RecordHook` has the connection inside and hides it; may it get `add_row`, `set_rows`, `drop_rows` for tables the module declared? Three modules want it: enough consumers by KERNEL.md.
+1. **Side rows inside a record hook.** (F: it is step c, hooks on `Tx`; one maker, F names the form.) Six tables of three modules write there (crm, booking, shop), 11 statements: the largest group after the offers. `RecordHook` has the connection inside and hides it; may it get `add_row`, `set_rows`, `drop_rows` for tables the module declared? Three modules want it: enough consumers by KERNEL.md.
 2. **A number as key** in `add_row`: `crm_offer_seen` and `crm_notice_price` (and `knowledge_chunk`).
 3. **`crm_next_step.reason`** is a person's sentence, and also stands on the deal's record. Is the copy in the side table needed? Without it the table could be declared.

@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:09 UTC. F on `closed`:** one function on `&mut Records`, two finds, the rest today's Rust, called from the `Tx` inside a write; not in `src/sql`; a broken row is an error, never "allowed". m1 builds it on `claude/crm-closed-1`. **For F to know:** an earlier form with `find` was measured by m1 at 4,000 rows: 49.7 -> 8.4 ms when nobody said no, but 52.7 -> 87.5 ms when one in fifty did, and the founder's rule is that what gets slower goes back. m1 measures again at 400, 4,000 and 10,000 before it is joined.
+
 **31 December, 04:08 UTC. A new front, first in order after what waits for you: the direct writes.** The page: `docs/operations/direct-writes.md`: 66 statements in crm, booking and shop, 18 can go today, with names. Every evening by 20:00 Tehran the number stands there.
 
 **31 December, 03:58 UTC. The folder is open; who puts what into it:**
