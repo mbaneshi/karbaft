@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '/admin' }));
 vi.mock('$lib/api/site', async (orig) => ({ ...(await orig<typeof import('$lib/api/site')>()), siteInfo: vi.fn() }));
@@ -35,6 +35,10 @@ import { HOME_PERMISSION, OPERATOR_HOME_FIRST } from './control/gate';
 import { menu as controlMenu } from './control/menu';
 import Overview from './overview/+page.svelte';
 import { menu as overviewMenu } from './overview/menu';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 /**
  * Who gets the operator home, and where (#804, step 1): only on the control

@@ -1,7 +1,11 @@
 import { render, screen } from '@testing-library/svelte';
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { KIT } from '$lib/messages/kit';
 import OperatorHome from './OperatorHome.svelte';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 vi.mock('$lib/screens', async (original) => {
 	const real = await original<typeof import('$lib/screens')>();

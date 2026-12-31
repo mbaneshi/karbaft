@@ -1,5 +1,5 @@
 import { render, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '/admin' }));
 
@@ -11,6 +11,7 @@ import served from '../../../e2e/fixtures/views.json';
 import { galleryReads } from './galleryReads';
 import type { Figure, StatusRow } from './operatorItems';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
 
 /**
  * The views the operator home is made of (#804, step 1), each drawn through
@@ -32,6 +33,9 @@ function fixture(type: string, id: string): ViewNode {
 afterEach(() => {
 	document.body.innerHTML = '';
 });
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 describe('view-section', () => {
 	const card: ViewNode = { id: 'c', type: 'stat-card', props: { label: 'قابل استفاده', value: 7, compare: false } };
