@@ -1,0 +1,20 @@
+[package]
+name = "karb-tree"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+# The pure part of the page tree. No sqlx, no karb-core: the kernel depends on it.
+[dependencies]
+anyhow = "1.0.105"
+jsonschema = { version = "0.66.1", default-features = false }
+karb-base = { path = "../base" }
+karb-theme = { path = "../theme" }
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tracing = "0.1.44"
+
+[lints.rust]
+unsafe_code = "forbid"
