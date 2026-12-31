@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 15:13 UTC. The head behind batch 8 is joined: `claude/batch-9` 260f20f3d, NOT final.** On worker 1's `claude/batch-8-w3` eee656df9 and `train/6` 5a6b64908 (dev 2f7cd0f05 in it): crm's hooks 3c134d4a7 and m2's last head of the hourly pass, `claude/appt-pass-1` f91e62d9a. Conflicts in the numbers, LEAVES.md and the note only. **Writes outside the kernel 161** (batch 8: 171, dev today: 185 or less). `boundary-rises` exit 0.
+
+m2's head has what F and F2 asked: a pass with nothing to do writes no event (thirty bookings, seven passes); the field's address is cleaned; a guard over every place where an error becomes words, in modules and kernel. **It found seven such places, not six: `core/notify.rs` is the seventh; for F2 to see.**
+
+Running: guards, module tests, the recorded lists, clippy; then the server whole twice and the comparison by use. When worker 1's batch 8 has a later head I join it.
+
 **31 December, 15:07 UTC. crm's hooks, `claude/batch-8` bdd89cdfa: the server whole with the default features 1,936 passed, 0 failed.** Without them it is running.
 
 **m1 has written the scenarios for today's offers:** `by-use/crm-offers.rs.txt` (17,777 lines, every command by a person, an agent, a visitor and the clock, every refusal; nine planted faults, all seen) and `crm-offers-page.py` (what a client gets, 20 situations; v0.18.58 against crm's hooks the same). m1 now: the contact that can't be read, by F's three conditions of 14:48 (`claude/crm-unreadable-no`), then F's two repairs on the plan.
