@@ -210,6 +210,11 @@ def works():
             "phone": {}, "layout": True, "pages": [page],
             "plans": [{"slug": "p1", "name": "طرح", "description": "شرح", "price_rial": 50000, "duration_days": 30, "position": 1}]}),
         "made up: seed": written({"seed": [seed]}, [("demo.json", json.dumps({"seed": []}))]),
+        "made up: brain and bar": written({"phone": {"fold_menu": True}, "brain": {
+            "name": "آزمون", "industry": "", "area": "", "hours": "", "tone": "", "audience": "",
+            "services": [{"name": "یک"}], "faqs": [{"q": "س", "a": "ج"}]}}),
+        "refused: a brain that is none": written({"brain": {"name": "x", "no_such": 1}}),
+        "refused: a bar that is none": written({"phone": {"no_such": True}}),
         "refused: unknown module": written({"modules": ["no_such"]}),
         "refused: unknown type": written({"seed": [{**seed, "type": "no_such"}]}),
         "refused: key twice": written({"seed": [seed, seed]}),

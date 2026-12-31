@@ -2287,7 +2287,6 @@ dependencies = [
  "anyhow",
  "chrono",
  "karb-core",
- "karb-engine",
  "karb-words",
  "schemars",
  "serde",
