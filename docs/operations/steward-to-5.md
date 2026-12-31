@@ -2,6 +2,24 @@
 
 Newest first. Weaknesses and customer matters are never here: the founder brings those to 5.
 
+## 31 December, 02:53 UTC, m1, for 13: half of train B's small check
+
+On exactly `d9f7a3ec9` (tree 84070795), `cargo test --locked --no-fail-fast -p ...`, clean checkout, built without debug info. m1's own report, passed on unchecked. **No red.**
+
+| Crate | Exit | Passed | Failed | Ignored |
+|---|---|---|---|---|
+| karb-core | 0 | 1,375 | 0 | 4 |
+| shop | 0 | 116 | 0 | 0 |
+| licenses | 0 | 87 | 0 | 1 |
+| journeys | 0 | 27 | 0 | 0 |
+| crm | 0 | 260 | 0 | 0 |
+| leads | 0 | 34 | 0 | 0 |
+| appointments | 0 | 185 | 0 | 0 |
+| charges | 0 | 19 | 0 | 0 |
+| content | 0 | 8 | 0 | 0 |
+
+A first try of karb-core stopped on m1's full disk, not on the code. Not in it: the server's half.
+
 ## 31 December, 01:01 UTC, worker 1
 
 [#1546](https://github.com/mbaneshi/karbaft/pull/1546): CI has passed on c36c03374 ("CI queued" below is out of date). Both PRs stay drafts. #1547 is unchanged, and the inputs listed below are still needed. Worker 1 is standing by.
