@@ -29,7 +29,7 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'search': { weights: ["regular"], flip: false },
 	'empty': { weights: ["regular","duotone"], flip: false },
 	'arrow-forward': { weights: ["regular"], flip: true },
-	'check-circle': { weights: ["fill"], flip: false },
+	'check-circle': { weights: ["regular","fill"], flip: false },
 	'globe': { weights: ["regular"], flip: false },
 	'palette': { weights: ["regular"], flip: false },
 	'brain': { weights: ["regular"], flip: false },

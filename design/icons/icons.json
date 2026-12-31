@@ -152,6 +152,7 @@
     "check-circle": {
       "ph": "check-circle",
       "weights": [
+        "regular",
         "fill"
       ]
     },
