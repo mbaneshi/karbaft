@@ -68,4 +68,22 @@ for pkg in $(printf '%s\n' "${!tests[@]}" | sort); do
 		grep -E '\.\.\. FAILED|^error|^not passed' "$log" | sort -u | sed 's/^/  /'
 	fi
 done
+
+# The dashboard's own lists: the server's names in English and Portuguese, the
+# copy of the views, and what reads them. Needs its packages (pnpm install).
+web=web/dashboard
+if [ -d "$web/node_modules" ]; then
+	log=$(mktemp)
+	if (cd "$web" && npx vitest run src/lib/messages src/lib/serverNames src/lib/view src/lib/screens src/lib/components/catalog) >"$log" 2>&1; then
+		echo "ok       $web: names, messages, views"
+		rm -f "$log"
+	else
+		bad=1
+		echo "RED      $web, the whole output: $log"
+		grep -E '^ *(FAIL|×)' "$log" | sort -u | head -20 | sed 's/^/  /'
+	fi
+else
+	bad=1
+	echo "RED      $web: no packages here, its names were not checked"
+fi
 exit "$bad"
