@@ -1109,7 +1109,9 @@ async fn build_parts(
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
         Box::new(karb_pages::Pages),
-        Box::new(karb_public::Public),
+        Box::new(karb_public::Public {
+            notes: crate::brand::note,
+        }),
         Box::new(events),
         Box::new(karb_notices::Notices),
         part!("colleagues", crate::colleagues::register),
