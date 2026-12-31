@@ -105,6 +105,7 @@ impl Module for Appointments {
             lane: Lane::Default,
         });
         m.setup(occupancy::SETUP);
+        m.setup(hold::codes());
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
         m.setup(schedule::SETUP);

@@ -10,6 +10,7 @@
 //! `appointment.remind`, which go through the same code as the pass, and
 //! `appointment.low_slots`, the owner's alert, every five minutes.
 
+use crate::hold::drop_code;
 use crate::messages::{location_tz, queue_reminder, reminder_note};
 use crate::occupancy::db_time;
 use crate::schedule::{self, REMINDED};
@@ -177,11 +178,7 @@ async fn expire_one(
 ) -> Result<(), CommandError> {
     data["status"] = Value::from("expired");
     tx.update(ctx, "booking", id, data, version).await?;
-    sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
-        .bind(id)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+    drop_code(tx, id).await?;
     Ok(())
 }
 
