@@ -55,6 +55,9 @@ pub enum DaftarError {
     /// The query box accepts one `SELECT`, `WITH` or `EXPLAIN` statement.
     #[error("query rejected: {0}")]
     QueryRejected(String),
+    /// A join written without `ON`.
+    #[error("write the join condition with ON, as in ON a.x = b.x")]
+    QueryJoin,
     #[error("query took longer than the limit")]
     QueryTimeout,
     /// SQLite refused the statement (syntax, unknown table, …).

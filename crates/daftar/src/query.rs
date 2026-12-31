@@ -70,7 +70,11 @@ fn tokens(sql: &str) -> Result<Vec<Tok<'_>>, DaftarError> {
     while i < b.len() {
         let c = b[i];
         let start = i;
-        if c.is_ascii_whitespace() {
+        if sql[i..].starts_with('\u{feff}') {
+            // SQLite reads a byte order mark at the start of a token as a space.
+            i += '\u{feff}'.len_utf8();
+            out.push(Tok::Space);
+        } else if c.is_ascii_whitespace() {
             while i < b.len() && b[i].is_ascii_whitespace() {
                 i += 1;
             }
@@ -165,6 +169,23 @@ pub fn check(sql: &str) -> Result<(), DaftarError> {
         }
         None => return Err(DaftarError::QueryRejected("empty query".into())),
     }
+    for t in toks.iter() {
+        match t {
+            // A join is written with ON.
+            Tok::Word(w)
+                if w.eq_ignore_ascii_case("using") || w.eq_ignore_ascii_case("natural") =>
+            {
+                return Err(DaftarError::QueryJoin);
+            }
+            // The box takes no parameters.
+            Tok::Other("$" | "@" | ":" | "#" | "?") => {
+                return Err(DaftarError::QueryRejected(
+                    "parameters are not allowed".into(),
+                ));
+            }
+            _ => {}
+        }
+    }
     let mut seen_semi = false;
     for t in meaningful {
         if seen_semi {
@@ -258,8 +279,15 @@ unsafe extern "C" fn authorize(
             // SAFETY: the `Vec` `run_with_timeout` owns for the connection's life.
             let withheld = unsafe { &*user.cast::<Vec<String>>() };
             let lower = table.to_ascii_lowercase();
+            // Of SQLite's own tables, the box reads the schema.
+            if lower.starts_with("sqlite_")
+                && !matches!(lower.as_str(), "sqlite_schema" | "sqlite_master")
+                && !lower.ends_with("temp_master")
+            {
+                return ffi::SQLITE_DENY;
+            }
             if withheld.iter().any(|p| lower.starts_with(p.as_str()))
-                || super::catalogue::hidden_pairs()
+                || super::catalogue::not_in_query()
                     .any(|(t, c)| t.eq_ignore_ascii_case(table) && c.eq_ignore_ascii_case(column))
             {
                 ffi::SQLITE_IGNORE
@@ -463,5 +491,77 @@ mod tests {
             "SELECT * FROM x WHERE phone = ? AND n > ? AND h = ? AND name = ? AND `t`.id = ?"
         );
         assert_eq!(strip_literals("select a1 from t2"), "select a1 from t2");
+    }
+
+    /// Every way SQLite joins two tables.
+    #[tokio::test]
+    async fn join_forms() {
+        let sides = [
+            "",
+            "INNER",
+            "CROSS",
+            "LEFT",
+            "LEFT OUTER",
+            "RIGHT",
+            "RIGHT OUTER",
+            "FULL",
+            "FULL OUTER",
+        ];
+        let mut forms = vec![
+            "SELECT g.code FROM g, shut WHERE g.code = shut.code".to_owned(),
+            "SELECT g.code FROM g WHERE g.code IN shut".to_owned(),
+            "SELECT g.code FROM g WHERE g.code IN (SELECT * FROM shut)".to_owned(),
+            "SELECT g.code FROM g WHERE EXISTS (SELECT 1 FROM shut WHERE code = g.code)".to_owned(),
+            "SELECT g.code FROM g INTERSECT SELECT * FROM shut".to_owned(),
+        ];
+        for side in sides {
+            for natural in ["", "NATURAL "] {
+                for on in ["", " ON g.code = shut.code", " USING (code)"] {
+                    forms.push(format!(
+                        "SELECT g.code FROM g {natural}{side} JOIN shut{on}"
+                    ));
+                }
+            }
+        }
+        let shut = vec!["shut".to_owned()];
+        let (mut ran, mut differing) = (0, 0);
+        for form in forms {
+            let pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            for sql in [
+                "CREATE TABLE shut (code TEXT)",
+                "INSERT INTO shut VALUES ('123456')",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            let sql = format!("WITH g(code) AS (VALUES ('123456')) {form}");
+            let other = sql.replace("VALUES ('123456')", "VALUES ('000000')");
+            let limit = Duration::from_secs(2);
+            let hit = execute(&pool, &sql, &shut, limit).await;
+            pool.close().await;
+            let Ok((_, rows, ..)) = hit else { continue };
+            ran += 1;
+            let pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            for sql in [
+                "CREATE TABLE shut (code TEXT)",
+                "INSERT INTO shut VALUES ('123456')",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            let (_, miss, ..) = execute(&pool, &other, &shut, limit).await.unwrap();
+            if rows.len() != miss.len() {
+                differing += 1;
+                assert!(matches!(check(&sql), Err(DaftarError::QueryJoin)), "{form}");
+            }
+        }
+        assert!(ran > 30, "{ran} forms ran");
+        assert!(differing > 0);
     }
 }
