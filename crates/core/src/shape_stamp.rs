@@ -183,4 +183,21 @@ mod tests {
         done.unwrap();
         assert_eq!(made(&pool).await, 7);
     }
+
+    /// It stands in the program's own line of writers and takes the lock with
+    /// its turn, not at its first statement: the line's limit is what ends it.
+    #[tokio::test]
+    async fn it_takes_its_turn_among_the_programs_own_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::db::open(dir.path()).await.unwrap();
+        table(&pool, "m_a").await;
+        let holder = crate::db::begin_write_in(&pool).await.unwrap();
+        crate::db::tune_write_queue(&pool, std::time::Duration::from_millis(100), false);
+        let a = std::time::Instant::now();
+        assert!(ensure(&pool, records()[..1].iter()).await.is_err());
+        assert!(a.elapsed().as_secs() < 3, "not the database's five seconds");
+        drop(holder);
+        ensure(&pool, records()[..1].iter()).await.unwrap();
+        assert_eq!(made(&pool).await, 4);
+    }
 }
