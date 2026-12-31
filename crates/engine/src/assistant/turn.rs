@@ -307,12 +307,7 @@ impl Chat {
             return Ok(None);
         }
         let cause = effect_cause(&self.pool, &run.id, step_no).await?;
-        let filed: Option<String> = sqlx::query_scalar(
-            "SELECT entity_id FROM event_log WHERE cause = ? AND event = 'changeset.proposed'",
-        )
-        .bind(&cause)
-        .fetch_optional(&self.pool)
-        .await?;
+        let filed = eventlog::caused(&self.pool, &cause, Some("changeset.proposed")).await?;
         if filed.is_some() {
             return Ok(filed);
         }
@@ -362,15 +357,7 @@ impl Chat {
         for (n, op) in changes.into_iter().enumerate() {
             let key = format!("{}:{n}", run.id.0);
             // Filed by an earlier attempt, and maybe decided since.
-            let filed: Option<String> = sqlx::query_scalar(
-                "SELECT id FROM proposal WHERE origin = ? AND key = ?
-                 ORDER BY created_at, id LIMIT 1",
-            )
-            .bind(ASSISTANT_ORIGIN)
-            .bind(&key)
-            .fetch_optional(&self.pool)
-            .await?;
-            if let Some(id) = filed {
+            if let Some(id) = records.proposals.filed(ASSISTANT_ORIGIN, &key).await? {
                 ids.push(id);
                 continue;
             }
@@ -1275,21 +1262,25 @@ impl Assistant {
 
     /// Whether the run's settle step wrote a turn, a changeset or a proposal.
     async fn filed(&self, run: &RunId) -> anyhow::Result<bool> {
-        let found: i64 = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
-                 OR EXISTS (SELECT 1 FROM event_log
-                            WHERE substr(cause, 1, length(?2)) = ?2
-                              AND event = 'changeset.proposed')
-                 OR EXISTS (SELECT 1 FROM proposal
-                            WHERE origin = ?3 AND substr(key, 1, length(?4)) = ?4)",
-        )
-        .bind(&run.0)
-        .bind(format!("engine:{}:", run.0))
-        .bind(ASSISTANT_ORIGIN)
-        .bind(format!("{}:", run.0))
-        .fetch_one(&self.inner.chat.pool)
-        .await?;
-        Ok(found == 1)
+        let chat = &self.inner.chat;
+        let turn: i64 =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?)")
+                .bind(&run.0)
+                .fetch_one(&chat.pool)
+                .await?;
+        let cause = format!("engine:{}:", run.0);
+        if turn == 1 || eventlog::caused_under(&chat.pool, &cause, "changeset.proposed").await? {
+            return Ok(true);
+        }
+        let Some(records) = &chat.deps.records else {
+            return Ok(false);
+        };
+        let prefix = format!("{}:", run.0);
+        let filed = records
+            .proposals
+            .ids_by_key_prefix(ASSISTANT_ORIGIN, &prefix)
+            .await?;
+        Ok(!filed.is_empty())
     }
 }
 

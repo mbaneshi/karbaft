@@ -8,6 +8,7 @@ use anyhow::Context;
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
+use karb_core::eventlog;
 use serde_json::Value;
 use sqlx::{Row, SqlitePool};
 use std::sync::Arc;
@@ -276,13 +277,7 @@ pub async fn effect_cause(pool: &SqlitePool, run: &RunId, step_no: i64) -> anyho
 /// True once a command committed with `cause = key` (K1: its event_log row
 /// is written in the same transaction as the effect).
 pub async fn effect_applied(pool: &SqlitePool, key: &str) -> anyhow::Result<bool> {
-    Ok(
-        sqlx::query("SELECT 1 FROM event_log WHERE cause = ? LIMIT 1")
-            .bind(key)
-            .fetch_optional(pool)
-            .await?
-            .is_some(),
-    )
+    Ok(eventlog::caused(pool, key, None).await?.is_some())
 }
 
 #[derive(Debug)]

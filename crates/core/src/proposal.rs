@@ -430,6 +430,18 @@ impl Proposals {
         )
     }
 
+    /// The oldest proposal of `origin` filed under `key`, in any status.
+    pub async fn filed(&self, origin: &str, key: &str) -> anyhow::Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM proposal WHERE origin = ? AND key = ?
+             ORDER BY created_at, id LIMIT 1",
+        )
+        .bind(origin)
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     /// The proposals of `origin` whose key starts with `prefix`, in any
     /// status, in the order of the number that ends each key. A proposer
     /// that keys its requests `<its own id>:<n>` finds them again with it.

@@ -750,6 +750,8 @@ impl RunStore {
         .fetch_all(&mut *tx)
         .await?;
         for id in &ids {
+            let under = format!("engine:{id}:");
+            let proposed = eventlog::caused_under(&mut *tx, &under, "changeset.proposed").await?;
             sqlx::query(
                 "UPDATE engine_run
                  SET status = 'cancelled', wake_at = NULL, parked_on = NULL, updated_at = ?2,
@@ -762,10 +764,7 @@ impl RunStore {
                           AND NOT EXISTS (SELECT 1 FROM engine_step
                                           WHERE run_id = ?1 AND kind = 'handoff')
                           AND NOT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
-                          AND NOT EXISTS (SELECT 1 FROM event_log
-                                          WHERE substr(cause, 1, length('engine:' || ?1 || ':'))
-                                                = 'engine:' || ?1 || ':'
-                                            AND event = 'changeset.proposed')
+                          AND NOT ?4
                           AND NOT EXISTS (SELECT 1 FROM proposal
                                           WHERE origin = ?3
                                             AND substr(key, 1, length(?1 || ':')) = ?1 || ':')
@@ -775,6 +774,7 @@ impl RunStore {
             .bind(id)
             .bind(&now)
             .bind(ASSISTANT_ORIGIN)
+            .bind(proposed)
             .execute(&mut *tx)
             .await?;
             sqlx::query(

@@ -2,6 +2,5 @@
 //! exception to "no SQL outside the kernel", and this folder is where it may
 //! stand. The groups that are not here yet still stand where they are used.
 
-pub(crate) mod alerts;
 pub(crate) mod brief;
 pub(crate) mod chat;
