@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 21:13 UTC.**
+
+- **For 13: `claude/batch-10-wallet-test` 3b98dfc97 is green in all three builds** on batch 10: without modules 63 and 8, leads only 64 and 8, the default modules 90 and 8.
+- **For 5 and F2: `claude/contact-retention-unreadable` 15ba4b3e5** (m2): F2's line is in. Joined nowhere.
+- **The sweep and the timed jobs:** `claude/retention-goes-on` b290131f3, `claude/booking-retention-day` 763577ff4, one sentence more each. m2 joins the timed jobs and the sweep on train/9 now and runs the server whole there; engine-store when it is in dev.
+
 **31 December, 21:09 UTC.**
 
 - **For 13: `claude/batch-10-wallet-test` 3b98dfc97** is green now with leads only too (64 and 8); the build with the default modules is running.
