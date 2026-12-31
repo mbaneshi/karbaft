@@ -936,23 +936,74 @@ async fn a_module_that_is_off_refuses_its_data_in_json() {
     assert!(body.contains("\"code\":\"not_found\""), "{body}");
 }
 
-/// A page whose answer leads on to what it is asked to.
+/// A page whose answer leads on to what it is asked to, or says a status.
 struct Onward;
 
 static ONWARD: PublicPage = PublicPage {
     path: "/onward",
-    load: |_, asked| Box::pin(async move { Ok(json!({"see_other": asked.query.get("to")})) }),
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
     template: "onward/page.html",
     intake: None,
 };
+
+fn onward(req: &karb_core::sdk::Request) -> Answer {
+    match (req.query.get("to"), req.query.get("status")) {
+        (Some(to), _) => Answer::Go(to.clone()),
+        (_, status) => Answer::Page {
+            status: status.map_or(200, |s| s.parse().unwrap()),
+            template: "onward/page.html",
+            data: json!({}),
+            path: "/told",
+        },
+    }
+}
+
+#[async_trait]
+impl Address for Onward {
+    fn path(&self) -> &'static str {
+        ONWARD.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&ONWARD)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Ok(onward(&req))
+    }
+}
+
+/// The same from an address that is no page of the site: it is told by its
+/// path, since such a one is given no query.
+struct Leads;
+
+#[async_trait]
+impl Address for Leads {
+    fn path(&self) -> &'static str {
+        "/leads/{to}/{status}"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("onward:see")
+    }
+    async fn answer(&self, mut req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let (to, status) = (req.param("to").to_owned(), req.param("status").to_owned());
+        match to.as_str() {
+            "-" => req.query.insert("status".into(), status),
+            _ => req.query.insert("to".into(), to),
+        };
+        Ok(onward(&req))
+    }
+}
 
 impl Module for Onward {
     fn manifest(&self) -> &'static str {
         "id = \"onward\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.address(ONWARD);
-        m.templates(&[("onward/page.html", "stayed")]);
+        m.address(Onward);
+        m.address(Leads);
+        m.templates(&[("onward/page.html", "drawn at {{ page.path|safe }}")]);
     }
 }
 
@@ -969,9 +1020,15 @@ async fn a_page_leads_on_only_within_its_own_site() {
         state,
         _dir: dir,
     };
-    let (status, headers, _) = call(&t, Method::GET, "/onward?to=%2Fthere", "").await;
-    assert_eq!(status, StatusCode::SEE_OTHER);
-    assert_eq!(headers[header::LOCATION], "/there");
+    for uri in ["/onward?to=%2Fthere%3Fa%3D1", "/leads/%2Fthere%3Fa%3D1/0"] {
+        let (status, headers, body) = call(&t, Method::GET, uri, "").await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::SEE_OTHER, ""),
+            "{uri}"
+        );
+        assert_eq!(headers[header::LOCATION], "/there?a=1", "{uri}");
+    }
     for elsewhere in [
         "%2F%2Fevil.example",
         "%2F%5Cevil.example",
@@ -982,14 +1039,60 @@ async fn a_page_leads_on_only_within_its_own_site() {
         "%2F%09%2Fevil.example",
         "%2F%0A%2Fevil.example",
     ] {
-        let uri = format!("/onward?to={elsewhere}");
-        let (status, headers, body) = call(&t, Method::GET, &uri, "").await;
-        assert!(!headers.contains_key(header::LOCATION), "{elsewhere}");
-        assert_eq!(
-            (status, body.as_str()),
-            (StatusCode::OK, "stayed"),
-            "{elsewhere}"
-        );
+        for uri in [
+            format!("/onward?to={elsewhere}"),
+            format!("/leads/{elsewhere}/0"),
+        ] {
+            let (status, headers, _) = call(&t, Method::GET, &uri, "").await;
+            assert!(!headers.contains_key(header::LOCATION), "{uri}");
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
+        }
+    }
+    // A page asked for in a second language leads on in it.
+    with_english(&t).await;
+    let (status, headers, _) = call(&t, Method::GET, "/en/onward?to=%2Fthere", "").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers[header::LOCATION], "/en/there");
+    let (status, _, body) = call(&t, Method::GET, "/en/onward?status=404", "").await;
+    let drawn = (StatusCode::NOT_FOUND, "drawn at /en/told");
+    assert_eq!((status, body.as_str()), drawn);
+}
+
+/// A page says it is there or why it is not, and nothing else.
+#[tokio::test]
+async fn a_page_says_a_status_a_page_can_have() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Onward));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    for (said, sent) in [
+        (200, 200),
+        (404, 404),
+        (409, 409),
+        (410, 410),
+        (429, 429),
+        (503, 503),
+        // No body, a redirect, and no status at all.
+        (204, 500),
+        (303, 500),
+        (304, 500),
+        (0, 500),
+        (999, 500),
+    ] {
+        for uri in [format!("/onward?status={said}"), format!("/leads/-/{said}")] {
+            let (status, headers, body) = call(&t, Method::GET, &uri, "").await;
+            assert_eq!(status.as_u16(), sent, "{uri}");
+            assert_eq!(body == "drawn at /told", said == sent, "{uri}: {body}");
+            let kind = headers[header::CONTENT_TYPE].to_str().unwrap();
+            assert!(kind.starts_with("text/html"), "{uri}: {kind}");
+        }
     }
 }
 

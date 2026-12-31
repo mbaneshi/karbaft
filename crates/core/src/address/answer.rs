@@ -8,14 +8,20 @@ use std::time::Duration;
 #[derive(Debug)]
 pub enum Answer {
     /// A template of the module in the site's frame; `path` is what the
-    /// template is told the page's address is.
+    /// template is told the page's address is. `status` is one of
+    /// [`page_status`]; another is a fault.
     Page {
+        status: u16,
         template: &'static str,
         data: Value,
         path: &'static str,
     },
     /// The data of a [`Address::page`], drawn with what a visitor's page holds.
     Published { template: &'static str, data: Value },
+    /// 303 to a path of this site, without a language before it: a page asked
+    /// for in one leads on in it. Anything that would leave the site is a
+    /// fault.
+    Go(String),
     /// To another site; only from an address that `leaves_site`.
     Leave(String),
     /// A status and a JSON body.
@@ -35,6 +41,12 @@ pub enum Answer {
         body: String,
         keep: Option<u32>,
     },
+}
+
+/// What a page may say of itself: it is there, or why it is not. A redirect is
+/// [`Answer::Go`], and a page always has a body.
+pub fn page_status(status: u16) -> bool {
+    status == 200 || (400..=599).contains(&status)
 }
 
 /// The closed list of what [`Answer::Text`] may be, as it is sent.

@@ -7,6 +7,7 @@ use crate::app_mounts::none_match;
 use crate::end_users::Subject;
 use crate::forms::too_many;
 use crate::limiter::ClientKey;
+use crate::module_pages::{on_this_site, see};
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
@@ -18,7 +19,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, Refuse, Takes, Who, text_type};
+use karb_core::address::{Answer, Declared, Refuse, Takes, Who, page_status, text_type};
 use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
 use minijinja::{Value, context};
 use std::borrow::Cow;
@@ -268,6 +269,11 @@ fn text(state: &AppState, module: &str, at: &Declared, kind: &str, body: String)
     }
 }
 
+/// The status of a page, when it is one a page may have.
+pub(crate) fn drawn(status: u16) -> Option<StatusCode> {
+    page_status(status).then(|| StatusCode::from_u16(status).ok())?
+}
+
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
     let (actor, params) = match caller(&state, module, at.who, &mut parts).await {
@@ -295,20 +301,26 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let what = at.path;
     match at.answer(request).await {
         Ok(Answer::Page {
+            status,
             template,
             data,
             path,
         }) => {
+            let Some(status) = drawn(status) else {
+                return server_error(&state, what, &format!("{status} is no page's status"));
+            };
             let data = Value::from(minijinja::value::Serde(&data));
             let (site, theme) = base_ctx(&state).await;
             let page = context! { path };
             let ctx = context! { site, theme, data, page, sent => false };
             match state.renderer.render(template, ctx) {
-                Ok(html) => Html(html).into_response(),
+                Ok(html) => (status, Html(html)).into_response(),
                 Err(e) => server_error(&state, template, &e),
             }
         }
         Ok(Answer::Published { .. }) => server_error(&state, what, &"is not a page"),
+        Ok(Answer::Go(to)) if on_this_site(&to) => kept_by_nobody(at, see(&state, to)),
+        Ok(Answer::Go(_)) => server_error(&state, what, &"may lead on only within the site"),
         Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
             Ok(url) if at.leaves_site => {
                 (StatusCode::FOUND, [(header::LOCATION, url)]).into_response()
