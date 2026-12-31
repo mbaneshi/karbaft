@@ -253,8 +253,10 @@ impl Command for Confirm {
                 tx.commit().await?;
                 return Err(root("code.burnt", "too many wrong codes".to_owned()));
             }
-            tx.set_row(&codes(), &id, &[("attempts", attempts.into())])
-                .await?;
+            let misses = [("attempts", attempts.into())];
+            if !tx.set_row(&codes(), &id, &misses).await? {
+                return Err(other(anyhow::anyhow!("the hold has no code to count on")));
+            }
             tx.audit(
                 ctx,
                 Audit {

@@ -633,7 +633,10 @@ impl Command for Feed {
                 ("why", json!(why)),
                 ("outbox_id", json!(outbox_id)),
             ];
-            tx.set_rows(&to_table(), &this, &now).await?;
+            if tx.set_rows(&to_table(), &this, &now).await? != 1 {
+                // Unmarked, the same person would be sent it again.
+                return Err(other(anyhow::anyhow!("a notice's receiver isn't there")));
+            }
             changed.push(notice);
         }
         changed.dedup();
