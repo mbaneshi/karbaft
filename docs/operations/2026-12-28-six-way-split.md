@@ -8,11 +8,9 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: NOW. MERGE BATCH 4, #1579 (10:56 UTC, 14:26 Tehran): all twelve pieces of #1580's red head are begun
+> ## Batch 4 (#1579) is in `dev` (6f8cc193e, 14:29 Tehran). `13`: #1580's repaired head on it, the machines stand
 >
-> The command stands two sections below, with its three `--accept`. **The moment stands: 10:56 UTC, 14:26 Tehran, no further word needed.** (10:54: ten of twelve pieces begun, only tests-unit and web are missing.) What has begun ends though `dev` moves.
->
-> *`5`: the question about `CI_HEAVY` need not be put tonight, the founder has answered it in my chat: tomorrow. See "The founder says yes" below.*
+> **All 22 parts of the red head are in (10:57 UTC): 19 green, all pictures among them, 3 red by the one list below. No second fault.**
 >
 > ## `13`: #1580 at 6ec3b1212, one test, no fault of the program
 >
@@ -69,12 +67,12 @@
 >
 > **`13`: please join them this evening as `train/checks`, alone, after the line is empty,** on the `dev` of then. Before the founder is asked to switch: all read by `G`, light checks green, no other train in the line (**while it is on, EVERY push to a pull request starts the heavy jobs**). I write here "now" for the founder, and "off again" when the run is through.
 >
-> ## THE THREE NUMBERS (14:19 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (14:31 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **13** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 |
-> | **wait** | **2** | #1579, batch 4: whole, goes in from 14:26 · #1580, pages from documents: red, gets a new head |
+> | **went in** | **14** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 |
+> | **wait** | **1** | #1580, pages from documents: red, gets a new head |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
