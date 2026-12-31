@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 08:14 UTC. All sixteen scenarios have now been shown a fault.** m2 did `booking`: it sees six of seven, and now writes bookings straight as well, so that the grid's own refusal of two bookings at one time is asked (`booking-holds` can't see that one). It would not have built on the fourth piece; `run-scenarios` changes the line for the side that has it. Run by m2 with it: dev d6297c308 against e9b875bdc, 12,710 lines, 0 differ. For booking's hook the four are: `booking`, `booking-holds`, `booking-hours-pass`, `booking-pass`.
+
 **31 December, 08:14 UTC.**
 
 - **`add_rows` (F: yes, 07:57 UTC, on `RecordHook` only): m2 makes it**, on top of `claude/hook-side` 8fc68a3b0, on `claude/hook-add-rows`, with F's four conditions, for accounts and F2 to read. `deleted` stays with accounts. Nobody makes either twice.
