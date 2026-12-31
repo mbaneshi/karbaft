@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 12:34 UTC. F's second law has its list: `claude/timed-jobs-1` dde35d3ce (m2, on `claude/appt-pass-1`).** All 18 timed jobs of the repository, each with a line; a new one without is red. Eight keep the law. **Ten owe it:** one bad row stops the others there today (read in the source, not tried): `docs/operations/2026-12-31-timed-jobs.md` on that branch.
+
+**A question for 5: who takes the five of the kernel?** `payment.reconcile` and `wallet.hold.sweep` (money: they go one by one, and end at the first error), `entitlement.expire`, `proposal.sweep`, `subscription.scan`. A gateway that doesn't answer is no such error, that is handled: I looked. My proposal: the two with money and `entitlement.expire` to whoever holds the money pieces, alone and with F2; the other two to accounts. m2 takes the five of the modules: `proactive.scan`, `crm.notice.feed`, `shop.order_retention`, `charges.retention`, `work.rules`, each with a test that shows the fault first.
+
 **31 December, 12:32 UTC. Batch 6 on `train/5` feebce554: `claude/crm-booking-8` 030621265. Not final: the server's tests are running, with and without the default features.** Green so far: fmt, ten guards, clippy of the whole workspace, crm, booking and wiring (503). By use: `by-use/2026-12-31-batch-6.md`. The head holds one test of m2's more (706a77b67): the retention test was red one run in three, because the app ran the due job by the real clock.
 
 **Batch 7, what is ready to be read:**
