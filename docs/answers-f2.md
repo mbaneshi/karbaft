@@ -2,6 +2,48 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The pure part of the page tree in karb-tree (865c9e560): yes, a move
+About: `34844172b..865c9e560` on `claude/karb-tree`; read, not run. The parent itself was not read here
+
+```text
+برای ۵، سازندهٔ karb-tree و F
+
+865c9e560: بله، در دستهٔ خودش. جابه‌جایی است و هر چهار چیزی که جابه‌جایی نیست درست است. رفتاری عوض نشده (M).
+فایل‌های کوچ‌کرده را خط به خط با قبل سنجیدم: جز use، pub و چهار موردِ پایین چیزی فرق ندارد.
+
+۱. منبع‌ها: درست.
+   اعلام در karb-tree، تابعِ خواندن در core، و یک register هر دو را زیرِ یک قفل می‌گذارد. اعلامِ دوباره، نامِ تکراری و
+   برخورد با readِ داشبورد مثلِ قبل‌اند. دو قفل همه‌جا به یک ترتیب گرفته می‌شوند.
+   آزمونِ «هر منبع تابع دارد» فقط یک منبعِ ساختگی را می‌بیند، نه منبع‌های واقعی را. یک خط بهتر است:
+   در check_records، که هنگامِ شروع از همهٔ منبع‌ها می‌گذرد، نبودنِ تابع شروع را ببندد.
+
+۲. قاعدهٔ نشانیِ صفحه: هنوز هر راهی از آن می‌گذرد.
+   Page::check در core همان سنجش را اول می‌کند و بعد check_doc را؛ ترتیبِ خطاها همان است. ساختن، ذخیره، pack، changeset،
+   دستیار و برگرداندن همه از record store می‌گذرند و آن Page::check را صدا می‌زند. change.rs، translation.rs و
+   api/theme.rs هم خودِ Page::check را. تنها نوشتنِ بیرون از آن، ویرایشِ اضطراریِ daftar در
+   خطِ فرمان است که از قبل هم نمی‌سنجید.
+   دو جایی که check_doc را بی این قاعده صدا می‌زنند (composition.rs) قطعه را می‌سنجند: یکی نشانیِ ثابت دارد و
+   دیگری خطای نشانی را از قبل هم نادیده می‌گرفت.
+   ← یک جمله همین حالا: توضیحِ check_doc هنوز می‌گوید «Page::check» و حالا pub است. بگوید «بی نشانی؛ صفحهٔ ذخیره‌شده را
+     Page::check می‌سنجد»، تا کسی اشتباهی این را صدا نزند.
+
+۳. آنچه در core ماند درست است: Entity ِ Page، سنجشِ intake، check_records، و خودِ خواندن. همه به record یا پایگاه بند‌ند.
+
+۴. بلوک نمی‌تواند منبعِ ثبت‌نشده را نام ببرد.
+   فهرستِ نام‌ها از همان منبع‌های خودِ ماژول می‌آید و ثبت بعد از سنجش است؛ ثبت نشد، شروع بسته می‌شود. مثلِ قبل.
+
+یک‌بار در برنامه؟ بله: SOURCES، PIECES، INTAKE و جدولِ بلوک‌ها فقط در karb-tree‌اند و core همان‌ها را بازصادر می‌کند.
+بایت و مُهر؟ همان: definition فقط یک مسیر، stored_shapes فقط pub، و source_hash همان تابع. فایلِ ثابتِ شِماها
+(core/tests/fixtures/schemas.json) در این commit دست نخورده.
+
+دو کوچک، با commitِ دوم (view.rs و change.rs):
+- نگهبانِ «صفحه‌ساز فقط در این فایل‌های core نام برده شود» دنبالِ crate::site و karb_theme و crate::view است و karb_tree
+  را نمی‌شناسد. حالا هر فایلِ core می‌تواند مستقیم karb_tree بگوید و دیده نشود. واژهٔ چهارم شود.
+- STORED_SHAPES.md هنوز crates/core/src/stored_shapes.rs را نشانی می‌دهد.
+
+پیوستن: تداخلش با dev از خودِ والد است، نه از این commit: who-1 در address/mod.rs و addresses.rs. آن را سازندهٔ والد حل کند.
+```
+
 ## 2026-12-31 · The agent's door asks by itself (1c61c036e): yes; what a module could still forget
 About: `dac48d696..1c61c036e` on `claude/tender-tesla-k25k7k-door-checks`; read, not run
 
