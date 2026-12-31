@@ -57,11 +57,6 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
-CREATE TABLE IF NOT EXISTS mcp_api_request (
-    proposal_id TEXT PRIMARY KEY,
-    key_id TEXT NOT NULL,
-    command TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
     key_id TEXT NOT NULL,
     idempotency_key TEXT NOT NULL,
@@ -86,6 +81,15 @@ fn grant_table() -> SideTable {
         .key("key_id", Column::Id)
         .key("name", Column::Id)
         .kept_for_ever("a key is revoked, never deleted")
+}
+
+/// Which key filed which proposal; the server's HTTP door writes and reads it.
+fn request_table() -> SideTable {
+    SideTable::new("mcp_api_request")
+        .key("proposal_id", Column::Id)
+        .required("key_id", Column::Id)
+        .required("command", Column::Id)
+        .kept_for_ever("a key asks after its proposals")
 }
 
 fn token_hash(token: &str) -> String {
@@ -643,6 +647,7 @@ impl Module for Mcp {
         m.setup(SETUP);
         m.setup(unpublished_table());
         m.setup(grant_table());
+        m.setup(request_table());
         m.command_with(|db| CreateKey { db });
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });
