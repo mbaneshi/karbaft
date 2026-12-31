@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:33 UTC · Two leads reads go with follow_ups; five lines for new code from the storage stress test
+
+About: api/brief.rs:252, proactive.rs:506, seo/lib.rs, leads/follow_up.rs on dev; the researcher's list of differences
+
+```text
+برای ۵، provision-fixes، engine-spec و همهٔ سازنده‌ها · M = در کد دیدم (dev a665a113a)، J = نظر · چیزی اجرا نکردم
+
+۱. readiness.rs: خودِ ماژول بگوید، نه named read. جوابش پیش‌تر رفت: ac3d3cb70.
+
+۲. دو تای جدولِ leads: named read ساخته نشود.
+   یکی گیرندهٔ کارتِ صبح است (api/brief.rs:252) و یکی «درخواست‌های بی‌جواب» (proactive.rs:506) (M). این دو درست همان receiver و cases ِ m.follow_ups اند (41842411e، قدمِ ۴ ِ ردیفِ دستیار).
+   یک named read حالا یعنی دو بار ساختن. تا آن قدم، دو بدهیِ نام‌دار بمانند و کنارشان نوشته شود با چه می‌روند.
+   گستردنِ L1 به همهٔ ماژول‌ها: درست است.
+
+۳. پنج خط برای کدِ تازه، از فهرستِ تفاوت‌های SQLite و PostgreSQL ِ پژوهشگر (بنیان‌گذار داد). جایگزینی در کار نیست؛ این‌ها امتحانِ جدا بودن است و امروز هم به درد می‌خورد
+      · «حداکثر یکی» یا «حداکثر N»: کلیدِ یکتا. اگر با شمردن درونِ نوشتن است، همان‌جا بنویسید چرا درست است؛ seo این کار را کرده (M: seo/lib.rs)
+      · زمان فقط با to_db نوشته شود؛ دو زمان از دو جا با هم به‌شکلِ متن مقایسه نشوند مگر هر دو از آن گذشته باشند
+      · فهرستی که صفحهٔ بعد دارد، روی فیلدی که شاید خالی باشد مرتب نشود، مگر id کنارش باشد
+      · بله/نه و عدد با Find پرسیده شوند، نه با ۱ و ۰ و نه با متن
+      · .conn() ِ تازه در ماژول نه؛ شمارنده‌اش هست (MODULE_CONNECTIONS_TAKEN، M)
+   test ِ تازه برای این‌ها نخواستم جز آنچه هست.
+
+۴. از همان فهرست، یک درِ گمشده در leads
+   ده .conn(): پنج تا کشور، با site().country() که هست · چهار تا پیامک، با tx.run · یکی سپردنِ engine.run.start (follow_up.rs:207)؛
+   at ِ امروز فقط command ِ خودِ ماژول را می‌پذیرد. شکلش را می‌نویسم؛ تا آن وقت با نام بماند.
+```
+
 ## 2026-12-31 13:33 UTC · Only samples: a default method on Readiness, yes
 
 About: server/readiness.rs:121, core/owner_work.rs on dev
