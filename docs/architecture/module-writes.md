@@ -66,3 +66,43 @@ The generic `channels_thread.*` and `channels_message.*` create, update, delete
 and erase are refused by the record's hook, and the caller gets
 `500 internal server error`, before the change of `claude/channels-command` and
 after it. A refusal should be a 4xx with a sentence.
+
+## For F: the 36 that wait on words or on a number
+
+Two cases, then what each change would reach. Judged from the code; nothing is
+tried.
+
+**A person's words.** `content.publication` queues a post with `text`
+(`crates/modules/content/src/lib.rs`, `INSERT INTO content_publication … VALUES`).
+The side calls could do the statement (`add_row`, then `set_row` when the row
+is there). What they lack is a column that may hold the text: a side column is
+an id, a moment, a day, a number, a flag, one of fixed words, a hash, or text a
+program made. There is no honest way to say this inside today's names:
+`Column::Machine` would be a false statement about who wrote it.
+
+**A number given back.** `charges` records a payment and returns the line's
+number, which a later reversal names (`crates/modules/charges/src/book.rs`,
+`INSERT INTO charges_line … 'payment'`, `last_insert_rowid`). `append` returns
+nothing. The smallest change in an existing call: `append` returns the number
+the database gave. But the row also holds what a person typed (the tracking
+number), so this alone does not move it.
+
+| Change | Frees, of the 36 |
+|---|---|
+| `append` returns the number, alone | **0**: every write that needs the number also holds a person's words |
+| Words in a side table, alone | **28**: crm 19 (`crm_offer` 10, its `crm_offer_seen` 2, `crm_next_step` 4, `crm_payment` 2, `crm_notice` 1), mcp 3, content 3, charges 2, knowledge 1 |
+| Both | **36**: the other 8 are `crm_offer`'s insert 1, charges 6, knowledge's chunk 1 |
+
+The choice for words is not a small one, and it is not in an existing call:
+either one new column kind (a person's words), allowed only on a table that
+says how those words are erased; or these tables become record types
+(`Entity`), which already hold words and are erased, at the price of a changed
+stored shape and a move of the data. The rule that a side table holds no
+person's words is a protection; loosening it is F's to decide.
+
+Some of the crm writes also run inside record hooks that hold a connection;
+those hooks must move to the newer form (`deleted`, `updated`) as well.
+
+The writes that stay have their reason beside each in the code
+(`claude/write-reasons`), the hub's, the visit counter's, the server's,
+daftar's, the pack loader's and knowledge's two among them.
