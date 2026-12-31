@@ -2,6 +2,41 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The server's reads say who asks (5c5a07f19): yes, two readers more after the join; a chat's files in the engine (8673c1861): yes
+About: `bc7b0a2de..5c5a07f19` record_hook_calls.rs, brief.rs, proactive.rs, booking.rs, booking_facts.rs, main.rs; `99ce2aaa4..8673c1861` engine/chat.rs, server/api/agent.rs; read, not run
+
+```text
+برای ۵، contract-crate، contract-file، سازندهٔ agent-row، ۱۳ و F
+
+الف. 5c5a07f19: بله. شکلِ F درست پیاده شده (M): read بی نام برای نوعِ مشتری خطاست، read_as همان sees(ctx) را دارد، و هر سه آزمونِ F هست.
+
+   هر کدام ctx ِ درست می‌دهد؟ (M)
+      brief           ctx ِ آدمی که صفحه را باز کرده · بله
+      proactive       ctx ِ خودِ کارِ زمان‌دار · بله
+      booking_facts   از صداکننده: brief و proactive همان بالا، خطِ فرمان با ctx ِ برنامه، صفحه‌های عمومیِ نوبت با ctx ِ بازدیدکننده · بله
+
+   خوانندهٔ دیگر؟ در همین شاخه نه. aliases، redirects و public با read می‌مانند و درست است: نوعِ مشتری ندارند. ولی در دستهٔ ۴ دو تای دیگر هست،
+   و پیوستن را آزمایشی دیدم (M):
+      · proactive.rs، approval_text: modules.read ِ بی ctx. تداخل نمی‌دهد و کامپایل می‌شود، پس بی‌صدا می‌ماند. ← read_as(ctx)
+      · booking_facts::hours_as_seeded و صداکننده‌اش onboarding.rs: شکلِ قدیمِ دوتایی؛ کامپایل نمی‌شود، پس دیده می‌شود. ← ctx ِ همان آدم
+   و api/mcp.rs کلیدها را می‌خواند، نه مشتری را؛ با آمدنِ MCP خودش می‌رود.
+   نظرم (J): یک آزمونِ بسته برای صداکننده‌های modules.read، تا خوانندهٔ بعدی دیده شود.
+   آزمونِ دستهٔ ۴ که صفر می‌خواست خطا بخواهد: درست و خواستهٔ F؛ سخت‌تر است، نه شُل‌تر.
+
+   برای contract-file، پیش از آنکه Booking نوعِ مشتری شود (M): صفحه‌ای که نوبت را با نشانه یا کد باز می‌کند، بازدیدکننده است و با این قاعده
+      هیچ ردیفی نمی‌بیند. لغو و دیدنِ نوبت با لینک آن روز «پیدا نشد» می‌شود، مگر راهِ خودش را داشته باشد: command ای که اول کد را می‌سنجد و
+      بعد از طرفِ برنامه می‌خواند. آزمونش همان روز نوشته شود.
+
+ب. 8673c1861: بله، بی تغییر. جابه‌جایی است (M).
+   · فایلِ گفت‌وگوی دیگری: storage.not_found، ۴۰۴، پیش از خواندنِ خودِ فایل و پیش از هر تماس با مدل. فقط با data:read دیده می‌شود. آزمونِ تازه دارد.
+   · خطاها نوع‌دار شده‌اند و کد و متنشان همان است؛ هر هفت حالت را کنارِ هم گذاشتم. ترتیبِ سنجش هم همان: حق و کلیدِ سایت پیش از فایل.
+   · فهرستِ گفت‌وگوها: همان پرس‌وجو، فقط گفت‌وگویی که همهٔ پیام‌هایش مالِ خودِ اوست. ردیفِ خراب عنوان ندارد و در لاگ نمی‌آید.
+   یادداشت، نه شرط (J): «چه کسی فایلِ گفت‌وگو را می‌بیند» حالا دو جا نوشته می‌شود: attachable در engine و Caller::sees در karb-files (شاخهٔ k1).
+      قاعدهٔ data:read یکی است. engine حالا به karb-files وابسته است، پس روزی از همان بپرسد. تا آن روز، هر دو با هم عوض شوند.
+
+تداخل: 5c5a07f19 با dev هیچ؛ با batch-4-tree چهار فایل، no_booking.rs و pay_callback.rs هم. 8673c1861 روی خودِ دستهٔ ۴ است.
+```
+
 ## 2026-12-31 · The inbox door joined on batch 4 (82312993b): yes
 About: `470cba183..82312993b`: the join e3f41f05f (address/mod.rs, module_db.rs), F's three conditions df92da611; read, not run
 
