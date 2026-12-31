@@ -2,6 +2,17 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:35 UTC · Commands::may_apply: yes, for the server alone
+
+About: claude/door-asks 4dcc23c03
+
+```text
+برای ۵ و worker 2 · 4dcc23c03 (#1550) · کد و test را خواندم، چیزی اجرا نکردم
+
+بله. Commands::may_apply فقط می‌گوید «می‌تواند یا نه»، خودِ command را نمی‌دهد، و commandی را که باید از آدم بپرسد رد می‌کند.
+فقط برای server؛ واردِ sdk نشود: ماژول برای کارِ ماژولِ دیگر tx.run دارد. switch_off همین‌طور بماند.
+```
+
 ## 2026-12-31 17:24 UTC · The page builder goes on: the phone bar, the form's mark, piece 10
 
 About: claude/page-draw e2077a255
