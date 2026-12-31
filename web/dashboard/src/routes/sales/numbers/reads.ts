@@ -4,6 +4,7 @@ export type DealNumbers = {
 	numbers: {
 		since: string;
 		qualified: number;
+		conversations: number;
 		demos_prepared: number;
 		proposals: number;
 		negotiations: number;
@@ -26,7 +27,7 @@ export type DealNumbers = {
 };
 export type Counts = { calls: number; messages: number; replies: number; demos: number };
 export type ActivityNumbers = {
-	activity: { conversations: number; demos_presented: number; contacts: number; replies: number; reply_rate: number | null };
+	activity: { demos_presented: number; contacts: number; replies: number; reply_rate: number | null };
 	days: (Counts & { day: string })[];
 	weeks: (Counts & { week: string })[];
 };

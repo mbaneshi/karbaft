@@ -24,13 +24,18 @@
 	let info = $state<Record<string, EntityInfo> | null>(null);
 	let off = $state(false);
 	let failure = $state('');
+	// The deals could not be read: the activities stand beside the error.
+	let dealsFailure = $state('');
 	let read = $state<{ deals: DealNumbers | null; act: ActivityNumbers | null } | null>(null);
 	let attempt = $state(0);
 
 	const forbidden = (e: unknown) => e instanceof Problem && e.status === 403;
 
+	const why = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+
 	async function load() {
 		failure = '';
+		dealsFailure = '';
 		try {
 			const i = await crmInfo();
 			if (!i) {
@@ -39,18 +44,20 @@
 			}
 			info = i;
 			let refused: unknown = null;
+			let broken: unknown = null;
 			const [deals, act] = await Promise.all([
 				screenRead<DealNumbers>('crm.sales_numbers').catch((e) => {
-					if (!forbidden(e)) throw e;
-					refused = e;
+					if (forbidden(e)) refused = e;
+					else broken = e;
 					return null;
 				}),
 				screenRead<ActivityNumbers>('crm.sales_activity').catch(() => null)
 			]);
-			if (!deals && !act) throw refused;
+			if (!deals && !act) throw broken ?? refused;
+			if (broken) dealsFailure = why(broken);
 			read = { deals, act };
 		} catch (e) {
-			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			failure = why(e);
 		}
 	}
 
@@ -90,6 +97,8 @@
 {:else}
 	{#if !act}<p class="note" role="status">{SALES.numbersNoActivities}</p>{/if}
 
+	{#if dealsFailure}<ErrorPanel message={dealsFailure} onretry={() => void attempt++} />{/if}
+
 	{#if deals && sum}
 	<section aria-labelledby="sales-commercial">
 		<h2 id="sales-commercial">{SALES.commercialTitle}</h2>
@@ -98,7 +107,7 @@
 			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{toman(sum.collected_rial)}</dd></div>
 			<div data-tile="unverified"><dt>{SALES.paymentUnverified}</dt><dd>{n(sum.unverified)}</dd></div>
 			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(sum.qualified)}</dd></div>
-			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(act?.activity.conversations)}</dd></div>
+			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(act ? sum.conversations : null)}</dd></div>
 			<div data-tile="demos-prepared"><dt>{SALES.cDemosPrepared}</dt><dd>{n(sum.demos_prepared)}</dd></div>
 			<div data-tile="demos-presented"><dt>{SALES.cDemosPresented}</dt><dd>{known(act?.activity.demos_presented)}</dd></div>
 			<div data-tile="proposals"><dt>{SALES.cProposals}</dt><dd>{n(sum.proposals)}</dd></div>

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -179,7 +179,8 @@ function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] = [
 		const set = sets[name === 'crm.sales_numbers' ? 'crm_opportunity' : 'crm_activity'];
 		if (set instanceof Error) throw set;
 		const deals = sets.crm_opportunity instanceof Error ? [] : (sets.crm_opportunity as typeof OPPS);
-		const activities = sets.crm_activity instanceof Error ? null : (sets.crm_activity as typeof ACTIVITIES);
+		// The server counts activities whatever the person may read.
+		const activities = sets.crm_activity instanceof Error ? ACTIVITIES : (sets.crm_activity as typeof ACTIVITIES);
 		return served(name, answer({ name, deals, activities, payments: paid, changes: [] }, NOW, TZ));
 	}) as never);
 }
@@ -272,7 +273,7 @@ describe('sales numbers screen', () => {
 		const tiles = await screen.findByTestId('tiles');
 		expect(tile(tiles, 'won')).toHaveTextContent('۳');
 		expect(tile(tiles, 'contacts')).toHaveTextContent(SALES.unknown);
-		expect(screen.getByTestId('commercial')).toBeInTheDocument();
+		expect(tile(screen.getByTestId('commercial'), 'conversations')).toHaveTextContent(SALES.unknown);
 		expect(screen.queryByTestId('daily')).not.toBeInTheDocument();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
@@ -285,6 +286,19 @@ describe('sales numbers screen', () => {
 		expect(tiles.querySelector('[data-tile="won"]')).toBeNull();
 		expect(screen.getByTestId('daily')).toBeInTheDocument();
 		expect(screen.queryByTestId('commercial')).not.toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('shows an error with a retry for the deals and keeps the activities, when the deals read fails', async () => {
+		setup({ crm_opportunity: new Error('down') });
+		render(Numbers);
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(tile(screen.getByTestId('tiles'), 'contacts')).toHaveTextContent('۵');
+		expect(screen.getByTestId('daily')).toBeInTheDocument();
+		expect(screen.queryByTestId('commercial')).not.toBeInTheDocument();
+		setup();
+		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
+		expect(await screen.findByTestId('commercial')).toBeInTheDocument();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
 

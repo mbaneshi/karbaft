@@ -362,12 +362,16 @@ fn numbers(facts: &Facts, now: DateTime<Utc>, tz: chrono_tz::Tz) -> Value {
 /// The two dashboard reads. Each asks one right, so what needs activities is
 /// its own read: a person without them still gets the deals' numbers.
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // `conversations` counts deals that answered, by a reply activity or by
+    // their stage: it names nobody, so the deals right gives it. The page still
+    // says unknown to whoever may not read activities; that is no mistake.
     m.named_read(
         NamedRead::new("crm.sales_numbers")
             .value("numbers")
             .gives(&[
                 "since",
                 "qualified",
+                "conversations",
                 "demos_prepared",
                 "proposals",
                 "negotiations",
@@ -399,13 +403,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
     m.named_read(
         NamedRead::new("crm.sales_activity")
             .value("activity")
-            .gives(&[
-                "conversations",
-                "demos_presented",
-                "contacts",
-                "replies",
-                "reply_rate",
-            ])
+            .gives(&["demos_presented", "contacts", "replies", "reply_rate"])
             .rows("days")
             .gives(&["day", "calls", "messages", "replies", "demos"])
             .rows("weeks")
@@ -427,17 +425,13 @@ async fn rows(read: &mut Read, ty: &str) -> Result<Vec<Row>, CommandError> {
 }
 
 /// Everything counted as of now, in the site's zone, and when stage changes
-/// began to be recorded. `with_activities`: the caller holds that right.
-async fn counted(read: &mut Read, with_activities: bool) -> Result<Value, CommandError> {
+/// began to be recorded. What of it a person gets, each read says.
+async fn counted(read: &mut Read) -> Result<Value, CommandError> {
     let paid = crate::payments::verified(read.conn()).await?;
     let (since, changes) = crate::history::recorded(read.conn()).await?;
     let facts = Facts {
         deals: rows(read, "crm_opportunity").await?,
-        activities: if with_activities {
-            Some(rows(read, "crm_activity").await?)
-        } else {
-            None
-        },
+        activities: Some(rows(read, "crm_activity").await?),
         payments: paid
             .iter()
             .map(|p| Payment {
@@ -479,6 +473,7 @@ fn deal_parts(all: &Value) -> Value {
         "numbers": {
             "since": all["since"],
             "qualified": com["qualified"],
+            "conversations": com["conversations"],
             "demos_prepared": com["demos_prepared"],
             "proposals": com["proposals"],
             "negotiations": com["negotiations"],
@@ -506,7 +501,6 @@ fn activity_parts(all: &Value) -> Value {
     let (com, totals) = (&all["commercial"], &all["totals"]);
     json!({
         "activity": {
-            "conversations": com["conversations"],
             "demos_presented": com["demos_presented"],
             "contacts": totals["contacts"],
             "replies": totals["replies"],
@@ -518,11 +512,11 @@ fn activity_parts(all: &Value) -> Value {
 }
 
 async fn deal_numbers(read: &mut Read) -> Result<Value, CommandError> {
-    Ok(deal_parts(&counted(read, false).await?))
+    Ok(deal_parts(&counted(read).await?))
 }
 
 async fn activity_numbers(read: &mut Read) -> Result<Value, CommandError> {
-    Ok(activity_parts(&counted(read, true).await?))
+    Ok(activity_parts(&counted(read).await?))
 }
 
 #[cfg(test)]

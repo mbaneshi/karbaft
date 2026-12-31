@@ -19,9 +19,15 @@
 `routes/sales/numbers` no longer counts in the browser. With one right it shows that part and no error.
 
 - Same pictures: the four of the numbers page (360/1280, light/dark), old page against new, 0 differences.
-- `numbers.test.ts`: the mocked server is the two reads now; assertions unchanged except one case removed, "history cannot be read": history is inside the deals read and cannot fail alone. Two cases added, one right each.
+- `numbers.test.ts`: the mocked server is the two reads now. One case is gone, "shows unknown, not a rate, when the history cannot be read" (history is inside the deals read and cannot fail alone); in its place: the deals read fails, an error with a retry, the activities still stand. Added: one right each.
 - Changed behaviour: without the activities the daily table is not shown (before: rows of zeros) and the activity cells of the weekly table say unknown.
-- Open: `crm.sales_activity` answers `conversations` and `demos_presented`, which also count deal stages; the page does not show them without the deals right, the address still answers them.
+- `conversations` is in `crm.sales_numbers` (session 5): it counts deals that answered and names nobody; the page says unknown without the activity right, as before. `demos_presented` is in `crm.sales_activity`.
+
+Release line: «در «آمار فروش»، کسی که حق دیدن فعالیت‌ها را ندارد دیگر جدول روزانهٔ صفر نمی‌بیند.»
+
+## For F's list
+
+- A read asks one right; `conversations` would have wanted two (deals and activities). One case, so no read with two rights now.
 - `logic.ts` stays for the side-by-side cases; its counting can go after F2 has read.
 
 It enters `dev` only after train B and when the founder has chosen it.

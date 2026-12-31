@@ -61,7 +61,7 @@ export function served(name: string, all: Record<string, unknown>): unknown {
 	const pick = (from: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.map((k) => [k, from[k]]));
 	if (name === 'crm.sales_activity')
 		return {
-			activity: { ...pick(com, ['conversations', 'demos_presented']), ...pick(t, ['contacts', 'replies', 'reply_rate']) },
+			activity: { ...pick(com, ['demos_presented']), ...pick(t, ['contacts', 'replies', 'reply_rate']) },
 			days,
 			weeks
 		};
@@ -69,7 +69,7 @@ export function served(name: string, all: Record<string, unknown>): unknown {
 	return {
 		numbers: {
 			since: '2026-12-22T00:00:00.000Z',
-			...pick(com, ['qualified', 'demos_prepared', 'proposals', 'negotiations', 'paying', 'unverified', 'collected_rial', 'goal', 'lost']),
+			...pick(com, ['qualified', 'conversations', 'demos_prepared', 'proposals', 'negotiations', 'paying', 'unverified', 'collected_rial', 'goal', 'lost']),
 			...pick(t, ['open', 'with_demo', 'won', 'won_value_rial'])
 		},
 		stages: Object.entries(stages as Record<string, number>).map(([stage, count]) => ({ stage, count })),

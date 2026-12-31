@@ -77,6 +77,7 @@ async fn the_sales_numbers_are_read_by_name() {
     let numbers = &body["numbers"];
     assert_eq!(numbers["open"], 1);
     assert_eq!(numbers["qualified"], 1);
+    assert_eq!(numbers["conversations"], 1);
     assert_eq!(numbers["proposals"], 1);
     assert_eq!(body["stages"].as_array().unwrap().len(), 16);
     assert_eq!(body["weeks"].as_array().unwrap().len(), 8);
@@ -84,6 +85,8 @@ async fn the_sales_numbers_are_read_by_name() {
     let (status, _, body) = get("/v1/reads/crm.sales_activity", &boss).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["activity"]["contacts"], 0);
+    // It counts deal stages, so the activity right alone does not give it.
+    assert_eq!(body["activity"].get("conversations"), None);
     assert_eq!(body["activity"]["reply_rate"], Value::Null);
     assert_eq!(body["days"].as_array().unwrap().len(), 14);
 
