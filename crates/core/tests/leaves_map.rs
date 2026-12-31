@@ -28,8 +28,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const PAGE: &str = "docs/architecture/LEAVES.md";
-const CRATES: [&str; 8] = [
-    "server", "core", "look", "markdown", "theme", "media", "files", "packs",
+const CRATES: [&str; 10] = [
+    "server", "core", "look", "markdown", "theme", "words", "views", "media", "files", "packs",
 ];
 
 fn root() -> PathBuf {

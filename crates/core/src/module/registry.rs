@@ -408,7 +408,7 @@ impl ModuleRegistry {
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
-            for setup in &builder.setup {
+            for setup in crate::side_table::each_once(&builder.setup)? {
                 crate::reserved::check_module_ddl(&manifest.id, &setup.sql())
                     .map_err(|e| anyhow::anyhow!(e))?;
                 if let crate::side_table::Setup::Table(table) = setup {
@@ -506,7 +506,7 @@ impl ModuleRegistry {
         };
         let brought = collected.iter_mut().map(|c| {
             let b = &mut c.builder;
-            let own = (take(&mut b.entities), crate::side_table::names(&b.setup));
+            let own = (take(&mut b.entities), crate::side_table::tables(&b.setup));
             (&c.manifest, take(&mut b.named_reads), own)
         });
         let reads = crate::named_read::Reads::new(brought, answers)?;

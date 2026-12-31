@@ -359,3 +359,26 @@ async fn reply_to_an_unknown_thread_is_not_found() {
         .unwrap_err();
     assert!(matches!(e, CommandError::EntityNotFound), "{e:?}");
 }
+
+/// An answer on a conversation is refused too while the crm is off, before
+/// anything is stored; on again, it goes.
+#[tokio::test]
+async fn while_the_crm_is_off_an_answer_is_refused() {
+    let s = site().await;
+    let c = contact(&s, json!({"phone": PHONE})).await;
+    let id = thread(&s, "sms", PHONE, &c, Some(TWO_HOURS_AGO), true).await;
+    let messages = s.list("channels_message").await.len();
+    let owner = s.owner().clone();
+    let said = async || {
+        let input = json!({"thread_id": id, "body": "بله"});
+        let at = DAYTIME.parse().unwrap();
+        let out = s.run_at(&owner, "channels.reply", input, at).await;
+        out.unwrap()["refused"].clone()
+    };
+    s.set_enabled("crm", false).await;
+    assert_eq!(said().await, "crm_unavailable");
+    assert_eq!(s.list("channels_message").await.len(), messages);
+    s.set_enabled("crm", true).await;
+    assert_eq!(said().await, Value::Null);
+    assert_eq!(s.outbox().await.len(), 1);
+}

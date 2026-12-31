@@ -17,10 +17,8 @@ pub const FILE: &str = "sample-site";
 
 pub use karb_words::{LINE_AR, LINE_EN, LINE_FA, LINE_PT};
 
-/// The answer header, with [`INTAKE_DISCARDED`] as its value, by which a
-/// public sample says it keeps nothing a visitor sends. The control room's demo
-/// check reads it.
-pub const INTAKE_HEADER: &str = "x-karb-sample-intake";
+/// What the header `karb_fleet_net::INTAKE_HEADER` says: this public sample
+/// keeps nothing a visitor sends.
 pub const INTAKE_DISCARDED: &str = "discarded";
 
 /// «نمونهٔ عمومی»: the switch that closes visitors' forms.

@@ -478,7 +478,7 @@ def main():
         print("These are above HEAD's (never above both parents). scripts/boundary-rises wants a line for each in the merge commit's message:")
         for name, a, b in rose:
             print(f"  Raises: {name} {a} -> {b}: joined with {', '.join(names.values())}, counted on the joined tree")
-    print("Not staged, not committed. Look at them, then: scripts/boundary-rises, scripts/test-ci-features, "
+    print("Not staged, not committed. Look at them, then: scripts/join-current, scripts/boundary-rises, scripts/test-ci-features, "
           f"git add {' '.join(changed)} && git commit" + ("" if P == "HEAD" else " (the join is made already: a commit on top of it, or --amend before it is pushed)"))
     return 0
 

@@ -21,6 +21,7 @@ use crate::command::CommandError;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
 use crate::module_db::{Answers, Own, Read};
+use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -160,7 +161,7 @@ type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
 pub(crate) type Brought<'a> = (
     &'a Manifest,
     Vec<NamedRead>,
-    (Vec<EntityDef>, Vec<&'static str>),
+    (Vec<EntityDef>, Vec<SideTable>),
 );
 
 /// Every named read of the build and who asks it.

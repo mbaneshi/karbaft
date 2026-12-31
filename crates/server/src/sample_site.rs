@@ -23,6 +23,7 @@ use axum::{
     middleware::Next,
     response::{Html, IntoResponse, Response},
 };
+pub use karb_fleet_net::INTAKE_HEADER;
 pub use karb_packs::sample_site::*;
 use minijinja::context;
 
