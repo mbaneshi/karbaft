@@ -16,8 +16,17 @@ Side tables hold no free text, so a table with text reaches the side calls only 
 
 ## `put_row` (insert or change): not built
 
-F agreed the name. No first user exists today: the upserts whose values a side table can hold run in record hooks, which
-get a connection and no `Tx`, or are keyed by a number; the others write free text.
+F agreed the name. No user today: what a side table could hold runs in record hooks or has a number as key, and the other
+upserts write free text. Closed until a user comes.
+
+## `content` and `knowledge`
+
+| Writes | Where they stand |
+| --- | --- |
+| `content_plan`, 3 (add, move, cancel) | moved, on `claude/content-plan-side` |
+| `content_publication`, 3 | outside: becomes a record (F) |
+| `knowledge_chunk`, 2 (add, remove) | stay: record hooks only (a connection, no `Tx`), free text, a number as key |
+| `knowledge_chunk_fts`, 1 | stays: a search index, a virtual table |
 
 ## Outside by name (F, 31 December, 03:10 UTC)
 
