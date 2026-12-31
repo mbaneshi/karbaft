@@ -280,9 +280,13 @@ git push -q origin ":refs/heads/try/big"
 
 # One run at a time in a work folder.
 version try/room room
-mkdir -p "$t/work-m8/busy" && { echo $$ && ps -o lstart= -p $$; } >"$t/work-m8/busy/pid"
+mkdir -p "$t/work-m8/busy" && echo $$ >"$t/work-m8/busy/pid"
 is "nothing is taken while another run works in the folder" "$(q m8 a | grep -c "another run works in\|nothing to do")" 2
-{ echo $$ && echo "Thu Jan  1 00:00:00 1970"; } >"$t/work-m8/busy/pid"
+sleep 300 & live=$!
+{ echo $live && sed 's/.*) //' /proc/$live/stat 2>/dev/null | cut -d' ' -f20; } >"$t/work-m8/busy/pid"
+is "nor by a run named with its start" "$(TZ=Asia/Tehran q m8 a | grep -c "another run works in\\|nothing to do")" 2
+kill $live
+{ echo $$ && echo 12345; } >"$t/work-m8/busy/pid"
 q m8 a >/dev/null; is "a number that belongs to another program now holds nothing" "$(last)" "m8 without-leads"
 git push -q origin ":refs/heads/try/room"
 # The real check-share, two at the same moment: one works, the other is refused.
@@ -346,10 +350,16 @@ self=$(git rev-parse HEAD)
 git checkout -q --detach origin/dev && mkdir -p docs && echo x >docs/x.md && git add docs && git commit -qm "docs only" && git push -q origin HEAD:refs/heads/train/v31
 git checkout -q --detach origin/dev && for i in 1 2 3; do echo "$i" >plain && git add plain && git commit -qm "plain $i"; done && git push -q origin HEAD:refs/heads/train/v32
 plain=$(git rev-parse HEAD)
+git checkout -q --detach origin/dev && echo half >half && git add half && git commit -qm half && git push -q origin HEAD:refs/heads/train/v33
+half=$(git rev-parse HEAD)
+printf '#!/bin/sh\necho train/v33\n' >"$t/bin/gh" && chmod +x "$t/bin/gh"
 said=$(GATE=success q shop)
+is "a pull request put back to draft is out of the line" "$(grep -c "${half:0:9}" "$RAN" || true)" 0
 is "a version that changes the check itself, and one of documents only, are left out with the reason" "$(grep -c "v30 ${self:0:9} changes the check itself: only a full run on GitHub counts\|train/v31 .* documents only" <<<"$said")" 2
 is "and one that does not stand on them goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${plain:0:9}"
 is "queue-status says it to whoever pushed it" "$(status train/v30 | grep -c "only a full run on GitHub of this head")" 1
 is "the reason is said once" "$(GATE=success q shop | grep -c "changes the check itself")" 0
+printf '#!/bin/sh\nexit 1\n' >"$t/bin/gh"
+GATE=success q shop >/dev/null; is "GitHub silent: it is in the line, as before" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${half:0:9}"
 is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
 exit "$failed"

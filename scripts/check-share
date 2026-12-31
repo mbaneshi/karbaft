@@ -34,15 +34,31 @@ began=$(date +%s)
 for tool in git node pnpm rustup cargo cc pgrep awk; do command -v "$tool" >/dev/null || stop "$tool is missing"; done
 mkdir -p "$w/.cargo" "$w/tmp" "$w/out"
 w=$(cd "$w" && pwd -P)
+# started <pid>: when that process began, or nothing. Linux: from the kernel, untouched by
+# a clock or a time zone that changes; elsewhere from ps.
+started() {
+	if [ -r "/proc/$1/stat" ]; then
+		sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20
+	elif [ ! -d /proc/self ]; then
+		TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null || true
+	fi
+}
+# alive <file>: does the process named in it still run? Its number and its start stand
+# there, because after a restart the number can belong to another program.
+alive() {
+	local pid at
+	pid=$(sed -n 1p "$1" 2>/dev/null) && at=$(sed -n 2p "$1" 2>/dev/null) || return 1
+	[ -n "$pid" ] || return 1
+	if [ -z "$at" ]; then kill -0 "$pid" 2>/dev/null; else [ "$(started "$pid")" = "$at" ]; fi
+}
 # One at a time in a work folder: the next one checks its commit out in the same tree,
 # under the feet of what compiles there.
 if ! mkdir "$w/busy" 2>/dev/null; then
 	holder=$(head -1 "$w/busy/pid" 2>/dev/null) || holder=
-	# The number with its start: after a restart it can belong to another program.
-	if [ -z "$holder" ] || [ "$(ps -o lstart= -p "$holder" 2>/dev/null)" = "$(sed -n 2p "$w/busy/pid")" ]; then stop "another run (${holder:-just begun}) works in $w; if none does, remove $w/busy"; fi
+	if [ -z "$holder" ] || alive "$w/busy/pid"; then stop "another run (${holder:-just begun}) works in $w; if none does, remove $w/busy"; fi
 	echo "taking $w over from run $holder, which is gone"
 fi
-{ echo $$ && ps -o lstart= -p $$; } >"$w/busy/pid"
+{ echo $$ && started $$; } >"$w/busy/pid"
 trap 'rm -rf "$w/busy"' EXIT
 state=cold
 [ ! -d "$w/target/debug" ] || state=warm
@@ -76,6 +92,7 @@ if [ -d "$w/tree" ]; then
 	git -C "$w/tree" reset -q --hard
 	git -C "$w/tree" clean -fdq
 	git -C "$w/tree" checkout -q --detach "$commit"
+	git -C "$w/tree" clean -fdq # what is ignored can differ from commit to commit
 else
 	git worktree add -q --detach "$w/tree" "$commit"
 fi

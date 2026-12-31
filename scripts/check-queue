@@ -88,11 +88,14 @@ ours() {
 	return 1
 }
 waiting() {
-	local ref commit below=
+	local ref commit below='' drafts
+	# A pull request put back to draft is out of the line; one that cannot be asked is in it.
+	drafts=$(gh api "repos/{owner}/{repo}/pulls?base=dev&state=open&per_page=100" \
+		--jq '.[] | select(.draft and (.head.ref | startswith("train/"))) | .head.ref' 2>/dev/null) || drafts=
 	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/queue/); do
 		commit=$(git rev-parse "$ref")
 		! grep -qxF "$commit" <<<"$skip" || continue
-		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ] && ours "$commit" "train/${ref#refs/remotes/queue/}"; then
+		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ] && ! grep -qxF "train/${ref#refs/remotes/queue/}" <<<"$drafts" && ours "$commit" "train/${ref#refs/remotes/queue/}"; then
 			echo "$(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") train/${ref#refs/remotes/queue/}"
 		fi
 	done | sort -n | cut -d' ' -f2- | while read -r commit ref; do
@@ -297,12 +300,25 @@ roomy() {
 	tight=${tight:-$2}
 	return 1
 }
-# busy: does another run, by hand or of a second queue, work in this folder?
-busy() {
-	local holder
-	holder=$(head -1 "$work/busy/pid" 2>/dev/null) && [ -n "$holder" ] || return 1
-	[ "$(ps -o lstart= -p "$holder" 2>/dev/null)" = "$(sed -n 2p "$work/busy/pid")" ]
+# started, alive: the same as in check-share. started <pid>: when that process began, or nothing. Linux: from the kernel, untouched by
+# a clock or a time zone that changes; elsewhere from ps.
+started() {
+	if [ -r "/proc/$1/stat" ]; then
+		sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20
+	elif [ ! -d /proc/self ]; then
+		TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null || true
+	fi
 }
+# alive <file>: does the process named in it still run? Its number and its start stand
+# there, because after a restart the number can belong to another program.
+alive() {
+	local pid at
+	pid=$(sed -n 1p "$1" 2>/dev/null) && at=$(sed -n 2p "$1" 2>/dev/null) || return 1
+	[ -n "$pid" ] || return 1
+	if [ -z "$at" ]; then kill -0 "$pid" 2>/dev/null; else [ "$(started "$pid")" = "$at" ]; fi
+}
+# busy: does another run, by hand or of a second queue, work in this folder?
+busy() { alive "$work/busy/pid"; }
 step() {
 	if busy; then
 		[ -n "${told_busy:-}" ] || say "another run works in $work: this one waits for it"
