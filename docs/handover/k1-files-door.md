@@ -1,6 +1,6 @@
 # `db.files()`: the site's files for a module's command
 
-Take this branch, `claude/files-step-door-b`, not `claude/files-step-door`: a commit there does not build. One commit on `claude/files-step-addresses-b` `f59457e38` (batch 4 inside). The name is on `F`'s closed list ("only when Studio's turn has come"); 5 asked for it now. **For `F` to read: this is a new door of the kernel.**
+**Take `claude/files-step-door-c`** (on `claude/batch-5` `b17d56107`): the last code commit is `4ffbef074`, and the three below it are the addresses' piece, `df6f26fe8`, `e36f6f9e3`, `fba7097be`. Not `claude/files-step-door`, `-door-b` or `claude/files-step-addresses-b`: the first has a commit that does not build, and all three carry `394b134e2` of batch 4, a rise without its `Raises:` line, which batch 5 has left out. The code is the same. The name is on `F`'s closed list ("only when Studio's turn has come"); 5 asked for it now. **For `F` to read: this is a new door of the kernel.**
 
 | In a command | Meaning |
 |---|---|
@@ -17,7 +17,7 @@ Take this branch, `claude/files-step-door-b`, not `claude/files-step-door`: a co
 
 **In the server:** the words of a refusal go to `karb-files` as well, one list for both ways: the row Files 1,631 -> 1,591 lines. The store is built a little earlier at start, before the modules. No address answers otherwise.
 
-**Checked** (debug): `site_files` is new (three tests: the second right and the room; taking back; only a public picture). `karb-files` and nine test files of the server around it: all passed but `boundary_ratchet` L4, which batch 4 itself has red (`k1-files.md`). Clippy on the workspace, the source guards. Not run: the 22 parts.
+**Checked on this head** (debug): `site_files` is new (three tests: the second right and the room; taking back; only a public picture). `karb-files`, `disk` and nine test files of the server around them: 135 passed, none failed. Clippy on the workspace, the source guards, `boundary-rises` as CI runs it. Not run: the 22 parts.
 
 ## For `F`
 

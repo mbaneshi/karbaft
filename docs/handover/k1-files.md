@@ -65,7 +65,7 @@ The server keeps the addresses, the rights, the words of a refusal and the heade
 
 **Checked** (debug): `karb-files`, `disk`, `s3`; server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `restore_proof`: all passed; clippy on the workspace; the source guards. Not run: the 22 parts, and two programs side by side.
 
-**For 13, a red of batch 4 itself:** `boundary_ratchet`, `l4_module_id_literals_in_server`, is red at `6d53c27a1`: the number fell to 31 and the list was not lowered (`api/commands.rs` 1 -> 0, `api/mod.rs` 7 -> 6). Those files and the list are the same here as there; I did not touch them.
+**Now on batch 5:** `claude/files-step-door-c`, not `claude/files-step-addresses-b`; why: `k1-files-door.md`. The red of `boundary_ratchet` L4 in batch 4's `6d53c27a1` is gone there.
 
 **Next:** the rest needs doors: an answer from a stored file, `db.files()`, a customer beside a person at one address, and the upload's own limits.
 
