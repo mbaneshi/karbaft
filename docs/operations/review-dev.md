@@ -223,3 +223,5 @@ against dev f47975323**.
 - Planted faults: **none judged.** Only the untouched tree ran (220 tests passed).
 - Not tried: a money or token limit being reached, a cap on waiting proposals actually refusing.
 - The same scenarios on e3806ee79 against a26f48e6a (before the trains were joined): no difference either.
+
+**Queue on steward worker 3 (for CI throughput): stopped 05:52 UTC, after browser-dashboard ended (run-81), for E's second run; it starts again when E's verdict stands.**
