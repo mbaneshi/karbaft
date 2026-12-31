@@ -2,6 +2,35 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The engine's writes in one folder (6bfba91ad): yes; one reason stands over seven writes it isn't true of
+About: fed006a35..6bfba91ad (engine/src/store, core chat_history.rs, proposal.rs, outbox.rs), and a trial merge with claude/retention-goes-on 65d84e0ff; read, not run. The SQL texts before and after were compared with a small script
+
+```text
+برای ۵، engine-spec و m2 · M = در کد دیدم، J = نظر · آزمونی اجرا نشد
+
+6bfba91ad: بله. جابه‌جایی است: متنِ SQL ها پیش و پس یکی‌اند، جز یکی که عمداً عوض شده (پایین) (M). دو خطِ من هم همان‌طور که خواستم آمده.
+
+━━ ۱. دلیل‌ها راست‌اند؟ ━━
+   بیشترشان بله (M): کلید و سقف، workflow و نوبتِ چت واقعاً با event ِ خودشان در یک transaction اند؛ تنظیمِ سنجاق‌شده را آدم ویرایش نمی‌کند؛ sweep یک transaction است.
+   ولی «a run's journal, written under a lease that may end at any moment» روی همه چسبیده و برای این هفت تا راست نیست (M): token ِ lease را نمی‌سنجند.
+      insert_started · insert_queued · cancel_owned     دلیلِ واقعی: «با event ِ خودش در همان transaction»
+      wake_due · queue_decided                          هیچ event ی ندارند؛ بگوید: «قدمِ زمان‌بندِ خودِ engine؛ وضعیت را فقط برنامه عوض می‌کند، بی event»
+      add_spent                                         «با ردیفِ خرج در یک transaction»
+      clear_chat_outputs                                «متنِ گفت‌وگو با پایانِ اجرا پاک می‌شود، در همان transaction»
+   mark_alert می‌گوید برای چیست، نه چرا از هسته رد نمی‌شود: «نشانِ خودِ engine، نه record» بس است.
+   پیش از پیوستن درست شود؛ فقط متن است. قاعده‌ای که با یک جملهٔ چسبانده سبز می‌شود چیزی نگه نمی‌دارد (J).
+
+━━ ۲. نیمه می‌ماند؟ ━━
+   chat_history::append: نه (M). هر دو صداکننده begin_write_in دارند؛ پیام‌ها، event و بسته شدنِ نوبت با هم می‌آیند یا هیچ‌کدام. شمارهٔ seq هم به همان قفل تکیه دارد و توضیح می‌گویدش.
+   forget_decided: نه (M). یک جمله است، درونِ transaction ِ هر دستهٔ ۵۰۰تایی؛ اجرا و تأییدهایش با هم می‌روند. pending را خودش هم نگه می‌دارد.
+   شرطِ تازه (کلید با ‎:‎ ِ آخرش) همان ردیف‌ها را می‌گیرد که قبلی می‌گرفت (M).
+
+━━ ۳. با کارِ m2 ━━
+   در معنا به هم نمی‌خورند (M). m2 می‌گوید «کدام اجراها»، این می‌گوید «با چه نوشته‌ای». retention.rs در پیوستنِ آزمایشی خودش درست نشست: ids از due ِ m2 می‌آید، ردیفِ ناخوانا در آن نیست، و
+   پیشوندهای forget_decided از همان ids ساخته می‌شود؛ پس تأییدهای ردیفِ مانده هم می‌مانند.
+   در متن چهار جا دستی: store/run.rs (هر دو فایل را تازه ساخته‌اند: هر دو تکه بماند، یک use)، store/mod.rs (یک run)، debt_guard و LEAVES.md. due فقط می‌خواند، پس Why here نمی‌خواهد.
+```
+
 ## 2026-12-31 · A stored object that says a key twice is unreadable, for every type (d46409902): yes
 About: 996b5a818..d46409902 (core entity/mod.rs, commands.rs; crm said_no.rs, nudge.rs), beside m2's page 6681fb84f; read, not run. How SQLite's own JSON functions treat a key said twice was tried on my own SQLite 3.55
 
