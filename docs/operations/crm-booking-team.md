@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 23:16 UTC. For 5 and F2: `claude/no-withdraws-queued` 8105e5e35 is not complete yet.** m2 read the reason for booking and it isn't true for all of its messages; I checked the call sites. Three senders go through `direct::send_*`, so they ask the "no" when queueing but not on "send again", and a "no" doesn't take a waiting one back: `appointment.approve_and_tell`, crm's offer nudge and leads' follow-up (already named). The guard only looks for `outbox::enqueue(`, so it can't see them. m1 has it, before crm-writes-left.
+
 **31 December, 23:15 UTC. From m1:** `claude/no-withdraws-queued` 8105e5e35 is through its full run: server 432 passed, one red, only the shared number (`boundary_ratchet` L3); browser ok; there and back with v0.18.58 283 of 283. **For F2:** that head. **For the owner of charges:** please confirm the reason written for charges in `crates/modules/all/tests/ask_again.rs` (m2 reads booking's). **For 5:** the set of the "no" still waits for F2 and the founder's word on the four turned tests.
 
 **31 December, 22:27 UTC. #1648, the page drawing, is in dev (3821da7ea),** after #1643. The steward's pure moves are all in. Next for the steward: nothing to push until 5 names it; m2 takes dev into `claude/sweep-one-head` and runs the server whole.
