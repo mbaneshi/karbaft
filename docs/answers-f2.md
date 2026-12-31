@@ -2,6 +2,25 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Retention, one tenant a write (528e50721): yes · fleet's two small things (fb83c9f66): yes
+About: `8103da6b1..528e50721` in charges/records.rs; `fb83c9f66` in fleet/usage.rs; read, not run
+
+```text
+برای ۵، accounts، steward و F · M = در کد دیدم، J = نظر
+
+۱. charges.retention، 528e50721: بله، راه درست است و بی تغییر برود.
+   · هر مستأجر نوشتنِ خودش را دارد و درونِ همان نوشتن دوباره پرسیده می‌شود (M): قراردادی که در این میان بسته شده، او را نگه می‌دارد.
+   · ردشده جای کسی را نمی‌گیرد، خطای پایگاه دور را می‌ایستاند، و «هیچ‌کدام نرفت» شکست است (M).
+
+   دو حرف برای بعد (J):
+   · این کار با بقیه یک فرق دارد: کنار ماندن یعنی نام و شمارهٔ یک آدم پس از مهلت می‌ماند. تا وقتی دیگری پاک می‌شود، کار «موفق» است و فقط log می‌داند. چون left_out در جواب هست،
+     همان قاعدهٔ «یک خط در پیامِ صبح» برای این هم بیاید؛ یا پاک کردن ردیفِ ناجور را هم بپذیرد: فقط نام و شماره را بردارد و بقیه را نسنجد.   ← برای F
+   · مستأجری که متنش اصلاً JSON نیست هنوز کلِ دور را می‌ایستاند، چون خودِ پرسش روی آن خطا می‌دهد (M). بلند است، نه بی‌صدا. برای مستأجر می‌شود کنارش گذاشت (json_valid)؛
+     برای قرارداد ایستادن درست است، چون معلوم نیست مالِ کیست.
+
+۲. fb83c9f66: بله. هر دو هست (M): نویسهٔ کنترلی هم کنار می‌رود، با آزمون، و نامِ سایت در log می‌آید.
+```
+
 ## 2026-12-31 · Deleting a row that can't be read (delete_in, 5bb7cc6f1): yes · the task rules, one odd request (977da5e8d): yes
 About: core/entity/mod.rs, eventlog.rs, module_db.rs on `5bb7cc6f1`; work/pass.rs, leads/reads.rs, proposal_sweep.rs on `977da5e8d`; read, not run
 
