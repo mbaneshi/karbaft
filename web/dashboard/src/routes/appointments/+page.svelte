@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -68,26 +69,34 @@
 	}
 	const missed = (r: ReminderLine | null | undefined) => !!r && (!r.message || ['failed', 'undelivered'].includes(r.message.stage));
 
-	async function load() {
+	/** Only the latest question may write: a slow answer for one day must not stand under another. */
+	let latest = 0;
+	async function load(asked: string | null) {
+		const mine = ++latest;
 		failure = '';
 		try {
 			if (!info) {
-				info = await apptInfo();
+				const found = await apptInfo();
+				if (mine !== latest) return;
+				info = found;
 				if (!info) {
 					off = true;
 					return;
 				}
 			}
-			if (date) day = await loadDay(date);
+			if (!asked) return;
+			const got = await loadDay(asked);
+			if (mine === latest) day = got;
 		} catch (e) {
-			failure = message(e);
+			if (mine === latest) failure = message(e);
 		}
 	}
 
 	$effect(() => {
-		void date;
 		void attempt;
-		void load();
+		const asked = date;
+		// Untracked: what it reads along the way must not make it ask again.
+		untrack(() => void load(asked));
 	});
 
 	async function move(id: string, status: string) {

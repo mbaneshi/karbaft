@@ -63,8 +63,6 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 const said = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim();
-/** The days asked for, one after the other; opening asks for the first twice today. */
-const days = () => asked.filter((d, i) => d !== asked[i - 1]);
 const label = async (text: string) => waitFor(() => expect(said(screen.getByTestId('date-label'))).toBe(text));
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -76,7 +74,7 @@ describe("a day's bookings", () => {
 		expect(columns.map((c) => said(within(c).getByRole('heading')))).toEqual(['دکتر الف', 'دکتر ب']);
 		expect(within(columns[0]).queryByText(APPT.noBookings)).toBeNull();
 		expect(within(columns[1]).getByText(APPT.noBookings)).toBeTruthy();
-		expect(days()).toEqual(['2026-12-12']);
+		expect(asked).toEqual(['2026-12-12']);
 	});
 
 	it('say of each when, who, for what, the number to call and the code; no code is no word of it', async () => {
@@ -125,14 +123,14 @@ describe('from day to day', () => {
 		await label('شنبه ۲۱ آذر');
 		await press(APPT.previousDay);
 		await label('جمعه ۲۰ آذر');
-		expect(days()).toEqual(['2026-12-12', '2026-12-13', '2026-12-12', '2026-12-11']);
+		expect(asked).toEqual(['2026-12-12', '2026-12-13', '2026-12-12', '2026-12-11']);
 	});
 
 	it.each(['day', 'date'])('opens on the day a link names (?%s=)', async (name) => {
 		history.replaceState(null, '', `/admin/appointments?${name}=2026-12-15`);
 		render(Page);
 		await label('سه‌شنبه ۲۴ آذر');
-		expect(days()).toEqual(['2026-12-15']);
+		expect(asked).toEqual(['2026-12-15']);
 	});
 
 	it('opens on today when the link names no day', async () => {
