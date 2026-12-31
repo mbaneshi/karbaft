@@ -7,6 +7,7 @@ use std::sync::Arc;
 pub mod ai;
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
+pub mod files;
 pub mod gate;
 pub mod inbound;
 pub mod messenger;
@@ -41,6 +42,7 @@ pub struct Capabilities {
     ai: Vec<Arc<dyn AiProvider>>,
     /// At most one: a payment is bound to the provider that issued it.
     payments: Option<Arc<dyn PaymentProvider>>,
+    files: Option<Arc<dyn files::SiteFiles>>,
 }
 
 impl std::fmt::Debug for Capabilities {
@@ -77,6 +79,7 @@ impl Capabilities {
             messenger: Vec::new(),
             ai: Vec::new(),
             payments: None,
+            files: None,
         }
     }
 
@@ -110,6 +113,12 @@ impl Capabilities {
         self
     }
 
+    /// The site's files, for a module's command; the server sets them.
+    pub fn with_files(mut self, held_by: Arc<dyn files::SiteFiles>) -> Capabilities {
+        self.files = Some(held_by);
+        self
+    }
+
     pub fn has(&self, name: &str) -> bool {
         match name {
             "sms" => !self.sms.is_empty(),
@@ -130,6 +139,12 @@ impl Capabilities {
 
     pub fn ai(&self) -> AiSender {
         AiSender::new(self.ai.clone())
+    }
+
+    pub fn files(&self) -> Option<files::Files> {
+        let held_by = self.files.clone()?;
+        let kept = Vec::new();
+        Some(files::Files { held_by, kept })
     }
 
     pub fn payments(&self) -> Option<Arc<dyn PaymentProvider>> {
