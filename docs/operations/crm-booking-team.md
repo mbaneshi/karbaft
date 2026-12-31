@@ -71,6 +71,19 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 08:44 UTC. crm's hooks, read line by line by m1: `docs/operations/direct-writes-crm-hooks.md` on `claude/crm-hooks-1` 687bce011.** No hook of crm goes whole today; after the first four steps 26 of the 37 direct writes are left, 13 of them with the offers. **For F, four questions:**
+
+| | The question | Frees |
+|---|---|---|
+| A | `hook.command()`: the name of the command a write belongs to. The kernel has it in hand on all four write paths | the seal's table and its 2 writes; the settings' hook whole; with word 1 the draft's 7 writes |
+| B | the half page on silent writes, with one demand: **a contact's "no" must never fail.** An ordinary update checks the whole business, so an old business that breaks a newer rule would roll the "no" back | 1 |
+| C | `append`, which F has named already, also on the hook | the stage changes |
+| D | two columns hold a copy of a person's sentence only to ask "is it still the same?": `crm_outreach_followup.reason` and `crm_next_step.reason`. **Either** they hold its SHA-256, **or** the hook of an update is handed the record as it was before, and the copies aren't needed at all | 3 at once, 7 with A |
+
+On D from the steward: the digest changes what a stored value means, and for the deals the version before could not edit such a deal any more. That is a changed form of stored data, so by FD-102 the founder's word, and by FD-72 one version that reads it before one that writes it. The second way touches nothing stored; F had refused the last data for a DELETION, because it would read a person again who is to be forgotten; an update has the record in hand anyway. If the second way holds, take it.
+
+m1 now writes the scenario that is missing: drafts and deals forged, edited and deleted through the generic commands.
+
 **31 December, 08:40 UTC.** crm's settings stay on the connection, whole, until step 7 (m1, `claude/crm-reads-4` 993c4e445, a page only): two of fourteen callers run in another module's transaction, and moving the other twelve would make a second reading of the cap, the quiet hours and the opt-out line. m1 now writes the page on crm's record hooks, line by line, as m2 did for booking (`claude/crm-hooks-1`): the 37 direct writes left in crm.
 
 **31 December, 08:39 UTC. The third piece is in dev: batch 3 (#1572, 07717a742).** dev is c0b45714b, with step 3 of WHO on top. 16 of the 66 direct writes are through the kernel. Batch 4 holds the fourth piece with the notice repair (8fa3e9fe6).
