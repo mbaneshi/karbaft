@@ -186,10 +186,15 @@ const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];
 #[test]
 fn f21_no_industry_terms_in_core() {
     let root = repo_root().join("crates/core/src");
+    let base = repo_root().join("crates/base/src");
+    // What left the kernel for `karb-base` stays as free of trade names.
+    let mut sources = core_sources();
+    files(&base, "rs", &mut sources);
     let mut found = Vec::new();
-    for path in core_sources() {
+    for path in sources {
         let rel = path
             .strip_prefix(&root)
+            .or_else(|_| path.strip_prefix(&base))
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
@@ -294,8 +299,9 @@ fn f22_module_dependencies_are_allow_listed() {
 /// The crates that are neither a module nor a shared program, each with its own
 /// place. A new crate is in one of the two lists, so that the guards which
 /// read the modules read it from its first day.
-const OTHER_CRATES: [&str; 17] = [
+const OTHER_CRATES: [&str; 18] = [
     "agent",
+    "base",
     "contract",
     "core",
     "countries",
