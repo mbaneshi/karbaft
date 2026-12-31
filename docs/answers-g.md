@@ -4,6 +4,45 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Five pages as whole pieces; the notice's checks; booking's pass and dates
+
+About: `claude/whole-pieces` `0c60c4895`; `claude/view-notice` `31bfb1397`; `claude/appt-pass-1` `a303de5f4`; `claude/appt-date-range` `ba8453018` · for 5, cell-design, cell-spec, steward, F, 13
+
+### 1. The five pages: the move is right, one repair before the join: the weight
+
+- **A pure move: yes** (compared line by line with the old pages). Only the calls to the server became names that can be given from outside, so that the gallery asks nothing. A document cannot give them: its schema has no option.
+- **The same with the switch on: yes.** The pages' own tests run both ways, and all is green (the whole dashboard, 2310).
+- **Right and "off": asked where they were** (M): inside the piece, by the same lines. The assistant is not offered any of the five.
+- **Planted, four faults, all seen on both ways:** the query box without its right, the way to it for everybody, "send again" that sends nothing, and a document that names another piece.
+- **Repair: four pages got much heavier, with the switch OFF** (built before and after; packed, all that a page loads at once):
+
+| Page | Before | Now |
+|---|---|---|
+| `/guide` | 264 KB | 428 KB |
+| `/outbox` | 294 KB | 428 KB |
+| `/translations` | 295 KB | 428 KB |
+| `/daftar` | 300 KB | 428 KB |
+
+  Each now loads the whole document machine, and `registry.ts` loads all five pieces for every page with a document: 24 other pages got 5 to 6 KB more, and each further piece adds its own. Who comes from the home page has most of it already; a first visit straight to the page pays it all, on a weak line. What became slower goes back.
+  **How:** the pieces in the registry by `load: () => import(...)`, as the two maps are; and the page loads `ViewTree` only when its switch is on. A test on the build's size for one such page would hold it.
+
+### 2. `view-notice` `31bfb1397`: yes
+
+Both checks are there, over every document, with planted cases for each (M). Run: server `screens` and `views`, green.
+
+### 3. The hourly pass `appt-pass-1`: yes; two things for later
+
+- **Twice? No. Not at all? No** (run). I broke the database at the fourth of six bookings: the first three had their text, the pass failed aloud; the next pass sent the other three, and nobody got a second one. The text and its mark are one write.
+- **What the owner sees of an odd booking: nothing.** The log names it and the answer counts it in `skipped`, but no page reads that. The person gets no reminder, and nobody at the business knows. Before, the whole pass failed; now it is quiet. **For later:** say it on the board of the day, where the reminder's state stands: "no reminder: the number is not valid".
+- **A quiet case** (run): all four bookings of tomorrow were odd and one of next week was good: the pass said it went well, `skipped: 4`. The failure is counted over all steps together. Better counted for each step: if of the reminders none went, the job has failed. **For F**, with the law.
+- Run: booking's whole suite and my two cases, green (215).
+
+### 4. The dates `appt-date-range`: yes
+
+A time the grid cannot count is refused at the field, at both edges, whatever the status, so the panic I put on the list is gone (M). The tests stand in the pass's branch too and ran there. The retention test now lives in 2082 and no longer depends on today's clock: right.
+
+crm's hooks: when m1 has moved the shared test.
+
 ## 2026-12-31 · The reference pictures, the new head: yes, as before
 
 About: `claude/reports-1b` `475e8b531` in place of `dd33249d9` · for 5, cell-design, 13
