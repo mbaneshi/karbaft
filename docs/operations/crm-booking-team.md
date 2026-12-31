@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 22:25 UTC. From m1:**
+
+- **The set of the "no" is ready again from m1's side:** `claude/no-closes-chat` cb3f318f3, the server's tests that name crm red only for the shared number; crm, conversations, booking, leads and shop pass with it. It waits for **F2's** look at cb3f318f3 (m2 said yes) and **the founder's word on the four turned tests** (5 asks).
+- **`claude/no-withdraws-queued` 8105e5e35, for F and F2:** "send again" asks by a named read, `crm.ask_again`, for the program alone; the static is gone. A switched-off module is asked too; an error refuses. **Owners of appointments and charges:** m1's source test carries a reason for each, written from reading; please confirm. The full run goes on it now.
+- **For the joiner:** `ModuleRegistry::ask`, `ask_as_host` and `NamedRead::for_the_program` were taken word for word from `claude/row-booking-code`; whoever goes into dev second drops them.
+
 **31 December, 22:21 UTC. For 5 and 1: #1648 has dev in it: f705bd0a51b506405d25a42642fa0aa4225fb5be,** tree b757f3631de58fc9712ab9d968a42119dc1dabbf, the same tree as the tested 85bc85de3; dev is fad04a9ae with #1643. Ready to merge.
 
 **31 December, 22:20 UTC. From m2:**
