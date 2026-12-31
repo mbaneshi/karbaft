@@ -4,13 +4,10 @@ Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and
 
 Written 1 January 2027, 01:03 Tehran. `dev` is `7d869ee3d`: v0.18.60, the lighter first visits, the keys, batch 8, the fast lists, the pure moves and the plan pages.
 
-## Held for the night (1 January, about 01:55 Tehran; 5: "stop until I write in the morning")
+## Now (1 January, morning)
 
-- `dev` is `fad04a9ae` (#1643 in). #1648 `train/pages-draw` is at `f705bd0a5`, not yet in.
-- **The proven set is ready and unpushed:** `3e22fc16b636d738814bbbce02a4ac075a195ae2`, tree `9a72e4e7`, on `85bc85de3`. Green: three clippies, unit 655, crates' tests 2,295, the two extra legs, join-current. After #1648 is in: bring `dev` in, push as `train/11`. Its text: `docs/held-set.md`.
-- **The next set, half checked:** `93cba772e49e3564b4ca4ec65bf6c551cfc611cc`: channels, daftar, fleet-room-a `26aea6b3f` (waits for F), ready-once, people-only `84f834621`. Clippy without extras green; the rest to run again. Its wip commits are squashed before a push.
-- **The booking set** (r1's five heads, `3bd6b439c` first) after it.
-- Both commits are in `docs/held.bundle`, in case this container is gone: `git fetch origin && git fetch docs/held.bundle t11 next`.
+- `dev` is `3821da7ea` (#1643, #1648 in). Waiting: `train/11`, the proven set.
+- Then on it, in turn: the next set (channels, daftar, fleet-room-a `26aea6b3f`, ready-once, people-only `84f834621`); booking (r1's five heads; `row-booking-block` `43d70d8c9` only after F and G); page-draw-2 `68545e55e` with page-routes `1fc60ad05`. Not `row-old-addresses` (half done).
 
 ## The stack, bottom first
 
