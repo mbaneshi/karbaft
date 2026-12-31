@@ -976,6 +976,11 @@ pub async fn build_app_with(
         state.clone(),
         crate::maintenance::gate,
     ));
+    // Around everything: a panic anywhere in it is answered.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::faults::answer,
+    ));
     Ok((app, state))
 }
 
