@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 17:05 UTC. From the founder, in the steward's own window, word for word:** "You may join finished work onto the shared branch train/next, together with the other two joiners (13, steward, report pages). No force, no deletion, until Monday 4 January 03:30 Tehran. Only session 1 merges into dev. Session 5 tells you when it starts (after the tag v0.18.60) and what goes on it."
+
+So nothing goes on `train/next` before 5 says so. How I shall work there: fetch and merge right before each push, never a force; when a push is refused, somebody was quicker: fetch, join again, push; one line on this page for each thing I put on it, with the head.
+
 **31 December, 17:01 UTC. The founder's yes in the steward's own window: «بله همیشه».** To the question: may the steward send for testing the ready heads that session 5 names ALWAYS, not only when 13 is stuck. The limits stay: a FINAL head that 5 names, onto a `train/` branch of its own, with its pull request; no force, no deletion, never onto somebody else's head; until Monday 4 January 2027, 03:30 Tehran; merging only session 1.
 
 `claude/moves-1` ebcb716e5 compared with 13's own try, by 5's list: the same in every point (`to_the_end` stays, `tokens` comes from karb-sheet; the paragraph on the 2,001 lines whole; kernel 27,820; doors 68; engine's store 17). **`train/moves-1` goes up when fix-3 and fix-4 stand:** on the newest head of the table, with the raises named in the join's commit.
