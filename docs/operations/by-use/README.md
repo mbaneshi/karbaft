@@ -24,6 +24,8 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `crm-old-drafts.rs.txt` | crm | drafts made before the guard, the copy and the pin existed, their deal there, gone or never named; after the start-up text each is edited, moved, decided and deleted through the generic commands |
 | `crm-history.rs.txt` | crm | a deal moved by every command that moves one or chooses its step, by a person and by the clock, forged ones between them; the stage history in its order, the stage last seen, the chosen step |
 | `crm-old-site.py OLD NEW FOLDER` | crm | whole programs: one site made by OLD, used by NEW, OLD, NEW, OLD, NEW; each edits, and may not change, what the other made: follow-ups, decided drafts, chosen steps |
+| `crm-offers.rs.txt` | crm | every command of an offer, by a person, an agent, a visitor and the clock, at random and through one whole life; every refusal by its name (the last part of the file lists which came up); its deal and its business edited, lost, saying no, deleted; nine kinds of rows an old version or a hand may have left |
+| `crm-offers-page.py OLD NEW FOLDER` | crm | whole programs: what a client gets at an offer's address, word for word, in 20 situations, with the offer's rows and its log |
 | shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
