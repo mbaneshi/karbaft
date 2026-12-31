@@ -120,7 +120,10 @@ export function bazdidItem(o: Overview): Item {
 	};
 }
 
-/** A record page's head and its form name one `entities.row`: it is read once. */
+/**
+ * A record page's head and its form name one `entities.row`: it is read once.
+ * An answer that has come is forgotten, so the next asking reads again.
+ */
 export function onceRows(reads: ReadProvider): ReadProvider {
 	const asked = new Map<string, ReturnType<ReadProvider['records']>>();
 	return {
@@ -128,8 +131,15 @@ export function onceRows(reads: ReadProvider): ReadProvider {
 		records: (bind) => {
 			if (bind.from !== 'entities.row') return reads.records(bind);
 			const key = JSON.stringify(bind);
-			if (!asked.has(key)) asked.set(key, reads.records(bind));
-			return asked.get(key)!;
+			const waiting = asked.get(key);
+			if (waiting) return waiting;
+			const answer = reads.records(bind);
+			if (answer instanceof Promise) {
+				const forget = () => void asked.delete(key);
+				asked.set(key, answer);
+				answer.then(forget, forget);
+			}
+			return answer;
 		}
 	};
 }

@@ -34,7 +34,7 @@
     }
   ],
   "accepts": "actions",
-  "reads": "records",
+  "reads": "entities.row",
   "fixtures": [
     {
       "id": "with-action",

@@ -21,7 +21,7 @@
 		description?: string;
 		/** The row is being read: an empty place, never one name and then another. */
 		pending?: boolean;
-		record?: Pick<EntityInfo, 'title_field' | 'schema'> & { value: Record<string, unknown> };
+		record?: Pick<EntityInfo, 'title_field' | 'schema'> & { id: string; value: Record<string, unknown> };
 		children?: Snippet;
 	} = $props();
 	const screen = useScreen();
@@ -29,7 +29,7 @@
 	// A link's title would be an id here: the words stand for it.
 	const name = $derived(
 		record && !record.schema.properties?.[record.title_field]?.['x-ref']
-			? rowTitle(record as unknown as EntityInfo, screen.saved ?? record.value)
+			? rowTitle(record as unknown as EntityInfo, screen.saved?.id === record.id ? screen.saved.value : record.value)
 			: null
 	);
 

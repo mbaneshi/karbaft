@@ -7,7 +7,7 @@ import { getContext, setContext } from 'svelte';
 export interface ScreenState {
 	off: boolean;
 	/** The row as its form last saved or reread it: the head renames with it. */
-	saved?: Record<string, unknown>;
+	saved?: { id: string; value: Record<string, unknown> };
 }
 
 /** The record a screen's head is named by; the frame puts it in the tab's title. */

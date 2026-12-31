@@ -3181,7 +3181,7 @@
       "kind": "view",
       "label": "سرصفحه",
       "reads": {
-        "source": "records"
+        "source": "entities.row"
       },
       "region": "dashboard",
       "schema": {

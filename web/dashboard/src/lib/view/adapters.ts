@@ -120,7 +120,7 @@ export function viewHead(node: ViewNode, a: ReadAnswer): Props {
 	if (a.state === 'pending') return { ...own, pending: true };
 	if (a.state !== 'records' || !a.source.row) return own;
 	const e = a.source.entity;
-	return { ...own, record: { value: a.source.row.value, title_field: e.titleColumn, schema: e.schema } };
+	return { ...own, record: { id: a.source.row.id, value: a.source.row.value, title_field: e.titleColumn, schema: e.schema } };
 }
 
 export function recordView(node: ViewNode, a: ReadAnswer): Props | null {

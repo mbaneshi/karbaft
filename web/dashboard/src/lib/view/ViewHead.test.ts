@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as entities from '$lib/api/entities';
 import type { ViewNode } from '$lib/api/views';
 import { PATTERNS } from '$lib/messages/patterns';
-import { givenReads, type ReadProvider, type RecordsSource } from './reads';
+import { givenReads, onceRows, type ReadProvider, type RecordsSource } from './reads';
 import { screenTitle } from './screenState.svelte';
 import ViewTree from './ViewTree.svelte';
 
@@ -50,6 +50,33 @@ describe("a record page's head", () => {
 			expect(screenTitle.name).toBeUndefined();
 			unmount();
 		}
+	});
+
+	it('never names one record by the name saved on another', async () => {
+		vi.mocked(entities.revisions).mockResolvedValue([]);
+		vi.mocked(entities.updateEntity).mockResolvedValue({ id: 'r1', version: 3, data: { name: 'نام تازه' } } as never);
+		const tree = (key: string): ViewNode => {
+			const bind = { from: 'entities.row', where: { type: 'shop_request', key } };
+			return { id: '', type: 'view', children: [{ id: 'h', type: 'view-head', props: { title: 'درخواست‌ها' }, bind }, { id: 'one', type: 'record-view', bind }] };
+		};
+		const records: ReadProvider['records'] = async (b) =>
+			({ entity, row: { id: String(b.where?.key), version: 2, value: { name: b.where?.key === 'r1' ? 'اول' : 'دوم' } } }) as unknown as RecordsSource;
+		const reads = { ...givenReads({}), records };
+		const { container, rerender } = render(ViewTree, { props: { root: tree('r1'), reads } });
+		await fireEvent.input(await within(container).findByLabelText('نام', { exact: false }), { target: { value: 'نام تازه' } });
+		await fireEvent.click(within(container).getByRole('button', { name: PATTERNS.save }));
+		await vi.waitFor(() => expect(h1(container)).toEqual(['نام تازه']));
+		await rerender({ root: tree('r2'), reads });
+		await vi.waitFor(() => expect(h1(container)).toEqual(['دوم']));
+	});
+
+	it('reads again after a read that failed', async () => {
+		const records = vi.fn<ReadProvider['records']>().mockReturnValueOnce(Promise.reject(new Error('نشد'))).mockResolvedValue(source('خریدار'));
+		const once = onceRows({ ...givenReads({}), records });
+		const bind = { from: 'entities.row', where: { type: 'shop_request', key: 'r1' } };
+		await expect(once.records(bind)).rejects.toThrow('نشد');
+		await expect(once.records(bind)).resolves.toMatchObject(source('خریدار'));
+		expect(records).toHaveBeenCalledTimes(2);
 	});
 
 	it('has the words at once for a new record', () => {
