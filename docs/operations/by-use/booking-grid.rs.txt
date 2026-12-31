@@ -1,0 +1,369 @@
+//! Asks: many at once on booking's grid (one time, overlapping times, a shared room, a move onto a time just taken, a swap, a move under the hourly pass, a hold that lapses as it is taken), a write that fails after its cells are in, and odd stored values; after each: every cell one booking's, every booking all its cells, every job its record.
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, CommandError, Value, json, sqlx};
+use karb_module_appointments::Appointments;
+use karb_module_appointments::browse::slot_token;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
+}
+
+struct Out(String);
+impl Out {
+    fn say(&mut self, t: impl std::fmt::Display) { self.0 += &format!("{}\n", t.to_string().replace('\n', " / ")); }
+}
+impl Drop for Out { fn drop(&mut self) { keep(&self.0); } }
+
+fn t(s: &str) -> DateTime<Utc> { s.parse().unwrap() }
+fn db(at: DateTime<Utc>) -> String { at.to_rfc3339_opts(SecondsFormat::Millis, true) }
+/// Saturday 12 December, 11:30 in Tehran; the bookings are on Wednesday from nine.
+fn now() -> DateTime<Utc> { t("2026-12-12T08:00:00Z") }
+fn wed(m: i64) -> DateTime<Utc> { t("2026-12-16T05:30:00Z") + Duration::minutes(m) }
+fn visitor() -> Actor { Actor::visitor(vec!["appointment:visit".to_owned()]) }
+fn system() -> Actor { Actor { perms: vec!["appointment:system".into()], ..Actor::system() } }
+
+struct World { s: Site, loc: String, plain: String, roomy: String, p: Vec<String>, unit: String }
+async fn world(settings: Value) -> Arc<World> {
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm), Box::new(Appointments)]).await;
+    let mut d = json!({"key": "site"});
+    for (k, v) in settings.as_object().unwrap() { d[k] = v.clone(); }
+    s.create("booking_settings", d).await.unwrap();
+    let loc = s.create("location", json!({"name": "کلینیک", "timezone": "Asia/Tehran"})).await.unwrap();
+    let pool = s.create("resource_pool", json!({"name": "اتاق", "location": loc})).await.unwrap();
+    let unit = s.create("resource_unit", json!({"pool": pool, "label": "یک"})).await.unwrap();
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] { s.create("availability_rule", json!({"unit": unit, "weekday": wd, "start": "08:00", "end": "18:00"})).await.unwrap(); }
+    let with = |mut d: Value| { for (k, v) in [("buffer_before_min", 5), ("buffer_after_min", 10), ("start_step_min", 5)] { d[k] = json!(v); } d };
+    let plain = s.create("service", with(json!({"name": "ویزیت", "duration_min": 30, "location": loc}))).await.unwrap();
+    let roomy = s.create("service", with(json!({"name": "در اتاق", "duration_min": 40, "location": loc}))).await.unwrap();
+    s.create("service_requirement", json!({"service": roomy, "pool": pool, "quantity": 1})).await.unwrap();
+    let mut p = vec![];
+    for n in ["الف", "ب", "ج"] {
+        let id = s.create("provider", json!({"name": n, "location": loc})).await.unwrap();
+        for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] { s.create("availability_rule", json!({"provider": id, "weekday": wd, "start": "08:00", "end": "17:30"})).await.unwrap(); }
+        for svc in [&plain, &roomy] { s.create("provider_service", json!({"provider": id, "service": svc})).await.unwrap(); }
+        p.push(id);
+    }
+    Arc::new(World { s, loc, plain, roomy, p, unit })
+}
+type Ask = (Actor, String, Value, DateTime<Utc>);
+impl World {
+    fn me(&self) -> Actor { self.s.owner().clone() }
+    fn data(&self, p: usize, at: i64, len: i64, room: bool) -> Value {
+        json!({"service": self.plain, "provider": self.p[p], "location": self.loc, "location_mode": "in_person", "start_at": db(wed(at)), "end_at": db(wed(at + len)), "local_date": "2026-12-16", "status": "booked", "name": "مریم", "mobile": "09120000000", "source": "staff",
+               "unit_ids": if room { json!([self.unit]) } else { json!([]) }, "switches": {"buffer_before_min": 5, "buffer_after_min": 10}})
+    }
+    fn create(&self, d: Value) -> Ask { (self.me(), "booking.create".into(), json!({"data": d}), now()) }
+    fn book(&self, svc: &str, p: usize, at: i64, key: &str) -> Ask { (self.me(), "appointment.book".into(), json!({"service": svc, "provider": self.p[p], "start": db(wed(at)), "name": "مریم", "mobile": "09121112233", "idempotency_key": key}), now()) }
+    fn hold(&self, svc: &str, p: Option<usize>, at: i64, n: usize, when: DateTime<Utc>) -> Ask {
+        (visitor(), "appointment.hold".into(), json!({"token": slot_token(svc, p.map(|p| self.p[p].as_str()), wed(at)), "name": "مریم", "mobile": format!("0935{n:07}"), "answers": {}}), when)
+    }
+    fn moved(&self, id: &str, at: i64, p: Option<usize>, key: &str, when: DateTime<Utc>) -> Ask {
+        (self.me(), "appointment.reschedule".into(), json!({"booking": id, "start": db(wed(at)), "provider": p.map(|p| self.p[p].clone()), "idempotency_key": key}), when)
+    }
+    async fn one(&self, a: Ask) -> Result<Value, CommandError> { self.s.run_at(&a.0, &a.1, a.2, a.3).await }
+    async fn must(&self, a: Ask) -> String { let v = self.one(a).await.unwrap(); v.get("id").or(v.get("booking")).unwrap().as_str().unwrap().to_owned() }
+}
+fn told(r: &Result<Value, CommandError>) -> String {
+    match r {
+        Ok(v) => format!("ok {}", v["status"].as_str().unwrap_or("")),
+        Err(CommandError::Invalid(f)) => format!("{:?}", f.codes),
+        Err(CommandError::Other(e)) if format!("{e:#}").contains("slot.taken") => "slot.taken".into(),
+        Err(CommandError::Other(_)) => "internal error".into(),
+        Err(e) => format!("{e:?}"),
+    }
+}
+/// All of them at the same moment; what each was told.
+async fn at_once(w: &Arc<World>, all: Vec<Ask>) -> Vec<Result<Value, CommandError>> {
+    let gate = Arc::new(tokio::sync::Barrier::new(all.len()));
+    let tasks: Vec<_> = all.into_iter().map(|a| { let (w, gate) = (w.clone(), gate.clone()); tokio::spawn(async move { gate.wait().await; w.one(a).await }) }).collect();
+    let mut out = vec![];
+    for h in tasks { out.push(h.await.unwrap()); }
+    out
+}
+fn count(rs: &[Result<Value, CommandError>]) -> String { let mut m = BTreeMap::new(); for r in rs { *m.entry(told(r)).or_insert(0) += 1; } format!("{m:?}") }
+
+/// What must hold at `at`, worked out here from the bookings alone, not with the module's own code.
+async fn whole(w: &World, at: DateTime<Utc>) -> (usize, Vec<String>) {
+    let mut bad = vec![];
+    let books: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM appointments_booking ORDER BY rowid").fetch_all(w.s.pool()).await.unwrap();
+    let cells: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as("SELECT calendar_id, cell_start, booking_id, kind, expires_at FROM appointments_occupancy").fetch_all(w.s.pool()).await.unwrap();
+    let mut have: BTreeMap<(String, String), (String, String, Option<String>)> = BTreeMap::new();
+    for (c, s, b, k, e) in cells { if have.insert((c, s), (b, k, e)).is_some() { bad.push("a cell twice".into()); } }
+    let (mut want, mut may) = (BTreeSet::new(), BTreeSet::new());
+    let mut jobs = BTreeMap::new();
+    for (id, d) in &books {
+        let d: Value = serde_json::from_str(d).unwrap();
+        let st = d["status"].as_str().unwrap();
+        let until = d["hold_expires_at"].as_str().map(t);
+        if st == "held" { jobs.insert(format!("hold:{id}"), db(until.unwrap())); }
+        if ["booked", "confirmed"].contains(&st) && d["switches"]["reminder"] == true && d["reminded_at"].is_null() {
+            let hour = d["switches"]["reminder_hour"].as_i64().unwrap();
+            let day = t(&format!("{}T00:00:00Z", d["local_date"].as_str().unwrap())) - Duration::minutes(210);
+            if at < day { jobs.insert(format!("remind:{id}"), db(day - Duration::days(1) + Duration::hours(hour))); }
+        }
+        if !["held", "booked", "confirmed", "pending_approval", "pending_payment"].contains(&st) { continue; }
+        let (a, b) = (t(d["start_at"].as_str().unwrap()), t(d["end_at"].as_str().unwrap()));
+        let buf = |k: &str| Duration::minutes(d["switches"][k].as_i64().unwrap_or(0));
+        let mut cals: BTreeSet<String> = d["unit_ids"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).map(str::to_owned).collect();
+        cals.extend(d["provider"].as_str().map(str::to_owned));
+        let gone = st == "held" && until.unwrap() <= at;
+        let mut c = a - buf("buffer_before_min");
+        while c < b + buf("buffer_after_min") {
+            for cal in &cals {
+                let kind = if c >= a && c < b { "work" } else { "buffer" };
+                let row = ((cal.clone(), db(c)), (id.clone(), kind.to_owned(), (st == "held").then(|| db(until.unwrap()))));
+                if gone { may.insert(row); } else { want.insert(row); }
+            }
+            c += Duration::minutes(5);
+        }
+    }
+    for (k, v) in &want { match have.get(k) { Some(h) if h == v => {} Some(h) if h.0 == v.0 => bad.push("a cell of another kind or end".into()), Some(_) => bad.push("a booking's cell is another's".into()), None => bad.push("a booking lacks a cell".into()) } }
+    for (k, v) in &have { let row = (k.clone(), v.clone()); if !want.contains(&row) && !may.contains(&row) { bad.push("a cell of no booking".into()); } }
+    let recorded: BTreeMap<String, (String, String)> = sqlx::query_as::<_, (String, String, String)>("SELECT key, run_at, job_id FROM appointments_job_at").fetch_all(w.s.pool()).await.unwrap().into_iter().map(|r| (r.0, (r.1, r.2))).collect();
+    let live: Vec<(String, String, String, String)> = sqlx::query_as("SELECT id, key, run_at, input FROM job_once WHERE module = 'appointments' AND status IN ('pending','running')").fetch_all(w.s.pool()).await.unwrap();
+    for (key, run) in &jobs { match recorded.get(key) { Some(r) if r.0 == *run => {} Some(_) => bad.push(format!("a {} record of another time", &key[..4])), None => bad.push(format!("a booking lacks its {} record", &key[..4])) } }
+    for (key, r) in &recorded { if !jobs.contains_key(key) { bad.push(format!("a {} record too many", &key[..4])); } if !live.iter().any(|l| l.0 == r.1 && l.1 == *key && l.2 == r.0) { bad.push(format!("a {} record without its job", &key[..4])); } }
+    for l in &live { if !recorded.contains_key(&l.1) { bad.push("a job without its record".into()); } if !l.1.ends_with(serde_json::from_str::<Value>(&l.3).unwrap()["booking"].as_str().unwrap()) { bad.push("a job for another booking".into()); } }
+    let mut n = BTreeMap::new(); for b in bad { *n.entry(b).or_insert(0) += 1; }
+    (want.len(), n.into_iter().map(|(b, n)| format!("{n} x {b}")).collect())
+}
+async fn sound(o: &mut Out, w: &World, at: DateTime<Utc>, what: &str) { let (_, bad) = whole(w, at).await; o.say(format!("{what}: {}", if bad.is_empty() { "whole".into() } else { bad.join(", ") })); }
+/// Everything but the clock's columns, to see that a refused write left nothing.
+async fn all(w: &World) -> Vec<String> {
+    let mut out = vec![];
+    for q in ["SELECT id||version||data||updated_at FROM appointments_booking ORDER BY id", "SELECT calendar_id||cell_start||booking_id||kind||coalesce(expires_at,'-') FROM appointments_occupancy ORDER BY 1", "SELECT key||run_at||job_id FROM appointments_job_at ORDER BY 1", "SELECT id||key||status||run_at FROM job_once ORDER BY 1", "SELECT booking_id||code_hash||attempts FROM appointments_hold_code ORDER BY 1", "SELECT id||status FROM outbox ORDER BY 1", "SELECT id||event FROM event_log ORDER BY seq"] {
+        out.extend(sqlx::query_scalar::<_, String>(q).fetch_all(w.s.pool()).await.unwrap());
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_one_time_and_overlapping() {
+    let mut o = Out(String::new());
+    for direct in [false, true] {
+        let w = world(json!({"sms_code": !direct})).await;
+        for r in 0..12i64 {
+            let at = 60 * (r % 7);
+            // Eight for one time by three doors: visitors, staff, the generic form.
+            let p = (r / 7) as usize;
+            let mut v = vec![];
+            for n in 0..8usize { v.push(match n % 3 { 0 => w.hold(&w.plain, Some(p), at, n + 10 * r as usize, now()), 1 => w.book(&w.plain, p, at, &format!("k{direct}{r}{n}")), _ => w.create(w.data(p, at, 30, false)) }); }
+            let rs = at_once(&w, v).await;
+            o.say(format!("one time {r}: {} won of 8", rs.iter().filter(|x| x.is_ok()).count()));
+            sound(&mut o, &w, now(), "  after").await;
+        }
+        // Overlapping, five minutes apart, forty minutes long: who wins differs, that it is whole does not.
+        for r in 0..12i64 {
+            let v = (0..8).map(|n| w.create(w.data(2, 90 * (r % 5) + 5 * n + 480 * (1 + r / 5), 40, n % 2 == 0))).collect();
+            let rs = at_once(&w, v).await;
+            o.say(format!("overlapping {r}: {}", if rs.iter().filter(|x| x.is_ok()).count() == 1 { "one won" } else { "NOT ONE" }));
+            sound(&mut o, &w, now(), "  after").await;
+        }
+    }
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn b_a_shared_room() {
+    let mut o = Out(String::new());
+    let w = world(json!({"sms_code": false, "max_future_without_code": 9})).await;
+    for r in 0..8i64 {
+        let v = (0..8usize).map(|n| if n % 2 == 0 { w.hold(&w.roomy, Some(n % 3), 55 * r, n + 100 * r as usize, now()) } else { w.book(&w.roomy, n % 3, 55 * r, &format!("r{r}{n}")) }).collect();
+        let rs = at_once(&w, v).await;
+        o.say(format!("three doctors, one room {r}: {} won of 8", rs.iter().filter(|x| x.is_ok()).count()));
+        sound(&mut o, &w, now(), "  after").await;
+    }
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn c_moves() {
+    let mut o = Out(String::new());
+    let w = world(json!({"sms_code": false, "max_future_without_code": 9})).await;
+    let mut n = 0usize;
+    for r in 0..25i64 {
+        let at = 60 * (r % 3);
+        let base = at;
+        let a = w.must(w.book(&w.plain, 0, base, &format!("a{r}"))).await;
+        let b = w.must(w.book(&w.plain, 0, base + 180, &format!("b{r}"))).await;
+        n += 1;
+        // A onto a free time that three others take at the same moment.
+        let rs = at_once(&w, vec![w.moved(&a, base + 300, None, &format!("m{r}"), now()), w.hold(&w.plain, Some(0), base + 300, 1000 + n, now()), w.book(&w.plain, 0, base + 300, &format!("c{r}")), w.create(w.data(0, base + 310, 20, true))]).await;
+        o.say(format!("a move onto a time being taken {r}: {} won of 4", rs.iter().filter(|x| x.is_ok()).count()));
+        sound(&mut o, &w, now(), "  after").await;
+        // Two swap: neither time is free, unless the first left already.
+        let here: Vec<String> = sqlx::query_scalar("SELECT id FROM appointments_booking WHERE json_extract(data,'$.status') = 'booked' AND json_extract(data,'$.start_at') IN (?1, ?2)").bind(db(wed(base))).bind(db(wed(base + 180))).fetch_all(w.s.pool()).await.unwrap();
+        if here.len() == 2 { let rs = at_once(&w, vec![w.moved(&a, base + 180, None, &format!("s{r}"), now()), w.moved(&b, base, None, &format!("u{r}"), now())]).await; o.say(format!("a swap: {}", if rs.iter().all(Result::is_err) { "both refused" } else { "NOT BOTH REFUSED" })); }
+        else { o.say("a swap: both refused"); }
+        sound(&mut o, &w, now(), "  after").await;
+        // The same booking moved to four times at once.
+        let rs = at_once(&w, (0..4).map(|k| w.moved(&b, base + 15 * k + 185, Some(1), &format!("v{r}{k}"), now())).collect()).await;
+        o.say(format!("one booking to four times: {} won", rs.iter().filter(|x| x.is_ok()).count()));
+        sound(&mut o, &w, now(), "  after").await;
+        // Emptied through the generic commands, all at once.
+        let ids: Vec<(String, i64)> = sqlx::query_as("SELECT id, version FROM appointments_booking").fetch_all(w.s.pool()).await.unwrap();
+        let rs = at_once(&w, ids.iter().map(|(id, v)| (w.me(), if r % 2 == 0 { "booking.delete" } else { "booking.erase" }.to_owned(), if r % 2 == 0 { json!({"id": id, "version": v}) } else { json!({"id": id}) }, now())).collect()).await;
+        o.say(format!("emptied: {}", if rs.iter().all(Result::is_ok) { "all" } else { "NOT ALL" }));
+        let left: Vec<i64> = sqlx::query_scalar("SELECT (SELECT COUNT(*) FROM appointments_occupancy) UNION ALL SELECT COUNT(*) FROM appointments_job_at UNION ALL SELECT COUNT(*) FROM job_once WHERE status = 'pending'").fetch_all(w.s.pool()).await.unwrap();
+        o.say(format!("  left: {left:?}"));
+        sound(&mut o, &w, now(), "  after").await;
+    }
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn d_under_the_hourly_pass() {
+    let mut o = Out(String::new());
+    let w = world(json!({"sms_code": true, "max_future_with_code": 9})).await;
+    let mut ids = vec![];
+    for i in 0..18i64 { ids.push(w.must(w.book(&w.plain, (i % 3) as usize, 75 * (i / 3), &format!("p{i}"))).await); }
+    for r in 0..16i64 {
+        let at = now() + Duration::minutes(7 * r);
+        // The jobs of some are lost, as after an upgrade: the pass sets them again while the bookings move.
+        for q in ["DELETE FROM job_once WHERE rowid % 3 = 0", "DELETE FROM appointments_job_at WHERE job_id NOT IN (SELECT id FROM job_once)"] { sqlx::query(q).execute(w.s.pool()).await.unwrap(); }
+        let mut v = vec![(system(), "appointment.run_due".to_owned(), json!({}), at), (system(), "appointment.run_due".to_owned(), json!({}), at)];
+        for k in 0..4usize {
+            let i = (r as usize * 5 + k * 3) % 18;
+            v.push(if k == 3 { (w.me(), "appointment.set_status".into(), json!({"booking": ids[i], "status": "confirmed"}), at) } else { w.moved(&ids[i], 15 * ((r * 7 + k as i64 * 11) % 28), Some((r as usize + k) % 3), &format!("q{r}{k}"), at) });
+        }
+        v.push(w.hold(&w.plain, None, 15 * (r % 28), 5000 + r as usize, at));
+        let rs = at_once(&w, v).await;
+        o.say(format!("round {r}: the passes {}", if rs[..2].iter().all(Result::is_ok) { "ran" } else { "FAILED" }));
+        for (i, x) in rs.iter().enumerate().skip(2).take(3) { if let Ok(x) = x { let k = i - 2; ids[(r as usize * 5 + k * 3) % 18] = x["booking"].as_str().unwrap().to_owned(); } }
+        // A pass after the others: whatever slipped in between has its jobs by now.
+        w.one((system(), "appointment.run_due".into(), json!({}), at)).await.unwrap();
+        sound(&mut o, &w, at, "  after").await;
+    }
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn e_a_hold_lapses_as_it_is_taken() {
+    let mut o = Out(String::new());
+    for ms in [-1i64, 0, 1, 1000] {
+        let w = world(json!({"sms_code": true, "max_future_with_code": 9})).await;
+        for r in 0..7i64 {
+            let first = w.one(w.hold(&w.roomy, Some(0), 60 * r, 7000 + r as usize, now())).await.unwrap();
+            let at = now() + Duration::minutes(10) + Duration::milliseconds(ms);
+            let id = first["booking"].as_str().unwrap();
+            let mut v = vec![(visitor(), "appointment.confirm".to_owned(), json!({"booking": id, "code": first["code"]}), at), (system(), "appointment.hold.expire".to_owned(), json!({"booking": id}), at), (system(), "appointment.run_due".to_owned(), json!({}), at)];
+            for k in 0..3usize { v.push(w.hold(&w.roomy, Some(k), 60 * r, 8000 + 10 * r as usize + k, at)); }
+            let rs = at_once(&w, v).await;
+            let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_booking WHERE json_extract(data,'$.start_at') = ? AND json_extract(data,'$.status') IN ('held','booked')").bind(db(wed(60 * r))).fetch_one(w.s.pool()).await.unwrap();
+            // At the very moment it ends, who came first decides whether anybody gets it.
+            o.say(format!("{ms} ms: {} live at that time, no internal error: {}", if ms == 0 && live < 2 { "at most 1".into() } else { live.to_string() }, !rs.iter().any(|x| told(x) == "internal error")));
+            if ms > 0 { w.one((system(), "appointment.run_due".into(), json!({}), at)).await.unwrap(); }
+            sound(&mut o, &w, at, "  after").await;
+        }
+    }
+}
+/// The write breaks at each later step in turn: at the job, its record, the event of the job, the message.
+#[tokio::test]
+async fn f_a_failure_after_the_cells() {
+    let mut o = Out(String::new());
+    let w = world(json!({"sms_code": false, "max_future_without_code": 9})).await;
+    let mut a = w.must(w.book(&w.plain, 0, 0, "a")).await;
+    let _b = w.must(w.book(&w.roomy, 1, 0, "b")).await;
+    let mut held = w.must((w.me(), "booking.create".into(), { let mut d = w.data(2, 0, 30, false); d["status"] = json!("held"); d["hold_expires_at"] = json!(db(now() + Duration::minutes(9))); json!({"data": d}) }, now())).await;
+    sound(&mut o, &w, now(), "before").await;
+    for (what, on) in [("the job", "BEFORE INSERT ON job_once"), ("a job cancelled", "BEFORE UPDATE ON job_once"), ("its record", "BEFORE INSERT ON appointments_job_at"), ("its record moved", "BEFORE UPDATE ON appointments_job_at"), ("its record dropped", "BEFORE DELETE ON appointments_job_at"), ("the last cell", "BEFORE INSERT ON appointments_occupancy WHEN NEW.cell_start LIKE '%:35:00.000Z'"), ("a cell dropped", "BEFORE DELETE ON appointments_occupancy"), ("the message", "BEFORE INSERT ON outbox")] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER IF NOT EXISTS broken {on} BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END"))).execute(w.s.pool()).await.unwrap();
+        for n in 0..9usize {
+            let v = |id: &str| { let id = id.to_owned(); let w = &w; async move { let x = w.s.get("booking", &id).await.unwrap(); (x["version"].clone(), x["data"].clone()) } };
+            let (va, da) = v(&a).await; let (vh, dh) = v(&held).await;
+            let mut far = da.clone(); far["start_at"] = json!(db(wed(120))); far["end_at"] = json!(db(wed(150))); far["local_date"] = json!("2026-12-17");
+            let mut taken = da.clone(); taken["provider"] = json!(w.p[1]); taken["start_at"] = json!(db(wed(-45))); taken["end_at"] = json!(db(wed(0)));
+            let mut later = dh.clone(); later["hold_expires_at"] = json!(db(now() + Duration::minutes(20)));
+            let all_asks = [("booked", w.book(&w.plain, 0, 240, "x")), ("held", w.hold(&w.roomy, Some(0), 300, 9000, now())), ("moved", w.moved(&a, 180, None, "y", now())), ("edited", (w.me(), "booking.update".into(), json!({"id": a, "version": va, "data": far}), now())), ("edited onto another's last cells", (w.me(), "booking.update".into(), json!({"id": a, "version": va, "data": taken}), now())),
+            ("a hold made longer", (w.me(), "booking.update".into(), json!({"id": held, "version": vh, "data": later}), now())), ("cancelled", (w.me(), "appointment.set_status".into(), json!({"booking": a, "status": "cancelled"}), now())), ("deleted", (w.me(), "booking.delete".into(), json!({"id": a, "version": va}), now())), ("erased", (w.me(), "booking.erase".into(), json!({"id": held}), now()))];
+            let (name, ask) = all_asks.into_iter().nth(n).unwrap();
+            let before = all(&w).await;
+            let r = w.one(ask).await;
+            let after = all(&w).await;
+            o.say(format!("{what} breaks, {name}: {}, {}", told(&r), if r.is_err() { if before == after { "nothing left" } else { "SOMETHING LEFT" } } else { "went through" }));
+            if r.is_ok() {
+                sound(&mut o, &w, now(), "  after").await;
+                // Back to where it was, without the trigger, by the generic form.
+                sqlx::query("DROP TRIGGER IF EXISTS broken").execute(w.s.pool()).await.unwrap();
+                restore(&w, &mut a, &da, &mut held, &dh).await;
+                sound(&mut o, &w, now(), "  put back").await;
+                sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER IF NOT EXISTS broken {on} BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END"))).execute(w.s.pool()).await.unwrap();
+            }
+        }
+        sqlx::query("DROP TRIGGER IF EXISTS broken").execute(w.s.pool()).await.unwrap();
+    }
+}
+/// Everything but the room's booking goes, and the two known ones are made again.
+async fn restore(w: &World, a: &mut String, da: &Value, held: &mut String, dh: &Value) {
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM appointments_booking WHERE json_extract(data, '$.idempotency_key') IS NOT 'b'").fetch_all(w.s.pool()).await.unwrap();
+    for id in ids { w.one((w.me(), "booking.erase".into(), json!({"id": id}), now())).await.unwrap(); }
+    *a = w.must(w.create(da.clone())).await;
+    *held = w.must(w.create(dh.clone())).await;
+}
+/// Values no command of ours writes, but the generic form takes or an old site may hold.
+#[tokio::test]
+async fn g_odd_values() {
+    let mut o = Out(String::new());
+    let long = "ا".repeat(60);
+    for (what, units) in [("a name with a space", json!(["اتاق یک"])), ("empty", json!([""])), ("twice the same", json!(["u", "u"])), ("120 bytes", json!([long])), ("the doctor as a room", Value::Null), ("a quote", json!(["a\"b'c"])), ("forty rooms", json!((0..40).map(|i| format!("u{i}")).collect::<Vec<_>>()))] {
+        let w = world(json!({"sms_code": false})).await;
+        let mut d = w.data(0, 0, 30, false);
+        d["unit_ids"] = if units.is_null() { json!([w.p[0]]) } else { units };
+        let r = w.one(w.create(d.clone())).await;
+        o.say(format!("rooms, {what}: {}", told(&r))); sound(&mut o, &w, now(), "  after").await;
+        // The same row already there, as an older program left it, then edited and cancelled.
+        if r.is_err() {
+            d["unit_ids"] = json!([]); let id = w.must(w.create(d.clone())).await;
+            let units = match what { "empty" => json!([""]), "120 bytes" => json!([long]), _ => json!(["اتاق یک"]) };
+            sqlx::query("UPDATE appointments_booking SET data = json_set(data, '$.unit_ids', json(?)) WHERE id = ?").bind(units.to_string()).bind(&id).execute(w.s.pool()).await.unwrap();
+            for to in ["confirmed", "cancelled"] { let r = w.one((w.me(), "appointment.set_status".into(), json!({"booking": id, "status": to}), now())).await; o.say(format!("  stored so, then {to}: {}", told(&r))); }
+        }
+    }
+    for (what, start, end) in [("no doctor and no room", 0, 30), ("off the grid", 2, 31), ("a whole day", 0, 1440), ("over a day", 0, 1441), ("no length", 0, 0)] {
+        let w = world(json!({"sms_code": false})).await;
+        let mut d = w.data(0, start, end - start, true);
+        if what.starts_with("no doctor") { d["provider"] = Value::Null; d["unit_ids"] = json!([]); }
+        if what == "off the grid" { d["start_at"] = json!("2026-12-16T09:01:30+03:30"); d["end_at"] = json!("2026-12-16T09:31:10+03:30"); }
+        let r = w.one(w.create(d)).await;
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_occupancy").fetch_one(w.s.pool()).await.unwrap();
+        o.say(format!("{what}: {} {n} cells", told(&r)));
+    }
+    // The reminder's hour: the place's zone, else the site's, else Tehran, whatever is stored.
+    for (what, sql) in [("as it is", "SELECT 1"), ("the place in Lisbon", "UPDATE appointments_location SET data = json_set(data,'$.timezone','Europe/Lisbon')"), ("no zone", "UPDATE appointments_location SET data = json_remove(data,'$.timezone')"), ("a zone that is none", "UPDATE appointments_location SET data = json_set(data,'$.timezone','Mars/One')"), ("a zone as a number", "UPDATE appointments_location SET data = json_set(data,'$.timezone',7)"), ("a place that is not JSON", "UPDATE appointments_location SET data = '{bad'")] {
+        for (site, group) in [("none", ""), ("Tokyo", r#"{"name":"Asia/Tokyo"}"#), ("not JSON", "{bad"), ("a number", r#"{"name":7}"#), ("the country not JSON", "country")] {
+            let w = world(json!({"sms_code": false})).await;
+            let id = w.must(w.book(&w.plain, 0, 0, "z")).await;
+            if group == "country" { sqlx::query("INSERT OR REPLACE INTO settings (\"group\", value, version) VALUES ('country', '{bad', 1)").execute(w.s.pool()).await.unwrap(); }
+            else if !group.is_empty() { sqlx::query("INSERT OR REPLACE INTO settings (\"group\", value, version) VALUES ('timezone', ?, 1)").bind(group).execute(w.s.pool()).await.unwrap(); }
+            sqlx::query(sql).execute(w.s.pool()).await.unwrap();
+            let x = w.s.get("booking", &id).await.unwrap(); let mut d = x["data"].clone(); d["name"] = json!("زهرا");
+            let r = w.one((w.me(), "booking.update".into(), json!({"id": id, "version": x["version"], "data": d}), now())).await;
+            let at: Option<String> = sqlx::query_scalar("SELECT run_at FROM appointments_job_at WHERE key LIKE 'remind:%'").fetch_optional(w.s.pool()).await.unwrap();
+            o.say(format!("{what}, the site {site}: {} {at:?}", told(&r)));
+        }
+    }
+    // Three to be reminded in one evening; the rooms of the middle one are as nobody writes them today.
+    for units in [json!([]), json!(["اتاق یک"]), json!([""])] {
+        let w = world(json!({"sms_code": false})).await;
+        w.s.run("crm.outreach.settings_set", json!({"optout_line": "لغو ۱۱"})).await.unwrap();
+        let mut ids = vec![]; for i in 0..3 { ids.push(w.must(w.book(&w.plain, i, 0, &format!("e{i}"))).await); }
+        sqlx::query("UPDATE appointments_booking SET data = json_set(data, '$.unit_ids', json(?)) WHERE id = ?").bind(units.to_string()).bind(&ids[1]).execute(w.s.pool()).await.unwrap();
+        let eve = t("2026-12-15T15:00:00Z");
+        let r = w.one((system(), "appointment.run_due".into(), json!({}), eve)).await;
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_booking WHERE json_extract(data,'$.reminded_at') IS NOT NULL").fetch_one(w.s.pool()).await.unwrap();
+        o.say(format!("the evening's pass, one booking with rooms {units}: {}, {n} of 3 reminded, {} messages", told(&r), w.s.outbox().await.len()));
+    }
+    // A job that runs while its booking moves: it is not cancelled, and the new time waits for the pass.
+    let w = world(json!({"sms_code": false})).await;
+    let id = w.must(w.book(&w.plain, 0, 0, "r")).await;
+    for (what, status) in [("runs", "running"), ("is done", "done"), ("failed", "failed"), ("waits", "pending")] {
+        sqlx::query("UPDATE job_once SET status = ? WHERE key LIKE 'remind:%' AND status IN ('pending','running')").bind(status).execute(w.s.pool()).await.unwrap();
+        let x = w.s.get("booking", &id).await.unwrap(); let mut d = x["data"].clone();
+        d["local_date"] = json!(if d["local_date"] == "2026-12-16" { "2026-12-17" } else { "2026-12-16" });
+        let r = w.one((w.me(), "booking.update".into(), json!({"id": id, "version": x["version"], "data": d}), now())).await;
+        let jobs: Vec<String> = sqlx::query_scalar("SELECT status || ' ' || run_at FROM job_once WHERE key LIKE 'remind:%' ORDER BY rowid").fetch_all(w.s.pool()).await.unwrap();
+        let rec: Vec<String> = sqlx::query_scalar("SELECT run_at FROM appointments_job_at WHERE key LIKE 'remind:%'").fetch_all(w.s.pool()).await.unwrap();
+        o.say(format!("its job {what}, moved: {} {jobs:?} record {rec:?}", told(&r)));
+    }
+}

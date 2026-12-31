@@ -15,6 +15,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
 | `booking-hours-pass.rs.txt` | appointments | the hourly pass over 72 hours; 120 changes between passes; broken rows; 7,000 bookings; 40 s | ready (m1) |
 | `booking-holds.rs.txt` | appointments | one key twice, two holds of a mobile, lapsed holds, eight at once, cancel links, approving, 16 fields spoiled, three random walks; 3 min | ready (m1) |
+| `booking-grid.rs.txt` | appointments | up to eleven writes at the same moment for one time, a shared room, a move, a swap, under the hourly pass, at the end of a hold; writes that break after their cells are in; odd rooms and zones; checks the grid itself; 55 s | ready (m1) |
 | `crm-side-tables.rs.txt` | crm | notices sent, fed and stopped, reminders, drafts and deals deleted, a "no" between them; every side table whole; 10 s | ready (m1) |
 | `crm-reads.rs.txt` | crm | the first message, a reply logged, the settings, "not suitable", the waiting drafts; fields and whole rows spoiled; 20 s | ready (m1) |
 | `crm-approve.rs.txt` | crm | check and approve of messages with every refusal, marking sent, making drafts, offers; rows gone, of a wrong kind or not JSON; 45 s | ready (m1) |
