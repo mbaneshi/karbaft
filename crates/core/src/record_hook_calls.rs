@@ -112,6 +112,21 @@ impl crate::record_hook::RecordHook<'_> {
         t.add(self.conn, self.tables, key, values).await
     }
 
+    /// How many of `rows` were added: FEWER THAN ASKED MEANS SOME ARE WRITTEN
+    /// AND SOME ARE NOT, so the caller must fail, and the write goes back.
+    /// Not like `add_row`, whose `false` means nothing was written.
+    ///
+    /// One statement for all, each row with its key and the same columns in
+    /// the same order. A row is not added when one of its key is there, in
+    /// the table or earlier in `rows`.
+    pub async fn add_rows(
+        &mut self,
+        t: &SideTable,
+        rows: &[(&str, Vec<(&str, Value)>)],
+    ) -> Result<u64, CommandError> {
+        t.add_all(self.conn, self.tables, rows).await
+    }
+
     /// Sets columns of a side row; `false` when there is none.
     pub async fn set_row(
         &mut self,
