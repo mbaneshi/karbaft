@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 08:22 UTC. `add_rows` is written: `claude/hook-add-rows` 13d826120 (m2), one commit on `claude/hook-side` 8fc68a3b0,** with F's four conditions and two planted faults seen red; karb-core 1,328 passed, 0 failed; clippy and the boundary checks ok; the other crates not run. For F2 to read: the inside (one JSON value, one text for any number of rows), and `table_writers`, whose list of writes that name their table at run time goes 3 -> 4 by this one, checked against the module's declarations like the others. m2 has begun booking's three phases on this head, on `claude/appt-hook-1`.
+
+`booking` was run again on batch 3 with the grid's own refusal: 12,710 lines, 0 differ.
+
 **31 December, 08:14 UTC. All sixteen scenarios have now been shown a fault.** m2 did `booking`: it sees six of seven, and now writes bookings straight as well, so that the grid's own refusal of two bookings at one time is asked (`booking-holds` can't see that one). It would not have built on the fourth piece; `run-scenarios` changes the line for the side that has it. Run by m2 with it: dev d6297c308 against e9b875bdc, 12,710 lines, 0 differ. For booking's hook the four are: `booking`, `booking-holds`, `booking-hours-pass`, `booking-pass`.
 
 **31 December, 08:14 UTC.**
