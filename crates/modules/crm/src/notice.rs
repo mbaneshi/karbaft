@@ -184,17 +184,6 @@ pub(crate) async fn held(conn: &mut SqliteConnection) -> Result<Option<Held>, Co
     }))
 }
 
-/// Refuses while [`held`] says so.
-async fn nobody_held(conn: &mut SqliteConnection) -> Result<(), CommandError> {
-    match held(conn).await? {
-        None => Ok(()),
-        Some(_) => Err(CommandError::Invalid(FieldErrors::root(
-            UNREADABLE,
-            "a record that can't be read may hold a no; delete it first".to_owned(),
-        ))),
-    }
-}
-
 /// On the connection, one copy for the page and for the write that sends, so
 /// that both name the same people. SQL: by `Records` it took 205 ms for 176 at
 /// 5,000 deals and 500 clients, with 10 clients 112 for 98 (31 December 2026).
@@ -369,7 +358,6 @@ impl Command for ClientList {
     async fn execute(&self, ctx: &Ctx, input: ClientsInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut read: Read = self.db.read().await?;
-        nobody_held(read.conn()).await?;
         let list: Vec<Value> = clients(read.conn(), input.kind)
             .await?
             .iter()
@@ -416,7 +404,6 @@ impl Command for Preview {
         person(ctx, Self::NAME)?;
         let body = checked(&input.body, &input.businesses)?;
         let mut read: Read = self.db.read().await?;
-        nobody_held(read.conn()).await?;
         let settings = load_settings(read.conn()).await?;
         let price = match input.sms_part_rial {
             Some(p) => Some(p),
@@ -492,7 +479,6 @@ impl Command for SendNotice {
             return Err(invalid("sms_part_rial", "قیمت درست نیست"));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        nobody_held(tx.conn()).await?;
         let before: Option<(String, String)> =
             sqlx::query_as("SELECT kind, body FROM crm_notice WHERE id = ?")
                 .bind(&input.key)

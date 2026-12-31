@@ -395,7 +395,7 @@ evaluate! {
 struct Facts {
     contact: Option<Contact>,
     deal: Value,
-    said_no: bool,
+    said_no: Option<&'static str>,
     business: Result<Value, CommandError>,
     /// The newest look at the site; asked only for a message that says something about it.
     look: Result<Option<Value>, CommandError>,
@@ -408,7 +408,7 @@ impl Facts {
         draft: &OutreachDraft,
         contact: Option<Contact>,
         deal: Value,
-        said_no: bool,
+        said_no: Option<&'static str>,
     ) -> Facts {
         let id = deal["business"].as_str().unwrap_or("");
         let business = rows::record_ref(records, Business::TYPE, id).await;
@@ -440,8 +440,9 @@ fn judge(
     let contact = facts.contact.as_ref();
     // The drafted contact may belong to another business (refused later as a
     // mismatch): its own no still counts first.
-    if facts.said_no || contact.is_some_and(|c| c.do_not_contact) {
-        return Ok(Err("do_not_contact"));
+    let own = contact.is_some_and(|c| c.do_not_contact);
+    if let Some(no) = facts.said_no.or(own.then_some("do_not_contact")) {
+        return Ok(Err(no));
     }
     let business = facts.business?;
     if is_rejected(&business) {
@@ -536,6 +537,7 @@ pub(crate) fn queued_body(channel: Channel, body: &str, settings: &OutreachSetti
 fn refusal_label(code: &str) -> &str {
     match code {
         "do_not_contact" => "درخواست عدم تماس",
+        "unreadable_no" => "پرونده‌ای خوانده نمی‌شود و شاید در آن «تماس نگیرید» باشد",
         "cold_sms_disabled" => "پیامک سرد خاموش است",
         "needs_mobile" => "موبایل معتبر ندارد",
         "needs_bale_id" => "شناسهٔ بله ندارد",
@@ -729,8 +731,8 @@ pub(crate) async fn create_draft(
             return Ok(refused("contact_mismatch"));
         }
     }
-    if business_said_no(tx.conn(), &biz_id).await? {
-        return Ok(refused("do_not_contact"));
+    if let Some(no) = business_said_no(tx.conn(), &biz_id).await? {
+        return Ok(refused(no));
     }
     let business: Business = parse(
         &rows::record_ref(&mut tx.records(), Business::TYPE, &biz_id)
@@ -999,10 +1001,11 @@ impl Command for MarkSentOutreach {
             None => None,
         };
         let biz = opp["business"].as_str().unwrap_or("").to_owned();
-        let no = if business_said_no(tx.conn(), &biz).await?
-            || contact.as_ref().is_some_and(|c| c.do_not_contact)
-        {
-            Some("do_not_contact")
+        let own = contact.as_ref().is_some_and(|c| c.do_not_contact);
+        let said_no = business_said_no(tx.conn(), &biz).await?;
+        let said_no = said_no.or(own.then_some("do_not_contact"));
+        let no = if said_no.is_some() {
+            said_no
         } else if is_rejected(
             &rows::record_ref(&mut tx.records(), Business::TYPE, &biz)
                 .await?

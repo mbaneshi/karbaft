@@ -348,8 +348,9 @@ async fn deal(
     let (biz, _) = fetch(conn, SQL_BUSINESS, &business)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
-    let refused = if crate::said_no::business_said_no(conn, &business).await? {
-        Some("do_not_contact")
+    let no = crate::said_no::business_said_no(conn, &business).await?;
+    let refused = if no.is_some() {
+        no
     } else if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
         Some("business_rejected")
     } else {

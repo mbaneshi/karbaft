@@ -49,7 +49,7 @@ async fn set(s: &Site, table: &str, id: &str, data: &str) -> Result<(), String> 
 
 async fn inbox(s: &Site, perms: &[&str]) -> Vec<Value> {
     let sources = s.inbox_sources();
-    let source = sources.iter().find(|x| x.name() == "crm_notice_held");
+    let source = sources.iter().find(|x| x.name() == "crm_unreadable_no");
     let ctx = Ctx::system(Actor {
         sub: "u".into(),
         username: "u".into(),
@@ -111,7 +111,7 @@ async fn everybody_waits_for_a_business_nobody_can_read_and_goes_when_it_is_dele
         (&items[0]["href"], &items[0]["approve"]),
         (&json!("/crm/notice"), &Value::Null)
     );
-    assert!(items[0]["summary"].as_str().unwrap().starts_with("۲ پیام"));
+    assert!(items[0]["summary"].as_str().unwrap().contains("۲ پیام"));
     assert!(inbox(&s, &["crm_business:read"]).await.is_empty());
     // Nothing new is confirmed meanwhile, and it says why.
     for (command, input) in [
@@ -136,6 +136,184 @@ async fn everybody_waits_for_a_business_nobody_can_read_and_goes_when_it_is_dele
     assert!(inbox(&s, &["crm_outreach:approve"]).await.is_empty());
     let page = s.run("crm.notice.result", json!({})).await.unwrap();
     assert_eq!(page["held"], Value::Null);
+}
+
+/// No object is as unreadable as no JSON; an object that lacks things is not.
+#[tokio::test]
+async fn whatever_is_no_record_holds_everybody_and_a_poor_record_does_not() {
+    for (data, holds) in [
+        ("'{bad'", true),
+        ("'null'", true),
+        ("'[]'", true),
+        ("'\"text\"'", true),
+        ("'7'", true),
+        ("'{}'", false),
+        ("'{\"name\":5}'", false),
+    ] {
+        let s = site().await;
+        let ((one, _), (two, contact)) = (client(&s, 1).await, client(&s, 2).await);
+        notice(&s, &[&one, &two]).await;
+        let other = s
+            .create("crm_business", json!({"name": "x"}))
+            .await
+            .unwrap();
+        set(&s, "crm_business", &other, data).await.unwrap();
+        assert_eq!(
+            feed(&s).await["queued"],
+            if holds { 0 } else { 2 },
+            "{data}"
+        );
+        let said = inbox(&s, &["crm_outreach:approve"]).await.len();
+        assert_eq!(said, usize::from(holds), "{data}");
+        if data == "'null'" {
+            let input = json!({"id": other, "version": 1});
+            s.run("crm_business.delete", input).await.unwrap();
+            assert_eq!(feed(&s).await["queued"], 2);
+            // A contact, too: its index lets this one in.
+            set(&s, "crm_contact", &contact, data).await.unwrap();
+            assert_eq!(inbox(&s, &["crm_outreach:approve"]).await.len(), 1);
+        }
+    }
+}
+
+/// Every other way out says the same, and the inbox speaks with no notice
+/// waiting.
+#[tokio::test]
+async fn single_messages_answers_drafts_and_offers_give_the_reason() {
+    let s = site().await;
+    let (one, contact) = client(&s, 1).await;
+    let deal = s.list("crm_opportunity").await[0]["id"].clone();
+    let asset = json!({"kind": "message", "title": "m", "tag": "a-message",
+                       "status": "approved", "body": "x"});
+    s.create("crm_growth_asset", asset).await.unwrap();
+    let draft = json!({"opportunity": deal, "asset_tag": "a-message", "channel": "manual"});
+    let waits = s.run("crm.outreach.draft", draft.clone()).await.unwrap()["id"].clone();
+    let other = s
+        .create("crm_business", json!({"name": "x"}))
+        .await
+        .unwrap();
+    set(&s, "crm_business", &other, "'null'").await.unwrap();
+
+    let items = inbox(&s, &["crm_outreach:approve"]).await;
+    assert_eq!(items.len(), 1);
+    assert!(!items[0]["summary"].as_str().unwrap().contains("منتظر"));
+    let offer = json!({"opportunity": deal, "what_we_do": "a", "included": "b",
+                       "price_rial": 1000, "valid_days": 9});
+    let noon = "2026-12-20T09:00:00Z".parse().unwrap();
+    for (command, input) in [
+        ("crm.outreach.draft", draft),
+        ("crm.outreach.approve", json!({"id": waits, "version": 1})),
+        ("crm.offer.save", offer),
+    ] {
+        let out = s.run_at(s.owner(), command, input, noon).await.unwrap();
+        assert_eq!(out["refused"], "unreadable_no", "{command}");
+    }
+    use karb_module_crm::direct::{check_sms, send_answer, send_bale, send_sms};
+    let ctx = Ctx::system(s.owner().clone());
+    let mut conn = s.pool().begin().await.unwrap();
+    let c = &mut *conn;
+    let to = "09120000009";
+    let no = Err("unreadable_no");
+    assert_eq!(check_sms(c, noon, to, "x").await.unwrap(), no);
+    assert_eq!(send_sms(c, &ctx, "t", to, "x").await.unwrap(), no);
+    assert_eq!(
+        send_bale(c, &ctx, "t", &contact, "5", "x").await.unwrap(),
+        no
+    );
+    assert_eq!(
+        send_answer(c, &ctx, "t", "bale", &contact, "5", "x")
+            .await
+            .unwrap(),
+        no
+    );
+    assert_eq!(
+        send_answer(c, &ctx, "t", "sms", &contact, to, "x")
+            .await
+            .unwrap(),
+        no
+    );
+    drop(conn);
+    assert_eq!(s.outbox().await.len(), 0);
+    assert!(s.get("crm_business", &one).await.is_some());
+}
+
+/// The way out for a client, whom its deal and contact keep from being
+/// deleted: a person writes the record anew. The links stay, and "do not
+/// contact" is what the person says it is.
+#[tokio::test]
+async fn a_person_writes_a_client_anew() {
+    for no in [true, false] {
+        let s = site().await;
+        let ((one, contact), (two, _)) = (client(&s, 1).await, client(&s, 2).await);
+        notice(&s, &[&one, &two]).await;
+        set(&s, "crm_business", &one, "'{bad'").await.unwrap();
+        let input = json!({"id": one, "version": 1});
+        let kept = s.run("crm_business.delete", input).await.unwrap_err();
+        assert!(format!("{kept:?}").contains("EntityReferenced"), "{kept:?}");
+        let anew = |data: Value| json!({"id": one, "version": 1, "data": data});
+        let whole = json!({"name": "کسب", "phone": "09120000001", "do_not_contact": no});
+        let part = s.run(
+            "crm_business.update",
+            anew(json!({"do_not_contact": false})),
+        );
+        assert!(part.await.is_err());
+        let agent = s.agent();
+        let theirs = s.run_as(&agent, "crm_business.update", anew(whole.clone()));
+        assert!(theirs.await.is_err());
+        assert_eq!(feed(&s).await["queued"], 0);
+        s.run("crm_business.update", anew(whole)).await.unwrap();
+        let deals = s.list("crm_opportunity").await;
+        assert!(deals.iter().any(|d| d["data"]["business"] == json!(one)));
+        let contact = s.get("crm_contact", &contact).await.unwrap();
+        assert_eq!(contact["data"]["business"], json!(one));
+        assert_eq!(feed(&s).await["queued"], if no { 1 } else { 2 });
+    }
+}
+
+/// Writing a deal anew is no way to choose its step: that is still for the
+/// three commands alone.
+#[tokio::test]
+async fn a_deal_written_anew_has_no_step_chosen() {
+    let s = site().await;
+    let (business, _) = client(&s, 1).await;
+    let deal = s.list("crm_opportunity").await[0]["id"].clone();
+    let deal = deal.as_str().unwrap();
+    // Its reference indexes refuse such a text: as a hand may have left it.
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'index'
+         AND tbl_name = 'crm_crm_opportunity' AND sql LIKE '%json_extract%'",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    for name in indexes {
+        let drop = sqlx::AssertSqlSafe(format!("DROP INDEX {name}"));
+        sqlx::query(drop).execute(s.pool()).await.unwrap();
+    }
+    set(&s, "crm_opportunity", deal, "'{bad'").await.unwrap();
+    let anew = |more: Value| {
+        let mut data = json!({"business": business, "title": "x", "stage": "active"});
+        for (field, value) in more.as_object().unwrap() {
+            data[field] = value.clone();
+        }
+        json!({"id": deal, "version": 1, "data": data})
+    };
+    for more in [
+        json!({"next_step": "follow_up"}),
+        json!({"next_step_reason": "دستی"}),
+    ] {
+        let no = s.run("crm_opportunity.update", anew(more.clone())).await;
+        let no = format!("{:?}", no.unwrap_err());
+        assert!(no.contains("chosen only through"), "{more}: {no}");
+    }
+    s.run("crm_opportunity.update", anew(json!({})))
+        .await
+        .unwrap();
+    let data = s.get("crm_opportunity", deal).await.unwrap()["data"].clone();
+    assert_eq!(
+        (&data["next_step"], &data["stage"]),
+        (&json!("none"), &json!("active"))
+    );
 }
 
 /// The index on a contact's business refuses such a text; a contact that was

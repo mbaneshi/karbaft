@@ -13,7 +13,7 @@
 //! together with the drafts, so both ways of sending share one cap.
 
 use crate::outreach::{check_day, other, queued_body, quiet};
-use crate::said_no::{closed, no_in_sql, number_keys};
+use crate::said_no::{UNREADABLE, closed, known, no_in_sql, number_keys, unreadable};
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
@@ -44,7 +44,10 @@ pub async fn check_sms(
     let Some(mobile) = mobile_in(conn, phone).await? else {
         return Ok(Err("needs_mobile"));
     };
-    if closed(conn).await?.number(&mobile) {
+    let Some(closed) = known(conn).await? else {
+        return Ok(Err(UNREADABLE));
+    };
+    if closed.number(&mobile) {
         return Ok(Err("do_not_contact"));
     }
     // Every SMS to a person outside carries the way to say no.
@@ -231,6 +234,9 @@ pub async fn send_bale(
     body: &str,
 ) -> Result<Result<String, &'static str>, CommandError> {
     let settings = load_settings(conn).await?;
+    if !unreadable(conn).await?.is_empty() {
+        return Ok(Err(UNREADABLE));
+    }
     if contact_flags(conn, contact_id).await?.is_none() {
         return Ok(Err("contact_gone"));
     }
@@ -262,6 +268,9 @@ pub async fn send_answer(
     recipient: &str,
     body: &str,
 ) -> Result<Result<String, &'static str>, CommandError> {
+    if !unreadable(conn).await?.is_empty() {
+        return Ok(Err(UNREADABLE));
+    }
     if contact_flags(conn, contact_id).await?.is_none() {
         return Ok(Err("contact_gone"));
     }

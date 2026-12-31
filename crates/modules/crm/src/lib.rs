@@ -1424,7 +1424,7 @@ impl Module for Crm {
             m.on(subscription);
         }
         m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::DraftsWaiting { db }));
-        m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::NoticesHeld { db }));
+        m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::NothingGoesOut { db }));
         // Drafts due follow-ups and flags stale
         // opportunities (the command checks that the owner switched the
         // pulse on).

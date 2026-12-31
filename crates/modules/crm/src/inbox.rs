@@ -70,24 +70,24 @@ impl InboxSource for DraftsWaiting {
     }
 }
 
-/// Notices that nobody gets because a stored business or contact can't be
-/// read, a "no" among it perhaps. One item while it is so, however often the
-/// job comes by; the screen it opens names the rows and deletes them.
-pub struct NoticesHeld {
+/// No message goes out because a stored business or contact can't be read, a
+/// "no" among it perhaps: notices wait, and a single message, an answer or a
+/// follow-up is refused. One item while it is so, whether a notice waits or
+/// not; the screen it opens names the rows and is the way out.
+pub struct NothingGoesOut {
     pub db: Db,
 }
 
-impl NoticesHeld {
+impl NothingGoesOut {
     async fn now(&self) -> anyhow::Result<Option<Held>> {
-        let held = held(self.db.read().await?.conn()).await?;
-        Ok(held.filter(|h| h.waiting > 0))
+        Ok(held(self.db.read().await?.conn()).await?)
     }
 }
 
 #[async_trait]
-impl InboxSource for NoticesHeld {
+impl InboxSource for NothingGoesOut {
     fn name(&self) -> &'static str {
-        "crm_notice_held"
+        "crm_unreadable_no"
     }
 
     async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
@@ -97,14 +97,20 @@ impl InboxSource for NoticesHeld {
         let Some(held) = self.now().await? else {
             return Ok(Vec::new());
         };
+        let mut summary = "پرونده‌ای خوانده نمی‌شود و شاید در آن نوشته باشد «تماس نگیرید». \
+                           تا درست نشود، به هیچ مشتری‌ای پیام نمی‌رود."
+            .to_owned();
+        if held.waiting > 0 {
+            let waiting = persian_digits(&held.waiting.to_string());
+            summary += &format!(" {waiting} پیام منتظر است.");
+        }
+        // Since when a message waits, else since the oldest of these rows.
+        let since = held.since.as_ref().unwrap_or(&held.rows[0].created_at);
         Ok(vec![InboxItem {
             source: self.name(),
-            id: "held".to_owned(),
-            summary: format!(
-                "{} پیام به مشتریان منتظر مانده است: پرونده‌ای خوانده نمی‌شود و شاید در آن نوشته باشد «تماس نگیرید».",
-                persian_digits(&held.waiting.to_string())
-            ),
-            created_at: held.since.clone().unwrap_or_default(),
+            id: "unreadable".to_owned(),
+            summary,
+            created_at: since.clone(),
             expires_at: None,
             href: "/crm/notice",
             approve: None,

@@ -10,8 +10,8 @@ use crate::outreach::other;
 use crate::{Business, Contact};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    CommandError, Ctx, Db, Entity, Read, SqliteConnection, Value, anyhow, async_trait, jalali,
-    json, sqlx,
+    CommandError, Ctx, Db, Entity, FieldErrors, Read, SqliteConnection, Value, anyhow, async_trait,
+    jalali, json, sqlx,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashSet;
@@ -87,9 +87,10 @@ pub(crate) fn odd_is_no<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Erro
     })
 }
 
-/// A business or a contact whose stored text is no JSON: what it said, a "no"
-/// among it, can't be known, nor whose number it closed. So nobody is written
-/// to until a person has deleted it.
+/// A business or a contact whose stored text is no JSON or no object: what it
+/// said, a "no" among it, can't be known, nor whose number it closed. So nobody
+/// is written to until a person has written it anew or deleted it. An object
+/// that lacks things is read: what is missing says nothing.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Unreadable {
     /// The record's type, to delete it by.
@@ -107,9 +108,12 @@ pub(crate) async fn unreadable(
     conn: &mut SqliteConnection,
 ) -> Result<Vec<Unreadable>, CommandError> {
     let rows: Vec<(bool, String, i64, String)> = sqlx::query_as(
-        "SELECT 1, id, version, created_at FROM crm_crm_business WHERE NOT json_valid(data)
+        // `json_type` fails on a text that is no JSON: so CASE, not OR.
+        "SELECT 1, id, version, created_at FROM crm_crm_business
+         WHERE CASE WHEN json_valid(data) THEN json_type(data) <> 'object' ELSE 1 END
          UNION ALL
-         SELECT 0, id, version, created_at FROM crm_crm_contact WHERE NOT json_valid(data)
+         SELECT 0, id, version, created_at FROM crm_crm_contact
+         WHERE CASE WHEN json_valid(data) THEN json_type(data) <> 'object' ELSE 1 END
          ORDER BY 4, 2",
     )
     .fetch_all(conn)
@@ -141,23 +145,41 @@ impl Closed {
     }
 }
 
+/// [`known`], or refused with [`UNREADABLE`].
 pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, CommandError> {
-    let rows: Vec<(Option<String>, bool, Option<String>)> = sqlx::query_as(
+    let why = "a record that can't be read may hold a no".to_owned();
+    let no = || CommandError::Invalid(FieldErrors::root(UNREADABLE, why));
+    known(conn).await?.ok_or_else(no)
+}
+
+/// What is closed to contact; `None` while there is an [`Unreadable`]: every
+/// message asks here, so none goes out.
+pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>, CommandError> {
+    let rows: Vec<(Option<String>, bool, Option<String>, bool)> = sqlx::query_as(
         // Compared and cast in SQL, so a row with an odd value in it is still
-        // read. One that is no JSON fails this: see [`unreadable`].
+        // read. A text that is no JSON is none here: `json_type` fails on it.
         concat!(
             "SELECT id, ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_business
+            ", CAST(json_extract(data, '$.phone') AS TEXT),
+                    COALESCE(json_type(data), '') <> 'object'
+             FROM (SELECT id, CASE WHEN json_valid(data) THEN data END AS data
+                   FROM crm_crm_business)
              UNION ALL
              SELECT CAST(json_extract(data, '$.business') AS TEXT), ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_contact"
+            ", CAST(json_extract(data, '$.phone') AS TEXT),
+                    COALESCE(json_type(data), '') <> 'object'
+             FROM (SELECT CASE WHEN json_valid(data) THEN data END AS data
+                   FROM crm_crm_contact)"
         ),
     )
     .fetch_all(conn)
     .await
     .map_err(other)?;
+    if rows.iter().any(|r| r.3) {
+        return Ok(None);
+    }
     let mut businesses: HashSet<String> = rows
         .iter()
         .filter(|r| r.1)
@@ -171,7 +193,7 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
             .collect()
     };
     let said = numbers_of(&businesses);
-    for (business, _, phone) in &rows {
+    for (business, _, phone, _) in &rows {
         let phone = phone.as_deref().unwrap_or_default();
         if number_keys(phone).iter().any(|k| said.contains(k)) {
             businesses.extend(business.clone());
@@ -179,18 +201,23 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
     }
     // The twins' own numbers too, without closing anyone further.
     let numbers = numbers_of(&businesses);
-    Ok(Closed {
+    Ok(Some(Closed {
         businesses,
         numbers,
-    })
+    }))
 }
 
-/// Whether the business with this id is closed to contact.
+/// Why the business with this id is closed to contact, if it is: it, or a
+/// number of its, said no, or a "no" somewhere can't be read.
 pub(crate) async fn business_said_no(
     conn: &mut SqliteConnection,
     business: &str,
-) -> Result<bool, CommandError> {
-    Ok(closed(conn).await?.businesses.contains(business))
+) -> Result<Option<&'static str>, CommandError> {
+    Ok(match known(conn).await? {
+        None => Some(UNREADABLE),
+        Some(closed) if closed.businesses.contains(business) => Some("do_not_contact"),
+        Some(_) => None,
+    })
 }
 
 /// A contact's no is also written on the business, so that it stays when the
