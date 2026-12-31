@@ -41,9 +41,11 @@ async fn create(state: &AppState, ctx: &Ctx, type_: &str, data: Value) -> String
 async fn booking_retention_purges_after_730_days_from_start() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
-    // Saturday 2026-12-12 11:30 Tehran; the booking is Wednesday 10:00.
-    let now: DateTime<Utc> = "2026-12-12T08:00:00Z".parse().unwrap();
-    let start: DateTime<Utc> = "2026-12-16T06:30:00Z".parse().unwrap();
+    // Saturday 2082-12-12 11:30 Tehran; the booking is Wednesday 10:00. Far
+    // ahead of the real clock, by which the app runs due jobs meanwhile: its
+    // reminder must still wait when the booking goes.
+    let now: DateTime<Utc> = "2082-12-12T08:00:00Z".parse().unwrap();
+    let start: DateTime<Utc> = "2082-12-16T06:30:00Z".parse().unwrap();
     let staff = at(owner(), now);
     create(
         &state,
@@ -93,7 +95,7 @@ async fn booking_retention_purges_after_730_days_from_start() {
         .run(
             &visitor,
             "appointment.find_slots",
-            json!({"service": svc, "provider": p, "day": "2026-12-16"}),
+            json!({"service": svc, "provider": p, "day": "2082-12-16"}),
         )
         .await
         .unwrap();
@@ -101,7 +103,7 @@ async fn booking_retention_purges_after_730_days_from_start() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["start"] == "2026-12-16T06:30:00Z")
+        .find(|s| s["start"] == "2082-12-16T06:30:00Z")
         .expect("10:00 is free")["token"]
         .clone();
     let held = state
@@ -149,7 +151,7 @@ async fn booking_retention_purges_after_730_days_from_start() {
             .await
             .unwrap();
     assert_eq!(cells, 0);
-    // Its reminder never ran here (no job runner): cancelled with it. The
+    // Its reminder was still ahead: cancelled with it. The
     // sweep then takes the cancelled job away as well; the log keeps it.
     let live = "SELECT COUNT(*) FROM job_once WHERE status = 'pending'";
     let live: i64 = sqlx::query_scalar(live)
