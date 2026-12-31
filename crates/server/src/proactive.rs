@@ -334,12 +334,11 @@ impl Scan {
             if ttl <= Duration::zero() {
                 continue;
             }
-            let body = {
-                let mut conn = self.pool.acquire().await?;
-                karb_module_appointments::approval_text(&mut conn, &data)
-                    .await
-                    .map_err(|_| anyhow::anyhow!("a booking's message could not be written"))?
-            };
+            use karb_module_appointments::{ID, approval_text};
+            let read = self.modules.read_as(ctx, ID, &self.pool).await;
+            let body = async { approval_text(&mut read?, &data).await }
+                .await
+                .map_err(|_| anyhow::anyhow!("a booking's message could not be written"))?;
             let card = Card {
                 rule: "booking",
                 phone: data["mobile"].as_str().unwrap_or_default().to_owned(),

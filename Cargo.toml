@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/countries", "crates/base", "crates/look", "crates/media", "crates/markdown", "crates/public", "crates/theme", "crates/tree", "crates/views", "crates/daftar", "crates/packs", "crates/contract", "crates/fleet-proto", "crates/fleet-net", "crates/agent", "crates/hub", "crates/words", "crates/docs", "crates/server", "crates/engine", "crates/modules/*", "crates/providers/*"]
+members = ["crates/core", "crates/countries", "crates/base", "crates/look", "crates/media", "crates/markdown", "crates/public", "crates/theme", "crates/tree", "crates/views", "crates/visits", "crates/daftar", "crates/files", "crates/packs", "crates/contract", "crates/fleet-proto", "crates/fleet-net", "crates/agent", "crates/hub", "crates/words", "crates/docs", "crates/server", "crates/engine", "crates/modules/*", "crates/providers/*"]
 
 [workspace.package]
 edition = "2024"

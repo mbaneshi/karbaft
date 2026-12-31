@@ -405,7 +405,8 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     // the owner is asked to check them. Not on a sample site.
     if !sample_site::is_sample(&state.config.data_dir)
         && state.modules.is_enabled(crate::booking::MODULE)
-        && let (rules, seeded, providers) = booking_as_seeded(state).await.map_err(internal)?
+        && let (rules, seeded, providers) =
+            booking_as_seeded(state, user).await.map_err(internal)?
         && (rules || providers)
     {
         steps.push(step(
@@ -511,8 +512,13 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
 /// Whether the site has booking hours at all, whether any provider or any of
 /// those hours is still as a pack wrote it, and whether it has a provider.
 /// Only asked while booking is on.
-async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(crate::booking_facts::hours_as_seeded(&state.pool).await?)
+async fn booking_as_seeded(
+    state: &AppState,
+    user: &karb_core::auth::User,
+) -> anyhow::Result<(bool, bool, bool)> {
+    let ctx = crate::module_pages::caller_ctx(state, user.clone());
+    let asked = (&*state.modules, &ctx, &state.pool);
+    Ok(crate::booking_facts::hours_as_seeded(asked).await?)
 }
 
 /// The newest published post the system wrote: the sample to review.

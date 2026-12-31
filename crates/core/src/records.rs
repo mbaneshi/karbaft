@@ -194,7 +194,7 @@ impl<'a> Records<'a> {
             Sees::Own(id) => Ok(find.eq(owner, id.as_str())),
             // No row has an empty id.
             Sees::Nothing => Ok(find.eq("id", "")),
-            Sees::Unsaid => Err(Sees::unsaid(type_).into()),
+            Sees::Unsaid | Sees::Unnamed => Err(Sees::unsaid(type_).into()),
         }
     }
 

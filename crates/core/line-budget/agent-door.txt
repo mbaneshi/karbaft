@@ -1,0 +1,5 @@
+# The agent's door (core-change): what an agent is offered, how its change is
+# filed within the limits, where it stands, and Db::agent().published. Comes
+# from server/api/partial.rs and parts of mcp.rs and keyed.rs.
+# 45515 lines before, 45907 after.
+392

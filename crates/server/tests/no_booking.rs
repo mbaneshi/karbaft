@@ -25,7 +25,7 @@ async fn a_build_without_booking_answers_nothing_to_every_question() {
     .unwrap();
     let ctx = karb_core::ctx::Ctx::system(karb_core::auth::Actor::job(&[]));
     let site = (&modules, &ctx, &pool);
-    assert_eq!(hours_as_seeded(&pool).await.unwrap(), (false, false, false));
+    assert_eq!(hours_as_seeded(site).await.unwrap(), (false, false, false));
     assert_eq!(booking_contact(site, Some("x")).await.unwrap(), None);
     assert_eq!(booking_data(site, "x").await.unwrap(), None);
     let waiting = pending_approvals(site, "2026-12-27").await.unwrap();

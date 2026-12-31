@@ -259,8 +259,13 @@ async fn an_early_approval_does_not_take_the_reminder_away() {
             .fetch_one(&site.state.pool)
             .await
             .unwrap();
-        let mut conn = site.state.pool.acquire().await.unwrap();
-        karb_module_appointments::approval_text(&mut conn, &serde_json::from_str(&data).unwrap())
+        let mut read = site
+            .state
+            .modules
+            .read("appointments", &site.state.pool)
+            .await
+            .unwrap();
+        karb_module_appointments::approval_text(&mut read, &serde_json::from_str(&data).unwrap())
             .await
             .unwrap()
     };

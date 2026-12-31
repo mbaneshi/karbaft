@@ -61,7 +61,7 @@ pub struct ViewDecl {
     /// At least one; the first is the default.
     pub variants: Vec<ViewVariant>,
     pub accepts: ViewAccepts,
-    /// A declared read, or [`ANY`]; `None`: literal props only.
+    /// A declared read, [`ANY`] or [`RECORDS`]; `None`: literal props only.
     #[serde(default)]
     pub reads: Option<String>,
     /// At least one; each passes [`check_view`] as a person.
@@ -138,13 +138,25 @@ pub struct Offer {
     /// For each `x-fact` prop, the fields of the view's read that fit it.
     #[serde(default)]
     pub facts: BTreeMap<String, Vec<String>>,
-    /// The one read the assistant may bind where the view reads `"any"`.
+    /// The one read the assistant may bind where the view reads `"any"` or
+    /// `"records"`; an offer of such a view without it stops the start.
     #[serde(default)]
     pub read: Option<String>,
 }
 
 /// A view that takes whichever one-answer read a node binds.
 const ANY: &str = "any";
+/// A view that takes whichever read of rows a node binds.
+const RECORDS: &str = "records";
+
+/// The shape a view takes when it names no one read.
+fn whichever(reads: &str) -> Option<Shape> {
+    match reads {
+        ANY => Some(Shape::Scalar),
+        RECORDS => Some(Shape::Records),
+        _ => None,
+    }
+}
 
 #[derive(Clone)]
 struct Loaded {
@@ -214,7 +226,7 @@ pub fn register(owner: &str, v: ViewDecl) -> anyhow::Result<()> {
     );
     let validator = jsonschema::validator_for(&v.schema)
         .map_err(|e| anyhow::anyhow!("view {t}: the schema does not compile: {e}"))?;
-    if let Some(r) = v.reads.as_ref().filter(|r| *r != ANY) {
+    if let Some(r) = v.reads.as_ref().filter(|r| whichever(r).is_none()) {
         anyhow::ensure!(read(r).is_some(), "view {t}: read {r} is not declared");
     }
     anyhow::ensure!(!v.fixtures.is_empty(), "view {t}: no fixture");
@@ -284,7 +296,8 @@ pub fn offer(owner: &str, type_: &str, o: Offer) -> anyhow::Result<()> {
         return Ok(());
     }
     let name = e.decl.reads.as_deref();
-    let fit = (name == Some(ANY)) == o.read.is_some();
+    let shape = o.read.as_deref().and_then(read).map(|r| r.shape);
+    let fit = name.and_then(whichever) == shape && o.read.is_some() == shape.is_some();
     anyhow::ensure!(fit, "view {type_}: offer.read");
     let fields = o.read.as_deref().or(name).and_then(read).map(|r| r.fields);
     for (prop, fits) in &o.facts {
@@ -312,7 +325,7 @@ pub fn offered(type_: &str) -> Option<Arc<Offer>> {
 /// Every offered view with its offer, by type.
 pub fn offers() -> Vec<(Arc<ViewDecl>, Arc<Offer>)> {
     let table = VIEWS.read().expect("view lock");
-    // The assistant sees the offer's read, never "any".
+    // The assistant sees the offer's read, never "any" or "records".
     let pair = |e: &Loaded| {
         let (mut d, o) = (e.decl.clone(), e.offer.clone()?);
         o.read
@@ -581,12 +594,11 @@ fn bind_check(
         return one("/bind", "bind.shape");
     };
     let own = || l.offer.as_ref().filter(|_| strict)?.read.as_ref();
-    let scalar = |n: &&String| read(n).is_some_and(|r| r.shape == Shape::Scalar);
-    let any = || own().or(Some(&bind.from).filter(scalar));
-    let named = d
-        .reads
-        .as_ref()
-        .and_then(|r| if r == ANY { any() } else { Some(r) });
+    let of = |s: Shape| move |n: &&String| read(n).is_some_and(|r| r.shape == s);
+    let named = d.reads.as_ref().and_then(|r| match whichever(r) {
+        Some(s) => own().or(Some(&bind.from).filter(of(s))),
+        None => Some(r),
+    });
     let (filters, max, fields) = match (named, source(&bind.from)) {
         (Some(r), _) => match read(r).filter(|_| *r == bind.from) {
             Some(x) => (x.filters, crate::source::MAX_ITEMS, x.fields),

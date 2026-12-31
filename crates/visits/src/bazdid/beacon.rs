@@ -18,6 +18,7 @@ use crate::api::bazdid::{CLICK_LABEL_MAX, ClickKind};
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
+use std::borrow::Cow;
 
 /// Clicks taken from one beacon; the rest are ignored.
 pub const MAX_CLICKS: usize = 20;
@@ -61,8 +62,12 @@ struct Payload {
     c: Vec<(String, String)>,
 }
 
+/// Puts a private address's pattern in place of its key. The browser names
+/// the page and its links in the body, so only here can they be cleaned.
+pub type Cleans = fn(&str) -> Cow<'_, str>;
+
 /// Validates a body into a [`Beacon`]; `None` when malformed.
-pub fn parse(body: &[u8]) -> Option<Beacon> {
+pub fn parse(body: &[u8], cleans: Cleans) -> Option<Beacon> {
     let p: Payload = serde_json::from_slice(body).ok()?;
     if !p.p.starts_with('/') || !p.s.is_finite() || p.s < 0.0 {
         return None;
@@ -80,14 +85,14 @@ pub fn parse(body: &[u8]) -> Option<Beacon> {
                     _ => return None,
                 };
                 let t = match kind {
-                    ClickKind::Link if t.starts_with('/') => normalize_path(&t),
+                    ClickKind::Link if t.starts_with('/') => normalize_path(&cleans(&t)),
                     _ => super::label(&t, CLICK_LABEL_MAX),
                 };
                 (!t.is_empty()).then_some((kind, t))
             })
             .collect();
     Some(Beacon {
-        path: normalize_path(&p.p),
+        path: normalize_path(&cleans(&p.p)),
         seconds: p.s.min(f64::from(super::MAX_BEACON_SECONDS)) as u32,
         first,
         width: p
@@ -107,6 +112,7 @@ impl Bazdid {
         headers: &HeaderMap,
         body: &[u8],
         now: DateTime<Utc>,
+        cleans: Cleans,
         allowed: impl FnOnce() -> bool,
     ) -> StatusCode {
         if !same_origin(headers) {
@@ -121,7 +127,7 @@ impl Bazdid {
         if crate::analytics::is_bot(ua) {
             return StatusCode::NO_CONTENT;
         }
-        let Some(b) = parse(body) else {
+        let Some(b) = parse(body, cleans) else {
             return StatusCode::BAD_REQUEST;
         };
         self.beacon(&b, ua, client, private(headers), now);
@@ -137,6 +143,7 @@ mod tests {
     fn parses_and_cleans() {
         let b = parse(
             br#"{"p":"/a/?x=1","s":12.6,"f":1,"w":390,"c":[["l","/contact/?q=secret"],["b","  send\n now "],["t","call"],["x","nope"],["l","t.me"]]}"#,
+            |p| p.into(),
         )
         .unwrap();
         assert_eq!(b.path, "/a");
@@ -162,9 +169,13 @@ mod tests {
             br#"{"p":"http://x/","s":1}"#,
             br#"{"p":"/","s":-1}"#,
         ] {
-            assert!(parse(body).is_none(), "{}", String::from_utf8_lossy(body));
+            assert!(
+                parse(body, |p| p.into()).is_none(),
+                "{}",
+                String::from_utf8_lossy(body)
+            );
         }
-        let b = parse(br#"{"p":"/","s":99999999}"#).unwrap();
+        let b = parse(br#"{"p":"/","s":99999999}"#, |p| p.into()).unwrap();
         assert_eq!(b.seconds, super::super::MAX_BEACON_SECONDS);
     }
 

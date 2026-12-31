@@ -8,7 +8,9 @@ use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::module_db::{Db, Read};
-use karb_core::sdk::{Customer, Entity, Find, NamedRead};
+use karb_core::sdk::{
+    Address, Answer, Customer, Entity, Find, NamedRead, RecordHook, Refuse, Request, Who, anyhow,
+};
 use karb_core::{db, end_user, policy::RolePolicy, settings::Registry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -41,6 +43,42 @@ impl Entity for Matter {
         field: "subject_id",
         gives: &["title"],
     });
+
+    /// While a customer writes, the hook's reads are that customer's.
+    async fn created(
+        hook: &mut RecordHook<'_>,
+        ctx: &Ctx,
+        _: &str,
+        _: &Value,
+    ) -> anyhow::Result<()> {
+        if let Some(me) = ctx.actor.customer() {
+            let rows = hook.records().find("matter", &Find::all()).await?;
+            anyhow::ensure!(!rows.is_empty(), "the hook reads its own row");
+            let mine = rows.iter().all(|r| r["data"]["subject_id"] == me);
+            anyhow::ensure!(mine, "the hook reads another's row");
+        }
+        Ok(())
+    }
+}
+
+/// How many rows the caller of this address reaches, and their titles.
+struct Mine;
+
+#[async_trait::async_trait]
+impl Address for Mine {
+    fn path(&self) -> &'static str {
+        "/v1/rec/mine"
+    }
+    fn who(&self) -> Who {
+        Who::Member("rec:see")
+    }
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let mut read = req.read().await?;
+        let rows = read.records().find("matter", &Find::all()).await?;
+        let titles: Vec<&Value> = rows.iter().map(|r| &r["data"]["title"]).collect();
+        let body = json!(titles);
+        Ok(Answer::Data { status: 200, body })
+    }
 }
 
 struct Hand;
@@ -68,6 +106,7 @@ impl Module for Rec {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Matter>();
+        m.address(Mine);
         let out = self.0.clone();
         m.command_with(move |db| {
             *out.lock().unwrap() = Some(db);
@@ -729,4 +768,64 @@ impl Entity for Open {
 async fn an_agent_is_given_no_field_of_a_customers_record() {
     let said = refusal::<Open>().await;
     assert!(said.contains("no x-agent field"), "{said}");
+}
+
+/// One row each for the customers `one` and `two`.
+async fn two_customers_rows() -> Site {
+    let s = site().await;
+    write(&s, "a", Some("one")).await;
+    write(&s, "b", Some("two")).await;
+    s
+}
+
+#[tokio::test]
+async fn find_as_gives_a_customer_their_own_rows_only() {
+    let s = two_customers_rows().await;
+    let db = as_of(&s, customer("one"));
+    let mut read = db.read().await.unwrap();
+    let all = Find::all();
+    let rows = read.records().find_as::<Matter>("matter", &all).await;
+    let titles: Vec<String> = rows
+        .unwrap()
+        .into_iter()
+        .map(|r| r.unwrap().title)
+        .collect();
+    assert_eq!(titles, ["a"]);
+}
+
+#[tokio::test]
+async fn a_members_address_reads_the_callers_rows_only() {
+    let s = two_customers_rows().await;
+    let commands = Arc::new(Commands::new(Arc::new(RolePolicy)));
+    let addresses = s.registry.addresses();
+    let (_, mine) = addresses.iter().find(|(m, _)| *m == "rec").unwrap();
+    for (id, title) in [("one", "a"), ("two", "b")] {
+        let ctx = Ctx::system(customer(id));
+        let request = mine.request(ctx, commands.clone(), s.pool.clone(), "");
+        let Ok(Answer::Data { body, .. }) = mine.answer(request).await else {
+            panic!("no answer");
+        };
+        assert_eq!(body, json!([title]));
+    }
+}
+
+#[tokio::test]
+async fn a_hook_reads_the_writing_customers_rows_only() {
+    let s = two_customers_rows().await;
+    let db = as_of(&s, customer("one"));
+    let ctx = Ctx::system(customer("one"));
+    let mut tx = db.write("rec.nothing").await.unwrap();
+    tx.create(&ctx, "matter", json!({"title": "c"}))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// A public page's read is nobody's.
+#[tokio::test]
+async fn a_read_from_the_registry_reaches_no_customers_row() {
+    let s = two_customers_rows().await;
+    let mut read = s.registry.read("rec", &s.pool).await.unwrap();
+    let e = read.records().count("matter", &Find::all()).await;
+    assert!(format!("{e:?}").contains("db.caller"), "{e:?}");
 }

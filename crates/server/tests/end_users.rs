@@ -779,7 +779,7 @@ const LIVE_FILES: &str = "SELECT COUNT(*) FROM storage_object WHERE state != 'de
 const ACCOUNTS: &str = "SELECT COUNT(*) FROM end_user";
 
 fn blob_path(t: &T, id: &str) -> std::path::PathBuf {
-    let key = karb_core::storage::BlobKey::object(id).unwrap();
+    let key = karb_files::BlobKey::object(id).unwrap();
     t.state.files.local.as_ref().unwrap().object_path(&key)
 }
 
@@ -845,7 +845,7 @@ async fn erasing_a_subject_with_no_account_touches_no_files() {
         .put_small(
             &ctx,
             "site",
-            karb_core::storage::Kind::File,
+            karb_files::Kind::File,
             "a",
             "text/plain",
             b"a".to_vec(),

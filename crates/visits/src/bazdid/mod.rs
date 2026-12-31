@@ -22,9 +22,12 @@
 pub mod beacon;
 pub mod geo;
 pub mod ua;
+pub mod write;
 
+use self::write::Begins;
 use crate::api::bazdid::{CLICK_LABEL_MAX, ClickKind, FLOW_DEPTH, LIVE_WINDOW_SECS, SourceKind};
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use crate::store;
+use chrono::{DateTime, Duration, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use rand::Rng;
 use sha2::Sha256;
@@ -75,7 +78,7 @@ pub struct Beacon {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Agg {
+pub(crate) enum Agg {
     Daily(String),
     Page(String, String),
     Source(String, String, SourceKind),
@@ -86,16 +89,16 @@ enum Agg {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-struct Delta {
-    views: i64,
-    visitors: i64,
-    seconds: i64,
-    timed: i64,
-    entries: i64,
-    exits: i64,
-    sessions: i64,
-    bounces: i64,
-    clicks: i64,
+pub(crate) struct Delta {
+    pub(crate) views: i64,
+    pub(crate) visitors: i64,
+    pub(crate) seconds: i64,
+    pub(crate) timed: i64,
+    pub(crate) entries: i64,
+    pub(crate) exits: i64,
+    pub(crate) sessions: i64,
+    pub(crate) bounces: i64,
+    pub(crate) clicks: i64,
 }
 
 impl Delta {
@@ -113,22 +116,22 @@ impl Delta {
 }
 
 #[derive(Debug, Clone)]
-struct Session {
-    id: String,
-    key: String,
-    day: String,
-    started_at: DateTime<Utc>,
-    last_at: DateTime<Utc>,
-    paths: Vec<String>,
-    entry: String,
-    exit: String,
-    views: i64,
-    seconds: i64,
-    device: String,
-    country: String,
-    province: String,
-    city: String,
-    dirty: bool,
+pub(crate) struct Session {
+    pub(crate) id: String,
+    pub(crate) key: String,
+    pub(crate) day: String,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) last_at: DateTime<Utc>,
+    pub(crate) paths: Vec<String>,
+    pub(crate) entry: String,
+    pub(crate) exit: String,
+    pub(crate) views: i64,
+    pub(crate) seconds: i64,
+    pub(crate) device: String,
+    pub(crate) country: String,
+    pub(crate) province: String,
+    pub(crate) city: String,
+    pub(crate) dirty: bool,
 }
 
 struct Inner {
@@ -146,6 +149,7 @@ struct Inner {
 /// The in-memory half of Bazdid: salt, open sessions, live map and the
 /// aggregate buffer, flushed to the database every 60 s.
 pub struct Bazdid {
+    begins: Begins,
     site: String,
     tz: chrono_tz::Tz,
     hasher: RandomState,
@@ -195,8 +199,9 @@ pub fn label(s: &str, max: usize) -> String {
 impl Bazdid {
     /// `site` is the site's own host (part of the key, so two sites on one
     /// server never share keys); `tz` decides when a day ends.
-    pub fn new(site: &str, tz: chrono_tz::Tz) -> Bazdid {
+    pub fn new(site: &str, tz: chrono_tz::Tz, begins: Begins) -> Bazdid {
         Bazdid {
+            begins,
             site: site.to_ascii_lowercase(),
             tz,
             hasher: RandomState::new(),
@@ -529,7 +534,7 @@ impl Bazdid {
         let _one = self.flushing.lock().await;
         let mut orphans = Vec::new();
         if !self.orphans_closed.load(Ordering::SeqCst) {
-            orphans = load_open(pool).await?;
+            orphans = store::visits::load_open(pool).await?;
         }
         let idle = Duration::minutes(SESSION_IDLE_MINUTES);
         let (aggs, open, mut closing) = {
@@ -573,7 +578,7 @@ impl Bazdid {
         for s in &closing {
             close_into(&mut closed_aggs, s);
         }
-        match write(pool, &aggs, &closed_aggs, &open, &closing).await {
+        match store::visits::write(self.begins, pool, &aggs, &closed_aggs, &open, &closing).await {
             Ok(()) => {
                 self.orphans_closed.store(true, Ordering::SeqCst);
                 Ok(())
@@ -630,184 +635,6 @@ fn close_into(m: &mut HashMap<Agg, Delta>, s: &Session) {
             sessions: 1,
             ..Delta::default()
         });
-}
-
-type OpenRow = (String, String, String, String, String, i64, i64);
-
-/// Sessions a previous run left open. Their key is blanked in memory: it can
-/// never match again (the salt is gone), and it marks them as orphans.
-async fn load_open(pool: &SqlitePool) -> anyhow::Result<Vec<Session>> {
-    let rows: Vec<OpenRow> = sqlx::query_as(
-        "SELECT id, day, entry_path, exit_path, paths, views, seconds \
-         FROM visit_session WHERE closed = 0",
-    )
-    .fetch_all(pool)
-    .await?;
-    let epoch = DateTime::<Utc>::UNIX_EPOCH;
-    Ok(rows
-        .into_iter()
-        .map(|(id, day, entry, exit, paths, views, seconds)| Session {
-            id,
-            key: String::new(),
-            day,
-            started_at: epoch,
-            last_at: epoch,
-            paths: serde_json::from_str(&paths).unwrap_or_default(),
-            entry,
-            exit,
-            views,
-            seconds,
-            device: String::new(),
-            country: String::new(),
-            province: String::new(),
-            city: String::new(),
-            dirty: false,
-        })
-        .collect())
-}
-
-/// A time as every table keeps it: UTC to the millisecond, fixed width.
-fn stored(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::Millis, true)
-}
-
-fn kind_str<T: serde::Serialize>(k: &T) -> String {
-    serde_json::to_value(k)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
-async fn write(
-    pool: &SqlitePool,
-    aggs: &HashMap<Agg, Delta>,
-    closed: &HashMap<Agg, Delta>,
-    open: &[Session],
-    closing: &[Session],
-) -> anyhow::Result<()> {
-    let mut tx = karb_core::db::begin_write_in(pool).await?;
-    for (s, done) in open
-        .iter()
-        .map(|s| (s, false))
-        .chain(closing.iter().map(|s| (s, true)))
-    {
-        if s.key.is_empty() {
-            // An orphan from a previous run: the row has everything.
-            sqlx::query("UPDATE visit_session SET closed = 1 WHERE id = ?")
-                .bind(&s.id)
-                .execute(&mut *tx)
-                .await?;
-            continue;
-        }
-        sqlx::query(
-            "INSERT INTO visit_session (id, key, day, started_at, last_at, entry_path, \
-             exit_path, paths, views, seconds, device, country, province, city, closed) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
-             ON CONFLICT(id) DO UPDATE SET last_at = excluded.last_at, \
-             exit_path = excluded.exit_path, paths = excluded.paths, views = excluded.views, \
-             seconds = excluded.seconds, closed = excluded.closed",
-        )
-        .bind(&s.id)
-        .bind(&s.key)
-        .bind(&s.day)
-        .bind(stored(s.started_at))
-        .bind(stored(s.last_at))
-        .bind(&s.entry)
-        .bind(&s.exit)
-        .bind(serde_json::to_string(&s.paths)?)
-        .bind(s.views)
-        .bind(s.seconds)
-        .bind(&s.device)
-        .bind(&s.country)
-        .bind(&s.province)
-        .bind(&s.city)
-        .bind(i64::from(done))
-        .execute(&mut *tx)
-        .await?;
-    }
-    for (k, d) in aggs.iter().chain(closed.iter()) {
-        let q = match k {
-            Agg::Daily(day) => sqlx::query(
-                "INSERT INTO visit_daily (day, visitors, sessions, bounces, session_seconds) \
-                 VALUES (?, ?, ?, ?, ?) ON CONFLICT(day) DO UPDATE SET \
-                 visitors = visitors + excluded.visitors, sessions = sessions + excluded.sessions, \
-                 bounces = bounces + excluded.bounces, \
-                 session_seconds = session_seconds + excluded.session_seconds",
-            )
-            .bind(day)
-            .bind(d.visitors)
-            .bind(d.sessions)
-            .bind(d.bounces)
-            .bind(d.seconds),
-            Agg::Page(day, path) => sqlx::query(
-                "INSERT INTO visit_daily_page (day, path, views, visitors, seconds, timed, \
-                 entries, exits) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
-                 ON CONFLICT(day, path) DO UPDATE SET views = views + excluded.views, \
-                 visitors = visitors + excluded.visitors, seconds = seconds + excluded.seconds, \
-                 timed = timed + excluded.timed, entries = entries + excluded.entries, \
-                 exits = exits + excluded.exits",
-            )
-            .bind(day)
-            .bind(path)
-            .bind(d.views)
-            .bind(d.visitors)
-            .bind(d.seconds)
-            .bind(d.timed)
-            .bind(d.entries)
-            .bind(d.exits),
-            Agg::Source(day, host, kind) => sqlx::query(
-                "INSERT INTO visit_daily_source (day, host, kind, views, visitors) \
-                 VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, host) DO UPDATE SET \
-                 views = views + excluded.views, visitors = visitors + excluded.visitors",
-            )
-            .bind(day)
-            .bind(host)
-            .bind(kind_str(kind))
-            .bind(d.views)
-            .bind(d.visitors),
-            Agg::Dim(day, dim, key) => sqlx::query(
-                "INSERT INTO visit_daily_dim (day, dim, key, views, visitors) \
-                 VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, dim, key) DO UPDATE SET \
-                 views = views + excluded.views, visitors = visitors + excluded.visitors",
-            )
-            .bind(day)
-            .bind(*dim)
-            .bind(key)
-            .bind(d.views)
-            .bind(d.visitors),
-            Agg::Place(day, country, province, city) => sqlx::query(
-                "INSERT INTO visit_daily_place (day, country, province, city, views, visitors) \
-                 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(day, country, province, city) DO UPDATE \
-                 SET views = views + excluded.views, visitors = visitors + excluded.visitors",
-            )
-            .bind(day)
-            .bind(country)
-            .bind(province)
-            .bind(city)
-            .bind(d.views)
-            .bind(d.visitors),
-            Agg::Click(day, path, kind, target) => sqlx::query(
-                "INSERT INTO visit_daily_click (day, path, kind, target, clicks) \
-                 VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, path, kind, target) DO UPDATE SET \
-                 clicks = clicks + excluded.clicks",
-            )
-            .bind(day)
-            .bind(path)
-            .bind(kind_str(kind))
-            .bind(target)
-            .bind(d.clicks),
-            Agg::Flow(day, steps) => sqlx::query(
-                "INSERT INTO visit_daily_flow (day, steps, sessions) VALUES (?, ?, ?) \
-                 ON CONFLICT(day, steps) DO UPDATE SET sessions = sessions + excluded.sessions",
-            )
-            .bind(day)
-            .bind(steps)
-            .bind(d.sessions),
-        };
-        q.execute(&mut *tx).await?;
-    }
-    tx.commit().await?;
-    Ok(())
 }
 
 /// Classifies a referrer host. `None` means internal (the site itself).
@@ -877,6 +704,7 @@ pub fn source_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::visits::stored;
     use chrono::TimeZone;
 
     fn at(y: i32, m: u32, d: u32, h: u32) -> DateTime<Utc> {
@@ -885,7 +713,7 @@ mod tests {
 
     #[test]
     fn the_key_changes_at_local_midnight_and_on_restart() {
-        let b = Bazdid::new("example.ir", chrono_tz::Asia::Tehran);
+        let b = Bazdid::new("example.ir", chrono_tz::Asia::Tehran, write::never);
         let ua = "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0";
         // 2026-12-08 10:00 and 20:00 UTC are both 2026-12-08 in Tehran (UTC+3:30)…
         let a = b.key_for("5.6.7.8", ua, at(2026, 12, 8, 10));
@@ -899,7 +727,7 @@ mod tests {
         // Going "back" does not restore the old salt either.
         assert_ne!(a, b.key_for("5.6.7.8", ua, at(2026, 12, 8, 10)));
         // A restart (a new instance) never reproduces a key.
-        let restarted = Bazdid::new("example.ir", chrono_tz::Asia::Tehran);
+        let restarted = Bazdid::new("example.ir", chrono_tz::Asia::Tehran, write::never);
         assert_ne!(c, restarted.key_for("5.6.7.8", ua, next));
         assert_eq!(c.len(), 32);
     }
@@ -908,19 +736,19 @@ mod tests {
     fn times_are_stored_as_the_kernel_stores_them() {
         for ms in [0, 1, 999, 1_796_688_000_000, 1_796_688_000_120] {
             let t = DateTime::from_timestamp_millis(ms).unwrap() + Duration::microseconds(700);
-            assert_eq!(stored(t), karb_core::clock::to_db(t));
+            assert_eq!(stored(t), karb_core::sdk::to_db(t));
         }
     }
 
     #[test]
     fn sites_never_share_keys() {
         let now = at(2026, 12, 8, 10);
-        let b = Bazdid::new("a.example.ir", chrono_tz::Asia::Tehran);
+        let b = Bazdid::new("a.example.ir", chrono_tz::Asia::Tehran, write::never);
         let mut g = b.lock();
         b.rotate(&mut g, now);
         let salt = g.salt;
         drop(g);
-        let other = Bazdid::new("b.example.ir", chrono_tz::Asia::Tehran);
+        let other = Bazdid::new("b.example.ir", chrono_tz::Asia::Tehran, write::never);
         assert_ne!(
             b.key(&salt, "1.2.3.4", "ua"),
             other.key(&salt, "1.2.3.4", "ua")
