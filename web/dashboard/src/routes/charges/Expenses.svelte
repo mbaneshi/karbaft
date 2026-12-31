@@ -16,7 +16,8 @@
 		reversed: boolean;
 	}
 
-	let { building }: { building: string } = $props();
+	/** `name`: the building's, for what is said about its money. */
+	let { building, name }: { building: string; name: string } = $props();
 
 	let list = $state<Expense[]>([]);
 	let total = $state(0);
@@ -85,7 +86,7 @@
 		} catch (e) {
 			if (e instanceof Earlier) {
 				open = false;
-				tellEarlier();
+				tellEarlier(e, name);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {

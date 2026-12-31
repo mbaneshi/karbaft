@@ -56,7 +56,12 @@ export function requestId(): string {
 /** The line broke or the server gave no answer: the money may be written, or not (`once.ts`). */
 export class NotKnown extends Error {}
 /** An earlier try under this id had been written, and this one was not. */
-export class Earlier extends Error {}
+export class Earlier extends Error {
+	/** `key`: whose money it is, as `once.ts` keeps its id. */
+	constructor(readonly key: string) {
+		super();
+	}
+}
 
 /** The words for a refusal, by its field code. */
 export function message(e: unknown): string {

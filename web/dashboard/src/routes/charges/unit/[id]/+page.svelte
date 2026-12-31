@@ -83,7 +83,7 @@
 		} catch (e) {
 			if (e instanceof Earlier) {
 				close();
-				tellEarlier();
+				tellEarlier(e, CHARGES.unit(faDigits(label)));
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {

@@ -96,8 +96,8 @@
 			done();
 		} catch (e) {
 			if (e instanceof Earlier) {
+				tellEarlier(e, CHARGES.unit(target?.unit ?? ''));
 				open = false;
-				tellEarlier();
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) reread();
 		} finally {

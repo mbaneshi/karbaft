@@ -124,7 +124,7 @@
 	<Tabs items={tabs} bind:value={tab} label={CHARGES.tabs}>
 		{#snippet panel(which)}
 			{#if which === 'expenses'}
-				<Expenses {building} />
+				<Expenses {building} name={String(buildings?.find((b) => b.id === building)?.data.title ?? '')} />
 			{:else if which === 'leases'}
 				<Leases units={mine} {ending} />
 			{:else if view}

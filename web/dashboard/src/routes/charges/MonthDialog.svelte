@@ -104,7 +104,7 @@
 		} catch (e) {
 			if (e instanceof Earlier) {
 				open = false;
-				tellEarlier();
+				tellEarlier(e, monthLabel(month));
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) reread();
 		} finally {

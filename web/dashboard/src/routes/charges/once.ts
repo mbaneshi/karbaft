@@ -31,16 +31,22 @@ function drop(key: string) {
 	}
 }
 
-let standing: number | undefined;
-/** «This one was not recorded, enter it again»: stands until closed by hand or until money is recorded. */
-export function tellEarlier() {
-	untell();
-	standing = toasts.show(KIT.earlier, 'info', 0);
+/** The notices that stand, by whose money they are about. */
+const standing = new Map<string, number>();
+/**
+ * «This one was not recorded, enter it again», with the unit or building it is
+ * about. It stands until closed by hand or until money of the same key is
+ * recorded: somebody else's says nothing of this one.
+ */
+export function tellEarlier(e: Earlier, name: string) {
+	untell(e.key);
+	standing.set(e.key, toasts.show(`${name}: ${KIT.earlier}`, 'info', 0));
 }
-/** After a write that was done it would ask for the same money once more. */
-function untell() {
-	if (standing !== undefined) toasts.dismiss(standing);
-	standing = undefined;
+/** After its write was done it would ask for the same money once more. */
+function untell(key: string) {
+	const id = standing.get(key);
+	if (id !== undefined) toasts.dismiss(id);
+	standing.delete(key);
 }
 
 const refused = (e: unknown): e is Problem => e instanceof Problem && e.status >= 400 && e.status < 500 && e.status !== 408;
@@ -69,13 +75,13 @@ export async function runOnce<T extends { again?: boolean } | undefined>(name: s
 		if (!refused(e)) throw new NotKnown();
 		if (Object.values(e.error_codes ?? {}).includes('reused')) {
 			drop(key);
-			throw new Earlier();
+			throw new Earlier(key);
 		}
 		if (!before) drop(key);
 		throw e;
 	}
 	drop(key);
-	if (got?.again) throw new Earlier();
-	untell();
+	if (got?.again) throw new Earlier(key);
+	untell(key);
 	return got;
 }
