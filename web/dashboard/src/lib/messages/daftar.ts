@@ -124,6 +124,7 @@ export const PROBLEMS: Record<string, string> = bilingual({
 	'data.table_not_found': 'این جدول پیدا نشد.',
 	'data.row_not_found': 'این ردیف پیدا نشد؛ شاید حذف شده باشد.',
 	'data.forbidden': 'اجازهٔ دیدن این داده را ندارید.',
+	'data.query_join': 'شرط پیوند را با ON بنویسید، مثل ON a.x = b.x',
 	'data.query_rejected': 'فقط یک پرس‌وجوی خواندنی (SELECT، WITH یا EXPLAIN) پذیرفته می‌شود.',
 	'data.query_timeout': 'پرس‌وجو بیش از ۲ ثانیه طول کشید و متوقف شد. آن را محدودتر کنید.',
 	'data.query_failed': 'پرس‌وجو اجرا نشد. نام جدول‌ها و ستون‌ها را بررسی کنید.'
