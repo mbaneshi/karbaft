@@ -8,14 +8,14 @@ import { ENTITIES } from '$lib/messages/entities';
 import { PATTERNS } from '$lib/messages/patterns';
 import { PUBLISH } from '$lib/messages/publish';
 import { page } from '$lib/testing/page.svelte';
+import OwnPage from '$lib/components/frame/OwnPage.svelte';
 import Within from '$lib/testing/Within.svelte';
 import { toasts } from '$lib/components';
 import { goto } from '$app/navigation';
 import Form from './[type]/[id]/+page.svelte';
 
-/** The page's layout, which begins it anew for each record. */
-const layouts = import.meta.glob('./[[]type]/[[]id]/+layout.svelte', { eager: true, import: 'default' });
-const shown = { layout: Object.values(layouts)[0], page: Form } as never;
+/** As the root layout draws every page: anew for each address. */
+const shown = { layout: OwnPage, page: Form } as never;
 
 /**
  * From record A to record B before A has answered, and A's answer comes last. The form at B's address must stay

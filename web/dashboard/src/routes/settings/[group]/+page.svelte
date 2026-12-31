@@ -41,7 +41,7 @@
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
 
-	/** This page's group, for good: another one gets a page of its own (`+layout.svelte`). */
+	/** This page's group, for good: another one gets a page of its own (`OwnPage`, in the root layout). */
 	const name = page.params.group ?? '';
 	/** Left for another page: what became of the save is said by the group's name. */
 	let left = false;

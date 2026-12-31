@@ -106,7 +106,7 @@
 		return () => media.removeEventListener('change', on);
 	});
 
-	/** This page's record, for good: another one gets a page of its own (`+layout.svelte`). Read once, so a late answer cannot take the next one's address. */
+	/** This page's record, for good: another one gets a page of its own (`OwnPage`, in the root layout). Read once, so a late answer cannot take the next one's address. */
 	const type = page.params.type ?? '';
 	const id = page.params.id ?? '';
 	const isNew = id === 'new';

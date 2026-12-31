@@ -20,6 +20,7 @@ import { CHARGES } from './charges/messages';
 import Week from './content/week/+page.svelte';
 import { WEEK } from './content/messages';
 import Table from './daftar/t/[table]/+page.svelte';
+import OwnPage from '$lib/components/frame/OwnPage.svelte';
 import Within from '$lib/testing/Within.svelte';
 import { goto } from '$app/navigation';
 import StudioList from './studio/+page.svelte';
@@ -34,9 +35,8 @@ import Studio from './studio/[id]/+page.svelte';
  * screen, for the address, the choice and every button are the newer one's.
  * The network answers when the test says so; nothing of the pages is replaced.
  */
-/** The layouts that begin a page anew for each group and each carousel. */
-const layouts = import.meta.glob(['./settings/[[]group]/+layout.svelte', './studio/[[]id]/+layout.svelte'], { eager: true, import: 'default' });
-const inLayout = (route: string, page: unknown) => ({ layout: Object.entries(layouts).find(([path]) => path.includes(route))?.[1], page }) as never;
+/** As the root layout draws every page: anew for each address. */
+const inLayout = (page: unknown) => ({ layout: OwnPage, page }) as never;
 type Held = { url: string; answer: (body: unknown, status?: number) => Promise<void> };
 let held: Held[];
 let hold: (url: string) => boolean;
@@ -114,7 +114,7 @@ describe('the first answer comes last', () => {
 		answers = (url) => (url === 'settings/schema' || url === 'schema' || url === 'settings' ? { groups: ['one', 'two'].map((group) => ({ group, label: group, schema })) } : url === 'modules' ? [] : undefined);
 		hold = (url) => /^settings\/(one|two)$/.test(url);
 		await go({ group: 'one' });
-		render(Within, inLayout('settings', Settings));
+		render(Within, inLayout(Settings));
 		const one = await waiting('settings/one');
 		await go({ group: 'two' });
 		await (await waiting('settings/two')).answer({ value: { title: 'دو' }, version: 1 });
@@ -183,7 +183,7 @@ describe('the first answer comes last', () => {
 		const carousel = (title: string) => ({ id: title, version: 1, data: { title, document: { format: 1, kind: 'paged', tracks: [{ id: 'title', kind: 'visual', items: [] }, { id: 'body', kind: 'visual', items: [] }] } } });
 		hold = (url) => /^entities\/\w+\/[ab]$/.test(url);
 		await go({ id: 'a' });
-		render(Within, inLayout('studio', Studio));
+		render(Within, inLayout(Studio));
 		const a = await waiting('/a');
 		await go({ id: 'b' });
 		await (await waiting('/b')).answer(carousel('دومی'));
@@ -259,7 +259,7 @@ describe('the answer to a write comes when the person is elsewhere', () => {
 			return url === 'schema' ? { groups: ['one', 'two'].map((g) => ({ group: g, label: g, schema })) } : group ? { value: { title: group }, version: versions[group] } : url === 'modules' ? [] : undefined;
 		};
 		await go({ group: 'one' });
-		render(Within, inLayout('settings', Settings));
+		render(Within, inLayout(Settings));
 		await waitFor(() => expect(titleField()).toBe('one'));
 		await fireEvent.input(screen.getAllByLabelText('عنوان', { exact: false })[0], { target: { value: 'one b' } });
 		await press('ذخیره');
@@ -277,7 +277,7 @@ describe('the answer to a write comes when the person is elsewhere', () => {
 		vi.spyOn(toasts, 'show');
 		answers = (url) => (url === 'schema' ? { groups: ['one', 'two'].map((g) => ({ group: g, label: `گروه ${g}`, schema })) } : /^settings\/(one|two)$/.test(url) ? { value: { title: url.slice(9) }, version: 1 } : url === 'modules' ? [] : undefined);
 		await go({ group: 'one' });
-		render(Within, inLayout('settings', Settings));
+		render(Within, inLayout(Settings));
 		await waitFor(() => expect(titleField()).toBe('one'));
 		await fireEvent.input(screen.getAllByLabelText('عنوان', { exact: false })[0], { target: { value: 'one b' } });
 		await press('ذخیره');
@@ -295,7 +295,7 @@ describe('the answer to a write comes when the person is elsewhere', () => {
 		answers = (url) => (url === 'entities/studio_composition/a' ? carousel('a') : undefined);
 		hold = (url) => url === 'entities/studio_composition/b' || url.startsWith('commands/studio_composition.change');
 		await go({ id: 'a' });
-		render(Within, inLayout('studio', Studio));
+		render(Within, inLayout(Studio));
 		const field = await screen.findByLabelText(STUDIO.pageTitle, { exact: false });
 		await go({ id: 'b' });
 		// Still on the screen while B is read? Then it can be typed in, and is saved after a moment.

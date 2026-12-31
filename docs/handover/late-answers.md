@@ -22,11 +22,23 @@ A page asks for A, the person goes on to B, and A's answer comes last. The 93 pa
 
 A save, a publishing or a deletion answers late as well, and used to act on whatever page was open by then. Two rules now, in place of a guard for each answer:
 
-1. **A page of its own for each address** (`+layout.svelte` with `{#key}`): the record form, the settings groups, the studio; the shop's pages had it. It reads its address once. What it still waits for can only reach itself.
+1. **A page of its own for each address**: `OwnPage` in the root layout begins every page anew when a parameter of its address changes. A page reads its address once (`const id = page.params.id`). What it still waits for can only reach itself.
 2. **`whileHere()`** (`lib/whileHere.ts`) for going on after a write: who has left is not pulled back. The shop's editor, the studio, a page from a pattern.
 
 A write that fails after its page was left is said by name, what did not happen first: "A: Not saved. …".
 
-**To have the first rule everywhere without thinking:** one `{#key}` in the root layout over the route and its parameters (not the query) would give every page a page of its own; it needs the whole run of browser tests, so it is a head of its own.
+## The first rule, measured
+
+| | |
+|---|---|
+| Only the query changes (a filter, a page of a list, a search) | the page stays, nothing is asked again |
+| Kept on purpose between two addresses | the frame of the visit reports (`bazdid/+layout.svelte`): its routes have no parameter, so it stays from tab to tab. No other was found |
+| Requests, record to record and to another route | the same, one for one |
+| The place on Back | the guide: kept, as before. A list, from a record back: lost, **before as well** (its rows come after the place is set). A fault of its own, not mended here |
+| Browser tests | 1,098 of 1,098, no picture differs from the commit before, both drawn on one machine |
+
+**Needless now.** Taken out: the three `+layout.svelte` of `claude/late-writes` (records, settings, studio). Can go when their files are free: `{#key id}` in the shop's five `[id]` pages, `live` in a table of Daftar, the counter in a unit's account for another unit (it still guards a second reading of the same one).
+
+**Still needed**, for the address does not change there: the day of the bookings, the building and the month of the rent, the week of the content plan, the people a search finds. And `whileHere()`, for going on after a write.
 
 Test: `web/dashboard/src/routes/lateAnswers.test.ts`. The next page that reads by a choice can be added there in ten lines.

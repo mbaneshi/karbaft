@@ -23,7 +23,7 @@
 	 * the version this screen holds); a page's picture follows what is saved of it.
 	 * Leaving the screen sends what is still waiting instead of dropping it.
 	 */
-	/** This page's carousel, for good: another one gets a page of its own (`+layout.svelte`). */
+	/** This page's carousel, for good: another one gets a page of its own (`OwnPage`, in the root layout). */
 	const id = page.params.id ?? '';
 
 	let title = $state('');
