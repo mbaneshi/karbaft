@@ -289,7 +289,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 16] {
                 shape: Shape::Scalar,
                 filters: &[],
                 fields: &["figures", "note"],
-                route: "GET /v1/wallet",
+                route: "GET /v1/reads/kernel.wallet",
                 permission: "wallet:read",
             },
         ),

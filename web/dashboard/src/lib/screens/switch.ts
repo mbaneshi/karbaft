@@ -14,7 +14,7 @@ export const TREE_KEY = 'karb.screens.tree';
 // On by the founder's yes of 1 January 2027: the pages of which the reviewer
 // has written that they are the same as the hand-drawn ones, off and on.
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'daftar-table': false,
+	'daftar-table': true,
 	'shop-categories': false,
 	'shop-delivery': false,
 	'shop-requests': false,

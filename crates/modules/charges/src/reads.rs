@@ -41,7 +41,7 @@ enum Category {
 /// A building's month, and what is owed over all months.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Month {
-    #[schemars(extend("x-label" = "ماه"))]
+    #[schemars(extend("x-label" = "ماه", "x-month" = true))]
     month: String,
     #[schemars(extend("x-label" = "ثبت شده"))]
     posted: bool,
@@ -88,7 +88,7 @@ struct Line {
     kind: Kind,
     #[schemars(extend("x-label" = "قرارداد"))]
     lease: String,
-    #[schemars(extend("x-label" = "ماه"))]
+    #[schemars(extend("x-label" = "ماه", "x-month" = true))]
     month: String,
     #[schemars(extend("x-label" = "مبلغ", "x-money" = true))]
     amount_rial: i64,

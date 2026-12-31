@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -24,7 +25,7 @@
 	let info = $state<Record<string, EntityInfo> | null>(null);
 	let off = $state(false);
 	let failure = $state('');
-	let day = $state<DayOut | null>(null);
+	let day = $state<(DayOut & { asked: string }) | null>(null);
 	/** A link names its day: `?day=` from the home screen, `?date=` from a task. */
 	const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 	const asked = query.get('day') ?? query.get('date');
@@ -40,10 +41,12 @@
 			() => (week = [])
 		);
 	});
+	/** The answer for the chosen day. Until it is there, nothing of another day stands under this date. */
+	const shown = $derived(day?.asked === date ? day : null);
 	let attempt = $state(0);
 	let busy = $state<string | null>(null);
 	let creating = $state(false);
-	/** The day view's words in the site's own term (`provider_label`). */
+	/** The day view's words in the site's own term (`provider_label`), which is no day's: the last answer's stays. */
 	const words = $derived(APPT.words(day?.provider_label));
 	/** The booking being moved, with what the picker starts from. */
 	let moving = $state<{ id: string; service: string; provider: string } | null>(null);
@@ -69,26 +72,34 @@
 	}
 	const missed = (r: ReminderLine | null | undefined) => !!r && (!r.message || ['failed', 'undelivered'].includes(r.message.stage));
 
-	async function load() {
+	/** Only the latest question may write: a slow answer for one day must not stand under another. */
+	let latest = 0;
+	async function load(asked: string | null) {
+		const mine = ++latest;
 		failure = '';
 		try {
 			if (!info) {
-				info = await read();
+				const found = await read();
+				if (mine !== latest) return;
+				info = found;
 				if (!info) {
 					off = true;
 					return;
 				}
 			}
-			if (date) day = await dayOf(date);
+			if (!asked) return;
+			const got = await dayOf(asked);
+			if (mine === latest) day = { asked, ...got };
 		} catch (e) {
-			failure = message(e);
+			if (mine === latest) failure = message(e);
 		}
 	}
 
 	$effect(() => {
-		void date;
 		void attempt;
-		void load();
+		const asked = date;
+		// Untracked: what it reads along the way must not make it ask again.
+		untrack(() => void load(asked));
 	});
 
 	async function move(id: string, status: string) {
@@ -136,17 +147,17 @@
 			<Button onclick={() => (date = week[0].date)}>{APPT.goTo(week[0].day_label)}</Button>
 		</p>
 	{/if}
-	{#if day}<p class="label" data-testid="date-label">{day.date_label}</p>{/if}
+	{#if shown}<p class="label" data-testid="date-label">{shown.date_label}</p>{/if}
 
 	{#if failure}
 		<ErrorPanel message={failure} onretry={() => void attempt++} />
-	{:else if !day}
-		<Skeleton lines={6} />
-	{:else if day.providers.length === 0}
+	{:else if !shown}
+		{#if date}<Skeleton lines={6} />{/if}
+	{:else if shown.providers.length === 0}
 		<EmptyState title={words.none} icon="calendar" />
 	{:else}
 		<div class="columns">
-			{#each day.providers as p (p.id)}
+			{#each shown.providers as p (p.id)}
 				<section class="column" data-testid="provider-column" aria-labelledby="appt-p-{p.id}">
 					<h2 id="appt-p-{p.id}">{p.name}</h2>
 					{#each p.bookings as b (b.id)}

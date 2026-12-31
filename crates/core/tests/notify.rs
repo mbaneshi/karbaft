@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration, TimeZone, Utc};
 use karb_core::auth::Actor;
 use karb_core::capability::{Capabilities, FakeMessenger, Update};
 use karb_core::clock::Clock;
-use karb_core::command::{Command, Commands};
+use karb_core::command::{Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::events::Bus;
@@ -209,6 +209,30 @@ async fn poll_links_matches_code_and_stores_chat() {
 }
 
 /// Whoever's context the poller is handed, the link is the system's own act.
+/// The database's error while a chat is linked keeps its kind and its words.
+#[tokio::test]
+async fn the_databases_error_at_a_link_is_no_rows() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(5), false).await;
+    sqlx::query(
+        "CREATE TRIGGER full BEFORE INSERT ON settings
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    say(&t, 5, "777", "123456");
+    let e = notify::poll_links(&t.store, &t.caps, &t.ctx, &mut 0)
+        .await
+        .unwrap_err();
+    let words = format!("{e:#}");
+    assert!(
+        words.contains("linking the Bale chat: ") && words.contains("disk full"),
+        "{words}"
+    );
+    assert_eq!(CommandError::Other(e).row_fault(), None);
+}
+
 #[tokio::test]
 async fn a_link_is_recorded_as_the_system_whoever_polls() {
     let t = setup().await;

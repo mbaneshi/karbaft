@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 275;
+const MODULE_RAW_QUERIES: usize = 251;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -59,7 +59,7 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 171;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 153;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -74,17 +74,11 @@ const FILES_TABLES: [&str; 4] = [
 ];
 /// Who else asks those tables, lines by file; all of them only read. The
 /// kernel's own stays: the sweep of empty accounts must know who has files.
-/// The server's three become functions of `karb-files` with its addresses.
-const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
-    ("crates/core/src/end_user.rs", 2),
-    ("crates/server/src/api/storage.rs", 1),
-    ("crates/server/src/end_users.rs", 1),
-    ("crates/server/src/storage.rs", 1),
-];
+const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs", 2)];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 314;
+const MODULE_CONNECTIONS_TAKEN: usize = 307;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -122,7 +116,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 59;
+const SERVER_TO_MODULE_LINES: usize = 56;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -146,11 +140,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 339;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 333;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 213;
+const MODULE_SQLITE_TYPES: usize = 186;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -1701,7 +1695,7 @@ fn no_record_type_writes_both_update_hooks() {
 
 /// Record types that still write `on_updated`; `updated` replaces it. This
 /// number may only fall.
-const OLD_UPDATE_HOOKS: usize = 13;
+const OLD_UPDATE_HOOKS: usize = 10;
 
 #[test]
 fn types_on_the_old_update_hook_may_only_fall() {
@@ -1722,7 +1716,7 @@ fn types_on_the_old_update_hook_may_only_fall() {
 
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 14;
+const OLD_CREATION_HOOKS: usize = 11;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
@@ -1784,6 +1778,16 @@ crm.sales_numbers weeks: week won
 journeys asks licenses.catalogue
 journeys asks licenses.finder
 journeys asks licenses.one
+kernel.members members: id created_at last_seen_at sessions
+kernel.members page: total next
+kernel.wallet ai_models: model prompt_per_1k_rial completion_per_1k_rial
+kernel.wallet holds: id at amount_rial capability expires_at
+kernel.wallet totals: capability spent_rial quantity uses
+kernel.wallet units: capability unit rial_per_unit
+kernel.wallet wallet: mode balance_rial held_rial available_rial prices_source ai_hold_rial min_charge_rial ai_markup_percent
+kernel.wallet_features features: capability unit rial_per_unit
+kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
+kernel.wallet_ledger page: next
 leads.new_since requests: id drafted
 leads.one request: is_new
 licenses.catalogue catalogue: filled
@@ -1831,7 +1835,9 @@ work asks leads.one
 ///   a note that is free text: a screen's only, to whoever may read the
 ///   overrides (`availability_override:read`). No module asks it (F,
 ///   2026-12-31).
-const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
+/// - `kernel.wallet_ledger`: the free note of a money entry, to whoever may
+///   read the wallet. `kernel.members` gives no name and no number.
+const PERSONAL_FIELDS_GIVEN: [&str; 16] = [
     "appointments.closures closures: id version from until scope calendar kind note",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
@@ -1843,6 +1849,7 @@ const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",
+    "kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
@@ -1917,7 +1924,31 @@ fn a_shown_struct_hides_no_field_from_the_list() {
     assert_eq!(of(all, "    a: String,"), None);
 }
 
-/// The named reads and `asks` lines of every module, as [`NAMED_READS`].
+/// The reads declared in `code`, as lines of [`NAMED_READS`].
+fn reads_in(code: &str, fields: &dyn Fn(&str) -> Vec<String>, out: &mut Vec<String>) {
+    for one in code.split("NamedRead::new(").skip(1) {
+        let name = &quoted(one)[0];
+        let one = one.split(".load(").next().unwrap();
+        let one = one.split(".screen(").next().unwrap();
+        let parts = one.split(".value(").flat_map(|p| p.split(".rows(")).skip(1);
+        for part in parts {
+            let gives = part
+                .split(".gives(")
+                .nth(1)
+                .and_then(|g| g.split(')').next());
+            let typed = part.split(".of::<").nth(1);
+            let gives = match typed.and_then(|t| t.split('>').next()) {
+                Some(of) => fields(of),
+                None => quoted(gives.unwrap_or_default()),
+            };
+            let key = &quoted(part)[0];
+            out.push(format!("{name} {key}: {}", gives.join(" ")));
+        }
+    }
+}
+
+/// The named reads and `asks` lines of every module and of the kernel, as
+/// [`NAMED_READS`].
 fn named_reads() -> Vec<String> {
     let mut out = Vec::new();
     for dir in held_dirs() {
@@ -1934,26 +1965,41 @@ fn named_reads() -> Vec<String> {
         }
         for file in src_files(&dir) {
             let code = lex(&read(&file), true);
-            for one in code.split("NamedRead::new(").skip(1) {
-                let name = &quoted(one)[0];
-                let one = one.split(".load(").next().unwrap();
-                let parts = one.split(".value(").flat_map(|p| p.split(".rows(")).skip(1);
-                for part in parts {
-                    let gives = part
-                        .split(".gives(")
-                        .nth(1)
-                        .and_then(|g| g.split(')').next());
-                    let typed = part.split(".of::<").nth(1);
-                    let gives = match typed.and_then(|t| t.split('>').next()) {
-                        Some(of) => fields_of(&code, of),
-                        None => quoted(gives.unwrap_or_default()),
-                    };
-                    let key = &quoted(part)[0];
-                    out.push(format!("{name} {key}: {}", gives.join(" ")));
-                }
-            }
+            reads_in(&code, &|of| fields_of(&code, of), &mut out);
         }
     }
+    // The kernel's own, whose types may stand in other files of it.
+    let core = root().join("crates/core");
+    let files: Vec<String> = src_files(&core)
+        .iter()
+        .map(|f| lex(&read(f), true))
+        .collect();
+    let code = lex(&read(&core.join("src/kernel_reads.rs")), true);
+    let of = |name: &str| {
+        let at = format!("struct {name} {{");
+        let mut found = files.iter().filter(|f| f.contains(&at));
+        let file = found.next().unwrap_or_else(|| panic!("no struct {name}"));
+        assert!(found.next().is_none(), "two structs {name}");
+        // A field served under another name is listed under both: the list
+        // hides neither. Anything else that hides a field is still refused.
+        let start = file.find(&at).expect("found above");
+        let body = file[start..].split("\n}").next().unwrap();
+        let other = "#[serde(rename = \"";
+        let served = body.lines().filter_map(|l| {
+            let name = l.trim().strip_prefix(other)?;
+            name.strip_suffix("\")]")
+        });
+        let served: Vec<String> = served.map(str::to_owned).collect();
+        let renaming = |l: &str| {
+            let l = l.trim();
+            l.starts_with(other) || l.starts_with("#[sqlx(rename = \"")
+        };
+        let plain: Vec<&str> = file.lines().filter(|l| !renaming(l)).collect();
+        let mut fields = fields_of(&plain.join("\n"), name);
+        fields.extend(served);
+        fields
+    };
+    reads_in(&code, &of, &mut out);
     out.sort();
     out
 }
@@ -1980,6 +2026,8 @@ fn every_named_read_is_listed_with_its_fields_and_askers() {
 /// means somebody has seen it: a write there leaves no trace in the log, so
 /// no record's table and no money's table may stand here.
 const UNLOGGED_TABLES: &str = "
+fleet_host_report: what a poller saw, every minute
+fleet_site_day: usage counted from each report
 mcp_api_idempotency: The proposal itself has its own event.
 mcp_api_request: The proposal itself has its own event.
 mcp_key_used: The last use: once an hour a key; what the key does has its own events.

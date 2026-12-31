@@ -8,9 +8,9 @@
 //! next module harder to build.
 //!
 //! The eight counts (all line counts, reproducible with a text search):
-//! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
-//!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
-//!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
+//! - L1  server SQL naming a table of a module, of files, packs or the engine
+//!   (`crates/server/src`, `crates/packs/src`): after `FROM|INTO|UPDATE|JOIN|TABLE`,
+//!   or a module's table as a quoted name handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
 //! - L3  `sqlx::` in module source (`crates/modules/*/src`, its `src/sql` apart, and the
 //!   shared programs beside them, `crates/core/tests/support/shared_programs.rs`)
@@ -154,34 +154,130 @@ fn server_files() -> Vec<PathBuf> {
     files
 }
 
-/// L1: `FROM|INTO|UPDATE|JOIN|TABLE`, spaces, then a booking, shop or CRM table;
-/// or such a table's name as a quoted string (passed into SQL built elsewhere).
-fn l1() -> Found {
-    const KEYWORDS: [&str; 5] = ["FROM", "INTO", "UPDATE", "JOIN", "TABLE"];
-    const TABLES: [&str; 4] = ["appointments_", "appointment_", "shop_", "crm_"];
-    const QUOTED: [&str; 3] = ["\"appointments_", "\"shop_shop_", "\"crm_crm_"];
-    let mut found = Found::new();
-    for file in server_files() {
-        for (i, line) in lines_of(&file).iter().enumerate() {
-            let mut hit = QUOTED.iter().any(|q| line.contains(q));
-            for kw in KEYWORDS {
-                let needle = format!("{kw} ");
-                let mut from = 0;
-                while let Some(at) = line[from..].find(&needle) {
-                    let after = from + at + kw.len();
-                    let rest = line[after..].trim_start_matches(' ');
-                    if TABLES.iter().any(|t| rest.starts_with(t)) {
-                        hit = true;
-                    }
-                    from += at + 1;
-                }
+/// Tables of files and of packs, which no module id begins:
+/// `(table, the owner's crate)`.
+const OWNED: &[(&str, &str)] = &[
+    ("storage_object", "crates/files"),
+    ("storage_quota", "crates/files"),
+    ("storage_share", "crates/files"),
+    ("storage_variant", "crates/files"),
+    ("pack_seed", "crates/packs"),
+];
+
+/// The tables of the modules and of the engine, by their lines in
+/// `docs/architecture/TABLES.md`, which `h0_safety.rs` holds to a fresh site.
+fn owners_tables() -> Vec<String> {
+    let ids = module_ids();
+    let page = std::fs::read_to_string(root().join("docs/architecture/TABLES.md")).unwrap();
+    page.lines()
+        .filter_map(|line| {
+            let mut cells = line.strip_prefix('|')?.split('|').map(str::trim);
+            let table = cells.next()?.trim_matches('`');
+            let owner = cells.next()?;
+            (owner == "engine" || ids.iter().any(|id| id == owner)).then(|| table.to_owned())
+        })
+        .collect()
+}
+
+/// The lines of `text` (lower case) where a table `theirs` says yes to is
+/// named after `FROM|INTO|UPDATE|JOIN|TABLE`, across line ends, and the
+/// tables that follow it after commas.
+fn named_after_a_keyword(text: &str, theirs: &dyn Fn(&str) -> bool) -> Vec<usize> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let gap = |c: char| c.is_whitespace() || "\\\"`'".contains(c);
+    let mut lines = Vec::new();
+    for kw in ["from", "into", "update", "join", "table"] {
+        for (at, _) in text.match_indices(kw) {
+            let mut rest = &text[at + kw.len()..];
+            if text[..at].ends_with(word) || !rest.starts_with(gap) {
+                continue;
             }
-            if hit {
-                add(&mut found, rel(&file), i + 1);
+            loop {
+                rest = rest.trim_start_matches(gap);
+                let name = &rest[..rest.find(|c| !word(c)).unwrap_or(rest.len())];
+                if theirs(name) {
+                    lines.push(text[..text.len() - rest.len()].matches('\n').count() + 1);
+                }
+                // One alias, `AS` or not, may stand before the comma.
+                rest = rest[name.len()..].trim_start();
+                rest = rest.strip_prefix("as ").unwrap_or(rest);
+                rest = rest.trim_start().trim_start_matches(word).trim_start();
+                match rest.strip_prefix(',') {
+                    Some(more) if !name.is_empty() => rest = more,
+                    _ => break,
+                }
             }
         }
     }
+    lines
+}
+
+/// L1: a table of a module (`<its id>_…`, ADR 0022), of the engine, or of
+/// [`OWNED`], outside the owner's own crate: after a keyword, in any case and
+/// over a line's end, or its whole name in quotes, since a name that reaches
+/// SQL through a variable is found by no other search.
+///
+/// Each line in the baseline is a debt with an owner:
+/// - leads: `api/brief.rs` (who gets the morning card) and `proactive.rs` (the
+///   unanswered enquiries). No named read for them: they go with
+///   `m.follow_ups`, in the assistant's row, which asks for the same two.
+/// - fleet: `api/fleet.rs`. Shop: `home_links.rs`. CRM: `problem.rs`, which knows its payments'
+///   table by name to word a refused deletion.
+/// - files: `storage.rs`, `api/storage.rs`, `end_users.rs`.
+/// - packs: `api/studio.rs`. The engine: two lines of `proactive.rs`.
+fn l1() -> Found {
+    let ids = module_ids();
+    let mut prefixes: Vec<String> = ids.iter().map(|id| format!("{id}_")).collect();
+    prefixes.extend(["appointment_".to_owned(), "engine_".to_owned()]);
+    let tables = owners_tables();
+    let mut found = Found::new();
+    for file in server_files() {
+        let path = rel(&file);
+        let others: Vec<&str> = OWNED
+            .iter()
+            .filter(|(_, owner)| !path.starts_with(&format!("{owner}/")))
+            .map(|(table, _)| *table)
+            .collect();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let theirs = |name: &str| {
+            prefixes.iter().any(|p| name.starts_with(p.as_str())) || others.contains(&name)
+        };
+        let mut lines = named_after_a_keyword(&text.to_ascii_lowercase(), &theirs);
+        let quoted: Vec<String> = tables
+            .iter()
+            .map(String::as_str)
+            .chain(others.iter().copied())
+            .map(|t| format!("\"{t}\""))
+            .collect();
+        for (i, line) in text.split('\n').enumerate() {
+            // Also the start of a quoted name, for one made by `format!`.
+            if quoted.iter().any(|q| line.contains(q.as_str()))
+                || ids.iter().any(|id| line.contains(&format!("\"{id}_{id}_")))
+                || line.contains("\"appointments_")
+            {
+                lines.push(i + 1);
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        for line in lines {
+            add(&mut found, path.clone(), line);
+        }
+    }
     found
+}
+
+/// The ways of writing that once passed.
+#[test]
+fn l1_reads_over_line_ends_small_letters_and_commas() {
+    let theirs = |name: &str| name.starts_with("leads_");
+    let found = |sql: &str| named_after_a_keyword(&sql.to_ascii_lowercase(), &theirs);
+    assert_eq!(found("SELECT id FROM\n    leads_lead"), [2]);
+    assert_eq!(found("SELECT id FROM \\\n leads_lead"), [2]);
+    assert_eq!(found("select id from leads_lead"), [1]);
+    assert_eq!(found("FROM users u, leads_lead AS l"), [1]);
+    assert_eq!(found("FROM users WHERE a = 1, leads_lead"), [0; 0]);
+    assert_eq!(found("wherefrom leads_lead"), [0; 0]);
 }
 
 /// L2: a line in a module's `Cargo.toml` that starts with another module's crate name.
@@ -481,7 +577,7 @@ fn check(leak: &str, what: &str, found: &Found) {
 
 #[test]
 fn l1_server_sql_naming_module_tables() {
-    check("L1", "server SQL naming booking, shop or CRM tables", &l1());
+    check("L1", "server SQL naming another owner's table", &l1());
 }
 
 #[test]
