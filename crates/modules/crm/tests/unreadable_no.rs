@@ -198,6 +198,20 @@ async fn a_record_that_says_it_twice_holds_everybody() {
         (r#"{B,"business":"a"}"#, true),
         // Said no and yes to offers: that is no plain yes.
         (r#"{B,"offers_ok":false,"offers_ok":true}"#, true),
+        // By the names as they are read, not by their letters.
+        (
+            r#"{B,"do_not_contact":false,"do_no\u0074_contact":true}"#,
+            true,
+        ),
+        (
+            r#"{B,"phone":"09120000008","ph\u006Fne":"09120000009"}"#,
+            true,
+        ),
+        // Letters as numbers in a value, or in a name said once, are sound.
+        (
+            r#"{B,"notes":"\u0074\u0627","\u0070hone":"","do_not_contact":false}"#,
+            false,
+        ),
         // The same words in a value or further in are no second key.
         (
             r#"{B,"do_not_contact":false,"notes":"\"do_not_contact\": true"}"#,
@@ -324,6 +338,84 @@ async fn a_no_without_a_business_closes_its_own_number() {
         drop(conn);
         assert_eq!(feed(&s).await["queued"], 1, "{whose}: the other alone");
     }
+}
+
+/// A record the database reads and the program doesn't. Nobody can say what it
+/// would tell us: the round holds and says so, in place of an error each time,
+/// and the owner finds the record and writes it anew or deletes it.
+#[tokio::test]
+async fn a_record_only_the_database_reads_is_shown_and_ends_no_round() {
+    let deep = format!(r#""x":{}{}"#, "[".repeat(200), "]".repeat(200));
+    for odd in [
+        r#""name":"\ud800""#,
+        r#""name":"x","phone":"\ud800""#,
+        r#""name":"x","size":1e999"#,
+        &deep,
+    ] {
+        for contact in [false, true] {
+            let s = site().await;
+            let ((one, person), (two, _)) = (client(&s, 1).await, client(&s, 2).await);
+            notice(&s, &[&one, &two]).await;
+            let (table, id) = if contact {
+                ("crm_contact", &person)
+            } else {
+                ("crm_business", &one)
+            };
+            let data = format!(r#"'{{{odd},"business":"{one}"}}'"#);
+            set(&s, table, id, &data).await.unwrap();
+            for _ in 0..2 {
+                let out = feed(&s).await;
+                assert_eq!(out["queued"], 0, "{table} {odd:.40}");
+                let row = &out["held"]["rows"][0];
+                assert_eq!((&row["kind"], &row["id"]), (&json!(table), &json!(id)));
+            }
+            assert_eq!(inbox(&s, &["crm_outreach:approve"]).await.len(), 1);
+            // The page's list still opens, and this one can't be chosen.
+            let list = s.run("crm.notice.clients", json!({})).await.unwrap();
+            let why: Vec<_> = list["clients"].as_array().unwrap().iter().collect();
+            let of = |b: &str| why.iter().find(|c| c["business"] == b).unwrap()["why"].clone();
+            assert_eq!(of(&one), "unreadable_no", "{table} {odd:.40}");
+            assert_eq!(of(&two), Value::Null, "{table} {odd:.40}");
+            let input = if contact {
+                s.run("crm_contact.delete", json!({"id": id, "version": 1}))
+            } else {
+                let whole = json!({"name": "x", "phone": "09120000001"});
+                s.run(
+                    "crm_business.update",
+                    json!({"id": id, "version": 1, "data": whole}),
+                )
+            };
+            input.await.unwrap();
+            assert_eq!(feed(&s).await["queued"], 2, "{table} {odd:.40}");
+            assert!(inbox(&s, &["crm_outreach:approve"]).await.is_empty());
+        }
+    }
+}
+
+/// Half a letter in somebody else's record is no error for a message.
+#[tokio::test]
+async fn half_a_letter_elsewhere_stops_nobody() {
+    let s = site().await;
+    let (one, _) = client(&s, 1).await;
+    notice(&s, &[&one]).await;
+    let other = s.create("crm_business", json!({"name": "x"})).await;
+    let other = other.unwrap();
+    let odd = r#"'{"name":"x","phone":"\ud800","do_not_contact":true}'"#;
+    set(&s, "crm_business", &other, odd).await.unwrap();
+    let loose = json!({"business": other, "name": "x"});
+    let loose = s.create("crm_contact", loose).await.unwrap();
+    let odd = r#"'{"name":"x","business":"\ud800","phone":"09120000005","do_not_contact":true}'"#;
+    set(&s, "crm_contact", &loose, odd).await.unwrap();
+    let mut conn = s.pool().acquire().await.unwrap();
+    let noon = "2026-12-20T09:00:00Z".parse().unwrap();
+    for (phone, open) in [("09120000005", false), ("09120000006", true)] {
+        let sms = direct::check_sms(&mut conn, noon, phone, "x")
+            .await
+            .unwrap();
+        assert_eq!(sms.is_ok(), open, "{phone}: {sms:?}");
+    }
+    drop(conn);
+    assert_eq!(feed(&s).await["queued"], 1);
 }
 
 /// Every other way out says the same, and the inbox speaks with no notice

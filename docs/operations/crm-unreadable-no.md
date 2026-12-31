@@ -52,14 +52,19 @@ Each because of F's rule. None was removed. **The founder is asked before this j
 
 A contact that says "no" closes its own number whether it has a business or not (none, `null`, or one that is gone). Until then the promise that nobody is written to who said no did not hold for such a contact. Tested by the list of closed businesses, an SMS and a notice.
 
+Three more, from the same look:
+
+- **Said twice** is judged by the names as they are read, not by their letters.
+- **A record the database reads and the program doesn't** (half a letter, a number too large, lists in lists by the hundred). Where a message waits for such a client, the round holds, says which record, and the inbox and the page show it like the others; until now each round ended with an error and nobody was told. The list of clients opens and says of this one `unreadable_no`. In a record no message waits for, it stops nobody.
+- **A row of bytes** in place of text can be deleted and written anew (kernel, a commit of its own).
+
+The two indexes have a new name (`..._suspect_2`), because their condition changed; the old ones are dropped at the start. Neither ever stood on a site. The question itself costs the same: 16.1 ms and 15.9 in turn, 40 rounds, alone in SQLite with 5,000 and 5,000.
+
 ## Open, and older than this (m2's second look, `claude/crm-no-second-look` 6681fb84f)
 
 No command of ours writes such a row. In the order to take them:
 
-1. **A row SQL can read and Rust can't** (half a letter, a number like `1e999`, lists in lists by the hundred): nobody gets a message, but every round of the job ends with an error and the owner isn't told.
-2. A key said twice, once with a letter of its name written as `\u0074`: the look for "twice" goes by the letters. (The kernel sees it: no program writes over it.)
-3. A row stored as bytes holds everybody, rightly, and can't be deleted.
-4. A number of three or four digits before the real one in one field is taken for an area code.
+1. A number of three or four digits before the real one in one field is taken for an area code.
 
 ## Tried
 
