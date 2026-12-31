@@ -14,6 +14,8 @@ export interface TableColumn {
 	label: string;
 	kind: ColumnKind;
 	sortable?: boolean;
+	/** False where the read cannot filter by it: the table then does not offer to. */
+	filterable?: boolean;
 	/** The column's mask from the catalogue; masked and hidden columns are never sorted or filtered by value. */
 	mask?: Mask;
 }

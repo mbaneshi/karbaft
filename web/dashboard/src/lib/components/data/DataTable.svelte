@@ -187,7 +187,7 @@
 	let fDay = $state<string | null>(null);
 	let fBool = $state('true');
 	let fError = $state('');
-	const filterable = $derived(columns.filter((c) => opsFor(c).length > 0));
+	const filterable = $derived(columns.filter((c) => c.filterable !== false && opsFor(c).length > 0));
 	const fCol = $derived(columns.find((c) => c.key === fColumn));
 	const fOps = $derived(fCol ? opsFor(fCol) : []);
 	function pickColumn(key: string) {
@@ -343,9 +343,11 @@
 			{#if filters.length}
 				<Button variant="quiet" onclick={() => (filters = [])}>{KIT_DATA.clearFilters}</Button>
 			{/if}
-			<Button icon="plus" aria-expanded={editing} aria-controls="{uid}-filter" onclick={() => (editing ? (editing = false) : openEditor())}
-				>{KIT_DATA.addFilter}</Button
-			>
+			{#if filterable.length}
+				<Button icon="plus" aria-expanded={editing} aria-controls="{uid}-filter" onclick={() => (editing ? (editing = false) : openEditor())}
+					>{KIT_DATA.addFilter}</Button
+				>
+			{/if}
 			<Button icon="table" aria-expanded={picking} aria-controls="{uid}-cols" onclick={() => (picking = !picking)}>{KIT_DATA.columns}</Button>
 		</div>
 	</div>
