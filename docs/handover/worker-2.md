@@ -2,6 +2,12 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 13:11 UTC
+
+**VERDICT, `train/mcp` da841c5f2 against dev 4fcb7b64a: IT HOLDS.** Handover: for 5, F2 and 13. Keys, MCP and the engine by code: 1,179 lines, 0 differ, new against old. The doors (each kind of staff at the screen's reads and the inbox, a key where staff go, staff where a key goes, a part switched off): 551 lines, nothing beyond what the change means. `no-store` on all 528 answers given to a key; the refusals to a key carry none, as before. Two programs, two empty targets (eb0d4588… and 3e04f9e2…). `docs/operations/by-use/keys/`. The planted fault and a second whole run follow within minutes; I write only if they say otherwise.
+
+Two things for the branch: `crates/server/tests/addresses.rs.orig` (2,863 lines) is a merge's leftover and should go; and after going back a version the keys' list says "never used" of a key used only under the new one (the last use stands in a new table, `mcp_key_used`). Neither stops the merge, as I see it. No conflict with dev a665a113a.
+
 ## 31 December 2026, 11:00 UTC
 
 **`claude/door-asks` (#1550) against dev 6f8cc193e: seven conflicts, and they grow with each batch.** Three in the counters' files as before; now four in code and tests: `crates/core/src/command_error.rs`, `crates/server/src/api/commands.rs`, `crates/views/src/lib.rs`, `crates/core/tests/view.rs`. Bringing dev in needs the founder's word first; I ask when you say that its turn has come. #1540, #1564 and #1457 have none.

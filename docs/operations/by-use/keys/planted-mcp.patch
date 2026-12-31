@@ -1,0 +1,13 @@
+diff --git a/crates/modules/mcp/src/http.rs b/crates/modules/mcp/src/http.rs
+index a46305415..0cf4f664e 100644
+--- a/crates/modules/mcp/src/http.rs
++++ b/crates/modules/mcp/src/http.rs
+@@ -103,7 +103,7 @@ async fn holder(
+         cause: format!("api:{}", key.key_id),
+         id: key.key_id,
+         types: None,
+-        unpublished: key.unpublished,
++        unpublished: true,
+         also: also()
+             .into_iter()
+             .filter(|c| key.api.iter().any(|a| a == c))

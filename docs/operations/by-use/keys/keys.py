@@ -23,21 +23,42 @@ class Chain(pause.Site):
     def __init__(self, name, programs):
         os.environ[f"{name}_URL"], os.environ[f"{name}_DATA"], os.environ[f"{name}_KARB"] = os.environ["OLD_URL"], os.environ["OLD_DATA"], programs[0]
         super().__init__(name, 9); self.programs, self.names, self.read = programs, {}, 0  # port 9: nobody is there
+        self.answers, self.doors, self.whole = [], [], False
+    def say(self, *words):
+        """An object's keys in one order: which comes first says nothing."""
+        line = " ".join(map(str, words)); head, brace, tail = line.partition(" | {")
+        if brace:
+            try: line = f"{head} | {json.dumps(json.loads('{' + tail), ensure_ascii=False, sort_keys=True)}"
+            except ValueError: pass
+        super().say(line)
     def mask(self, text):
+        text = re.sub(r"written (\S+ +)?karb_mcp_[A-Za-z0-9_-]{43,}(x|,\S+)?", lambda m: f"written {m[1] or ''}<the key>{(m[2] or '')[:1]}", str(text)); text = re.sub(r"KARB_MCP_\w+", "<UPPER>", text)
         text = re.sub(r"karb_mcp_[A-Za-z0-9_-]{20,}", lambda m: self.names.setdefault(m.group(0), f"<KEY{len(self.names)}>"), str(text))
-        text = re.sub(r'"token":"[A-Za-z0-9_-]{43}"', '"token":"<LINK>"', text); text = re.sub(r"0\.18\.57-\d+-g[0-9a-f]+", "<VERSION>", text); text = re.sub(r"retry-after: \d+", "retry-after: <SOON>", text)
+        text = text if self.whole else text.replace(" | cache-control: no-store", "").replace(" ->  |", " |").replace("202 |  |", "202 |")  # who has it is asked by itself
+        text = re.sub(r'"token": ?"[A-Za-z0-9_-]{43}"', '"token":"<LINK>"', text); text = re.sub(r"0\.18\.\d+-\d+-g[0-9a-f]+", "<VERSION>", text); text = re.sub(r"retry-after: \d+", "retry-after: <SOON>", text)
         return super().mask(text)
     def do(self, name, who=None, **js): return self.ask(name, "POST", f"/v1/commands/{name}", who=self.boss if who is None else who, js=js)
     def ask_with(self, key, what, method, path, js=None, body=None, **heads):
         h = [("authorization", f"Bearer {key}")] if key is not None else []; h += [(k.replace("_", "-"), v) for k, v in heads.items()]
         if js is not None: body = json.dumps(js).encode()
-        return self.ask(what, method, path, body or b"", kind="application/json" if body else None, heads=h)
+        status, out, got = self.ask(what, method, path, body or b"", kind="application/json" if body else None, heads=h)
+        self.answers.append((self.karb, what, method, path.split("?")[0], status, got.get("cache-control"))); return status, out, got
+    def bare(self, what, method, path, body=b"", **heads):
+        """As a program sends it: nothing of a browser, only what is given here."""
+        status, answer, out = self.raw(method, path, body, [(k.replace("_", "-"), v) for k, v in heads.items()]); got = dict(answer)
+        self.count += 1; self.say(f"[{what}] {method} {path[:200]} -> {status} | " + " | ".join(f"{a}: {b}" for a, b in answer) + f" | {out.decode(errors='replace') if 'json' in got.get('content-type', '') else str(len(out)) + ' bytes'}")
+        if "Bearer karb_mcp_" in str(heads.get("authorization")): self.answers.append((self.karb, what, method, path.split("?")[0], status, got.get("cache-control")))
+        return status, out, got
     def mcp(self, key, method, params=None, id=1, what=None): return self.ask_with(key, what or method, "POST", "/v1/mcp", {"jsonrpc": "2.0", "id": id, "method": method, **({"params": params} if params is not None else {})})[1]
     def tool(self, key, name, **args): return self.mcp(key, "tools/call", {"name": name, "arguments": args}, what=f"call {name}")
     def api(self, key, name, js, **heads): return self.ask_with(key, f"by code {name}", "POST", f"/v1/api/commands/{name}", js, **heads)
     def look(self, what):
         for t in TABLES:
-            cols = [c[1] for c in self.db(f"PRAGMA table_info({t})")]; rows = self.db(f"SELECT {', '.join(f'typeof({c}), quote({c})' for c in cols)} FROM {t} ORDER BY rowid")
+            cols = [c[1] for c in self.db(f"PRAGMA table_info({t})")]
+            # The last use stands in the key's row or, from this batch on, in a note of its own: the later one counts.
+            noted = t == "mcp_key" and self.db("SELECT 1 FROM sqlite_master WHERE name = 'mcp_key_used'")
+            of = lambda c: "nullif(max(coalesce(last_used_at, ''), coalesce((SELECT at FROM mcp_key_used u WHERE u.key_id = mcp_key.id), '')), '')" if noted and c == "last_used_at" else c
+            rows = self.db(f"SELECT {', '.join(f'typeof({of(c)}), quote({of(c)})' for c in cols)} FROM {t} ORDER BY rowid")
             self.say(f"[{what}] {t}: {len(rows)} rows of", *cols)
             for r in rows: self.say("   ", " | ".join(f"{a}:{b}" for a, b in zip(r[::2], r[1::2])))
         for t, c in (("mcp_key", "created_at"), ("mcp_key", "expires_at"), ("mcp_key", "coalesce(last_used_at, created_at)"), ("mcp_key", "coalesce(revoked_at, created_at)"), ("mcp_api_idempotency", "created_at")):
@@ -117,6 +138,66 @@ def begin(s):
     s.do("modules.set_enabled", module="mcp", enabled=False); s.mcp(K["all"], "ping", what="module off"); s.ask_with(K["api"], "module off", "GET", "/v1/api/openapi.json"); s.do("mcp.key.list"); s.do("modules.set_enabled", module="mcp", enabled=True); s.mcp(K["all"], "ping", what="on"); s.look("ended")
 
 
+def doors(s):
+    """Who comes in where. Its lines are kept apart: what the change means to alter is looked at by hand."""
+    say, K, log = lambda t: s.say(f"##### {t}"), s.K, s.log
+    s.log, s.whole = s.doors, True; s.on(61)
+    for n, perms in (("keys-only", ["mcp:manage"]), ("retry-only", ["outbox:retry"]), ("nothing", ["none:none"])): s.db("INSERT INTO roles (id, name, perms) VALUES (?, ?, ?)", f"01900000-0000-7000-8000-0000000000{len(n):02d}", n, json.dumps(perms))
+    for i in range(3): s.db("INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at, last_error, delivery) VALUES (?, 'bale', '4412', 'متن ساختگی', 'failed', 1, '2026-12-31T00:00:00.000Z', '2026-12-31T00:00:00.000Z', 'no answer', ?)", f"01900000-0000-7000-8000-00000000090{i}", "unknown" if i else None)
+    staff = {r: owner(s, f"staff-{r}", r) for (r,) in s.db("SELECT name FROM roles ORDER BY name")}; s.say("kinds of staff:", *staff); everyone = {**staff, "nobody": "", "a made-up session": "karb_session=x"}
+    SCREEN, INBOX = ("/v1/mcp/types", "/v1/api/names"), ("/v1/inbox", "/v1/outbox/failures")
+    say("the screen's two reads and the inbox's two, for each kind of staff")
+    for n, w in everyone.items():
+        for p in SCREEN + INBOX: s.ask(n, "GET", p, who=w)
+    for q in ("limit=1", "limit=0", "limit=201", "limit=-1", "limit=x", "limit=", "limit=1&limit=2", "limit=%ff", "x=1", "x=%ff", "%"):
+        for p in SCREEN + INBOX: s.ask(f"asked with {q}", "GET", f"{p}?{q}", who=s.boss)
+    for m in ("HEAD", "POST", "PUT", "DELETE", "OPTIONS"):
+        for p in SCREEN + INBOX + ("/v1/mcp", "/v1/api/openapi.json", "/v1/api/commands/shop_product.find", "/v1/api/proposals/x"): s.ask(f"{m}", m, p, who=s.boss); s.ask_with(K["api"], f"{m} with a key", m, p)
+    ping, find = b'{"jsonrpc":"2.0","id":1,"method":"ping"}', "/v1/api/commands/shop_product.find"
+    KEYED = (("POST", "/v1/mcp", ping), ("GET", "/v1/api/openapi.json", b""), ("POST", find, b"{}"), ("GET", f"/v1/api/proposals/{s.first_repeat}", b""))
+    say("a key where only staff may go")
+    for n in ("all", "api", "api drafts"):
+        s.on(61)
+        for p in SCREEN + INBOX + ("/v1/auth/me", "/v1/commands", "/v1/entities/shop_product", "/v1/offers/1/preview", "/v1/plans", "/v1/wallet"): s.bare(f"{n}: a key alone", "GET", p, authorization=f"Bearer {K[n]}")
+        for c, js in (("mcp.key.create", {"label": "x"}), ("mcp.key.list", {}), ("proposal.decide", {"id": s.first_repeat, "approve": True}), ("shop_product.find", {}), ("settings.update", {})): s.bare(f"{n}: a key alone", "POST", f"/v1/commands/{c}", json.dumps(js).encode(), authorization=f"Bearer {K[n]}", content_type="application/json")
+    say("staff and a customer where only a key may go")
+    from files import customer
+    _, member = customer(s, 1)
+    for n, w in {**everyone, "a customer": member}.items():
+        for m, p, b in KEYED: s.ask(n, m, p, b, w, "application/json" if b else None)
+    say("a session and a key together"); s.on(61)
+    for n, w in (("the owner's", s.boss), ("the writer's", s.writer), ("a made-up", "karb_session=x")):
+        for m, p, b in KEYED + tuple(("GET", p, b"") for p in SCREEN + INBOX):
+            for k in ("api", "wrong"): s.bare(f"{n} session and a {'good' if k == 'api' else 'wrong'} key", m, p, b, cookie=w, authorization=f"Bearer {K.get(k, 'karb_mcp_' + 'x' * 43)}", content_type="application/json", sec_fetch_site="same-origin")
+    say("how a key is written"); s.on(61); good = K["api"]
+    for a in (f"Bearer {good}", f"Bearer  {good} ", f"bearer {good}", f"BEARER {good}", f"Basic {good}", good, "Bearer", "Bearer ", f"Bearer {good}x", f"Bearer {good[:-1]}", f"Bearer {good.upper()[:20]}", "Bearer ü", f"Bearer {good},{good}"):
+        for m, p, b in KEYED: s.bare(f"written {a}", m, p, b, authorization=a.encode("latin-1"), content_type="application/json")
+    say("from a program, from a page of ours, from another site"); s.on(61)
+    for n, h in (("a program", {}), ("our page", {"sec_fetch_site": "same-origin"}), ("another site", {"sec_fetch_site": "cross-site", "origin": "https://evil.example"}), ("another site, no fetch header", {"origin": "https://evil.example"}), ("our origin", {"origin": "http://by-use.localhost"})):
+        for m, p, b in KEYED: s.bare(n, m, p, b, authorization=f"Bearer {good}", content_type="application/json", **h)
+        s.bare(f"{n}, the inbox", "GET", "/v1/inbox", cookie=s.boss, **h)
+    say("the body"); s.on(61); big = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping", "x": "a" * 2_200_000}).encode()
+    for t in ("application/json", "application/json; charset=utf-8", "APPLICATION/JSON", "application/vnd.x+json", "text/plain", "text/json", "", None):
+        for p, b in (("/v1/mcp", ping), (find, b"{}"), (find, b"{"), ("/v1/mcp", b"")): s.bare(f"type {t}", "POST", p, b, authorization=f"Bearer {good}", **({"content_type": t} if t is not None else {}))
+    for p in ("/v1/mcp", find, "/v1/api/commands/nothing"): s.bare("2.2 MB", "POST", p, big, authorization=f"Bearer {good}", content_type="application/json"); s.bare("2.2 MB, no key", "POST", p, big, content_type="application/json")
+    for h in ("سفارش".encode(), b"\xff", b"a b", b"\t"): s.bare("an Idempotency-Key of odd bytes", "POST", "/v1/api/commands/shop_product.create", json.dumps(product(s.cat, "x", "odd")).encode(), authorization=f"Bearer {K['other api']}", content_type="application/json", idempotency_key=h)
+    for p in ("/v1/api/openapi.json?x=%ff", "/v1/mcp?x=%ff", "/v1/api/proposals/%ff", "/v1/api/commands/%ff", "/v1/api/commands/a%2Fb", "/v1/mcp/", "/v1/api", "/v1/api/nothing"): s.bare("an odd address", "POST" if "mcp" in p or "commands" in p else "GET", p, ping if "mcp" in p or "commands" in p else b"", authorization=f"Bearer {good}", content_type="application/json")
+    say("a part switched off"); s.on(61)
+    offers = (("GET", "/v1/offers/1/preview", b""), ("GET", "/d/0123456789ab", b""))
+    for module, asked in (("mcp", KEYED + tuple(("GET", p, b"") for p in SCREEN)), ("crm", offers)):
+        for on in (False, True):
+            s.do("modules.set_enabled", module=module, enabled=on); s.on(61)
+            for n, w in {"the owner": s.boss, "the writer": s.writer, "keys only": staff["keys-only"], "nobody": "", "a customer": member}.items():
+                for m, p, b in asked: s.ask(f"{module} {'on' if on else 'off'}: {n}", m, p, b, w, "application/json" if b else None)
+            for k in (good, "karb_mcp_" + "x" * 43):
+                for m, p, b in asked: s.bare(f"{module} {'on' if on else 'off'}: a {'good' if k == good else 'wrong'} key", m, p, b, authorization=f"Bearer {k}", content_type="application/json")
+    s.do("modules.set_enabled", module="notices", enabled=False)
+    say("the limit"); s.on(61)
+    for i in range(122): s.raw("GET", "/v1/api/openapi.json", heads=[("authorization", f"Bearer {good}")])
+    for m, p, b in KEYED: s.bare("over the limit", m, p, b, authorization=f"Bearer {good}", content_type="application/json")
+    s.on(61); s.log, s.whole = log, False
+
+
 def again(s, n):
     """On what the program before it wrote."""
     s.say(f"##### started again, {n}"); s.on(61); s.karb = s.programs[n]; s.start(); K = s.K; s.do("mcp.key.list")
@@ -143,11 +224,11 @@ def end(s):
     rule("no key stands in an event or in the program's log", not db("SELECT 1 FROM event_log WHERE coalesce(before, '') || coalesce(after, '') LIKE '%karb_mcp_%'") and "karb_mcp_" not in (s.top / f"{s.data.name}.log").read_text())
     rule("each change by an agent waited for the owner", not db("SELECT 1 FROM event_log WHERE actor_kind = 'agent' AND entity_type LIKE 'shop%' AND event LIKE '%created' AND cause NOT LIKE '%:%'"))
     rule("a key's rows name a key that is there", not db("SELECT key_id FROM mcp_key_unpublished UNION SELECT key_id FROM mcp_api_grant UNION SELECT key_id FROM mcp_api_request UNION SELECT key_id FROM mcp_api_idempotency EXCEPT SELECT id FROM mcp_key"))
-    s.schema = [(n, re.sub(r"\s+", "", q or "")) for n, q in db("SELECT name, sql FROM sqlite_master WHERE name LIKE 'mcp%' OR tbl_name LIKE 'mcp%' ORDER BY name")]; s.columns = [db(f"PRAGMA table_info({t})") for t in TABLES]
+    s.schema = [(n, re.sub(r"\s+", "", q or "")) for n, q in db("SELECT name, sql FROM sqlite_master WHERE name LIKE 'mcp%' OR tbl_name LIKE 'mcp%' ORDER BY name")]; s.columns = [db(f"PRAGMA table_info({t})") for t in TABLES]; s.schema = [x for x in s.schema if "mcp_key_used" not in x[0]]; s.noted = db("SELECT count(*) FROM mcp_key_used")[0][0] if db("SELECT 1 FROM sqlite_master WHERE name = 'mcp_key_used'") else None
 
 
 def run(s):
-    try: begin(s); again(s, 1); again(s, 2); end(s)
+    try: begin(s); doors(s); again(s, 1); again(s, 2); end(s)
     finally: s.stop()
 
 
@@ -159,9 +240,23 @@ def main():
     finally: [(s.top / f"keys-{s.id}.log").write_text("\n".join(s.log) + "\n") for s in sites]
     said, bad, first = [], 0, sites[0]
     for s in sites:
-        differ = [x for x in difflib.unified_diff(first.log, s.log, "old old old", s.id, lineterm="", n=0) if not x.startswith(("---", "+++", "@@"))]; bad += len(differ)
-        said.append(f"{s.id}: {s.count} requests, {len(s.log)} lines written down, {len(differ)} differ from old alone; columns the same: {s.columns == first.columns}, text of the schema the same but for white space: {s.schema == first.schema}; " + "; ".join(f"{'holds' if ok else 'DOES NOT HOLD'}: {w}" for w, ok in s.rules)); bad += sum(not ok for _, ok in s.rules) + (s.columns != first.columns) + (s.schema != first.schema)
+        differ = [x for x in difflib.unified_diff(first.log, s.log, "old old old", s.id, lineterm="", n=0) if not x.startswith(("---", "+++", "@@"))]
+        # A program from before the note does not know of it: the list it gives may say "never" of a key used under the other.
+        use = lambda log: [re.sub(r'"last_used_at": (null|"<TIME>")', '"last_used_at": ?', x) for x in log]
+        only_use = bool(differ) and len(set(s.programs)) > 1 and use(first.log) == use(s.log); bad += 0 if only_use else len(differ)
+        said.append(f"{s.id}: {s.count} requests, {len(s.log)} lines written down, {len(differ)} differ from old alone{" (only in what the list says of the last use)" if only_use else ""}; columns the same: {s.columns == first.columns}, text of the schema the same but for white space: {s.schema == first.schema}; last uses noted beside: {s.noted}; " + "; ".join(f"{'holds' if ok else 'DOES NOT HOLD'}: {w}" for w, ok in s.rules)); bad += sum(not ok for _, ok in s.rules) + (s.columns != first.columns) + (s.schema != first.schema)
         print(said[-1]); [print("   ", x[:360]) for x in differ[:24]]
+    old, new = sites[0], sites[1]; (old.top / "doors-old.log").write_text("\n".join(old.doors) + "\n"); (old.top / "doors-new.log").write_text("\n".join(new.doors) + "\n")
+    tidy = lambda d: [x.replace(" | cache-control: no-store", "") for x in d]
+    beside = [x for x in difflib.unified_diff(tidy(old.doors), tidy(new.doors), "old", "new", lineterm="", n=0) if not x.startswith(("---", "+++", "@@"))]
+    said.append(f"The doors: {len(old.doors)} and {len(new.doors)} lines, {len(beside)} differ but for no-store; the same between the two sites of each program: {old.doors == sites[2].doors}, {new.doors == sites[3].doors}")
+    for name, program in (("old", o), ("new", n)):
+        got = [a for s in sites for a in s.answers if a[0] == program]; without = sorted({(m, p if not p.startswith("/v1/api/proposals") else "/v1/api/proposals/…", st) for _, _, m, p, st, c in got if c != "no-store"})
+        said.append(f"Answers to a key on the {name} program: {len(got)}, without no-store {sum(a[5] != 'no-store' for a in got)}, of the kinds {without}")
+    meant = ("limit=x]", "limit=]", "limit=1&limit=2]", "limit=%ff]", "[an odd address]", "[crm off: the owner]", "[crm off: the writer]", "[crm off: keys only]")
+    other = [x for x in beside if not any(m in x for m in meant)]; given = [a for s in sites for a in s.answers if a[0] == n and 200 <= a[4] < 300]
+    bad += len(other) + sum(a[5] != "no-store" for a in given); said.append(f"The doors, beyond what is meant to change: {len(other)}. Of {len(given)} answers given to a key by the new program {sum(a[5] == 'no-store' for a in given)} have no-store.")
+    print("\n".join(said[-4:])); [print("   ", x[:330]) for x in beside]
     with open(os.environ["RECORD"], "a") as f: f.write("\n".join(said) + "\n")
     return 1 if bad else 0
 
