@@ -26,9 +26,36 @@ m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a c
 
 The first is the steward's measurement, the two others are m2's.
 
+## Questions to an owner: crm, booking and those who ask them
+
+By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another module's table; that count is 0 already.** What is left are functions called with the connection, and tables of the kernel:
+
+| From -> to | Where | What it asks | Named read? |
+|---|---|---|---|
+| crm -> fleet | `notice.rs:136`, `OTHER_CLIENTS` (set in `modules/all`) | the businesses that are clients of the site | **Yes, now, if it is asked on a `Read`.** One field, `business`; a list of ids, no person's data. The global function pointer and its line in `modules/all` fall. To check first: when a notice is sent, the same list is asked inside the write, and there is no `Tx::ask` yet |
+| booking -> crm | `approve.rs:124` | may this SMS go (`check_sms`), on a `Read` | Yes as a read. The tie stays: `approve.rs:89` also SENDS through crm |
+| booking -> crm | `approve.rs:89` | send this SMS, in booking's own write | No, a deed: step 7, `tx.run` (F) |
+| channels -> crm | `views.rs:100`; `reply.rs:76`, `:80`; `send.rs:76` | a contact's name; its flags; has it said stop | The name now, on a `Read` (a field about a person: second line in `NAMED_READS`); the others with `Tx::ask`. The tie stays, channels sends too |
+| leads -> crm | `follow_up.rs:365`, `:405`, `:408` | `check_sms`, twice on a `Read`, once in a write | As booking |
+| crm -> kernel | `notice.rs:669`, `outreach.rs:1138` | the state of a message in `outbox`, joined to its own rows | Not a module. It wants a question to the kernel: "the state of these messages", by id |
+| booking -> kernel | `block.rs:140` | the site's base language from `settings` | No read needed: `base_lang_in` or `site()`. m2 has it in appt-1; it can go alone, one query |
+
+**Order proposed:** (1) booking's `block.rs`, one query, in the second piece; (2) crm asks fleet, the only whole tie that falls by a read; (3) the outbox question, F first, two queries; (4) `check_sms` and the contact's facts when `Tx::ask` exists. Nothing of 2 to 4 is begun.
+
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 02:27 UTC. The first piece is in train C and in train/b2; the second piece has begun, on b2 `d9f7a3ec9`.**
+
+| Set | Who | To do |
+|---|---|---|
+| crm-1, crm-3, crm-4 | m1 | take b2 in; every caller of `closed` back to today's SQL |
+| crm-2 | worker 1 | take b2 in; its two reds explained |
+| appt-2, and appt-5 if finished | m2 | on b2 without appt-1; the language query of `block.rs` with it |
+| appt-1 | waits | its price |
+
+m1 compares m2's sets by use and m2 compares m1's and worker 1's, so each counts as a second look. The steward joins, counts and names one head to 13; G reads.
 
 **31 December, 02:08 UTC. The piece `637856805` (`try/crm-booking-2`) is checked by hand; only the 22 parts are missing.**
 
