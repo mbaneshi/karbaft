@@ -738,10 +738,10 @@ async fn a_signed_in_member_buys_end_to_end() {
     });
     let to = callback_with(&t, &format!("trackId={tamper}&success=1&status=2")).await;
     assert!(to.ends_with("?pay=mismatch"), "{to}");
-    // A replayed callback for that closed order never says "ok": nothing
-    // was granted.
+    // A replayed callback for that closed order says the same again: never
+    // "ok", and never that no money was taken.
     let to = callback_with(&t, &format!("trackId={tamper}&success=1&status=2")).await;
-    assert!(to.ends_with("?pay=failed"), "{to}");
+    assert!(to.ends_with("?pay=mismatch"), "{to}");
 
     // Only the one paid purchase is held; the rest are closed as failed.
     assert_eq!(entitlements(&t).await, 1);
