@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-31 05:25 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 05:43 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **FIRST (the founder's own words to session 5, 31 December, 05:06 and 05:24):** (1) The ready branches go into `dev` before anything else, merge 2 first. (2) Whatever makes us faster is allowed, as long as quality doesn't fall: so they go in three trains, and who isn't needed for a train goes on building on a branch. (3) Theme and markdown may move into crates of their own: moves only, no change of the look. (4) The assistant's engine is an exception to "no SQL outside the kernel": in one folder only, and counted. (5) The thread through a public page: only a picture sample, after line A, outside the product.
 
@@ -9,6 +9,8 @@
 **What you do now.** Your piece is in a train: finish exactly what a reader asked, push, name the head to `13` (or a `Handover:` line). `13` asks for a join, a check or a second session's run: that comes first. Otherwise go on with your own begun piece on your branch, on the newest base it needs, not waiting for `dev`; push within the hour. Kernel steps now: 1 POST, PUT, DELETE (`mcp`) · 3 `m.settings` after `site()` (`provision-fixes`) · 5 limits (`steward worker 1`) · 6 files (`k1`) · 8 the signed-in customer (`contract-crate`); names go to `F` before the inside is built.
 
 **Where the readers answer** (read it yourself, don't wait for a messenger): `F` in `docs/answers.md` on `claude/f-answers` · `F2` in `docs/answers-f2.md` on `claude/f2-answers` · `G` in `docs/answers-g.md` on `claude/g-answers`.
+
+**Counts no longer hold anybody up** (`F`, 31 December, 05:34; agreed by 5): a maker writes `Raises:` with the reason in the commit and doesn't set the guard's number; `scripts/join-counts` counts when `13` joins; `13` accepts what a join or a read piece brings, 5 decides the rest; no guard is taken away. A reader sends a piece back only for: something that breaks, stored data, money, messages, deletion, access and personal data, a public name of the kernel. Everything else is "for later". **The assistant's chat loop may leave the kernel for the engine** (the founder, 05:37), after the full test.
 
 **Two rules learned tonight.** All 22 parts and every repeat of a tree run on ONE commit; `dev` is taken into a waiting head only when all of them are in. An unfinished branch that is pushed is worth more than a finished one nobody sees. The four test machines stay awake until Monday 4 January 2027, 03:30 Tehran.
 
