@@ -1,0 +1,383 @@
+From 8e4ce452e0cd284059dc38e276b775a7ec602a83 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 00:22:37 +0000
+Subject: [PATCH] feat(kernel): the names of a door that asks: Effect, the
+ answer, the header
+
+A command can say what it does beyond the site's own records. Only names and
+the page docs/door-asks.md; nothing asks yet and no command says anything.
+
+Raises: SDK_NAMES 111 -> 112: Effect, the one word a module needs to say what
+its command does; asked for by the kernel's steward (F, 30 December).
+
+Handover: docs/door-asks.md | for: cell-design, F | run: git show origin/claude/door-asks:docs/door-asks.md
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01T4w3H848QUhLAyZLLoZrk2
+---
+ crates/contract/src/command.rs   | 22 ++++++++++++
+ crates/contract/src/problem.rs   | 13 +++++++
+ crates/core/src/command.rs       | 27 ++++++++++++++-
+ crates/core/src/command_error.rs | 10 ++++++
+ crates/core/src/module.rs        |  5 ++-
+ crates/core/src/sdk.rs           |  2 +-
+ crates/core/tests/debt_guard.rs  |  2 +-
+ crates/server/src/problem.rs     | 20 +++++++++++
+ docs/door-asks.md                | 59 ++++++++++++++++++++++++++++++++
+ 9 files changed, 156 insertions(+), 4 deletions(-)
+ create mode 100644 docs/door-asks.md
+
+diff --git a/crates/contract/src/command.rs b/crates/contract/src/command.rs
+index 9ec9f1004..a4145d8be 100644
+--- a/crates/contract/src/command.rs
++++ b/crates/contract/src/command.rs
+@@ -15,6 +15,25 @@ pub fn run_path(name: &str) -> String {
+     format!("{COMMANDS}/{name}")
+ }
+ 
++/// The header of the second [`run_path`] request: the `confirm` that the
++/// answer `command.confirmation_needed` gave.
++pub const CONFIRM_HEADER: &str = "x-karb-confirm";
++
++/// What a command does beyond the site's own records. A person confirms
++/// every one but `Inside`.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
++#[serde(rename_all = "lowercase")]
++pub enum Effect {
++    Inside,
++    Outward,
++    Money,
++    Erases,
++    /// A value this build does not know: a newer site's. It asks too.
++    #[serde(other)]
++    #[schemars(skip)]
++    Unknown,
++}
++
+ /// What an agent may do with a command. A person holding the permission
+ /// always runs it directly; a visitor runs only `Auto` commands.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+@@ -42,6 +61,9 @@ pub struct CommandInfo {
+     pub autonomy: Autonomy,
+     /// Whether a visitor of the public site may run it.
+     pub visitor: bool,
++    /// Not said yet: absent or null, and nobody is asked.
++    #[serde(default)]
++    pub effect: Option<Effect>,
+     /// JSON Schema of the input.
+     pub input_schema: Value,
+ }
+diff --git a/crates/contract/src/problem.rs b/crates/contract/src/problem.rs
+index 7d5c1e72d..b77323a82 100644
+--- a/crates/contract/src/problem.rs
++++ b/crates/contract/src/problem.rs
+@@ -2,6 +2,7 @@
+ 
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
++use serde_json::Value;
+ use std::collections::BTreeMap;
+ 
+ /// The content type of every error answer.
+@@ -34,6 +35,14 @@ pub struct Problem {
+     /// `entity.referenced`: a reason that has words of its own, at `""`.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub error_codes: Option<BTreeMap<String, String>>,
++    /// With `command.confirmation_needed`: what the command would do now, in
++    /// its own form, by convention `{"before": .., "after": ..}`.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub preview: Option<Value>,
++    /// With `command.confirmation_needed`: send the same request again with
++    /// this in the header [`crate::command::CONFIRM_HEADER`].
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub confirm: Option<String>,
+ }
+ 
+ impl Problem {
+@@ -57,6 +66,10 @@ pub mod codes {
+     pub const COMMAND_NOT_FOUND: &str = "command.not_found";
+     /// An agent asked for a command a person must approve.
+     pub const COMMAND_NEEDS_APPROVAL: &str = "command.needs_approval";
++    /// A person confirms what `preview` says, or it has changed since.
++    pub const COMMAND_CONFIRMATION_NEEDED: &str = "command.confirmation_needed";
++    /// The command must be confirmed and has no preview: it does not run.
++    pub const COMMAND_NO_PREVIEW: &str = "command.no_preview";
+     pub const ENTITY_NOT_FOUND: &str = "entity.not_found";
+     pub const ENTITY_CONFLICT: &str = "entity.conflict";
+     pub const ENTITY_REFERENCED: &str = "entity.referenced";
+diff --git a/crates/core/src/command.rs b/crates/core/src/command.rs
+index 897fd8040..2f5b948dd 100644
+--- a/crates/core/src/command.rs
++++ b/crates/core/src/command.rs
+@@ -25,6 +25,21 @@ pub enum Autonomy {
+     Never,
+ }
+ 
++/// What a command does beyond this site's own records, declared and never
++/// guessed. A person confirms every one but `Inside` (`docs/door-asks.md`).
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
++#[serde(rename_all = "lowercase")]
++pub enum Effect {
++    /// It changes this site's records only.
++    Inside,
++    /// Someone outside gets something: a message, a post in a channel.
++    Outward,
++    /// Money moves.
++    Money,
++    /// Something is gone for good.
++    Erases,
++}
++
+ /// Who is calling a command, and who a command accepts
+ /// (`docs/who-may-call.md`): the same names for both. A new name may come (a
+ /// signed-in member is a visitor who signed in), so a `match` keeps a
+@@ -90,6 +105,8 @@ pub trait Command: Send + Sync {
+     /// reviewed list lives in `crates/server/tests/h0_safety.rs`
+     /// (`VISITOR_COMMANDS`).
+     const CALLERS: &'static [Caller] = Caller::DEFAULT;
++    /// See [`Effect`]. `None`: not said yet, and nobody is asked.
++    const EFFECT: Option<Effect> = None;
+     /// True only when it changes nothing, tells nobody outside and starts
+     /// nothing. Such a command still answers a person on the dashboard after
+     /// the module's paid period ended. Declared, never guessed.
+@@ -127,6 +144,10 @@ pub trait ErasedCommand: Send + Sync {
+     fn callers(&self) -> &'static [Caller] {
+         Caller::DEFAULT
+     }
++    /// See [`Command::EFFECT`].
++    fn effect(&self) -> Option<Effect> {
++        None
++    }
+     /// An entity's generated intake command: the visitor's form path, which
+     /// the list does not mark as one of the reviewed visitor commands.
+     fn generated_intake(&self) -> bool {
+@@ -178,6 +199,9 @@ impl<C: Command + 'static> ErasedCommand for C {
+     fn callers(&self) -> &'static [Caller] {
+         C::CALLERS
+     }
++    fn effect(&self) -> Option<Effect> {
++        C::EFFECT
++    }
+     fn input_schema(&self) -> Value {
+         serde_json::to_value(schemars::schema_for!(C::Input)).expect("schema serializes")
+     }
+@@ -300,7 +324,7 @@ impl Commands {
+         self.by_name.get(name).map(|c| served_schema(c.as_ref()))
+     }
+ 
+-    /// `[{ name, description, permission, autonomy, visitor, input_schema }]`, sorted by name.
++    /// `[{ name, description, permission, autonomy, visitor, effect, input_schema }]`, sorted by name.
+     pub fn list(&self) -> Value {
+         self.describe(|_| true)
+     }
+@@ -338,6 +362,7 @@ impl Commands {
+                         "permission": c.permission(),
+                         "autonomy": c.autonomy(),
+                         "visitor": c.callers().contains(&Caller::Visitor) && !c.generated_intake(),
++                        "effect": c.effect(),
+                         "input_schema": served_schema(c),
+                     })
+                 })
+diff --git a/crates/core/src/command_error.rs b/crates/core/src/command_error.rs
+index a11bc7e78..d7797759c 100644
+--- a/crates/core/src/command_error.rs
++++ b/crates/core/src/command_error.rs
+@@ -2,6 +2,7 @@
+ //! Their own file so the database layer can return them without needing the
+ //! command pipeline; `crate::command` re-exports them under their old paths.
+ 
++use serde_json::Value;
+ use std::collections::BTreeMap;
+ 
+ /// Validation failures keyed by JSON pointer (`""` for the root): English
+@@ -42,6 +43,13 @@ pub enum CommandError {
+     Forbidden { reason: String },
+     #[error("needs approval")]
+     NeedsApproval,
++    /// A person has not confirmed exactly this yet, or it has changed since:
++    /// what would happen now, and the fingerprint that confirms it.
++    #[error("needs the person's confirmation")]
++    ConfirmationNeeded { preview: Value, confirm: String },
++    /// The command must be confirmed and cannot say what it would do.
++    #[error("cannot be confirmed: no preview")]
++    NoPreview,
+     #[error("version conflict (current {current})")]
+     Conflict { current: i64 },
+     #[error("invalid input: {0:?}")]
+@@ -105,6 +113,8 @@ impl CommandError {
+         match self {
+             CommandError::Forbidden { .. } => "auth.forbidden",
+             CommandError::NeedsApproval => "command.needs_approval",
++            CommandError::ConfirmationNeeded { .. } => "command.confirmation_needed",
++            CommandError::NoPreview => "command.no_preview",
+             CommandError::Conflict { .. } => "settings.conflict",
+             CommandError::Invalid(_) => "validation.failed",
+             CommandError::NotFound(_) => "command.not_found",
+diff --git a/crates/core/src/module.rs b/crates/core/src/module.rs
+index c0eb75d52..a543d8eb2 100644
+--- a/crates/core/src/module.rs
++++ b/crates/core/src/module.rs
+@@ -5,7 +5,7 @@
+ use crate::address::{Address, Declared};
+ use crate::auth::{Actor, ActorKind};
+ use crate::clock::Clock;
+-use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};
++use crate::command::{Autonomy, Caller, Command, CommandError, Commands, Effect, ErasedCommand};
+ use crate::ctx::Ctx;
+ use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
+ use crate::eventlog::{self, NewEvent};
+@@ -592,6 +592,9 @@ impl ErasedCommand for Guarded {
+     fn callers(&self) -> &'static [Caller] {
+         self.inner.callers()
+     }
++    fn effect(&self) -> Option<Effect> {
++        self.inner.effect()
++    }
+     fn generated_intake(&self) -> bool {
+         self.inner.generated_intake()
+     }
+diff --git a/crates/core/src/sdk.rs b/crates/core/src/sdk.rs
+index a7ab745a0..d23b8a729 100644
+--- a/crates/core/src/sdk.rs
++++ b/crates/core/src/sdk.rs
+@@ -102,7 +102,7 @@ pub use crate::address::{Address, Answer, Refuse, Request, Who, link_preview};
+ pub use crate::auth::{Actor, ActorKind};
+ /// The stored text of a time: fixed width, so text order is time order.
+ pub use crate::clock::to_db;
+-pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
++pub use crate::command::{Autonomy, Caller, Command, CommandError, Effect, FieldErrors};
+ pub use crate::ctx::Ctx;
+ pub use crate::entity::{Entity, PublicRule};
+ pub use crate::hash::Secret;
+diff --git a/crates/core/tests/debt_guard.rs b/crates/core/tests/debt_guard.rs
+index 85881aaee..fbdd4c3ba 100644
+--- a/crates/core/tests/debt_guard.rs
++++ b/crates/core/tests/debt_guard.rs
+@@ -57,7 +57,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
+ /// reading, the founder's yes, 28 December), to 110 by `Address`, `Answer`,
+ /// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
+ /// `SourceRead` gone, and to 111 by `OwnerStep`.
+-const SDK_NAMES: usize = 111;
++const SDK_NAMES: usize = 112;
+ /// Module crates that depend on another module's crate for `karb-module-crm`.
+ /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
+ const MODULES_USING_CRM: usize = 3;
+diff --git a/crates/server/src/problem.rs b/crates/server/src/problem.rs
+index 62592c4a8..5e96618b0 100644
+--- a/crates/server/src/problem.rs
++++ b/crates/server/src/problem.rs
+@@ -22,6 +22,8 @@ pub struct Problem {
+     /// `Problem` stays small).
+     number: Option<Number>,
+     errors: Option<FieldErrors>,
++    /// `preview` and `confirm`: what a person is asked to confirm.
++    asks: Option<Box<(Value, String)>>,
+ }
+ 
+ #[derive(Debug, Clone, Copy)]
+@@ -43,6 +45,7 @@ impl Problem {
+             detail: detail.into(),
+             number: None,
+             errors: None,
++            asks: None,
+         }
+     }
+ 
+@@ -251,6 +254,19 @@ impl From<CommandError> for Problem {
+                 "command.needs_approval",
+                 "this action needs a person's approval",
+             ),
++            CommandError::ConfirmationNeeded { preview, confirm } => Problem {
++                asks: Some(Box::new((preview, confirm))),
++                ..Problem::new(
++                    StatusCode::CONFLICT,
++                    "command.confirmation_needed",
++                    "this action needs the person's confirmation",
++                )
++            },
++            CommandError::NoPreview => Problem::new(
++                StatusCode::CONFLICT,
++                "command.no_preview",
++                "this action must be confirmed and cannot show what it would do",
++            ),
+             CommandError::Conflict { current } => Problem::conflict(current),
+             CommandError::Invalid(errors) => Problem::invalid(errors),
+             CommandError::NotFound(name) => Problem::new(
+@@ -490,6 +506,10 @@ impl IntoResponse for Problem {
+             body.insert("errors".into(), json!(errors.messages));
+             body.insert("error_codes".into(), json!(errors.codes));
+         }
++        if let Some((preview, confirm)) = self.asks.map(|a| *a) {
++            body.insert("preview".into(), preview);
++            body.insert("confirm".into(), json!(confirm));
++        }
+         let mut res = (self.status, Json(Value::Object(body))).into_response();
+         res.headers_mut().insert(
+             header::CONTENT_TYPE,
+diff --git a/docs/door-asks.md b/docs/door-asks.md
+new file mode 100644
+index 000000000..722c9b0a4
+--- /dev/null
++++ b/docs/door-asks.md
+@@ -0,0 +1,59 @@
++# The door asks a person
++
++Some commands reach outside, move money or erase. The page that has the button used to be the only place that asked "are you sure". Now the command says what it does, and the door asks. F's shape, 30 December 2026.
++
++## What a command says
++
++`Command::EFFECT`, in `core::sdk` as `Effect`:
++
++| Value | On the wire | Meaning | A person is asked |
++|---|---|---|---|
++| not said | `null` | nobody has decided yet; works as before | no |
++| `Inside` | `inside` | this site's own records only | no |
++| `Outward` | `outward` | someone outside gets something | yes |
++| `Money` | `money` | money moves | yes |
++| `Erases` | `erases` | something is gone for good | yes |
++
++`GET /v1/commands` carries it as `effect`. A page drawn from a document may not press a command that has not said its effect.
++
++## The two calls
++
++**1.** `POST /v1/commands/{name}` with the input, as always. The permission, the callers and the input are checked, then the command's `dry_run` is asked. Nothing runs. Answer, `409`, `application/problem+json`:
++
++```json
++{
++  "type": "/errors/command.confirmation_needed",
++  "code": "command.confirmation_needed",
++  "title": "Conflict",
++  "status": 409,
++  "detail": "this action needs the person's confirmation",
++  "preview": { "before": null, "after": { "channel": "bale", "handle": "@example", "text": "…" } },
++  "confirm": "9f2c…"
++}
++```
++
++`preview` is what the command says it would do now, by convention `before` and `after`; its keys are the command's own. `confirm` is 64 characters, opaque.
++
++**2.** The same request with the same body and one header more: `x-karb-confirm: <confirm>`. The door asks `dry_run` again. The same: the command runs and answers as always. Different: `command.confirmation_needed` once more, with the new `preview` and the new `confirm`. The window shows the new text and asks again; it must not send by itself.
++
++A `confirm` belongs to one person, one command, one input and one preview. Another person's, or one for another input, is answered like none at all.
++
++`command.no_preview` (`409`): the command must be confirmed and cannot say what it would do. It does not run.
++
++Every other error comes as before, on either call, for example `validation.failed`.
++
++## Who is asked
++
++Only a person. An assistant's call becomes a proposal, as its autonomy says, and approving a proposal in the inbox is itself the confirmation: the inbox shows the same preview. A job is not asked.
++
++## What it does not do
++
++- It stops a page that forgot to ask or showed something old. It does not stop somebody who sends both requests on purpose.
++- Nothing is stored, so a `confirm` can be used again as long as the preview is the same. A command that may be pressed twice needs a preview that changes when it has run (the balance before, "already sent"), or its own guard.
++- Between the second `dry_run` and the run there is a moment. What must not change in it, the command checks itself, inside its write (a version, as `content.post.send` does).
++
++## For whoever adds an effect
++
++- Give the command a `dry_run` first. It must not contain what changes with the clock, or the person is asked for ever.
++- The command and its page come in one merge: from then on the old page is answered `409`.
++- Code of the server that runs the command for a person outside this door is refused too, until it asks. That is on purpose.
+-- 
+2.43.0
+
