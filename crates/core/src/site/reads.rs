@@ -109,7 +109,16 @@ const MENU: &str = "SELECT id, json_extract(data, '$.slug'),
                          AND json_type(data, '$.published') = 'true'
                     ELSE 0 END
          ORDER BY created_at, id";
-const PAGE_WORDS: &str = "SELECT target_id, data FROM translation
+/// Only the title of each translation: the rest is the whole text of the page,
+/// read on every visit otherwise. `NULL` marks a row that is not a JSON object;
+/// one without a title is `{}`, so its page keeps its own.
+const PAGE_WORDS: &str = "SELECT target_id,
+                CASE WHEN json_valid(data) THEN
+                     CASE WHEN json_type(data) != 'object' THEN NULL
+                          WHEN json_type(data, '$.title') IS NULL THEN '{}'
+                          ELSE json_object('title', json_extract(data, '$.title')) END
+                END
+         FROM translation
          WHERE target_type = 'page' AND lang = ? AND published = 1";
 const HAS_POST: &str = "SELECT EXISTS(SELECT 1 FROM site_post p
          WHERE json_extract(p.data, '$.published') = 1
@@ -138,12 +147,23 @@ async fn menu(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     let mut pages: Vec<(String, String, String)> = rows;
     pages.retain(|(_, slug, _)| slug != "home" && slug != "privacy");
     if let Some(lang) = lang {
-        let words: Result<Vec<(String, String)>, _> = sqlx::query_as(PAGE_WORDS)
+        let words: Vec<(String, Option<String>)> = sqlx::query_as(PAGE_WORDS)
             .bind(lang)
             .fetch_all(read.conn())
-            .await;
-        let words: std::collections::BTreeMap<String, String> =
-            words.unwrap_or_default().into_iter().collect();
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "translated menu titles failed to load");
+                Vec::new()
+            });
+        let words: std::collections::BTreeMap<String, String> = words
+            .into_iter()
+            .filter_map(|(id, title)| {
+                if title.is_none() {
+                    tracing::warn!(page = %id, "a page translation cannot be read; left out of the menu");
+                }
+                Some((id, title?))
+            })
+            .collect();
         pages = pages
             .into_iter()
             .filter_map(|(id, slug, title)| {
