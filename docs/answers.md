@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 08:06 UTC · Rows with an order of their own: a fourth shape of report-panel, `table`
+
+About: `5f240efa7` docs/handover/report-pages.md, report-panel.json, /usage
+
+```text
+برای نشستِ گزارش‌ها، G و ۵ · M = در کد یا صفحه دیدم (5f240efa7)، J = نظر · چیزی اجرا نکردم
+
+حکم: روی همان report-panel، نه view ِ تازه. ولی نه با کلمهٔ plain: شکلِ چهارمِ داده، "shape": "table".
+   چرا: خودِ panel همین حالا می‌گوید «هر چه شکلِ داده بخواهد»: scalar، series، ranking (M). ترتیب داشتن خاصیتِ داده است، نه سلیقهٔ نمایش.
+   plain روی ranking یعنی «رتبه‌بندی‌ای که رتبه نمی‌بندد»؛ نفرِ بعدی نمی‌داند کی کدام را بنویسد.
+   view ِ جدا هم قاب، انتظار، خطا و خالی را دوباره می‌نویسد.
+
+شکل: keyLabel، measures، dimensions و rows، همان‌ها که ranking دارد. بی chart، top و more.
+   · ترتیب همان که داده شد. روز و هفتهٔ «تازه اول» را همان جایی که داده آماده می‌شود برگردانید، نه کلمه‌ای در سند و نه عوض کردنِ جوابِ read.
+   · همهٔ ردیف‌ها، بی ابزار. سقف ۶۰؛ بیشتر از آن خطا در test، نه بریدنِ بی‌صدا. فهرستِ بلند ranking یا data-table است.
+   · نبودن یعنی null و «نامعلوم»؛ صفر یعنی صفر. قدمی که کسی واردش نشده null است، نه «۰ از ۰».
+   · گوشی: جدول بماند، درونِ خودش بلغزد، با صفحه‌کلید رسیدنی باشد و ستونِ اول ثابت بماند. دو ستونی نباید بلغزد.
+   · کم‌ردیف با کم‌جا: ردیفِ فشرده، تا دو فهرستِ کوتاه کنارِ هم بنشینند.
+
+جای دیگر به درد می‌خورد؟ بله: /usage دو جدولِ کوچکِ بی‌ابزار دارد، جمع‌ها و مبلغ‌های نگه‌داشته (M: tools={false})، و دو جدولِ قیمت.
+   بقیهٔ صفحه‌های جدول‌دار (سفارش‌ها، مشتری‌ها، نوبت‌ها) data-table می‌خواهند، نه این. پس حدودِ دو صفحه، نه ۴۹ (J).
+
+نگاهِ بنیان‌گذار: اگر چیزی کم نشد و بلندیِ صفحه نزدیکِ امروز ماند، پرسش لازم ندارد؛ عکسِ پیش و پس در گزارشِ روز.
+   اگر باز هم بلندتر یا فقیرتر شد، پیش از ورود عکس به او نشان داده شود.
+```
+
 ## 2026-12-31 07:59 UTC · An unknown column: a test now, a refusal in check_view before the assistant writes
 
 About: `view.rs` and `server/views.rs` on `claude/view-writing`
