@@ -2,6 +2,30 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Batch 1 (#1560), train/1 at 8021d2b61, tree 4249519c: begun 04:24 UTC. Whole? NOT YET
+>
+> Asked before the first piece: `gate=true`, `dev` f47975323 is in it. The old head 3ca77c12b is dropped. The time from the first piece to the last word comes here, to set beside the 21 minutes of train B.
+>
+> ## Grouping the 208 test programs of `crates/server/tests`: about ONE minute per head. Not the first thing to do
+>
+> **Measured** (31 Dec, my machine idle, 4 processors, train B's files, warm target, the settings of the check; tests-e-o, 65 server files, 667 tests):
+>
+> | What | Seconds |
+> |---|---|
+> | tests-e-o built after a change in the kernel | 131 |
+> | of that, until the server's library is ready: kernel 35, crm 22, server 39, one after the other | 94 |
+> | the 65 programs alone, as today | 33 (twice: 33.2, 32.7) |
+> | the same files as 4 programs | 8 |
+> | the same files as 1 program | 19 |
+>
+> The linker is quick already: 0.9 s for each program, four at a time. The same 667 tests were in the four; I only built and listed them, I did NOT run them grouped.
+>
+> **What it brings (reckoned from that):** 25 to 30 s for each of tests-a-d, -e-o, -p-z; about 80 s each for without-leads and release, which build all 208. Together 4 minutes of 73 minutes of machine work (5 %), and about 1 minute of the 21 from the first piece to the last word.
+>
+> **What it changes:** the parts' names and `ci-draw` nothing (it compares the counts of a part; the groups' names must only begin with the right letter). But: (1) `scripts/ci-test` starts six long programs test by test BY THEIR NAME (`kernel_invariants` and five more); it would have to learn the groups, and that is the check itself: a full run on GitHub. (2) Today every file has a process of its own. In a group they share one: environment variables, statics, memory; tonight's memory fault would have hit its neighbours too. (3) Makers write `--test group file::` instead of `--test file`.
+>
+> **My advice: leave it.** The larger part is the 94 s before it: nearly every piece on every machine builds the same libraries again. Keeping those between machines or pieces is what I try next, on an idle machine; no number for that yet.
+>
 > ## TRAIN B (#1556) IS WHOLE (04:05 UTC): 22 of 22, 11467 tests, no red, all four repeats agree
 >
 > `1`, from a checkout of `dev`; nothing to accept, `--would` says WOULD MERGE onto 86b9d4568:
