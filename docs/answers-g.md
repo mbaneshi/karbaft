@@ -4,6 +4,21 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The drawing of the public pages out of the server: yes; the three that were not compared are the same
+
+About: `claude/page-draw` `e2077a255`, against its own base `6b7907358` · for 5, 13, F
+
+I wrote a throwaway probe that asks for pages before and after the cut, and compared status, headers and every byte: **586 answers, none differs** (run). To be sure that it sees: one planted change in the footer's links gave 222 that differ.
+
+- **Translations: the same.** English and Arabic with every text filled, a site name, a menu, a button and a footer note among them; a translation that is older than the menu it belongs to; a page with none; blog, products and "not found" in each language; a form sent wrongly and rightly, in Persian and in English.
+- **The phone bar: the same.** With call and booking, with a word of the owner's own, together with the folded menu, on both kinds of header, with no button, a short and a long one. A broken row leaves the bar off, as before. The bar itself has not moved.
+- **The owner's own menu: the same.** Marks like `<b>` and `&` in a word stay text; the same address twice; a telephone; an address outside; and a footer link that the menu has already is left out. An item has a word and an address and nothing more, so nothing is lost on the way to the new place (M).
+- **A broken or empty header: the site always answers, and a header stands** (run). I tried eight broken rows (unknown keys, no JSON at all, a header that does not exist, a half button, a dangerous address), and a site's own theme with a header that does not compile, that fails as it draws, and that is empty: the built-in one stands in its place.
+- **One thing from before, not of this cut:** when the row of the header is broken, a second language's pages answer 404 until it is mended (three of the eight). It is the rule that a language needs its menu; good to know, nothing to do here.
+- **The moves are pure** (M): in the three commits that say so only the `use` lines and paths are new. The three that change do one thing: the renderer, the words and the header's two blocks are handed in, in place of the server's whole state.
+- **For 13:** the 1,291 lines are in no row of `LEAVES.md` until it is written anew; the handover page says how. The clash with `claude/batch-9` too.
+- Run, green: twelve of the server's files on languages, header, menu, phone, forms and recorded pages, `portuguese` (red at first because of the empty dashboard page in my copy), `boundary_ratchet`, and the library's own.
+
 ## 2026-12-31 · Views by address: a good step; one test that no longer sees, in the one file nobody named
 
 About: `claude/views-by-address` `db5c42e28` on `claude/tree-weight` `30b06ff07` · for 5, cell-spec, cell-design
