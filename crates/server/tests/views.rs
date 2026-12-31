@@ -150,6 +150,8 @@ async fn the_views_route_lists_every_view_as_a_definition() {
             "bazdid.live",
             "bazdid.overview",
             "bazdid.sources",
+            "crm.sales_activity",
+            "crm.sales_numbers",
             "daftar.browse",
             "daftar.row",
             "fleet.requests",

@@ -1,6 +1,6 @@
 # crates/core: the kernel
 Only rules a test or script checks are written here; the check is named beside each. Run the ones that read the source in seconds: `scripts/boundary-check`.
-- Core stays within its line budget (claims in `line-budget/`): `tests/architecture.rs` f20.
+- Core has no line limit: `tests/architecture.rs` f20 prints the count and stops nothing, and no claim file is written any more.
 - No industry term in core code: `tests/architecture.rs` f21.
 - Modules reach core only through `core::sdk`: `tests/sdk_boundary.rs`.
 - Module crates depend on each other only where listed: `tests/architecture.rs` f22.

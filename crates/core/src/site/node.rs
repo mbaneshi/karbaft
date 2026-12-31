@@ -8,8 +8,8 @@ use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_b
 use super::composition::{self, Region};
 use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
-use crate::theme::palette::Surface;
-use crate::theme::scale::{
+use karb_theme::palette::Surface;
+use karb_theme::scale::{
     Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
     Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks, WidthStep,
 };
@@ -289,7 +289,7 @@ pub fn unread_keys(style: &Value) -> Vec<(&String, &'static str)> {
 pub type Path = Vec<usize>;
 
 impl Node {
-    pub(crate) fn leaf(id: &str, type_: &str, variant: Option<String>, props: Value) -> Node {
+    pub fn leaf(id: &str, type_: &str, variant: Option<String>, props: Value) -> Node {
         Node {
             id: id.to_owned(),
             type_: type_.to_owned(),

@@ -48,6 +48,13 @@ pub struct Actor {
 pub type User = Actor;
 
 impl Actor {
+    /// The signed-in customer's id, when a customer is acting; `None` for
+    /// everyone else. An opaque id: no name, no phone.
+    pub fn customer(&self) -> Option<&str> {
+        let id = self.sub.strip_prefix(crate::end_user::SUBJECT)?;
+        (self.kind == ActorKind::Visitor && !id.is_empty()).then_some(id)
+    }
+
     /// The kernel acting on its own, with no permissions: only for writes
     /// the kernel makes outside any command (it is never run through policy).
     pub fn system() -> Actor {

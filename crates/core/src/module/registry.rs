@@ -385,12 +385,13 @@ impl ModuleRegistry {
                 sources: Vec::new(),
                 named_reads: Vec::new(),
                 once: Vec::new(),
+                limits: Arc::default(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
             for a in &builder.addresses {
-                let path = a.path;
-                ensure!(routes.insert(path), "{path} is declared twice");
+                let (path, key) = (a.path, (a.method, a.path));
+                ensure!(routes.insert(key), "{path} is declared twice");
                 ensure!(a.who.names_a_right(), "{path} names no right");
                 let page = a
                     .page
@@ -414,12 +415,10 @@ impl ModuleRegistry {
                     table.attach(&mut builder.entities)?;
                 }
             }
-            if !builder.settings.is_empty() {
-                bail!(
-                    "module {} declares a settings group: module settings are not supported \
-                     until the settings API enforces module enablement",
-                    manifest.id
-                );
+            for s in &builder.settings {
+                let (id, g) = (manifest.id.as_str(), s.group);
+                let ok = crate::site_facts::group_is_of(id, g);
+                ensure!(ok, "{id}: settings group {g} is not named for its module");
             }
             for b in take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
@@ -494,9 +493,15 @@ impl ModuleRegistry {
         // Phase 2: tables and enablement.
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
-        let (switches, held) = (cache.clone(), gate.clone());
+        // Weak: the gate keeps modules' `Db` (its check of a sale), a `Db` keeps
+        // this. A gate that is gone is locked.
+        let (switches, held) = (cache.clone(), Arc::downgrade(&gate));
         let answers = move |id: &str, shown: bool| {
-            let locked = || matches!(held.entitled(&module_feature(id)), Entitled::No { .. });
+            let no = |e: Entitled| matches!(e, Entitled::No { .. });
+            let locked = || {
+                held.upgrade()
+                    .is_none_or(|g| no(g.entitled(&module_feature(id))))
+            };
             on(&switches, id) || shown && !locked()
         };
         let brought = collected.iter_mut().map(|c| {
@@ -536,8 +541,8 @@ impl ModuleRegistry {
                 })
             };
             let mine = reads.own(&manifest.id);
-            let entities = mine.0.clone();
-            for def in &entities {
+            let first = ready.len();
+            for def in &mine.0 {
                 store.ensure_table(def).await?;
                 let crud = crud_commands(def.clone(), store.clone());
                 ready.extend(crud.into_iter().map(guarded));
@@ -573,21 +578,23 @@ impl ModuleRegistry {
             for build in builder.readiness {
                 owner.add_readiness(&manifest.id, build(db.clone()))?;
             }
-            let own = ready.len();
             let with_db = builder.db_commands.into_iter();
             ready.extend(with_db.map(|build| guarded(build(db.clone()))));
             for f in &builder.store_commands {
-                ready.extend(f(&store, &entities).into_iter().map(guarded));
+                ready.extend(f(&store, &mine.0).into_iter().map(guarded));
             }
             ready.extend(builder.commands.into_iter().map(guarded));
             for name in builder.once.iter().flatten() {
-                let mut mine = ready[own..].iter().filter(|c| c.name() == *name);
+                let mut mine = ready[first..].iter().filter(|c| c.name() == *name);
                 let locked = mine.any(|c| c.callers() == Caller::JOBS);
                 ensure!(locked, "{}: {name}: not a job's command", manifest.id);
             }
+            crate::module_db::commanded(&mine, &clock, &ready[first..]);
             let mut settings = Vec::new();
             for s in builder.settings {
                 (s.register)(settings_registry);
+                let (cache, id) = (cache.clone(), manifest.id.clone());
+                settings_registry.owned(move || on(&cache, &id));
                 settings.push(s.info);
             }
 
@@ -612,7 +619,7 @@ impl ModuleRegistry {
             infos.push(ModuleInfo {
                 manifest,
                 built_in,
-                entities,
+                entities: mine.0.clone(),
                 settings,
                 addresses: builder.addresses,
                 templates: builder.templates,
@@ -626,11 +633,10 @@ impl ModuleRegistry {
         }
 
         owner.share_readiness(infos.iter().map(|m| (&m.manifest.id, &m.manifest.reads)))?;
+        let records = infos.iter().flat_map(|m| m.entities.iter());
+        crate::shape_stamp::ensure(&pool, records.clone()).await?;
         // Every table exists now: a retention condition must compile against them.
-        for def in infos.iter().flat_map(|m| m.entities.iter()) {
-            if def.retention_where.is_none() {
-                continue;
-            }
+        for def in records.filter(|d| d.retention_where.is_some()) {
             if def.retention_days.is_none() {
                 bail!(
                     "entity {}.{}: RETENTION_WHERE needs RETENTION_DAYS",
@@ -689,6 +695,11 @@ impl ModuleRegistry {
         let mut m = self.parts();
         m.find(|m| !m.built_in && m.manifest.id == id)
             .ok_or(CommandError::ModuleUnknown)
+    }
+
+    /// The dashboard reads the modules declared.
+    pub fn screen_reads(&self) -> &crate::named_read::Reads {
+        &self.inner.reads
     }
 
     pub fn is_enabled(&self, id: &str) -> bool {
@@ -853,7 +864,8 @@ impl ModuleRegistry {
             .flat_map(|m| m.entities.iter().map(|d| format!("{}:read", d.type_)))
             .collect();
         let exists = |right: &str| commands.asks(right) || records.iter().any(|r| r == right);
-        self.inner.owner.check_rights(exists)
+        let checked = self.inner.reads.checked(exists)?;
+        self.inner.owner.check_rights(checked)
     }
 
     /// Every module's counts of waiting work, `(module id, counts)`, in module

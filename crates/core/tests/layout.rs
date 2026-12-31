@@ -15,8 +15,8 @@ use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_tree, apply_wit
 use karb_core::site::node::{Style, page_accepts, style_allowed, style_schema};
 use karb_core::site::translatable::{apply_page, page_fields, untranslatable_blocks};
 use karb_core::site::{Catalogue, Page, PageDoc, all_blocks, builtin_blocks, install};
-use karb_core::theme::scale::{Columns, Responsive};
 use karb_core::translation::{FieldValue, Translation, merge, source_hash};
+use karb_theme::scale::{Columns, Responsive};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;

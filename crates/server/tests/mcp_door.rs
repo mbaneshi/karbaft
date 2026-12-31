@@ -4,6 +4,11 @@
 //! approves, and nothing outside what records opted in to is reachable.
 #![cfg(all(feature = "mcp", feature = "shop"))]
 
+/// What both doors for keys answer, to the byte. Run from here, so that the
+/// legs that run this file run it.
+#[path = "key_doors/same.rs"]
+mod key_doors_same;
+
 use axum::{
     Router,
     body::Body,

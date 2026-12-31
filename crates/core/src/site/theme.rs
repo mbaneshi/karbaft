@@ -1,17 +1,17 @@
 //! The site theme: the kernel settings group `theme` (v2, Rangnameh R1).
 //!
 //! It stores only the owner's choices; every token is derived from them by
-//! [`crate::theme::derive`] at render time, at the pinned
+//! [`karb_theme::derive`] at render time, at the pinned
 //! `derivation_version`. v1 values (`primary`, `accent`, `radius`, `scale`)
 //! are upgraded on read and on write ([`ThemeSettings::upgrade`]); migration
 //! 0015 rewrites stored rows.
 
 use crate::command::FieldErrors;
 use crate::settings::SettingsGroup;
-use crate::theme::palette::Palette;
-use crate::theme::{
-    self, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb, Roundness,
-    TypePair, scale,
+use karb_theme::palette::Palette;
+use karb_theme::{
+    self as theme, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb,
+    Roundness, TypePair, scale,
 };
 use scale::{ScaleValues, Scales};
 use schemars::JsonSchema;
@@ -155,7 +155,7 @@ pub struct ThemeSettings {
     /// The site's own step values (rung 2), within the platform's ranges.
     #[serde(default, skip_serializing_if = "ScaleValues::is_empty")]
     #[schemars(
-        schema_with = "crate::theme::scale::values_schema",
+        schema_with = "karb_theme::scale::values_schema",
         extend(
             "x-label" = "اندازه‌های خود سایت",
             "x-hint" = "فاصله‌ها، گوشه‌ها، اندازهٔ نوشته‌ها و پهناها به دلخواه شما؛ خالی یعنی اندازهٔ پیش‌فرض."
@@ -166,7 +166,7 @@ pub struct ThemeSettings {
     /// and three blends a section or a box may be painted with.
     #[serde(default, skip_serializing_if = "Palette::is_empty")]
     #[schemars(
-        schema_with = "crate::theme::palette::schema",
+        schema_with = "karb_theme::palette::schema",
         extend(
             "x-hint" = "رنگ‌هایی که یک بخش یا کادر می‌تواند با آن‌ها رنگ شود؛ خالی یعنی رنگ‌هایی که از رنگ برند شما ساخته می‌شود."
         )

@@ -293,7 +293,7 @@ fn request(declared: &Declared) -> Request {
         cause: None,
     };
     let reads = sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap();
-    declared.request(ctx, Arc::new(commands), reads, "", None)
+    declared.request(ctx, Arc::new(commands), reads, "")
 }
 
 #[tokio::test]
@@ -381,9 +381,7 @@ async fn an_address_reads_its_own_modules_records() {
         cause: None,
     };
     let commands = Arc::new(Commands::new(Arc::new(RolePolicy)));
-    let request = registry.addresses()[0]
-        .1
-        .request(ctx, commands, pool, "", None);
+    let request = registry.addresses()[0].1.request(ctx, commands, pool, "");
     let mut read = request.read().await.unwrap();
     assert!(read.records().get("aa_note", "1").await.unwrap().is_none());
     assert!(read.records().get("bb_note", "1").await.is_err());
