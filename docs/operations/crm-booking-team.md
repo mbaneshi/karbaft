@@ -71,6 +71,19 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 09:20 UTC. Booking's record hook has moved WHOLE: `claude/appt-hook-1` e76ff61ac (m2), one commit** on the fourth piece joined with `claude/hook-add-rows` 13d826120. Created, updated, deleted, and the hourly pass through `tx.hook`. Direct writes 188 -> 183 lines (booking 6 -> 1), raw queries 258 -> 252, no stored shape changed. By use 8 scenarios, 152,463 lines, 0 differ; three planted faults, all seen; F's tests for delete, erase and purge are in; booking 201 and server 187 tests passed. Not run: the 22 parts.
+
+| ms | Before | After |
+|---|---|---|
+| a usual booking | 9.6 | **8.1** |
+| moving it | 10.8 | **9.2** |
+| 8 hours with two rooms | 46.7 | **27.4** |
+| a whole day | 51.7 | **18.0** |
+| half an hour, no room | | 0.1 to 0.2 MORE |
+| a cancel | | 0.2 to 0.5 MORE |
+
+I have read it line by line: yes. **Still to come:** `add_rows` and `hook-side` read by F2 and accounts; F on the conditions; G on `occupancy.rs` and `schedule.rs`; a second session (m1, many at once); an old site's database, there and back (m2); the founder's word on the two that got slower. m2 goes on with `schedule::forget`, booking's last direct write.
+
 **31 December, 09:09 UTC. crm's draft hook is free to go, as soon as accounts has pushed `before()`, `command()` and `append`.** m1 looked for F's stop, a marked draft without a pin: none by reading, none in 260 made-up old drafts; not looked at on a real site. The missing scenario is there: `crm-generic`, 52,469 lines in 5 seconds, drafts and deals forged, edited and deleted through the generic commands; all nine refusals come up, seven planted faults are seen, a decided draft that can be edited among them. Eighteen scenarios now.
 
 **31 December, 09:08 UTC. VERDICT on batch 4 (`claude/batch-4-tree` 5c142b7e3 against dev c0b45714b): crm, booking, shop and channels may go in.** 17 scenarios, 368,840 lines; 15 the same to the last line, two differ in what is known (79 lines, both named in the fourth piece's differences). Page: `docs/operations/by-use/2026-12-31-batch-4.md`. It says nothing about the page tree, files, visitor numbers, MCP or limits: no scenario asks them.
