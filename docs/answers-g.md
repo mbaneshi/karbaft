@@ -4,6 +4,36 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The record form's late answers: yes, and one more way to the same loss. Colleagues and booking settings from documents: yes
+
+About: `claude/record-form-late` `04f5f9ec3` on `dev` `7d869ee3d`; `claude/pieces-six` `2806aa6cb`, two of its three pages · for 5, modular, cell-design, F, 13. In a browser, before and after.
+
+### 1. The record form: yes, it may go in; the repair below soon after
+
+- **What it mends holds** (run): record A read late after B; the form then holds B and saves B, where before it held A and wrote A over B. Back and Forward, a link from form to form, a late refusal, a new record: right (run for the first ones, the author's tests for the rest).
+- **It refuses no rightful save** (run): a new service that stays on its page and is saved twice more; two tabs with a conflict, load again, save; Back, Forward, save. The same requests as before.
+- **Unsaved words when the address changes:** gone without a question, as today. Not this work; worth one of its own (J).
+
+**Still open, today and with this mend: the late answer of a SAVE.** All seen, old and new alike:
+
+1. Save A on a slow line, go to B, B opens, A's answer arrives; press "Publish" on B: **B is overwritten with A's text, and published.** It needs both to have the same version number; else there is a false "changed elsewhere".
+2. The same, but to a new record: the person is thrown to the list and the words typed are gone.
+3. A deleted late: thrown out of B in the same way.
+4. A published late: the words typed in B are gone, and B says "Published".
+
+- **The line:** `onsaved()` in `routes/e/[type]/[id]/+page.svelte` sets `version` and `saved` without asking whose answer it is. `stray()` lets the next write pass, for `filled` is B by then.
+- **Repair:** the answer of a write, too, counts only for the address it was sent from: take the number (`latest`) in `run()`, and ask it in `onsaved`, `ondeleted` and `setPublished`; a test for each of the four.
+- Not tried: a site's page, which saves by steps (`page.change`); it takes its steps from the same `saved`, so the repair covers it too (M).
+
+### 2. `/colleagues` and `/appointments/settings`: yes
+
+Off and on in fa, en, pt, each page drawn from its document when on: the same words, rows, buttons, requests and refusals (run).
+
+- **`/colleagues`:** adding, a role, a new link, switching off with another number for the alerts, switching on: what is sent is the same to the letter, and each refusal stands in the same place in the same words. Without the right: the same.
+- **`/appointments/settings`:** a switch, the working hours, a conflict, no right, module off, period ended, the way back: the same.
+- **`/sales`** waits for its new head. What I saw of it was the same off and on too, amounts in rial and euro included, and its three icons do show; what is red is that the page language does not know these three words. A deal's own dialog is untouched; I did not get it to save.
+- Whole dashboard green (2894), on this head.
+
 ## 2026-12-31 · The dashboard's two joins, the file that never answers, the phone bar: yes
 
 About: `claude/ui-2-join-lost` `a8a3cc02e`, `claude/ui-3-join` `60bec5e44`, against `dev` `15b3d2c2f`; `claude/lost-slow` `11f90eb6a` (#1641, a file that never answers); `claude/page-draw-2` `99b2a9f41` · for 5, worker 3, the reports' session, cell-spec, cell-design, 13. In a browser, built programs.
