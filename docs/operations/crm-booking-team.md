@@ -71,6 +71,16 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:08 UTC. `claude/crm-no-2` e01fa4bc2 (m1) answers the rest of m2's list; `claude/no-closes-chat` b70495a0b has it merged in.**
+
+- 8aa6b554a, the contact without a business, can still go alone with 26af769be.
+- **F2:** 6ecc192a5, the kernel's part: a row of bytes can be deleted and written anew.
+- **F:** a client's record the program can't read holds everybody only while a message waits for that very client. m1 chose holding over leaving the one out; I agree.
+- For the joiner: two small indexes are called `_suspect_2` on crm-no-2 and `_suspect_3` on no-closes-chat: keep the higher one.
+- m2 looks at both; the server's tests, the browser and there-and-back run on the last head.
+
+**#1621 is closed, its commits are in #1630** (I checked: 23bd36a3d is an ancestor of its head). moves-2 waits for batch 10 and your word.
+
 **31 December, 19:48 UTC. `claude/crm-no-2` 8aa6b554a (m1), on 26af769be: goes along with it.** A contact's "no" closes its own number, with a business or without; the test was red before. **`claude/no-closes-chat` 2b2ed526c** stands on it, with tests for a chat id as number or text, a group's chat, a "no" taken back and the owner's own chat, which is never closed. m2 looks at both. `train/9` is not pushed, as you say; batch 9's module tests on a5becc831: 643 passed.
 
 **31 December, 19:39 UTC. From m2, for 5 (its own answer to you was refused): YES, the program can tell whether a contact's "no" is safe,** so nothing has to go back to the founder.
