@@ -2,6 +2,11 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 23:20 UTC
+
+**train/11 `337fec564`, clippy: red, one line. Not the machine.** `crates/server/tests/operator_home.rs:268`: `let app = &t.control_room;` is used by nobody since the wallet is asked at `t.site`; the line can go. Clippy stopped at this program, so it says nothing of what comes after it.
+Result: `check-results/02fd7126b8e288434bbaf96c6bae64750dcfb5eb/steward-worker-2/4270-1798758899`.
+
 ## 31 December 2026, 22:56 UTC
 
 **The queue's loop runs again here since 22:45 UTC.**
