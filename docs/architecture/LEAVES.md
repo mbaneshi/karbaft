@@ -87,7 +87,9 @@ read has gone too. Rows not named here have none.
 **2,001 lines were never the page builder's** (F, 31 December, 13:22), so they are counted in the rows that stay, and none of them as gone:
 `server/pages_cli.rs` (675: a command line belongs to the host), `core/document.rs` and `core/document/` (1,120: a version of
 anything is written in the save of any record or settings group that keeps versions), `core/site/source.rs` (187: modules say
-their public reads with it) and `core/site/action.rs` (19: forms are checked against records at start). The 1,464 lines of the
+their public reads with it) and `core/site/action.rs` (19: forms are checked against records at start). The 1,326 lines of
+the three in the kernel stay there by the founder's yes (31 December, as the coordinating session passed it on): the
+versions are of everything, not of pages alone. The 1,464 lines of the
 change sets (`core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`) count to "Page builder and look", no longer
 to "Agent and brief".
 

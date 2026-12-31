@@ -16,3 +16,11 @@ Branch `claude/page-leaves`, on `claude/karb-sheet` `31af76153` (which holds `cl
 | Stays, kernel | 26,451 to 27,777 | |
 
 F's 11,004 was on the base before the brand and the sheets left; 7,271 is today's measure.
+
+## Added after the first handover
+
+- `claude/karb-sheet` `13a5ddc68` is merged in: the sheet's line is out of `scripts/boundary-check` (see `karb-sheet.md`),
+  so this head changes nothing under `scripts/` or `.github`.
+- The versions stay in the kernel by the founder's yes, as the coordinating session passed it on. Measured on this head:
+  `core/document.rs` 318, `document/commands.rs` 444, `document/sqlite.rs` 358, `site/source.rs` 187,
+  `site/action.rs` 19: 1,326 lines, all in "Stays: kernel" (27,777).

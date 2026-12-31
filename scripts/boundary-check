@@ -28,7 +28,6 @@ checks=(
   "crates/core/tests/look_crate.rs crates/core"
   "crates/core/tests/base_crate.rs crates/core"
   "crates/core/tests/tree_crate.rs crates/core"
-  "crates/core/tests/sheet_crate.rs crates/core"
   "crates/server/tests/docker_embeds.rs crates/server"
 )
 if [ "${1:-}" = "--list" ]; then
