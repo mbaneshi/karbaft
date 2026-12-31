@@ -76,7 +76,12 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'charges-setup': /\/charges\/setup$/,
 	'appointments-day': /\/appointments$/,
 	'content-week': /\/content\/week$/,
-	'modules-list': /\/modules$/
+	'modules-list': /\/modules$/,
+	'appointments-all': /\/appointments\/all$/,
+	'appointments-past': /\/appointments\/past$/,
+	'charges-overview': /\/charges$/,
+	'charges-expenses': /\/charges\/expenses$/,
+	'charges-leases': /\/charges\/leases$/
 };
 
 /** Does the page at this address draw from its document? */

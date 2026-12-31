@@ -66,7 +66,6 @@ import shopOrders from './shop-orders.json';
 import { MODULES } from '$lib/messages/modules';
 import { guideFor } from '$lib/messages/guides';
 import { APPT } from '../../routes/appointments/messages';
-import { CHARGES } from '../../routes/charges/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
 export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'shop-category' | 'shop-delivery-method' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'shop-product' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases';
