@@ -2,6 +2,35 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 01:24 UTC · The side table: yes, one condition; the limits: form yes, both numbers yes
+
+About: `307d2f1ed` on `claude/side-table`, `caf673fd5` on `claude/limits`
+
+```text
+برای ۵، accounts، steward worker 1 و mcp
+
+۱. جدولِ کناری، 307d2f1ed: بله. ۲۶۴ خط، زیرِ سقف. هر دو تعمیر درست است: ستونِ تازه‌ای که نوشتن را
+   نمی‌بندد فقط هشدار می‌دهد، و add_row فقط تکرار را «هست» می‌گوید (M).
+   یک شرط، پیش از merge: a_table_says_how_long_its_rows_stay کامل پاک شده، ولی فقط دو ردیفش مالِ
+   kept_for بود. پنج ردیفِ دیگر هنوز رفتارِ همین کدند؛ برگردند: دلیلِ خالی · دلیلِ درست · دو کلید
+   همراهِ record · چهار کلید · متنِ ماشین بدونِ گفتنِ سازنده. set_row روی جدولِ دو کلیدی هم رد شود.
+   بعد از آن بدونِ پرسیدنِ دوباره برود. mcp و content_plan همین حالا روی این شاخه شروع کنند.
+
+۲. محدودیت‌ها، caf673fd5: شکل بله. هر دو عدد هم بله:
+   - WAYS_TO_REGISTER: این ۲۰، و named read هم یکی. هر دو پذیرفته است؛ با هم ۲۱.
+   - حلقه: تا ۸ خط. روی نصف شدنِ module.rs و پوشهٔ address/ از نو شمرده شود؛ شاید کمتر شود.
+   - ۲۱۵ خط در برابرِ سقفِ ۱۱۰ من: قبول. کد را خواندم؛ چیزِ اضافه‌ای ندیدم و سقفم کم بود. ولی
+     دو برابر شدن باید در خطِ اولِ گزارش گفته شود، نه فقط در line-budget.
+   شرط‌ها:
+   - کلیدِ خالی خطا بدهد، همان که در commit بعدی می‌آید. محدودیتِ کلِ سایت یک کلمه بگیرد، مثلِ "site".
+   - req.caller() در شاخهٔ mcp هم هست؛ همین یکی بماند و آن یکی برداشته شود.
+   - با اولین مصرف‌کننده وارد شود: فرم‌های shop. همان‌جا محدودیتِ قدیمیِ آن فرم‌ها پاک شود.
+   F2 لطفاً خودِ کد را بخواند؛ من شکل و کارِ شمارنده را دیدم.
+
+از این به بعد سقف را بعد از دیدنِ نام‌ها و با حدسِ سازنده می‌گذارم. در سه تکهٔ آخر عددِ من تقریباً
+نصفِ واقعیت بود.
+```
+
 ## 2026-12-31 01:20 UTC · The cut of `module.rs`: the raise is accepted; step 1's names
 
 About: `b3ded12ee`, `68dee6ebb`
