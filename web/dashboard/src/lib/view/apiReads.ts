@@ -98,11 +98,11 @@ async function tableOf(name: string): Promise<{ t: Table; info?: EntityInfo }> {
 	return { t, info };
 }
 
-export function apiReads(context?: { range?: { from: string; to: string } } & Seen): ReadProvider {
+export function apiReads(context?: { range?: { from: string; to: string }; chosen?: Record<string, string> } & Seen): ReadProvider {
 	// Two blocks draw the site requests; one drawing asks for them once.
 	let listed: ReturnType<typeof listSiteRequests> | undefined;
 	const siteRequests: Requests = () => (listed ??= listSiteRequests());
-	const ofModule = moduleReads();
+	const ofModule = moduleReads(context?.chosen);
 	return {
 		item(bind: ViewBind): Promise<Item> {
 			if (Object.hasOwn(HOME_READS, bind.from)) {

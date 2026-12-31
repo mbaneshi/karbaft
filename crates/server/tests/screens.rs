@@ -30,7 +30,9 @@ fn dir() -> PathBuf {
 
 /// Whether the build holds the module whose read the screen shows.
 fn carried(stem: &str) -> bool {
-    cfg!(feature = "appointments") || !stem.starts_with("appointments-")
+    let module = |name: &str| stem.starts_with(&format!("{name}-"));
+    (cfg!(feature = "appointments") || !module("appointments"))
+        && (cfg!(feature = "charges") || !module("charges"))
 }
 
 /// The reads and the view Definitions, once for the whole test binary.
@@ -215,6 +217,9 @@ fn every_screen_document_passes_check_view() {
             "bazdid-live",
             "bazdid-overview",
             "bazdid-sources",
+            "charges-expenses",
+            "charges-leases",
+            "charges-overview",
             "daftar-table",
             "operator-home",
             "shop-categories",
@@ -567,7 +572,8 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
     } else {
         0
     };
-    assert_eq!(checked, 14 + of_bookings);
+    let of_rent = if cfg!(feature = "charges") { 16 } else { 0 };
+    assert_eq!(checked, 14 + of_bookings + of_rent);
 }
 
 /// A table's search field is the read's own `q`: only on a read that has one,

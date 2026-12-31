@@ -35,15 +35,19 @@ import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
 import appointmentsAll from './appointments-all.json';
 import appointmentsPast from './appointments-past.json';
+import chargesExpenses from './charges-expenses.json';
+import chargesLeases from './charges-leases.json';
+import chargesOverview from './charges-overview.json';
 import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
 import shopRequest from './shop-request.json';
 import { guideFor } from '$lib/messages/guides';
 import { APPT } from '../../routes/appointments/messages';
+import { CHARGES } from '../../routes/charges/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'appointments-all' | 'appointments-past';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases';
 
 /** The screens that also have a route's own drawing, and so a switch. */
 export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
@@ -114,6 +118,9 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'shop-request': document(worded(shopRequest, { SHOP, back: SHOP.back(SHOP.requests) })),
 	'appointments-all': document(worded(appointmentsAll, { APPT })),
 	'appointments-past': document(worded(appointmentsPast, { APPT })),
+	'charges-overview': document(worded(chargesOverview, { CHARGES })),
+	'charges-expenses': document(worded(chargesExpenses, { CHARGES })),
+	'charges-leases': document(worded(chargesLeases, { CHARGES })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(
@@ -132,7 +139,10 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'shop-requests': false,
 	'shop-request': false,
 	'appointments-all': false,
-	'appointments-past': false
+	'appointments-past': false,
+	'charges-overview': false,
+	'charges-expenses': false,
+	'charges-leases': false
 };
 
 export const TREE_KEY = 'karb.screens.tree';

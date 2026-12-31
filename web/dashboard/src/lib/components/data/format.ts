@@ -7,11 +7,13 @@ import type { Cell, ColumnKind } from '$lib/api/daftar';
 import { jalali, jalaliDay } from '$lib/jalali';
 import { NUMBER_TAG } from '$lib/i18n';
 import { rial } from '$lib/messages/format';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import { KIT_DATA } from '$lib/messages/kit-data';
 import { faDigits } from '../digits';
 
 /** How a measure is shown. */
-export type ValueFormat = 'number' | 'percent' | 'duration' | 'rial' | 'compact';
+export type ValueFormat = 'number' | 'percent' | 'duration' | 'rial' | 'money' | 'compact';
 
 const TAG = NUMBER_TAG;
 const num = new Intl.NumberFormat(TAG, { maximumFractionDigits: 1 });
@@ -45,6 +47,8 @@ export function formatValue(v: number, format: ValueFormat = 'number'): string {
 			return faDuration(v);
 		case 'rial':
 			return rial(Math.round(v));
+		case 'money':
+			return showAmount(v, session.currency);
 		case 'compact':
 			return compact.format(v);
 		default:

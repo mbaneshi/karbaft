@@ -13,7 +13,8 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 | document | 7 | its document is on the named branch |
 | pinned | 4 | today's behaviour is held by a test of its own, on the named branch |
 | stays by hand | 1 | `/bazdid/paths` |
-| – | 46 | nothing yet |
+| begun | 1 | a part of the page is drawn from its document, on the named branch; the page is not whole |
+| – | 45 | nothing yet |
 
 The states follow in this order: pinned, document, read by G, in dev, switched on.
 
@@ -45,7 +46,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 | 4 | `/appointments/closed` | command-form, notice, row-actions | closed, readonly | – |
 | 4 | `/appointments/settings` | *view-head*, command-form, notice, settings-form | readonly, settings | – |
 | 4 | `/wallet` | command-form, *view-head*, notice | e2e/content, e2e/frame, e2e/money, wallet | – |
-| 5 | `/charges` | *view-action*, dialog-form, filter-bar, *view-head*, notice, *record-view*, row-actions, *view-tabs*, wizard | charges, e2e/rent | – |
+| 5 | `/charges` | *view-action*, dialog-form, filter-bar, *view-head*, notice, *record-view*, row-actions, *view-tabs*, wizard | charges, e2e/rent, lists | begun: lists and sums (`charges-lists`) |
 | 5 | `/appointments` | board, dialog-form, filter-bar, *view-head*, notice, row-actions, slot-picker | appointments, readonly | – |
 | 5 | `/charges/setup` | *view-head*, command-form, filter-bar, paste-import | e2e/rent | pinned (`charges-pages`) |
 
