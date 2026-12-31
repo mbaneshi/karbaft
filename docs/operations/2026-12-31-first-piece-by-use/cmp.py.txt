@@ -6,7 +6,7 @@ def norm(p):
     for l in open(p):
         if l.startswith('== site'): seen={}
         l=pat.sub(lambda m:seen.setdefault(m[0],f'<{len(seen)}>'),l)
-        l=re.sub(r'N-\d{4}-\d{5}','N-CODE',l); l=re.sub(r'2026-12-31T05:\d\d:\d\d\.\d+(Z|\+00:00)?','WALL',l)
+        l=re.sub(r'N-\d{4}-\d{5}','N-CODE',l); l=re.sub(r'2026-12-31T0[5-9]:\d\d:\d\d\.\d+(Z|\+00:00)?','WALL',l)
         out.append(l)
     return out
 a,b=norm(sys.argv[1]),norm(sys.argv[2])

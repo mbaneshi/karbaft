@@ -71,6 +71,13 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:49 UTC. Finding a business (crm-1) and the referral ask (crm-3) are seen by use: the same. From my side nothing of crm and booking holds batch 2 (55924c08f) any more.** Old dev 87636e632, new 55924c08f, two hashes, three planted faults that show: 12,441 lines, 20 differ, all only in the words of an internal error on a spoiled row. Page: `docs/operations/2026-12-31-first-piece-by-use/batch-2.md`. m1's own repeat is still to come and is a second look, not a condition. Still open for batch 2, not mine: the assistant (steward worker 1 and 3 have your order with the two heads).
+
+- **The other error on spoiled rows (v0.18.55):** a deal whose stored data is the bare word `null` is an internal error now, before "business and title are required". Not worth a repair: nothing writes such a row.
+- **`claude/appt-count` 33100f725 (the morning brief at thousands of bookings: 29.1 ms before, 43 today, 27.8 with it):** for batch 3. It stands on `claude/appt-5b`, so it needs the third piece (cdb43055f) under it.
+- **`claude/crm-reads-2` 47ee9b095 (six reads leave the raw SQL):** m1's comparison, 7,275 lines, was made with separate folders and targets and holds. Two orders changed, both named in the commit: of two messages sent at the same instant the later id counts; waiting messages are withdrawn deal by deal. Its server tests are still running.
+- **The rule for a comparison by use, whole:** one target for each program · every source file touched before the build (`git ls-files -z | xargs -0 touch -c`) · both SHA-256 on the page, and they differ · one planted fault that shows.
+
 **31 December, 05:40 UTC. Four of m1's comparisons are VOID too: crm-1 (928 lines), crm-3 (2,911), crm-4 (3,283), crm-writes-1 (3,283).** The old sources were unpacked with the commit's old file times, so cargo built nothing for "old". m1 found it in the build logs. What holds of m1's: the hourly pass, booking's five reads, the sales page, the row Tasks.
 
 **For batch 2 (17a03809f):**

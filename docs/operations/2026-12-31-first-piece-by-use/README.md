@@ -14,7 +14,7 @@ By the steward, 31 December 2026, 05:33 UTC. Old: `ceca9c04f`. New: `f47975323`.
 
 **The two differences**
 
-1. **A deal whose stored data is the bare word `null`:** a command on it was refused as "business and title are required", now it is an internal error. Nothing is written in either. No command writes such a row.
+1. **A deal whose stored data is the bare word `null`:** a command on it was refused as "business and title are required", now it is an internal error. Nothing is written in either. No command writes such a row. **Worth a repair? No:** the refusal stays a refusal, and the new answer is the truer one: the row is broken, not the person's input.
 2. **A weekly hours rule without its weekday:** the list of hours is an error, before the rule counted with an empty day. The form requires the weekday. This is the one known since the join; its repair is in the second piece (17a03809f). It also shows that the comparison sees a difference.
 
 **Not seen:** the low-slots alert going out (it was asked 135 times and never had an alert to send on these sites, so only its silence was compared; the module's own tests send it) · a visitor's own hold (run as the owner), the pages over HTTP, the server's callers of the counts, times. Known apart from this: the brief's count of a day is slower at thousands of bookings; `claude/appt-count` brings it back.
