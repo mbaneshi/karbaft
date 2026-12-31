@@ -12,8 +12,9 @@
 //!
 //! Hidden columns (`users.password_hash`, `sessions.token_hash`, `setup_link.token_hash`,
 //! `notify_link_codes.code`, `chat_link.token_hash`,
-//! `chat_link.external_ref`, `chat_link_code.code_hash`, `user_code.code_hash`) are never read by
-//! browse, reveal or export, and the query box reads them as NULL.
+//! `chat_link.external_ref`, `chat_link_code.code_hash`, `user_code.code_hash` and the other
+//! codes and tokens of [`RULES`]) are never read by browse, reveal or export, and the query box
+//! reads them as NULL.
 
 use super::types::{Column, ColumnKind, ForeignKey, Mask, Table, TableClass};
 use super::value::ident;
@@ -408,6 +409,20 @@ const RULES: &[Rule] = &[
         &["day", "path", "referrer_host", "views"],
         &[],
     ),
+    // Codes and tokens of tables with nothing else declared: the rest stays masked.
+    rule(
+        "appointments_hold_code",
+        Personal,
+        None,
+        &[],
+        &["code_hash"],
+    ),
+    rule("crm_offer", Personal, None, &[], &["token"]),
+    rule("end_user_code", Personal, None, &[], &["code_hash"]),
+    rule("end_user_session", Personal, None, &[], &["token_hash"]),
+    rule("engine_run", Personal, None, &[], &["lease_token"]),
+    rule("mcp_key", Personal, None, &[], &["token_hash"]),
+    rule("storage_share", Personal, None, &[], &["token_hash"]),
     rule(
         "_sqlx_migrations",
         Infra,
@@ -440,6 +455,15 @@ const ENTITY_VISIBLE: &[&str] = &[
 
 /// `(table, column)` pairs that are never shown anywhere, for the query
 /// box's authorizer.
+/// Masked everywhere else (revealed with its trace, exported by the right),
+/// and NULL in the query box.
+const NOT_IN_QUERY: &[(&str, &str)] = &[("outbox", "body")];
+
+/// What the query box reads as NULL: the hidden columns and [`NOT_IN_QUERY`].
+pub fn not_in_query() -> impl Iterator<Item = (&'static str, &'static str)> {
+    hidden_pairs().chain(NOT_IN_QUERY.iter().copied())
+}
+
 pub(crate) fn hidden_pairs() -> impl Iterator<Item = (&'static str, &'static str)> {
     RULES
         .iter()

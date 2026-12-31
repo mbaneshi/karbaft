@@ -95,7 +95,7 @@ export const CRM = bilingual({
 	noticeSend: (n: string) => `بفرست به ${n} مشتری`,
 	noticeConfirm: (n: string) => `به ${n} مشتری فرستاده شود؟`,
 	noticeProgress: (sent: string, all: string) => `فرستاده شد: ${sent} از ${all}`,
-	noticeState: { waiting: 'در نوبت', stopped: 'متوقف شد', left: 'کنار گذاشته شد', pending: 'در صف', sent: 'تحویل سرویس پیام شد', failed: 'ناموفق' } as Record<string, string>,
+	noticeState: { waiting: 'در نوبت', stopped: 'متوقف شد', left: 'کنار گذاشته شد', pending: 'در صف', sent: 'تحویل سرویس پیام شد', failed: 'ناموفق', unknown: 'معلوم نیست رسید' } as Record<string, string>,
 	noticeResultHint: '«تحویل سرویس پیام شد» یعنی سرویس‌دهنده آن را پذیرفته، نه اینکه به گوشی رسیده. اگر سرور درست میان پذیرش سرویس و ثبت ما از کار بیفتد، ممکن است یک پیام دو بار برود.',
 	noticeRefresh: 'تازه کردن وضعیت',
 	noticeKind: 'نوع پیام',
