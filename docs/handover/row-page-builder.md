@@ -25,3 +25,11 @@ Every commit moves one piece and nothing else.
 | `api/theme.rs`, `api/compositions.rs` | 385 | writing addresses (step 1) |
 | Drawing and the blog: `public.rs`, `render.rs`, `posts_source.rs`, `site/post.rs`, `site/reads.rs` | about 2,900 | r1 holds them |
 | Versions of a document: `core/document*` | 1,120 | stays in the kernel (G's advice; F's word) |
+
+## The small sample, answered by reading (nothing built)
+
+`expand.rs` takes `ExprPath`, `Root` (action), `PieceDef`, `piece`, `is_piece`, `is_instance` (composition), `Node`,
+`block_node`, `SLOT` (node), `Block`, `Page` (page), `Bind` (source) and `block_def`, `module_block` (blocks). So
+`layout`, `expand` and `Node` cannot leave alone: they pull the tree with them. D1 goes as one move, or `expand.rs`
+is left for last. It therefore starts when r1's public row is in and line A is in or set aside; a question for 5:
+which of the two for line A.
