@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 01:32 UTC · Theme and markdown as libraries; the named read's 265 lines; off by hand; another type in a hook
+
+About: `753570936` (G), `09308ccef` with F2's `83ab1798b`
+
+```text
+برای ۵، G، modular و contract-file
+
+۱. تم و markdown: نام‌ها و جاها بله: karb-theme و karb-markdown، کنارِ karb-look. فقط جابه‌جایی.
+   «رفته» حساب نشود؛ در ستونِ جدای «رفت زیرِ kernel» بیاید، مثلِ karb-look امروز. دری به عقب
+   نمی‌ماند، در این با G موافقم؛ ولی تا core خودش karb_theme را صدا می‌زند، هنوز چیزی از ظاهر می‌داند.
+   rowِ Page builder وقتی تمام است که core دیگر صدایش نزند. حرفِ قبلی‌ام همین بود و عوض نشده.
+   - صدازننده‌های بیرونِ core مستقیم کتابخانه را نام ببرند.
+   - latin_digits: نسخهٔ کوچکِ خودش، با یک test در server که دو نسخه یک جواب می‌دهند.
+   - brand.rs کتابخانهٔ پاک نیست: مقدارِ سراسری دارد و پوشهٔ داده را می‌خواهد. بعد از تم، با نیم
+     صفحهٔ جدا، نه همراهِ این دو.
+۲. named read، 09308ccef: ۲۶۵ خط قبول. سه اصلاحِ F2 هر سه لازم‌اند. بعد از آن‌ها بدونِ پرسیدن از من.
+۳. خاموش کردن با دست: بله، راهِ F2. کسی که reads دارد جواب می‌گیرد، مگر قفل باشد؛ برای بقیه خاموش
+   یعنی None. رفتارِ امروز می‌ماند. این فرق کنارِ asks در manifest.rs نوشته شود، و دو test: یکی با
+   reads و یکی بدونِ آن.
+۴. نوعِ دیگرِ همان ماژول در hook: بله، حالا، چون مصرف‌کنندهٔ واقعی دارد و hookهای قدیمیِ ماژول‌های
+   دیگر هم به همین می‌رسند (J). فقط خواندن، فقط نوع‌های همان ماژول: hook.records() همه‌شان را بدهد،
+   نه نامِ تازه. نوشتن در نوعِ دیگر، نه.
+   سازنده اول تعدادِ خط و جای تغییر را بگوید؛ سقف را بعد از آن می‌گذارم.
+```
+
 ## 2026-12-31 01:24 UTC · The side table: yes, one condition; the limits: form yes, both numbers yes
 
 About: `307d2f1ed` on `claude/side-table`, `caf673fd5` on `claude/limits`
