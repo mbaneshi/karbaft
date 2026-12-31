@@ -82,7 +82,7 @@ type Stored<T> = (String, i64, T);
 
 /// Every record of a type, the oldest first; one that can't be read as `T` is
 /// an error.
-async fn load<T: Entity + DeserializeOwned>(
+pub(crate) async fn load<T: Entity + DeserializeOwned>(
     records: &mut Records<'_>,
 ) -> Result<Vec<Stored<T>>, CommandError> {
     let rows = records.find(T::TYPE, &Find::all()).await?;
