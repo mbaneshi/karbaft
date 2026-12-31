@@ -586,9 +586,10 @@ impl Storage {
             upload_id.ok_or_else(|| StorageError::Invalid("upload not started".into()))?;
         blob::check_parts(parts)?;
         let key = BlobKey::parse(&r.3)?;
-        self.blob
-            .complete_multipart(&key, &upload_id, parts)
-            .await?;
+        let joined = self.blob.complete_multipart(&key, &upload_id, parts).await;
+        if let Err(e) = joined {
+            return self.unfinished(id, &key, e.into()).await;
+        }
         let size = self
             .blob
             .head(&key)
@@ -620,24 +621,49 @@ impl Storage {
         {
             tracing::debug!(error = %e, "no preview for an uploaded image");
         }
-        self.mark_ready(ctx, id, size).await?;
+        if !self.mark_ready(ctx, id, size).await? {
+            return self.unfinished(id, &key, StorageError::NotFound).await;
+        }
         self.charge_upload(ctx, id, hold_id, size).await;
         self.get(id, Scope::All).await
     }
 
-    async fn mark_ready(&self, ctx: &Ctx, id: &str, size: u64) -> Result<(), StorageError> {
+    /// An upload that could not be finished because of `e`. Finished by another
+    /// call meanwhile: that file. Gone meanwhile, aborted or taken by the sweep:
+    /// whatever was joined of its bytes goes too. Else it can be tried again.
+    async fn unfinished(
+        &self,
+        id: &str,
+        key: &BlobKey,
+        e: StorageError,
+    ) -> Result<FileView, StorageError> {
+        match self.row(id, Scope::All).await {
+            Ok(r) if r.7 == "ready" => Ok(view(&r)),
+            Err(StorageError::NotFound) => {
+                self.remove_bytes(id, key).await?;
+                Err(StorageError::NotFound)
+            }
+            _ => Err(e),
+        }
+    }
+
+    /// False when it is no open upload any more: nothing is written then.
+    async fn mark_ready(&self, ctx: &Ctx, id: &str, size: u64) -> Result<bool, StorageError> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let (kind, ct): (String, String) = sqlx::query_as(store::object::KIND)
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
-        sqlx::query(store::object::READY)
+        let ready = sqlx::query(store::object::READY)
             .bind(size as i64)
             .bind(size as i64)
             .bind(to_db(ctx.clock.now()))
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        if ready.rows_affected() == 0 {
+            return Ok(false);
+        }
         log(
             &mut tx,
             ctx,
@@ -647,7 +673,7 @@ impl Storage {
         )
         .await?;
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     async fn mark_deleted(&self, ctx: &Ctx, id: &str, event: &str) -> Result<(), StorageError> {
@@ -734,7 +760,7 @@ impl Storage {
                 .fetch_one(&self.pool)
                 .await?;
         let key = BlobKey::parse(key)?;
-        if let Some(u) = upload_id {
+        if let Some(u) = upload_id.filter(|u| !u.is_empty()) {
             self.blob.abort_multipart(&key, &u).await?;
         }
         self.blob.delete(&key).await?; // a small upload has no id, only the object
@@ -956,6 +982,12 @@ impl Storage {
         key: &str,
         event: &str,
     ) -> Result<(), StorageError> {
+        self.remove_bytes(id, &BlobKey::parse(key)?).await?;
+        self.mark_deleted(ctx, id, event).await
+    }
+
+    /// The bytes of a file and of its preview sizes.
+    async fn remove_bytes(&self, id: &str, key: &BlobKey) -> Result<(), StorageError> {
         let variants: Vec<String> = sqlx::query_scalar(store::variant::KEYS)
             .bind(id)
             .fetch_all(&self.pool)
@@ -963,12 +995,12 @@ impl Storage {
         for v in variants {
             self.blob.delete(&BlobKey::parse(&v)?).await?;
         }
-        self.blob.delete(&BlobKey::parse(key)?).await?;
+        self.blob.delete(key).await?;
         sqlx::query(store::variant::REMOVE)
             .bind(id)
             .execute(&self.pool)
             .await?;
-        self.mark_deleted(ctx, id, event).await
+        Ok(())
     }
 
     // ---- share links ------------------------------------------------------
@@ -1279,7 +1311,8 @@ impl Storage {
     /// Deletes files past `expires_at` (bytes, variants, links), aborts
     /// uploads unfinished after [`UPLOAD_HOURS`], and drops the rows of
     /// files and links gone for [`TOMBSTONE_DAYS`]. Failures on one file are
-    /// logged and retried at the next sweep.
+    /// logged and retried at the next sweep; when of the expired files or of
+    /// the unfinished uploads none went, the rest is done and the sweep fails.
     pub async fn sweep(&self, clock: Arc<dyn Clock>) -> Result<SweepReport, StorageError> {
         let now = clock.now();
         let ctx = Ctx {
@@ -1294,20 +1327,38 @@ impl Storage {
             .bind(to_db(now))
             .fetch_all(&self.pool)
             .await?;
+        let due = expired.len();
         for (id, key) in expired {
             match self.remove_ready(&ctx, &id, &key, "storage.expired").await {
                 Ok(()) => report.expired_files += 1,
                 Err(e) => tracing::warn!("storage sweep: file {id}: {e}"),
             }
         }
-        let stale: Vec<(String, String)> = sqlx::query_as(store::object::STALE)
-            .bind(to_db(now - Duration::hours(UPLOAD_HOURS)))
+        let old = to_db(now - Duration::hours(UPLOAD_HOURS));
+        // Cut off at these last time: they are open uploads again.
+        let taken: Vec<String> = sqlx::query_scalar(store::object::TAKEN)
             .fetch_all(&self.pool)
             .await?;
+        for id in taken {
+            self.take(&id, false, now, &old).await?;
+        }
+        let stale: Vec<(String, String)> = sqlx::query_as(store::object::STALE)
+            .bind(&old)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut unfinished = stale.len();
         for (id, key) in stale {
+            // Finished since the question was asked: then it stays.
+            if !self.take(&id, true, now, &old).await? {
+                unfinished -= 1;
+                continue;
+            }
             match self.abort_row(&ctx, &id, &key, "storage.abandoned").await {
                 Ok(()) => report.abandoned_uploads += 1,
-                Err(e) => tracing::warn!("storage sweep: upload {id}: {e}"),
+                Err(e) => {
+                    tracing::warn!("storage sweep: upload {id}: {e}");
+                    self.take(&id, false, now, &old).await?;
+                }
             }
         }
         let cutoff = to_db(now - Duration::days(TOMBSTONE_DAYS));
@@ -1324,6 +1375,15 @@ impl Storage {
             .rows_affected();
         tx.commit().await?;
         report.tombstones = shares + objects;
+        for (what, due, went) in [
+            ("expired files", due, report.expired_files),
+            ("unfinished uploads", unfinished, report.abandoned_uploads),
+        ] {
+            if due > 0 && went == 0 {
+                let e = anyhow::anyhow!("not one of {due} {what} could be removed");
+                return Err(StorageError::Other(e));
+            }
+        }
         Ok(report)
     }
 }
@@ -1338,6 +1398,36 @@ pub async fn delete_if_there(
     match storage.delete(ctx, id, scope).await {
         Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
         done => done,
+    }
+}
+
+impl Storage {
+    /// Takes an open upload older than `old` for the sweep, or gives it back.
+    /// One write: whoever finishes the upload comes before it or finds it gone.
+    /// False when it isn't there to take.
+    async fn take(
+        &self,
+        id: &str,
+        take: bool,
+        now: DateTime<Utc>,
+        old: &str,
+    ) -> Result<bool, StorageError> {
+        let (from, to) = if take {
+            ("uploading", "deleted")
+        } else {
+            ("deleted", "uploading")
+        };
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
+        let done = sqlx::query(store::object::TAKE)
+            .bind(to)
+            .bind(take.then(|| to_db(now)))
+            .bind(id)
+            .bind(from)
+            .bind(old)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(done.rows_affected() > 0)
     }
 }
 

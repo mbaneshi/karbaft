@@ -697,24 +697,30 @@ fn spawn_retention_sweep(
                 sweep_engine_records(&assistant).await;
                 let defs = modules.retained_entities();
                 match karb_core::retention::sweep(&pool, &defs, clock.clone()).await {
-                    Ok(r) => tracing::info!(
-                        purged = r.purged,
-                        agent_messages = r.agent_messages,
-                        changesets = r.changesets,
-                        outbox_bodies = r.outbox_bodies,
-                        outbox_recipients = r.outbox_recipients,
-                        visit_sessions = r.visit_sessions,
-                        end_user_accounts = r.end_users.accounts,
-                        end_user_sessions = r.end_users.sessions,
-                        end_user_codes = r.end_users.codes,
-                        customer_records = r.customer_records,
-                        customer_records_unowned = r.customer_unowned,
-                        chat_link_codes = r.chat_links.codes,
-                        chat_links = r.chat_links.links,
-                        user_codes = r.user_codes,
-                        run_once_jobs = r.run_once_jobs,
-                        "retention sweep"
-                    ),
+                    Ok(r) => {
+                        if !r.failed.is_empty() {
+                            tracing::warn!(types = ?r.failed, "retention sweep: nothing of these went");
+                        }
+                        tracing::info!(
+                            purged = r.purged,
+                            left_out = r.left_out,
+                            agent_messages = r.agent_messages,
+                            changesets = r.changesets,
+                            outbox_bodies = r.outbox_bodies,
+                            outbox_recipients = r.outbox_recipients,
+                            visit_sessions = r.visit_sessions,
+                            end_user_accounts = r.end_users.accounts,
+                            end_user_sessions = r.end_users.sessions,
+                            end_user_codes = r.end_users.codes,
+                            customer_records = r.customer_records,
+                            customer_records_unowned = r.customer_unowned,
+                            chat_link_codes = r.chat_links.codes,
+                            chat_links = r.chat_links.links,
+                            user_codes = r.user_codes,
+                            run_once_jobs = r.run_once_jobs,
+                            "retention sweep"
+                        )
+                    }
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
                 }
             }
@@ -732,6 +738,8 @@ pub async fn sweep_engine_records(assistant: &karb_engine::Assistant) {
             approvals = s.approvals,
             chats_finished = s.chats_finished,
             chats_failed = s.chats_failed,
+            unreadable = s.unreadable,
+            failed = s.failed(),
             "engine retention sweep"
         ),
         Err(e) => tracing::warn!(error = %e, "engine retention sweep failed; will retry"),

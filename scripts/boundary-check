@@ -27,6 +27,7 @@ checks=(
   "crates/core/tests/leaves_map.rs crates/core"
   "crates/core/tests/look_crate.rs crates/core"
   "crates/core/tests/base_crate.rs crates/core"
+  "crates/core/tests/timed_jobs.rs crates/core"
   "crates/core/tests/tree_crate.rs crates/core"
   "crates/server/tests/docker_embeds.rs crates/server"
 )

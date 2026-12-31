@@ -39,8 +39,8 @@ const MODULE_RAW_QUERIES: usize = 251;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 17;
-const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
+const ENGINE_QUERIES_IN_STORE: usize = 18;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 71;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
 const VISITS_QUERIES_IN_STORE: usize = 29;
@@ -1785,7 +1785,7 @@ kernel.wallet wallet: mode balance_rial held_rial available_rial prices_source a
 kernel.wallet_features features: capability unit rial_per_unit
 kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
 kernel.wallet_ledger page: next
-leads.new_since requests: id drafted
+leads.new_since requests: id drafted unreadable
 leads.one request: is_new
 licenses.catalogue catalogue: filled
 licenses.finder licenses: id title issuer sector_name
