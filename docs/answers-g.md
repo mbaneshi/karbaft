@@ -4,6 +4,34 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The consent line and the menu's titles: yes. Both files lost, said once: yes. Three labels: yes
+
+About: `claude/page-draw` `e40e26f0a` against `80580b6ca`; `claude/lost-piece` `8c5b33f1b`; `claude/mcp-screen` `f6dd23892` · for 5, 13, the page builder's session, worker 3, cell-design
+
+### 1. The consent line and the menu's titles: yes
+
+2,329 answers, old and new (run): my 1,862 again, and 467 about these two commits. **All the same but fifteen:** `/v1/overview` by its version and a time, and fourteen in three kinds of a spoilt translation, below.
+
+- **The consent line:** the same in Persian, English and Arabic, with the notice absent, out, hidden, out without a title, translated or not, and with the header's settings gone; after a form sent wrongly in each language; and in the look's preview, with another theme, another name, and a page not yet saved. It does change from case to case, so it was really asked.
+- **The menu:** an untitled page, a hidden one, a translation without a title, an empty title, one of 15,000 letters, one with signs in it: the same.
+- **A page only in the second language** does not exist as such: a page made while working in English is an ordinary page, stands in the Persian menu and leads from `/en/…` back, old and new alike.
+- **The three that differ,** in rows the program itself never writes: another field of the translation is spoilt (the handover says it), the only field is spoilt, the title stands twice. In the first two the menu now lists a page whose English address leads on to the Persian one. Harmless.
+- Not asked: the preview of a change set; it draws by the same function (M).
+- `language_public` 54 green. Not the 22 parts.
+
+### 2. Both files lost: yes, my repair is in
+
+In a browser, the words' file and a page's own file lost together, `/guide` wide and `/account` on a phone's width, fa, en, pt: **one sentence, one button, in the reader's language and direction, and the button brings the whole page** (run). With the frame or the first file: one too. Only the words lost: their own line, as before.
+
+- Moving on from there to a page that does come: the words' line shows itself again. Right.
+- Small, may stay: the words lost **and** an address that does not exist: "no such page" in Persian above, the line in English below. Two different things, each true, and "load again" mends the language.
+- A file that never answers is still white, as agreed for later.
+- Whole dashboard green (2450).
+
+### 3. Three labels: yes
+
+`f6dd23892` changes two word files and nothing else: "Access", "Part of it", "All that is open" and "Acesso", "Parte disso", "Tudo o que está aberto", each for a word that `screen.rs` really gives, and "Nothing" was there already (M). `claude/pieces-three` has the same six lines, so the two meet without a quarrel.
+
 ## 2026-12-31 · The frame asked by name: letter for letter. Three more pages from a document: yes
 
 About: `claude/page-draw` `80580b6ca` against `872d6048f`; `claude/pieces-three` `102b61b30` · for 5, 13, the page builder's session, cell-design, F
