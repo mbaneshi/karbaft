@@ -643,7 +643,13 @@ async fn an_odd_booking_stops_no_other_rule() {
     )
     .await;
     let out = try_scan(&site, days_later()).await;
-    assert_eq!(out, Ok(json!({"filed": 1, "skipped": 1})));
+    // Of the bookings none went, so the job has failed; the request's card is
+    // there all the same.
+    assert!(
+        out.as_ref()
+            .is_err_and(|e| e.contains("not one row of booking could")),
+        "{out:?}"
+    );
     assert_eq!(cards(&site).await[0].1, "lead.followup.send");
 }
 
@@ -725,7 +731,8 @@ async fn all_odd_or_a_failing_database_is_a_failed_scan() {
     sql(&site, "DELETE FROM appointments_booking WHERE id != 'odd'").await;
     let out = try_scan(&site, tuesday_evening()).await;
     assert!(
-        out.as_ref().is_err_and(|e| e.contains("not one of")),
+        out.as_ref()
+            .is_err_and(|e| e.contains("not one row of booking")),
         "{out:?}"
     );
 }

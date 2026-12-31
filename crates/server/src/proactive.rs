@@ -210,49 +210,34 @@ struct Run {
     day: String,
     daily_max: i64,
     filed: u32,
-    /// The rows that could be looked at, and those that couldn't.
+    /// Of the rule at work: the rows that could be looked at, and those left out.
     went: u32,
+    left: u32,
+    /// Those left out by the rules before it, and the rules of which none went.
     skipped: u32,
+    failed: Vec<&'static str>,
 }
 
-/// A row that can't be read or used, in our own words.
+/// A row that can't be read or used, and why, in words for the log.
 #[derive(Debug)]
-struct BadRow(&'static str);
+struct BadRow(String);
 
 impl std::fmt::Display for BadRow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0)
+        f.write_str(&self.0)
     }
 }
 
 impl std::error::Error for BadRow {}
 
-/// `why` when the error is about what a row holds; any other error, the
-/// database's above all, stays what it is and stops the scan.
-fn bad_row(e: CommandError, why: &'static str) -> anyhow::Error {
-    if of_the_row(&e) {
-        return BadRow(why).into();
+/// A bad row when the error is about what it holds; any other error stays what
+/// it is and stops the scan.
+fn bad_row(e: CommandError) -> anyhow::Error {
+    match (e.row_fault(), e) {
+        (Some(why), _) => BadRow(why).into(),
+        (None, CommandError::Other(e)) => e,
+        (None, e) => e.into(),
     }
-    match e {
-        CommandError::Other(e) => e,
-        e => e.into(),
-    }
-}
-
-/// Whether the error is about what a row holds: a record that is refused, our
-/// own words, or a text that doesn't parse. As in booking's `due.rs`.
-fn of_the_row(e: &CommandError) -> bool {
-    let e = match e {
-        CommandError::Invalid(_) => return true,
-        CommandError::Other(e) => e,
-        _ => return false,
-    };
-    if let Some(inner) = e.downcast_ref::<CommandError>() {
-        return of_the_row(inner);
-    }
-    // Words alone: a remark put before the database's error is not.
-    let words = e.chain().count() == 1 && (e.is::<String>() || e.is::<&'static str>());
-    words || e.is::<serde_json::Error>() || e.is::<chrono::ParseError>()
 }
 
 impl Run {
@@ -268,11 +253,20 @@ impl Run {
             Ok(()) => self.went += 1,
             Err(e) if e.is::<BadRow>() => {
                 tracing::warn!(rule, %id, reason = %e, "left out of the proactive scan");
-                self.skipped += 1;
+                self.left += 1;
             }
             Err(e) => return Err(e),
         }
         Ok(())
+    }
+
+    /// The rule is done. Not one row usable: it has failed.
+    fn rule(&mut self, rule: &'static str) {
+        if self.left > 0 && self.went == 0 {
+            self.failed.push(rule);
+        }
+        self.skipped += self.left;
+        (self.went, self.left) = (0, 0);
     }
 }
 
@@ -393,7 +387,7 @@ impl Scan {
                     .as_str()
                     .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
                 else {
-                    return Err(BadRow("its start is no moment").into());
+                    return Err(BadRow("start_at: no moment".to_owned()).into());
                 };
                 let ttl = start.with_timezone(&Utc) - now;
                 if ttl <= Duration::zero() {
@@ -403,7 +397,7 @@ impl Scan {
                 let read = self.modules.read(ID, &self.pool).await;
                 let body = async { approval_text(&mut read?, &data).await }
                     .await
-                    .map_err(|e| bad_row(e, "its message could not be written"))?;
+                    .map_err(bad_row)?;
                 let card = Card {
                     rule: "booking",
                     phone: data["mobile"].as_str().unwrap_or_default().to_owned(),
@@ -449,7 +443,7 @@ impl Scan {
                 let read = self.modules.read(ID, &self.pool).await;
                 let target = async { nudge_target(&mut read?, id, now).await }
                     .await
-                    .map_err(|e| bad_row(e, "it could not be read"))?;
+                    .map_err(bad_row)?;
                 let Ok(target) = target else {
                     return Ok(());
                 };
@@ -596,7 +590,7 @@ impl Scan {
                     return Ok(());
                 }
                 let Ok(data) = serde_json::from_str::<Value>(&data) else {
-                    return Err(BadRow("it is no JSON").into());
+                    return Err(BadRow("no JSON".to_owned()).into());
                 };
                 let phone = data["phone"].as_str().unwrap_or_default().to_owned();
                 let card = Card {
@@ -618,7 +612,7 @@ impl Scan {
                     .registry()?
                     .run(ctx, "lead.followup.claim", json!({"id": id}))
                     .await
-                    .map_err(|e| bad_row(e, "it could not be claimed"))?;
+                    .map_err(bad_row)?;
                 if claimed["claimed"] != true {
                     return Ok(());
                 }
@@ -675,27 +669,32 @@ impl Command for Scan {
             daily_max: i64::from(settings.daily_max),
             filed: 0,
             went: 0,
+            left: 0,
             skipped: 0,
+            failed: Vec::new(),
         };
         // The booking first: it has only this evening.
         #[cfg(feature = "appointments")]
         if settings.booking_enabled && self.modules.is_enabled("appointments") {
             self.bookings(ctx, &mut run, &settings).await?;
+            run.rule("booking");
         }
         let open = self.open_at(ctx.clock.now()).await?;
         if open && settings.offer_enabled && self.modules.is_enabled("crm") {
             self.offers(ctx, &mut run, &settings).await?;
+            run.rule("offer");
         }
         if open && settings.lead_enabled && self.modules.is_enabled("leads") {
             self.leads(ctx, &mut run, &settings).await?;
+            run.rule("lead");
+        }
+        if !run.failed.is_empty() {
+            let (rules, all) = (run.failed.join(", "), run.skipped);
+            let e = anyhow::anyhow!("not one row of {rules} could be used; left out: {all}");
+            return Err(e.into());
         }
         let mut out = json!({ "filed": run.filed });
         if run.skipped > 0 {
-            if run.went == 0 {
-                let all = run.skipped;
-                let e = anyhow::anyhow!("not one of the {all} rows of this scan could be used");
-                return Err(e.into());
-            }
             out["skipped"] = json!(run.skipped);
         }
         Ok(out)
