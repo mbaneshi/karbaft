@@ -329,12 +329,10 @@ impl Gate {
         floor.read(wall, Instant::now())
     }
 
-    /// Raises the floor to the latest event of the log, which outlives a
-    /// restart.
+    /// Raises the floor to the latest time the database tells of, which
+    /// outlives a restart.
     async fn observe(&self) -> anyhow::Result<()> {
-        let last: Option<String> = sqlx::query_scalar("SELECT MAX(at) FROM event_log")
-            .fetch_one(&self.pool)
-            .await?;
+        let last = crate::time_seen::latest(&self.pool).await?;
         if let Some(last) = last {
             let last = DateTime::parse_from_rfc3339(&last)?.with_timezone(&Utc);
             let mut floor = self.floor.lock().expect("gate floor");

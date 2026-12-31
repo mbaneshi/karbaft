@@ -76,6 +76,7 @@ pub(crate) use karb_tree::stored_shapes;
 pub mod subscription;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+mod time_seen;
 pub use karb_base::text;
 pub mod translation;
 pub(crate) use karb_tree::translation_text;

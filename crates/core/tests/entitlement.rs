@@ -403,6 +403,61 @@ async fn a_clock_that_jumps_back_does_not_end_access() {
     assert_eq!(site.count(end).await, 1, "the end did not move");
 }
 
+/// The start of a period is a time the site has seen: a restart knows it,
+/// whatever the clock says.
+#[tokio::test]
+async fn a_restart_knows_the_start_of_the_last_period() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = start();
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    site.topup().await;
+    site.pool.close().await;
+    clock.set(clock.now() - Duration::days(25));
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    // The gate goes by the time that passes, not by the clock alone, and some
+    // passes while the purchase is looked at.
+    site.gate.refuse_sale_when(Box::new(|_| {
+        Box::pin(async {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            Ok(None)
+        })
+    }));
+    site.buy().await.unwrap();
+    site.pool.close().await;
+
+    let site = Site::boot(dir.path(), clock, true).await;
+    assert!(site.entry().get("locked").is_none());
+    assert!(site.registry.is_enabled("notes"));
+}
+
+/// A renewal starts where the period before it ends, which is still to come:
+/// no time the site has seen.
+#[tokio::test]
+async fn a_renewal_ahead_does_not_end_the_period_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = start();
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    site.topup().await;
+    let bought = clock.now();
+    site.buy().await.unwrap();
+    clock.set(bought + Duration::days(29));
+    site.buy().await.unwrap();
+    let ended = "SELECT COUNT(*) FROM site_entitlement WHERE ended_at IS NOT NULL";
+    site.expire().await;
+    assert_eq!(site.count(ended).await, 0);
+    site.pool.close().await;
+
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    site.expire().await;
+    assert_eq!(site.count(ended).await, 0);
+    assert!(site.registry.is_enabled("notes"));
+    // Its own time comes, and then it is a time seen.
+    clock.set(bought + Duration::days(31));
+    site.expire().await;
+    assert_eq!(site.count(ended).await, 1);
+    assert!(site.registry.is_enabled("notes"));
+}
+
 #[tokio::test]
 async fn a_clock_that_jumps_back_does_not_extend_a_grant() {
     let dir = tempfile::tempdir().unwrap();
