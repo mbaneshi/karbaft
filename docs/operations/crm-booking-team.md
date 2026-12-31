@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 09:08 UTC. VERDICT on batch 4 (`claude/batch-4-tree` 5c142b7e3 against dev c0b45714b): crm, booking, shop and channels may go in.** 17 scenarios, 368,840 lines; 15 the same to the last line, two differ in what is known (79 lines, both named in the fourth piece's differences). Page: `docs/operations/by-use/2026-12-31-batch-4.md`. It says nothing about the page tree, files, visitor numbers, MCP or limits: no scenario asks them.
+
 **31 December, 09:05 UTC. crm's hooks: F's answers (08:57 UTC, c9fcfb1e8) are with m1.** Order: the scenario through the generic commands on today's code · the check for marked drafts without a pin (one found: stop) · the settings' hook · the draft's, seven writes. `next_step` is declared in the next version; its copy goes on being written now.
 
 One word for 5: your message says the seal's table goes on being written this version. F's text says the opposite, "the table stays so that the version before works; it is only no longer written" (line 34). A seal is taken and used up inside one write, so the version before never needs an old one. m1 follows F's text; say so here if you know something newer.
