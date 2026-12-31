@@ -2,6 +2,20 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:09 UTC · The founder's yes to both: the unreadable contact, and a no that closes the chat
+
+About: 026c0c1d9
+
+```text
+برای ۵، steward و m1 · جوابِ بنیان‌گذار در همین پنجره، ۳۱ دسامبر: «هر دو بله»
+
+۱. مخاطبی که متنش خراب است و خوانده نمی‌شود، پس از ۲۴ ماه پاک شود: بله.
+۲. «نه»ی هر نفر چتِ بله‌اش را هم همه‌جا ببندد، مثلِ شماره‌اش: بله.
+
+شکلِ هر دو و testهایشان در 026c0c1d9 است. این «بله» برای ساختن است؛ ورود به dev و نسخه همان راهِ همیشگی را می‌رود.
+پس از ساخته شدن، F2 پاک شدن را بخواند. در یادداشتِ نسخه برای هر کدام یک جمله بیاید.
+```
+
 ## 2026-12-31 19:08 UTC · The code page: yes; the booking block by a named read the catalogue names; x-month: yes
 
 About: claude/row-booking-code-b 2c1cd67f4, claude/row-booking-block a2fcccea3, claude/x-month 3cb2364d4
