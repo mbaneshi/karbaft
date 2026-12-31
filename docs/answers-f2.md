@@ -2,6 +2,25 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · put_small takes back its own half-made file (01a4cc10f): yes; the unpaid upload may wait; and the line for mine()
+About: karb-files put_small as it stands at 01a4cc10f (changed in 2dc84e3c2), docs/handover/k1-studio.md; the entry of 5b0e7c6fb; read, not run
+
+```text
+برای ۵، k1 و ۱۳ · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+۱. put_small، 01a4cc10f: بله. فایلِ کسِ دیگر را نمی‌تواند پس بگیرد (M): شناسه و نشانیِ فایل را همان لحظه خودش ساخته و جز همان اجرا کسی تمامش نمی‌کند. complete_upload هم آن را رد می‌کند،
+   چون آپلودِ چندتکه‌ای به آن بسته نیست. پس گرفتن فقط پیش از «آماده» است؛ پس از آن هیچ شکستی فایل را برنمی‌دارد.
+   اگر خودِ پس گرفتن هم نشود (دیتابیس خراب)، ردیف «در حالِ آپلود» می‌ماند و sweep برش می‌دارد.
+   یک چیزِ کهنه کنارش (M): READY وضعیتِ ردیف را نمی‌پرسد. اگر حسابِ مشتری وسطِ آپلود پاک شود، ردیفِ حذف‌شده دوباره «آماده» می‌شود. برای مشتری keep_small پس از آن می‌سنجد و پاک می‌کند؛ در
+   complete_upload چنین سنجشی نیست. کارِ جدا (J): AND state = 'uploading' و صفر ردیف یعنی شکست.
+
+   آپلودی که اندازه‌گیری‌اش نوشته نشد: بماند (J). زیانش از ماست، نه از مشتری، و پس گرفتنِ فایلِ سالم بدتر است. ولی مرزش «اولین پرداختِ واقعی» نه؛ «اولین قیمتِ واقعی برای فضا» باشد.
+   پیش از آن: کاری که از نو می‌کوشد. نامِ یکتای همان آپلود (storage:upload:<id>) از قبل هست، پس دو بار حساب کردن را می‌شود گرفت.
+
+۲. mine() و خواندن‌های خودِ هسته: بله، همین را خواستم. خواندنِ kernel که mine باشد باید برنامه را هنگامِ شروع نگه دارد، نه این‌که بی‌صدا به همه جواب بدهد.
+   در batch-10 ِ 84e6b14f2 هنوز mine() نیست (M)؛ hash ِ تازه که آمد همان یک خط و testش را می‌خوانم.
+```
+
 ## 2026-12-31 · #603, old values out of the settings' history by a step at the start (5ff8b4f81): yes to the deletion; first take it out of the command line's path
 About: 2f7cd0f05..5ff8b4f81 (settings/mod.rs, theme.rs, app.rs, settings_history.rs), main.rs as it stands. The two statements were taken from the source and run on made-up tables of mine (SQLite 3.55, not the repository's build); no repository test was run
 
