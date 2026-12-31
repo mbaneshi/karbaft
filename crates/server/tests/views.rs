@@ -117,7 +117,7 @@ impl T {
 }
 
 fn views_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/views")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../views/src/views")
 }
 
 #[tokio::test]
@@ -344,9 +344,11 @@ fn boots_at_the_same_moment_register_each_view_once() {
     assert_eq!(karb_core::view::views_json().len(), 18);
 }
 
-#[test]
-fn the_dashboard_copy_of_the_views_is_current() {
-    karb_server::views::install().unwrap();
+#[tokio::test]
+async fn the_dashboard_copy_of_the_views_is_current() {
+    // A module's reads are listed when a site starts: without one this test
+    // would say what another test of this program happened to start before it.
+    let _t = setup().await;
     let body =
         json!({"views": karb_core::view::views_json(), "reads": karb_core::view::reads_json()});
     let text = serde_json::to_string_pretty(&body).unwrap() + "\n";

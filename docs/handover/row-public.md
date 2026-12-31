@@ -24,11 +24,21 @@ Together about 23 lines in core. For F2: is "no `nosniff` for anyone" right? The
 
 On `206476e48` (batches 1 and 2), for batch 3. In `addresses.rs` `serve` has train/2's form with a body and this branch's files, texts and kept texts; `site_facts.rs` is resolved as `claude/settings-and-facts` resolved it. The feed's read is `site.feed` (F: `site.posts` is a source of blocks). After this join nobody but engine-spec touches `core/site` until the tree has moved.
 
-Run on the joined tree: `public_same_bytes` 6, `addresses` 22, `site_public_facts`, `seo_head`, `rss_feed`, `feed_addresses`, `public_site`, `language_public`, `sample_site`, `module_pages`, `command_list`, `boundary_ratchet`, `kernel_invariants`, `entitlement`, `api_contract`, `views`, `proof_sources`, `binding_snapshots`, `catalogue_snapshots`, `bazdid`, `daftar`, the server's unit tests; every test file of the kernel; those of `karb-modules`, the system map with them (current, unchanged); `boundary-check`; clippy.
+Run on the joined tree: `public_same_bytes` 6, `addresses` 22, `site_public_facts`, `seo_head`, `rss_feed`, `feed_addresses`, `public_site`, `language_public`, `sample_site`, `module_pages`, `command_list`, `boundary_ratchet`, `kernel_invariants`, `entitlement`, `views`, `proof_sources`, `binding_snapshots`, `catalogue_snapshots`, `bazdid`, `daftar`, the server's unit tests; every test file of the kernel; those of `karb-modules`, the system map with them (current, unchanged); `boundary-check`; clippy.
 
-**Red, and not from this join:** `role_reads`, two tests: the route `/reads/{name}` of train/2 has no row there. Neither the route nor the test is touched here.
+**Then on train/3 (`517e2ecf4`):** the lists of both sides held; `fleet-net`, `media` and `views` stand among the crates with a place of their own (none holds a query). `public_same_bytes` 6, `addresses` 22, `site_public_facts`, `seo_head`, `rss_feed`, `feed_addresses`, `sample_site`, `module_pages`, `command_list`, `boundary_ratchet`, `boundary-check`, clippy and `scripts/join-current` are green, but for one line of the last: the dashboard's names were not checked, its packages are not installed here. This branch touches no file of the dashboard. `role_reads`, red on the first join by train/2's own route, is green.
 
-**Still open:** what the head costs at each visit, with `seo` off and on, old and new (G's number 3).
+**What the head costs at each visit** (G's number 3). The home page of the pack `professional` (46 KB), release builds of `206476e48` (old) and `16ca6fa42` (new), five programs at once, each request going to all five in a random order, 4,000 each, two rounds; the pages are the same to the byte.
+
+| | median, round 1 / 2 | p95, round 1 / 2 |
+|---|---|---|
+| `seo` off, old | 4,955 / 5,033 us | 6,022 / 6,707 us |
+| `seo` off, new | 5,021 / 5,113 | 6,065 / 6,825 |
+| `seo` off, new, a second copy | 5,008 / 5,078 | 6,016 / 6,734 |
+| `seo` on with the owner's rows, old | 5,526 / 5,594 | 6,643 / 7,372 |
+| `seo` on, new | 5,470 / 5,549 | 6,597 / 7,451 |
+
+Off: about 1 to 1.6 % (50 to 80 us) more. On: no more than before. Below G's few per cent, so nothing is kept in memory. Built without link-time optimisation, both alike; measured on a shared machine of four cores.
 
 ## Done
 

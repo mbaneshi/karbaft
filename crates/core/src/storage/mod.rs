@@ -4,7 +4,7 @@
 //! site and site media.
 //!
 //! - [`blob`]: the seam ([`BlobStore`]) and safe object keys;
-//!   [`local::LocalDisk`] is the on-prem adapter, `karb-provider-s3` the
+//!   `karb-provider-disk` is the on-prem adapter, `karb-provider-s3` the
 //!   bucket one.
 //! - [`Storage`]: the kernel's side. Owners are an opaque `subject_id` (an
 //!   end-user id issued by the sign-in capability, or [`SITE_SUBJECT`]);
@@ -25,8 +25,7 @@
 
 pub mod blob;
 pub mod content;
-pub mod local;
-pub mod media;
+pub use karb_media as media;
 
 pub use crate::storage_config::{Backend, S3Config, StorageConfig};
 pub use blob::{BlobError, BlobKey, BlobStore, CompletedPart, Disposition, PresignedRequest};

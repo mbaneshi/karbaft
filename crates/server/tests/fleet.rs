@@ -71,6 +71,14 @@ impl FakeTransport {
 
 #[async_trait]
 impl Transport for FakeTransport {
+    async fn resolve(&self, _: &str) -> Option<Vec<std::net::IpAddr>> {
+        None
+    }
+
+    async fn https_answers(&self, _: &str, _: std::net::Ipv4Addr) -> bool {
+        false
+    }
+
     async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
         self.asked
             .lock()
