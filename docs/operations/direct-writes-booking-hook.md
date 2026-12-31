@@ -20,16 +20,16 @@ For F, accounts and steward. Read against `claude/hook-side` `318db8a5d`; bookin
 
 **New tests:** one taken cell among many leaves cells, jobs and bookings as they were, for a new booking and for a move; `booking.erase` frees the cells and cancels the job; so does the retention purge; the reminder follows the zone of the place, else of the site. There before: a running job is not cancelled and the new time waits.
 
-**Times**, release build, the middle of three medians, ms, before -> after:
+**Times**, release build, six runs of each program in alternating order, the median of their medians, ms, before -> after:
 
 | | 30 min, no room | 60 min, 15 around, a room | 8 h, 60 around, two rooms |
 |---|---|---|---|
-| booked by staff | 5.7 -> 5.9 | 9.6 -> 8.1 | 46.7 -> 27.4 |
-| moved | 6.5 -> 6.6 | 10.8 -> 9.2 | 48.5 -> 29.4 |
-| held by a visitor | 4.1 -> 4.0 | 6.7 -> 5.7 | 26.2 -> 16.3 |
-| cancelled | 2.5 -> 2.7 | 2.6 -> 2.8 | 3.3 -> 3.8 |
+| booked by staff | 6.75 -> 6.34 | 11.1 -> 9.3 | 52.3 -> 30.1 |
+| cancelled | 2.85 -> 2.88 | 3.00 -> 3.01 | 3.99 -> 4.04 |
 
-A whole day, four hours around it, two rooms: 51.7 -> 18.0. **Not all is faster:** a half-hour booking takes 0.1 to 0.2 ms more, its hold is even, and every cancel takes 0.2 to 0.5 ms more. In the try these were even; what costs it here I have not looked for. The rows left are the same.
+An earlier table here said that a cancel takes 0.2 to 0.5 ms more and a half-hour booking 0.1 to 0.2. That was wrong: the old program always ran first. From that same run, so with that fault in it, usual / 8 hours: a move 10.8 -> 9.2 / 48.5 -> 29.4, a hold 6.7 -> 5.7 / 26.2 -> 16.3, a whole day written once 51.7 -> 18.0. The rows left are the same.
+
+**Where a cancel's time goes** (G's question): the same 26 statements in both programs. One kind costs more: the read of a job's record, 12 -> 43 microseconds, twice in a cancel, 0.06 ms in all. The dropped cells 167 -> 148, the dropped record 13 -> 12, `cancel_key` 101 -> 98 and the booking's own write 70 -> 66 are even; a cancel reads no zone in the hook.
 
 **Direct writes:** 188 -> 183 in all modules, the five of this hook. Raw queries 258 -> 252.
 
