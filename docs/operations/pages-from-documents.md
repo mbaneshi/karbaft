@@ -9,11 +9,11 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 |---|---|---|
 | on | 4 | drawn from its document and by nothing else, in `dev` |
 | in dev, off | 8 | the document is in `dev`; people see the page's own drawing |
-| branch, off | 16 | whole page from its document, on a branch, behind its switch |
+| branch, off | 19 | whole page from its document, on a branch, behind its switch |
 | branch, no switch | 6 | from its document alone on a branch: live when the branch reaches `dev` |
 | begun, off | 2 | a part of the page only; the switch must stay off |
 | pinned | 2 | today's behaviour held by a test; no document |
-| – | 24 | nothing yet |
+| – | 21 | nothing yet |
 
 ## A page's way
 
@@ -74,13 +74,13 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/crm/notice` | cell-design | – |  |  |
 | `/e/[type]` | cell-spec | – |  |  |
 | `/e/[type]/[id]` | cell-design | – |  |  |
-| `/end-users` | cell-spec | – |  |  |
+| `/end-users` | cell-design | branch, off | `pieces-three` | G; join reaches dev; founder’s look; first visit heavier on (measure) |
 | `/files` | cell-spec | – |  |  |
 | `/fleet` | cell-design | – |  |  |
 | `/fleet/requests` | cell-design | – |  |  |
 | `/guide/[id]` | cell-design | – |  |  |
 | `/inbox` | cell-design | – |  |  |
-| `/languages` | cell-spec | – |  |  |
+| `/languages` | cell-design | branch, off | `pieces-three` | G; join reaches dev; founder’s look; first visit heavier on (measure) |
 | `/ (site) and /overview` | cell-design | – |  |  |
 | `/plans` | cell-spec | – |  |  |
 | `/sales` | cell-spec | – |  |  |
@@ -88,7 +88,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/shop` | cell-spec | – |  |  |
 | `/shop/orders/[id]` | cell-design | – |  |  |
 | `/studio/[id]` | cell-design | – |  |  |
-| `/usage` | modular | – |  |  |
+| `/usage` | cell-design | branch, off | `pieces-three` | G; join reaches dev; founder’s look; first visit heavier on (measure) |
 | `/appointments/settings` | modular | – |  |  |
 | `/wallet` | modular | – |  |  |
 
