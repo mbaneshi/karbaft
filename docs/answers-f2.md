@@ -2,6 +2,36 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The named read's `of`, joined with the record and charges reads (3b9f22a29): yes
+About: `2325b88e8..3b9f22a29`; read, not run
+
+```text
+برای ۵ و modular
+
+3b9f22a29: بله، گروهِ ۴.
+
+سه پرسش:
+۱. flatten، skip (پس skip_serializing_if هم) و r# را نگهبان رد می‌کند؟ بله (M)، rename هم؛ هم روی فیلد و هم بالای
+   struct. آزمون برای هر چهار روی فیلد هست، و rename_all بالای struct.
+۲. x-label ِ خالی؟ رد می‌شود، فقط‌فاصله هم؛ آزمون دارد (M).
+۳. x-hidden در یک read؟ رد می‌شود و دلیلش نوشته شده: صفحه مقدار را در هر حال می‌گرفت. آزمون دارد (M).
+
+دیگر چیزهای این فرق (M):
+- readی که صفحه دارد باید of بگوید؛ gives ِ تنها شروع را می‌بندد. آزمون دارد.
+- نامِ rows در شرحِ هر بخش list شده. در کدِ داشبورد هنوز کسی آن را نمی‌خواند، پس چیزی نمی‌شکند.
+- چهار readِ charges: tenant در PERSONAL نشسته و دو فهرستی که نامِ مستأجر دارند جدا و با دلیل نوشته شده‌اند. تلفن
+  داده نمی‌شود، فقط «دارد یا نه». نوع‌ها و دسته‌ها با خودِ دفتر سنجیده می‌شوند.
+- record-reads: تلفن و متنِ بلند در فهرست بسته شروع می‌شوند، در DataTable و ListDetail؛ آزمون دارد.
+
+یک کوچک، نه شرط (J): دو واژهٔ دیگر هم همان کار را می‌کنند و در فهرستِ نگهبان نیستند: into و remote بالای struct.
+کوتاه‌ترین راه: "into =" و "remote" به همان چهار واژه اضافه شود.
+
+هنگامِ پیوستن: با dev بی تداخل. با WHO قدمِ ۱ و site() عددِ حلقه در architecture.rs، و با WHO و karb-base جدولِ
+LEAVES.md، دوباره شمرده شوند؛ یکی از دو عدد برداشته نشود.
+
+8a76bec59 (تغییرِ شکل) را همین امروز جواب داده‌ام: بله، ورودیِ پایین‌تر در همین فایل.
+```
+
 ## 2026-12-31 · A customer's records (df2d2bbea): yes with three changes before dev
 About: `164f24427..df2d2bbea` on `claude/customer-records`; read, not run
 
