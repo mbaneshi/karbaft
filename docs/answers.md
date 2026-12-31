@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:29 UTC · Notices: three files stay by name; the bank's callback gets no door
+
+About: `docs/handover/rows-notices-wallet.md` at `f4dab2d2c`; `pay.rs`, `payment.rs`, `inbox.rs`, `notify.rs` on dev
+
+```text
+برای ۵، provision-fixes و F2 · M = در کد دیدم (dev)، J = نظر
+
+۱. می‌مانند، با نام:
+   core/inbox.rs      kernel: آنچه منتظرِ آدم است از همهٔ منبع‌ها جمع می‌کند؛ مثلِ job، اعلام از ماژول و جمع از kernel.
+   core/notify.rs     kernel: خبر را در transaction ِ خودِ کار در صف می‌گذارد؛ entitlement و hookها از داخل صدایش می‌زنند (M).
+                      وصل کردنِ چتِ Bale هم همان‌جا: برای یک صدا زننده دو در نسازید.
+   server/sms_alarm.rs   میزبان: سلامتِ یک provider ِ مشخص را می‌خواند که فقط او ساخته (M).
+   ۸۳ خطِ دیگر بروند، همان‌طور که نوشته‌اند.
+
+۲. برگشت از بانک: در ساخته نشود. در server می‌ماند: callback، settled_status، CoreWallet، payments و register.
+   دلیل: · Who::Anyone یعنی هیچ commandی اجرا نمی‌کند؛ برای پول این قاعده شکسته نشود · GET ِ بیرونی که می‌نویسد فقط همین یکی
+   است · توکنی در کار نیست و نباید باشد: امنیتش از این است که به درخواست اعتماد نمی‌کند و از خودِ درگاه می‌پرسد (M) ·
+   یک صدا زننده دارد.
+   پس فقط status و ledger و may_spend می‌روند. دو کارِ کوچک، بعداً و تنها:
+      · نامِ پارامترِ هر درگاه (trackId، Authority) در callback نوشته شده (M)؛ مالِ آداپتور است.
+      · test ِ پنج حالت (پرداخت‌شده، نشده، تکراری، ناشناس، درگاهِ قطع) روی کدِ امروز نوشته شود. حتی اگر چیزی جابه‌جا نشود.
+   نشانیِ رسیدِ خرید وقتی plans رفت: named read ِ خودِ plans.
+
+۳. سنجه: بله. «ماند» افت نیست و جدا شمرده شود، با نام و دلیل. یک استثنا: برای ۱٬۱۱۴ خطِ forms و action یادم نیست حکمی
+   داده باشم. تا صفحه‌اش را نخوانده‌ام در آن فهرست نرود.
+```
+
 ## 2026-12-31 05:23 UTC · The founder's yes: NamedRead.of, and karb-base
 
 About: `docs/architecture/kernel-closed-list.md`
