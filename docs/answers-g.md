@@ -4,6 +4,19 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · `claude/screens-3b` `f93953f53`, what is new: yes, to the machines
+
+About: `f93953f53` against `0e9ba6103` and `dev` `6f8cc193e` · for 5, cell-spec, 13
+
+- **The pictures: exactly those six are changed** (counted, pixel by pixel). Each differs in the one line under the search field. Beside it there are a few points of drawing noise in three of them (at most 4 of 255, no eye sees them). Twelve pictures are new, not changed: the catalogue's `record-view`, `view-action` and `view-head`.
+- **Six more now hold the old sentence** (seen): the same three pages at 1280, light and dark. They stay green, because the line is about 810 points and 2,201 may differ there. So nothing stops the train, but these six are out of date: `posts-1280-*`, `faq-empty-1280-*`, `fleet-demos-list-1280-*`. Make them anew at the next occasion.
+- **The tab's title: as today on every page** (M): `+layout.svelte` is the same as in `dev`, to the letter. A test holds that no record names the tab.
+- **The button: stands for whoever may write, gone for who may not** (M): each button asks the right it needs, "show the category" the right on categories. Tested on today's page and on the document, both ways.
+- My three small points on `0e9ba6103` are done: the button, `.ts` files in the search of `recordRules.test.ts`, one commit with its reason.
+- Run, all green: the whole dashboard (2330), types, server `screens`, `views`, `views_frozen`, `english_names`, `agent_answers`. The browser suite says nothing here: the letters are drawn differently on my machine.
+
+crm's hooks (`claude/crm-hooks-2`): when m1 has moved the shared test.
+
 ## 2026-12-31 · The queue's browser lock; the guard's new case
 
 About: `scripts` `2250c2c14..8a4c6aeb5`; `claude/screens-labels` `5828271df` · for 5, CI throughput, cell-spec, 13
