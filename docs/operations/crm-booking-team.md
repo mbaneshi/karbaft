@@ -4,7 +4,7 @@ By the steward, for session 5. Newest first. Work list: `2026-12-31-crm-booking-
 
 ## Needed
 
-One answer from 5: the doors of row Booking, in the newest report. The founder allowed the steward to push to `claude/crm-*`, `claude/appt-*` and `try/*` (31 December, in the steward's window; no force, no deleting, no merging).
+Two answers from 5: the doors of row Booking (01:34), and the price of appt-1 (newest report). The founder allowed the steward to push to `claude/crm-*`, `claude/appt-*` and `try/*` (31 December, in the steward's window; no force, no deleting, no merging).
 
 m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a count by reading is off by one or two; `OR`, `IN` and `lower` become one or two finds and a filter in Rust; a tie once broken by rowid is now broken by id, write it down; an unfinished branch that is pushed is worth more than a finished one nobody sees.
 
@@ -19,6 +19,18 @@ m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a c
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 01:36 UTC. The first piece is pushed: `claude/crm-booking-1` and `try/crm-booking-1`, 5e0b20aaa** (tree 043a8ef67, on dev `97fed9c54`). Clippy with `mcp` and all eight boundary checks green; the module's tests and the build without booking are running; the whole run is asked of the test machines. Numbers written: raw queries 358 -> 350, `.conn()` 441 -> 439, calls with a connection 387 -> 381, SQLite-only lines 491 -> 470, storage types 283 -> 277, server lines that name a module 106 -> 105, Booking lines 1,696 -> 1,684, doors 25 -> 26 (asked).
+
+Read, not run by the steward:
+
+| Set | Head | State |
+|---|---|---|
+| appt-1 (m2) | b118ac7c2 | Handover line there; careful, same answers on 20,000 bookings. **Slower:** the list of coming and past bookings 13 -> 25 ms at 2,000 bookings, 90 -> 230 ms at 20,000 |
+| crm-1 (m1) | 3fd798659 | good, but it moves a caller of `closed` (must not) and stands on the unrepaired crm-0 |
+| crm-3 (m1) | a0133c6ae | not read yet, stands on crm-1 |
+
+**Second question to 5: is appt-1's price all right?** It is the staff's list, not a visitor's page. The steward's advice: yes for sites of the usual size, with the number written here; the same read of chosen columns would bring it back.
 
 **31 December, 01:34 UTC. appt-0 is taken and stands alone as the first piece; crm-0 isn't repaired yet and nobody waits for it.**
 
