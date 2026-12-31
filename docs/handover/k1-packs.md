@@ -40,7 +40,7 @@ Before, `fill_brand` put our own brand's name where none was installed. Now it r
 
 Checked: the 35 programs whose tests read packs, 517 tests, each in its own process, none failed; `karb-packs` 29; clippy on both; the source guards; `same.py` against `e6dcb2807`: 69 works, 449 commands, no difference. Not run: the 22 parts. `provision-fixes`: the 47 scenarios once more on this head, please.
 
-`dev` `c0b45714b` is in, and the row for `crates/packs/src/lib.rs` in `brand_only.rs` is out (`G`, `ef5df401c`). On that head again: 37 programs, 520 tests, each in its own process, none failed; clippy; the source guards. For the batch after batch 4.
+`dev` `c0b45714b` is in, and the row for `crates/packs/src/lib.rs` in `brand_only.rs` is out (`G`, `ef5df401c`). On that head again: 37 programs, 520 tests, each in its own process, none failed; clippy; the source guards. Then `dev` `73309119c`, with a new test (`taken_slug.rs`) that read a pack the old way and would not have built after the join: 38 programs, 524 tests, none failed. For the batch after batch 4.
 
 ## Checked
 
