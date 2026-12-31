@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:26 UTC. The joined tree: `claude/moves-2-on-10` 3cd50e965, tree b64261d5,** with page-draw's e40e26f0a in it. Eleven guards and fmt green; clippy twice, unit tests, recorded files and the without-leads leg are running on it. The request's text will say that two things are no pure moves: the consent line reads the answer the page already has, and `site.menu` gives titles only (F asked for it).
+
+**Still open, for 5 and contract-file:** the five missing `Raises:` lines in ac329908a and 0eeb6af0a are in this head too, and `boundary-rises` says so. If the same commits go on a new branch with those lines, I need its head before the real join.
+
 **31 December, 20:25 UTC. The page drawing, both pieces in one head: `claude/moves-2-on-10` 50cad2318, tree 84782fade,** on `claude/batch-10` 84e6b14f2: moves-2 5a02bbdd7 and page-draw 80580b6ca. In the program's code nothing met; counters, LEAVES.md and the note did. Eleven guards and fmt green; clippy twice, unit tests, recorded files and the server without the default modules (the without-leads leg) are running. A try for the real join: 13's batch 10 (cf85d347a) isn't on the server; when it is, I join on that one.
 
 **For 5 and contract-file, ONE thing would turn the gate red:** `scripts/boundary-rises` (ci.yml, the boundary step) misses a `Raises:` line in two commits of page-draw. A later commit can't give it, the script reads each commit by itself.
