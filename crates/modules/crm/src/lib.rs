@@ -572,11 +572,16 @@ impl Entity for Opportunity {
         history::record(hook, ctx, id, data).await
     }
 
-    /// Still with a connection: a deal's offers are no records yet.
+    /// Its offers are no records yet, and the copy of its step is no declared
+    /// table: for these two alone the connection. What goes through the kernel
+    /// stands in `deleted`, which runs after this one.
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         assess::forget(tx, id).await?;
-        offer::forget_deal(tx, id).await?;
-        history::forget(tx, id).await
+        offer::forget_deal(tx, id).await
+    }
+
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        history::forget(hook, id).await
     }
 
     /// A lost opportunity says why.
