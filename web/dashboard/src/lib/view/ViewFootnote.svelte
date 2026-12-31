@@ -7,7 +7,7 @@
 
 <style>
 	.footnote {
-		margin-block-start: calc(var(--space-gap-stack) * 2);
+		margin: 0;
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
 	}

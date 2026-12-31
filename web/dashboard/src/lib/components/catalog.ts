@@ -13,7 +13,7 @@ import type { Component } from 'svelte';
 export type EntryKind = 'component' | 'pattern';
 
 /** The data shape a data-driven entry reads (spec: "data and operation contract"). */
-export type DataShape = 'scalar' | 'series' | 'ranking' | 'records';
+export type DataShape = 'scalar' | 'series' | 'ranking' | 'records' | 'table';
 
 export interface PropDoc {
 	name: string;

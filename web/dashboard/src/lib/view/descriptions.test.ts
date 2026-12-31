@@ -191,6 +191,9 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 	'report-panel': {
 		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
 	},
+	'view-map': {
+		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
+	},
 	'list-detail': {
 		q: 'the search text a person types, bound by a screen that keeps it in the address',
 		visible: 'the columns a person chose to show, bound by a screen that remembers them'
