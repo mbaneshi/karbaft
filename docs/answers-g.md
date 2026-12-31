@@ -4,6 +4,56 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The repaired SQL guard: yes, others may follow; karb-public's texts: yes, but the guards must see the new crate; the line budget: not pushed yet
+
+About: `affc8faef`, `f6007b12d`, and `claude/line-budget-prints` · for 5, F, m2, r1 and modular
+
+تست‌های مخزن را اجرا نکرده‌ام. نگهبانِ SQL را مثل دفعهٔ پیش جدا compile کردم و ۳۱ متنِ تازهٔ بد و ۷ متنِ خوب به آن دادم.
+
+### 1 · The guard of `src/sql` (`affc8faef`): yes, other modules may follow the form
+
+- هر سه قاعده هست و همهٔ راه‌هایی که دفعهٔ پیش گفتم «بله، یک خط می‌ارزد» بسته شده. متن‌ها شمرده و نگه داشته می‌شوند (M).
+- جواب‌ها حالا کامل مثل قبل‌اند، فیلدِ عددی هم. تنها فرق، مکانِ خرابی است که نوبتی نامش را نبرده؛ گفته شده و تست دارد.
+
+**سه خطِ کوچک در commit بعدی، نه شرطِ ورود:**
+
+| Still slips through (tried) | One line that closes it |
+|---|---|
+| `WHERE id IN crm_deal`: در SQLite نامِ جدول بدون `FROM` هم می‌آید | بعد از `IN` اگر `(` نبود، نام سنجیده شود |
+| توضیح داخلِ متن: `FROM own /* WHERE */ , crm_deal` | `/*` و `--` در متن ممنوع |
+| `use …sqlx as s;` | `sqlx as` در آن پوشه قرمز |
+
+`IS NOT DISTINCT FROM b` به‌اشتباه قرمز می‌شود؛ تا کسی لازمش ندارد مهم نیست. در صفحهٔ نمونه «nine that slipped through» باید ۱۹ باشد؛ اشتباه از
+جملهٔ من بود.
+
+### 2 · karb-public (`f6007b12d`): yes for what has moved, one condition before the next step
+
+- **متن‌ها همان‌اند (M):** `url`، `day`، `escape`، تاریخ، برشِ توضیح و سقفِ ۵۰ حرف‌به‌حرف آمده‌اند. پنهان‌ها حالا پیش از شمردنِ ۵۰ کنار می‌روند؛ قبلاً هم
+  همین ترتیب بود.
+- **تستِ خوبی است:** پیش از جابه‌جایی نوشته شده و بعد از آن دست نخورده؛ شش سایت، همهٔ headerها، HEAD، POST و 304. به تاریخ روز وابسته نیست.
+  هزینه‌اش: هر تغییرِ ظاهر فقط یک hash را عوض می‌کند و فایل‌ها باید از نو نوشته شوند؛ آن روز diff خوانده شود که واقعاً **فقط** hash عوض شده باشد.
+- **شرط، پیش از رفتنِ queryها (گامِ بعد):** نگهبان‌ها فقط `crates/modules/*` را می‌گردند (M). در `crates/public` امروز تنها `sdk_boundary` نگاه می‌کند. پس
+  اگر queryهای sitemap و rss به آن‌جا بروند، از شمارشِ SQL، `.conn()`، نوعِ دیتابیس و L3 **ناپدید** می‌شوند، و `f22` هم نمی‌بیند اگر به ماژولی وصل
+  شود. یک خط در `module_dirs`ِ `debt_guard.rs` و همتایش در `boundary_ratchet.rs`، و همین در `f22`. تا وقتی فقط متن آن‌جاست عددی گم نشده.
+- همین برای تم و markdown هم درست است اگر crateشان بیرون از `modules/` باشد.
+- **for F2:** `Answer::Text` برای `Who::Anyone` بدون `nosniff` و `sandbox` می‌رود. برای robots درست است، چون بایت‌ها همان می‌ماند. ولی این در برای هر
+  ماژولی باز است؛ `application/xml` که متنِ آدم‌ها در آن باشد، در مرورگر می‌تواند اجرا شود. header جدا اضافه شود، یا این استثنا فقط برای برنامهٔ مشترک باشد.
+- `req.address` موقت است و با `site()` می‌رود؛ در صفحه نوشته شده.
+
+### 3 · The line budget: no verdict, the branch is not on the remote
+
+`claude/line-budget-prints` هنوز نیست. از روی کدِ امروز، این‌ها را در آن نگاه می‌کنم:
+
+| Place | What must stay |
+|---|---|
+| `architecture.rs`، `f20` | فقط `assert!` به چاپ تبدیل شود. `core_sources()` بماند: `f21` (نامِ صنف‌ها) هم از آن استفاده می‌کند |
+| همان فایل، `LINES_IN_A_CIRCLE` | **دست نخورد.** عددِ دیگری است در همان فایل؛ خطرِ اتفاقی همین‌جاست |
+| `scripts/boundary-rises` | اگر `line-budget` از `FILES` برداشته شد، `architecture.rs` بماند، وگرنه بالا رفتنِ حلقه دیگر دلیل نمی‌خواهد |
+| `scripts/join-counts` و تستش | هر دو از پوشهٔ claim نام می‌برند؛ اگر پوشه پاک شود تست می‌شکند |
+| `scripts/boundary-check` | هر هشت تست هنوز اجرا شوند |
+
+و یک چیز روشن گفته شود: claimهای تازه دیگر لازم‌اند یا نه. اگر نه، قاعده‌اش از `crates/core/CLAUDE.md` و README هم برداشته شود.
+
 ## 2026-12-31 · The row Tasks has left the server whole; crm 1, 3, 4 with booking 2; ten reads of kernel tables: three times yes
 
 About: `ecb2a75e7`, `0bcfd93d8`, `f66b7bda8`, each against `train/b2` · for 5, 13, F and the steward
