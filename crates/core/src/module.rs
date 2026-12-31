@@ -24,6 +24,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::mem::take;
 use std::sync::{Arc, RwLock};
 
 /// Every compiled module's public prefix and app mount, enabled or not: no
@@ -117,6 +118,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    named_reads: Vec<crate::named_read::NamedRead>,
     once: Vec<[&'static str; 2]>,
 }
 
@@ -190,10 +192,10 @@ impl ModuleBuilder {
         self.readiness.push(Box::new(move |db| Arc::new(build(db))));
     }
 
-    /// What another module may read of this one, by name; see [`NamedRead`].
-    ///
-    /// [`NamedRead`]: crate::named_read::NamedRead
-    pub fn named_read(&mut self, _read: crate::named_read::NamedRead) {}
+    /// What another module may read of this one, by name.
+    pub fn named_read(&mut self, read: crate::named_read::NamedRead) {
+        self.named_reads.push(read);
+    }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
     /// and the triggers that keep it in step with an entity table), or a
@@ -516,6 +518,7 @@ pub(crate) struct Inner {
     pool: SqlitePool,
     pub(crate) modules: Vec<ModuleInfo>,
     owner: crate::owner_work::Declared,
+    pub(crate) reads: Arc<crate::named_read::Reads>,
     cache: Cache,
     caps: Capabilities,
     gate: Arc<dyn Entitlements>,
@@ -886,6 +889,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                named_reads: Vec::new(),
                 once: Vec::new(),
             };
             module.register(&mut builder);
@@ -918,10 +922,10 @@ impl ModuleRegistry {
                     manifest.id
                 );
             }
-            for b in std::mem::take(&mut builder.blocks) {
+            for b in take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
-            for s in std::mem::take(&mut builder.sources) {
+            for s in take(&mut builder.sources) {
                 crate::site::source::register(&manifest.id, s)?;
             }
             for d in builder.entities.iter().filter(|d| d.is_intake()) {
@@ -991,7 +995,13 @@ impl ModuleRegistry {
         // Phase 2: tables and enablement.
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
-        let mut infos = Vec::new();
+        let switches = cache.clone();
+        let brought = collected.iter_mut().map(|c| {
+            let b = &mut c.builder;
+            (&c.manifest, take(&mut b.named_reads), take(&mut b.entities))
+        });
+        let reads = crate::named_read::Reads::new(brought, move |id| on(&switches, id))?;
+        let mut infos: Vec<ModuleInfo> = Vec::new();
         let mut owner = crate::owner_work::Declared::default();
         let mut ready: Vec<Box<dyn ErasedCommand>> = Vec::new();
         let boot = Ctx {
@@ -1021,8 +1031,7 @@ impl ModuleRegistry {
                     inner,
                 })
             };
-            let entities: Vec<Arc<EntityDef>> =
-                builder.entities.into_iter().map(Arc::new).collect();
+            let entities = reads.records(&manifest.id);
             for def in &entities {
                 store.ensure_table(def).await?;
                 let crud = crud_commands(def.clone(), store.clone());
@@ -1040,6 +1049,7 @@ impl ModuleRegistry {
                 manifest.id.clone(),
                 entities.clone(),
                 caps.clone(),
+                reads.clone(),
             );
             let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
             for build in builder.waiting {
@@ -1110,6 +1120,7 @@ impl ModuleRegistry {
             });
         }
 
+        owner.share_readiness(infos.iter().map(|m| (&m.manifest.id, &m.manifest.reads)))?;
         // Every table exists now: a retention condition must compile against them.
         for def in infos.iter().flat_map(|m| m.entities.iter()) {
             if def.retention_where.is_none() {
@@ -1140,6 +1151,7 @@ impl ModuleRegistry {
                 pool,
                 modules: infos,
                 owner,
+                reads,
                 cache,
                 caps: caps.clone(),
                 gate,

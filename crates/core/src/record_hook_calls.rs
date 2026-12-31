@@ -9,7 +9,8 @@ impl crate::module::ModuleRegistry {
     ) -> Result<crate::module_db::Read, crate::command::CommandError> {
         let mut read = crate::module_db::Read::begin(pool).await?;
         let of = self.inner.modules.iter().find(|m| m.manifest.id == module);
-        read.own = of.map(|m| m.entities.clone()).unwrap_or_default();
+        let own = of.map(|m| m.entities.clone()).unwrap_or_default();
+        read.hand = (own, Some((self.inner.reads.clone(), module.to_owned())));
         Ok(read)
     }
 }

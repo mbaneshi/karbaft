@@ -68,19 +68,24 @@ fn at_the_start(input: &PageInput) -> bool {
 /// of applicant. Nothing is listed until the visitor has searched or picked
 /// a sector. Not found while the catalogue is empty.
 async fn start(read: &mut Read, input: &PageInput) -> Result<Value, PageError> {
-    let mut asked = PageInput::default();
+    let mut asked = json!({});
     for key in ["q", "sector", "p"] {
         if let Some(v) = input.query.get(key) {
-            asked.query.insert(key.to_owned(), v.clone());
+            asked[key] = json!(v);
         }
     }
-    let found = karb_module_licenses::list_page(read, asked).await?;
+    let answer = read.ask("licenses.finder", asked).await?;
+    let answer = answer.ok_or(PageError::NotFound)?;
+    let found = &answer["page"];
+    if found.is_null() {
+        return Err(PageError::NotFound);
+    }
     let here = |href: &Value| {
         href.as_str()
             .map(|h| h.replacen("/licenses", "/assessment", 1))
     };
     let searched = found["filtered"] == json!(true);
-    let licenses: Vec<Value> = found["licenses"]
+    let licenses: Vec<Value> = answer["licenses"]
         .as_array()
         .into_iter()
         .flatten()
@@ -92,14 +97,10 @@ async fn start(read: &mut Read, input: &PageInput) -> Result<Value, PageError> {
         .collect();
     Ok(json!({
         "start": true, "searched": searched, "q": found["q"], "sector": found["sector"],
-        "sectors": found["sectors"], "licenses": licenses, "total": found["total"],
+        "sectors": answer["sectors"], "licenses": licenses, "total": found["total"],
         "page": found["page"], "pages": found["pages"],
         "prev_href": here(&found["prev_href"]), "next_href": here(&found["next_href"]),
     }))
-}
-
-fn failed(e: karb_core::sdk::sqlx::Error) -> PageError {
-    PageError::Failed(e.into())
 }
 
 /// Without a licence in the address: the start of the flow ([`start`]). With
@@ -110,10 +111,7 @@ pub fn assessment_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             return start(read, &input).await;
         }
         let id = licence_id(&input).ok_or(PageError::NotFound)?;
-        let (head, _) = from_license(read, &id)
-            .await
-            .map_err(failed)?
-            .ok_or(PageError::NotFound)?;
+        let (head, _) = from_license(read, &id).await?.ok_or(PageError::NotFound)?;
         let choices: Vec<Value> = APPLICANTS
             .iter()
             .map(|(who, label)| {
@@ -136,20 +134,15 @@ pub fn assessment_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 pub fn roadmap_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         if at_the_start(&input) {
-            return if karb_module_licenses::has_licences(read)
-                .await
-                .map_err(failed)?
-            {
+            let answer = read.ask("licenses.catalogue", json!({})).await?;
+            return if answer.is_some_and(|a| a["catalogue"]["filled"] == json!(true)) {
                 Ok(json!({"start": true}))
             } else {
                 Err(PageError::NotFound)
             };
         }
         let id = licence_id(&input).ok_or(PageError::NotFound)?;
-        let (head, items) = from_license(read, &id)
-            .await
-            .map_err(failed)?
-            .ok_or(PageError::NotFound)?;
+        let (head, items) = from_license(read, &id).await?.ok_or(PageError::NotFound)?;
         let who = input
             .query
             .get("who")

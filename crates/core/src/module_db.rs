@@ -24,6 +24,7 @@ use crate::records::Records;
 use crate::side_table::SideTable;
 use anyhow::Context;
 use anyhow::anyhow;
+use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::sync::Arc;
@@ -34,6 +35,7 @@ struct Inner {
     module: String,
     entities: Vec<Arc<EntityDef>>,
     caps: Capabilities,
+    reads: Arc<dyn Answers>,
 }
 
 /// One module's handle on the site database. Cheap to clone.
@@ -49,6 +51,7 @@ impl Db {
         module: String,
         entities: Vec<Arc<EntityDef>>,
         caps: Capabilities,
+        reads: Arc<dyn Answers>,
     ) -> Db {
         Db {
             inner: Arc::new(Inner {
@@ -57,6 +60,7 @@ impl Db {
                 module,
                 entities,
                 caps,
+                reads,
             }),
         }
     }
@@ -90,14 +94,9 @@ impl Db {
     /// rolled back when it drops.
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.inner.pool).await?;
-        read.own.clone_from(&self.inner.entities);
+        let door = (self.inner.reads.clone(), self.inner.module.clone());
+        read.hand = (self.inner.entities.clone(), Some(door));
         Ok(read)
-    }
-
-    /// Another module's named read, on a snapshot of its own; see
-    /// [`Read::ask`].
-    pub async fn ask(&self, name: &str, _narrow: Value) -> Result<Option<Value>, CommandError> {
-        Err(CommandError::Other(anyhow!("{name}: not built yet")))
     }
 
     /// A write transaction for the command `command` (recorded on every
@@ -147,10 +146,27 @@ async fn total_changes(conn: &mut SqliteConnection) -> Result<i64, CommandError>
         .map_err(anyhow::Error::from)?)
 }
 
+/// Answers [`Read::ask`] for the module `asker`: `named_read`, which this file
+/// does not name.
+#[async_trait]
+pub(crate) trait Answers: Send + Sync {
+    async fn answer(
+        &self,
+        read: &mut Read,
+        asker: &str,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Option<Value>, CommandError>;
+}
+
+/// Whose read it is: the module's records, and whom it asks as which module
+/// (`None`: nobody, it is begun from a pool or is itself answering).
+pub(crate) type Hand = (Vec<Arc<EntityDef>>, Option<(Arc<dyn Answers>, String)>);
+
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
-    pub(crate) own: Vec<Arc<EntityDef>>,
+    pub(crate) hand: Hand,
 }
 
 impl Read {
@@ -158,26 +174,28 @@ impl Read {
     /// server's read-only pool).
     pub async fn begin(pool: &SqlitePool) -> Result<Read, CommandError> {
         let tx = pool.begin().await.map_err(anyhow::Error::from)?;
-        let own = Vec::new();
-        Ok(Read { tx, own })
+        let hand = (Vec::new(), None);
+        Ok(Read { tx, hand })
     }
 
     /// The module's own records; none on a read begun from a pool.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, self.own.iter().map(|d| d.record_type()))
+        Records::new(&mut self.tx, self.hand.0.iter().map(|d| d.record_type()))
     }
 
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
-        t.row(&mut self.tx, &self.own, key).await
+        t.row(&mut self.tx, &self.hand.0, key).await
     }
 
     /// Another module's named read `name`, which this module's manifest says
     /// it `asks`, narrowed by an object of plain values: one key for each part,
     /// with the fields that are given. `None`: nobody to ask, the owner is off
     /// or not in this build. That is not an empty list.
-    pub async fn ask(&mut self, name: &str, _narrow: Value) -> Result<Option<Value>, CommandError> {
-        Err(CommandError::Other(anyhow!("{name}: not built yet")))
+    pub async fn ask(&mut self, name: &str, narrow: Value) -> Result<Option<Value>, CommandError> {
+        let door = self.hand.1.clone();
+        let (reads, me) = door.ok_or_else(|| anyhow!("{name}: nothing is asked from here"))?;
+        reads.answer(self, &me, name, narrow).await
     }
 
     /// For `sqlx::query(..).fetch_*(read.conn())`.
@@ -254,11 +272,6 @@ impl Tx {
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
         t.row(&mut self.tx, &self.db.inner.entities, key).await
-    }
-
-    /// As [`Read::ask`], and the owner sees what this transaction wrote.
-    pub async fn ask(&mut self, name: &str, _narrow: Value) -> Result<Option<Value>, CommandError> {
-        Err(CommandError::Other(anyhow!("{name}: not built yet")))
     }
 
     /// Adds a side row; `false` when one of this key is there. Not an event.

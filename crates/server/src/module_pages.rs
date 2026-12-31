@@ -213,10 +213,13 @@ enum Loaded {
     SeeOther(String),
 }
 
-async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<Loaded, PageError> {
-    let mut read = Read::begin(&state.read_pool)
-        .await
-        .map_err(|e| PageError::Failed(e.into()))?;
+async fn load(
+    state: &AppState,
+    module: &str,
+    page: &PublicPage,
+    input: PageInput,
+) -> Result<Loaded, PageError> {
+    let mut read = state.modules.read(module, &state.read_pool).await?;
     let data = (page.load)(&mut read, input).await?;
     // A path on this site only: `//host` would leave it.
     let to = data["see_other"]
@@ -271,7 +274,7 @@ async fn view(
         let samples = crate::readiness::only_samples(state, module).await;
         return not_open(state, lane, samples).await;
     }
-    let data = match load(state, page, input).await {
+    let data = match load(state, module, page, input).await {
         Ok(Loaded::Data(data)) => {
             let readable = data
                 .get_attr("readable_while_off")
