@@ -13,7 +13,7 @@ use crate::ctx::Ctx;
 use crate::customer::Customer;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
-use crate::record_hook::RecordHook;
+use crate::record_hook::{Before, RecordHook};
 use crate::record_type::RecordType;
 use crate::record_type::{Commanded, Kin};
 use crate::side_declaration::SideTable;
@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// Which rows of a record type a visitor may see ([`Entity::PUBLIC`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,7 +196,7 @@ type OnUpdated = for<'a> fn(
     &'a Ctx,
     &'a str,
     &'a str,
-    Option<&'a Value>,
+    Option<&'a Before<'a>>,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
 
@@ -206,7 +206,7 @@ fn on_updated_of<'a, E: Entity>(
     ctx: &'a Ctx,
     command: &'a str,
     id: &'a str,
-    before: Option<&'a Value>,
+    before: Option<&'a Before<'a>>,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
@@ -1077,7 +1077,7 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        let (before, after, _) = checked_update(&mut conn, ctx, def, id, data).await?;
+        let (before, after, ..) = checked_update(&mut conn, ctx, def, id, data).await?;
         check_version(&mut conn, def, id, expected_version).await?;
         Ok((before.ok_or(CommandError::EntityNotFound)?, after))
     }
@@ -1239,7 +1239,7 @@ async fn checked_update(
     def: &EntityDef,
     id: &str,
     data: Value,
-) -> Result<(Option<Value>, Value, Option<Value>), CommandError> {
+) -> Result<(Option<Value>, Value, Lang, (Country, bool)), CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
@@ -1250,13 +1250,7 @@ async fn checked_update(
     refuse_language_slug(def, &data, before.as_ref())?;
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
-    // For the hook: as it was, shaped as `data` is, so an untouched field is
-    // equal.
-    let was = before.clone().map(|old| {
-        let valid = def.validate(old.clone(), lang, phones);
-        valid.unwrap_or_else(|_| def.shaped(old, lang, phones))
-    });
-    Ok((before, data, was))
+    Ok((before, data, lang, phones))
 }
 
 /// Refuses a version that is not the stored one, as the guarded write does.
@@ -1337,7 +1331,16 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let (before, data, was) = checked_update(tx, ctx, def, id, data).await?;
+    let (before, data, lang, phones) = checked_update(tx, ctx, def, id, data).await?;
+    // For the hook: as it was, shaped as `data` is, so an untouched field is
+    // equal.
+    let was = before.clone().map(|old| {
+        let shape = move || {
+            let valid = def.validate(old.clone(), lang, phones);
+            valid.unwrap_or_else(|_| def.shaped(old, lang, phones))
+        };
+        LazyLock::new(Box::new(shape) as Box<dyn FnOnce() -> Value + Send + '_>)
+    });
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
@@ -1372,7 +1375,8 @@ pub(crate) async fn update_in(
     )
     .await?;
     record_version(tx, ctx, def, id, new_version, &data, ops).await?;
-    (def.on_updated)(def, tx, ctx, command, id, was.as_ref(), &data).await?;
+    let was = was.as_ref().map(|w| w as &Before);
+    (def.on_updated)(def, tx, ctx, command, id, was, &data).await?;
     Ok(new_version)
 }
 
