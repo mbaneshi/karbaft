@@ -290,9 +290,11 @@ async fn caller(
     }
 }
 
-/// The query as a map. A key that comes twice is refused: taken once, "only
-/// these" would be answered with other than was asked. Reading texts does not
-/// fail today; if it ever does, that is refused too, not taken as no query.
+/// The query as a map. Under `/v1/` a key that comes twice is refused: taken
+/// once, "only these" would be answered with other than was asked. At a page's
+/// address the last one counts, as at the pages: a link with a tag twice still
+/// opens. Reading texts does not fail today; if it ever does, that is refused
+/// too, not taken as no query.
 fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
     let why = "the query cannot be read";
     let Ok(Query(pairs)) = Query::<Vec<(String, String)>>::try_from_uri(uri) else {
@@ -300,7 +302,7 @@ fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
     };
     let mut query = BTreeMap::new();
     for (key, value) in pairs {
-        if query.insert(key.clone(), value).is_some() {
+        if query.insert(key.clone(), value).is_some() && is_api(uri.path()) {
             let mut twice = FieldErrors::default();
             let why = format!("{why}: this key comes twice");
             twice.insert(format!("/{key}"), "invalid".to_owned(), why);

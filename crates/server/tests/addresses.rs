@@ -2909,6 +2909,7 @@ impl Module for Peeks {
     fn register(&self, m: &mut ModuleBuilder) {
         let person = &self.0;
         let of = |path, who| Peek(path, who, person.clone());
+        m.address(of("/peek-page", Who::Anyone));
         m.address(of("/v1/peek/person", Who::Person(&["modules:manage"])));
         m.address(of("/v1/peek/staff", Who::Staff));
         m.address(of("/v1/peek/key", Who::Key));
@@ -2917,8 +2918,9 @@ impl Module for Peeks {
     }
 }
 
-/// The inbox is handed to a signed-in member of staff's call and to no other;
-/// a query key that comes twice is refused by name.
+/// The inbox is handed to a signed-in member of staff's call and to no other; a
+/// query key that comes twice is refused by name under `/v1/`, and at a page's
+/// address the last one counts.
 #[tokio::test]
 async fn only_staff_are_handed_the_inbox_and_a_doubled_query_key_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -2970,4 +2972,9 @@ async fn only_staff_are_handed_the_inbox_and_a_doubled_query_key_is_refused() {
             "{who}: {body}"
         );
     }
+    let page = Request::get("/peek-page?utm_source=a&utm_source=b");
+    let (status, _, body) = send(&t, page.body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["query"], json!({"utm_source": "b"}));
 }
