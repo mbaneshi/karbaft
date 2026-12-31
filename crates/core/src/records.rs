@@ -14,7 +14,6 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 
 /// The one condition that is not an operator of the database.
 const PHONE_ENDS: &str = "phone ends";
-const EMPTY: &str = "IS NULL";
 
 /// Conditions joined by AND, one order, at most so many rows.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -52,12 +51,6 @@ impl Find {
         self
     }
 
-    /// `field` holds nothing.
-    pub fn empty(mut self, field: &'static str) -> Find {
-        self.conditions.push((field, EMPTY, Value::Null));
-        self
-    }
-
     /// Without it: `created_at`. Rows that are equal come by `id`.
     pub fn order_by(mut self, field: &'static str) -> Find {
         self.order = Some(field);
@@ -84,15 +77,8 @@ impl Find {
         let mut sql = "1".to_owned();
         for (field, op, value) in &self.conditions {
             let plain = value.is_string() || value.is_number() || value.is_boolean();
-            ensure!(
-                plain || *op == EMPTY,
-                "find: {field}: a text, a number or yes/no"
-            );
+            ensure!(plain, "find: {field}: a text, a number or yes/no");
             let column = of(field)?;
-            if *op == EMPTY {
-                sql += &format!(" AND {column} {EMPTY}");
-                continue;
-            }
             if *op == PHONE_ENDS {
                 let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
                 ensure!(value.as_str().is_some_and(digits), "find: {field}: digits");
@@ -132,8 +118,7 @@ impl Find {
 
     /// The values the `?` of [`Find::condition`] take, in order.
     pub(crate) fn values(&self) -> impl Iterator<Item = &Value> {
-        let taken = self.conditions.iter().filter(|c| c.1 != EMPTY);
-        taken.map(|c| &c.2)
+        self.conditions.iter().map(|c| &c.2)
     }
 }
 

@@ -76,8 +76,6 @@ impl Column {
 enum Kept {
     /// As long as the record of this type with the same key.
     With(&'static str),
-    /// So many days after the day or moment in this column.
-    Days(u32, &'static str),
     /// For ever, and why.
     Ever(&'static str),
 }
@@ -142,12 +140,6 @@ impl SideTable {
         self
     }
 
-    /// A row goes `days` after `column`: when a row is next added.
-    pub fn kept_for(mut self, days: u32, column: &'static str) -> SideTable {
-        self.kept = Kept::Days(days, column);
-        self
-    }
-
     /// Rows stay; `why` is for whoever reviews the module.
     pub fn kept_for_ever(mut self, why: &'static str) -> SideTable {
         self.kept = Kept::Ever(why);
@@ -200,16 +192,12 @@ impl SideTable {
                 one.map(|d| d.side.push((self.name, self.key[0].0)))
                     .is_some()
             }
-            Kept::Days(days, column) => {
-                let dated = |c: Column| matches!(c, Column::Day | Column::Moment);
-                days > 0 && self.all().any(|c| c.0 == column && dated(c.1))
-            }
             Kept::Ever(why) => !why.is_empty(),
         };
         ensure!(
             held,
             "side table {}: says neither a record its rows go with (one key), \
-             nor days after a dated column, nor why for ever",
+             nor why for ever",
             self.name
         );
         Ok(())
@@ -244,12 +232,14 @@ impl SideTable {
     /// which may be empty, the key and what is unique. How it was written
     /// does not count.
     async fn agrees(&self, pool: &SqlitePool) -> anyhow::Result<()> {
-        type Found = (String, String, bool, i64);
-        let columns: Vec<Found> =
-            sqlx::query_as("SELECT name, upper(type), \"notnull\", pk FROM pragma_table_info(?)")
-                .bind(self.name)
-                .fetch_all(pool)
-                .await?;
+        type Found = (String, String, bool, i64, bool);
+        let columns: Vec<Found> = sqlx::query_as(
+            "SELECT name, upper(type), \"notnull\", pk, dflt_value IS NOT NULL \
+             FROM pragma_table_info(?)",
+        )
+        .bind(self.name)
+        .fetch_all(pool)
+        .await?;
         let keys = self.key.iter().zip(1..).map(|(k, at)| (k.0, k.1, true, at));
         let rest = self.columns.iter().map(|c| (c.0, c.1, c.2, 0));
         let declared: Vec<_> = keys.chain(rest).collect();
@@ -258,18 +248,14 @@ impl SideTable {
             let same = columns.iter().any(|c| {
                 c.0 == *name && c.1 == kind.sql() && c.3 == *at && (*at > 0 || c.2 == *required)
             });
-            ensure!(
-                same,
-                "side table {}: column {name} is not as declared",
-                self.name
-            );
+            ensure!(same, "{}: column {name} differs", self.name);
         }
-        if let Some(extra) = columns.iter().find(|c| !self.has(&c.0)) {
-            return Err(anyhow!(
-                "side table {}: column {} is not declared",
-                self.name,
-                extra.0
-            ));
+        // A column not declared here: a newer version's. It stays in the way
+        // only if a row cannot be written without it.
+        for (name, _, required, key, filled) in columns.iter().filter(|c| !self.has(&c.0)) {
+            let skippable = *key == 0 && (!required || *filled);
+            ensure!(skippable, "{}: column {name} is unknown", self.name);
+            tracing::warn!(table = self.name, %name, "a column not declared here");
         }
         let unique: Vec<String> = sqlx::query_scalar(
             "SELECT (SELECT group_concat(name) FROM pragma_index_info(il.name)) \
@@ -281,11 +267,7 @@ impl SideTable {
         let declared: Vec<String> = self.unique.iter().map(|u| u.join(",")).collect();
         for columns in declared.iter().chain(&unique) {
             let both = declared.contains(columns) && unique.contains(columns);
-            ensure!(
-                both,
-                "side table {}: unique ({columns}) is not as declared",
-                self.name
-            );
+            ensure!(both, "{}: unique ({columns}) differs", self.name);
         }
         Ok(())
     }
@@ -329,11 +311,7 @@ impl SideTable {
 
     /// The one row under `key`, in a table with one key column.
     pub(crate) fn keyed(&self, key: &str) -> anyhow::Result<Find> {
-        ensure!(
-            self.key.len() == 1,
-            "side table {}: a key of several",
-            self.name
-        );
+        ensure!(self.key.len() == 1, "{}: a key of several", self.name);
         Ok(Find::all().eq(self.key[0].0, key.to_owned()))
     }
 
@@ -380,7 +358,7 @@ impl SideTable {
         Ok(rows.map_err(anyhow::Error::from)?)
     }
 
-    /// `false`: a row of this key is there, and stays as it is.
+    /// `false`: the key or a uniqueness is taken, and that row stays.
     pub(crate) async fn add(
         &self,
         conn: &mut SqliteConnection,
@@ -398,15 +376,9 @@ impl SideTable {
                 return Err(anyhow!("side table {}: {needed} is required", self.name).into());
             }
         }
-        if let Kept::Days(days, dated) = self.kept {
-            let over = format!("julianday({dated}) < julianday('now') - {days}");
-            let sql = format!("DELETE FROM {} WHERE {over}", self.name);
-            let done = sqlx::query(AssertSqlSafe(sql)).execute(&mut *conn).await;
-            done.map_err(anyhow::Error::from)?;
-        }
         let columns: String = values.iter().map(|v| format!(", {}", v.0)).collect();
         let sql = format!(
-            "INSERT OR IGNORE INTO {} ({column}{columns}) VALUES (?{})",
+            "INSERT INTO {} ({column}{columns}) VALUES (?{}) ON CONFLICT DO NOTHING",
             self.name,
             ", ?".repeat(values.len())
         );
@@ -416,18 +388,18 @@ impl SideTable {
         Ok(done.rows_affected() == 1)
     }
 
-    /// Sets columns of the rows `find` names, and says how many there were.
+    /// Sets columns of the row under `key`; `false` when there is none.
     pub(crate) async fn set(
         &self,
         conn: &mut SqliteConnection,
         own: &[&str],
-        find: &Find,
+        key: &str,
         values: &[(&str, Value)],
-    ) -> Result<u64, CommandError> {
+    ) -> Result<bool, CommandError> {
         self.own(own)?;
+        let find = self.keyed(key)?;
         let values = self.checked(values)?;
-        let moves_key = values.iter().any(|v| self.keys().contains(&v.0));
-        if !find.narrows() || moves_key {
+        if values.iter().any(|v| self.keys().contains(&v.0)) {
             return Err(anyhow!("side table {}: not a set", self.name).into());
         }
         let set: Vec<String> = values.iter().map(|v| format!("{} = ?", v.0)).collect();
@@ -435,13 +407,13 @@ impl SideTable {
             "UPDATE {} SET {} WHERE {}",
             self.name,
             set.join(", "),
-            self.condition(find)?
+            self.condition(&find)?
         );
         let query = sqlx::query(AssertSqlSafe(sql));
         let query = bind!(query, values.iter().map(|v| v.1));
         let query = bind!(query, find.values());
         let done = query.execute(conn).await.map_err(anyhow::Error::from)?;
-        Ok(done.rows_affected())
+        Ok(done.rows_affected() == 1)
     }
 
     /// Takes away the rows `find` names, and says how many.

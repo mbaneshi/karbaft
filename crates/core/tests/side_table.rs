@@ -277,7 +277,7 @@ fn days() -> SideTable {
         .optional("state", Column::Word(&["new", "done"]))
         .optional("mark", Column::Hash)
         .unique(&["host", "hits"])
-        .kept_for(30, "day")
+        .kept_for_ever("a test")
 }
 
 #[tokio::test]
@@ -300,23 +300,7 @@ async fn rows_under_several_key_columns_are_listed_set_and_dropped() {
     let top = tx.rows(&t, &top.limit(1)).await.unwrap();
     assert_eq!(hits(top), [json!(9)]);
 
-    let of_a = Find::all().eq("host", "a").empty("state");
-    let done = [("state", json!("done"))];
-    let up = [("up", json!(true))];
-    assert_eq!(tx.set_rows(&t, &of_a, &up).await.unwrap(), 2);
-    assert_eq!(tx.set_rows(&t, &of_a, &done).await.unwrap(), 2);
-    assert_eq!(
-        tx.set_rows(&t, &of_a, &done).await.unwrap(),
-        0,
-        "none empty"
-    );
-    let found = Find::all().eq("state", "done");
-    assert_eq!(tx.rows(&t, &found).await.unwrap()[0]["up"], json!(true));
     let one = Find::all().eq("host", "b");
-    let unset = [("up", Value::Null)];
-    assert_eq!(tx.set_rows(&t, &one, &unset).await.unwrap(), 1);
-    assert_eq!(tx.rows(&t, &one).await.unwrap()[0]["up"], Value::Null);
-
     for (column, bad) in [
         ("hits", json!(1.5)),
         ("hits", json!("1")),
@@ -325,79 +309,30 @@ async fn rows_under_several_key_columns_are_listed_set_and_dropped() {
         ("state", json!("half")),
         ("state", json!("")),
         ("mark", json!("a b")),
-        ("day", json!("2026-01-02")),
-        ("host", json!("c")),
     ] {
-        let values = [(column, bad)];
-        let refused = tx.set_rows(&t, &one, &values).await;
+        let mut values = vec![("day", day(9)), ("hits", json!(5))];
+        values.retain(|v| v.0 != column);
+        values.push((column, bad));
+        let refused = tx.add_row(&t, "c", &values).await;
         assert!(refused.is_err(), "{values:?}");
     }
-    // Without a condition nothing is set and nothing goes.
-    assert!(tx.set_rows(&t, &Find::all(), &unset).await.is_err());
+    // Without a condition nothing goes.
     assert!(tx.drop_rows(&t, &Find::all()).await.is_err());
     let limited = Find::all().eq("host", "a").limit(1);
     assert!(tx.drop_rows(&t, &limited).await.is_err());
     let no_day = [("hits", json!(1))];
     assert!(tx.add_row(&t, "c", &no_day).await.is_err(), "no day");
     assert!(tx.row(&t, "a").await.is_err(), "one key is not enough");
-    let down = [("up", json!(false))];
-    assert!(tx.set_row(&t, "a", &down).await.is_err());
     assert!(tx.rows(&t, &Find::all().eq("nope", 1)).await.is_err());
     assert!(tx.rows(&t, &Find::all().order_by("nope")).await.is_err());
-    assert_eq!(tx.drop_rows(&t, &of_a).await.unwrap(), 0);
+    assert_eq!(tx.drop_rows(&t, &one).await.unwrap(), 1);
     let all_a = Find::all().eq("host", "a");
     assert_eq!(tx.drop_rows(&t, &all_a).await.unwrap(), 2);
-
-    // A row whose days are over goes when the next is added.
-    let old = [("day", json!("2000-01-01")), ("hits", json!(7))];
-    assert!(tx.add_row(&t, "old", &old).await.unwrap());
-    let new = [("day", day(0)), ("hits", json!(1))];
-    assert!(tx.add_row(&t, "new", &new).await.unwrap());
-    let left = Find::all().eq("host", "old");
-    assert!(tx.rows(&t, &left).await.unwrap().is_empty());
 
     tx.create(&owner, "thing", json!({"phone": "0912"}))
         .await
         .unwrap();
     tx.commit().await.unwrap();
-}
-
-#[tokio::test]
-async fn a_table_says_how_long_its_rows_stay() {
-    let base = || SideTable::new("rec_mark").key("thing", Column::Id);
-    assert!(
-        build(base().kept_for_ever("the list of kinds"))
-            .await
-            .is_ok()
-    );
-    let two = || base().key("day", Column::Day);
-    for (why, table) in [
-        ("no reason", base().kept_for_ever("")),
-        ("no days", two().kept_for(0, "day")),
-        ("days on an undated column", two().kept_for(1, "thing")),
-        ("two keys go with no record", two().goes_with("thing")),
-        (
-            "four keys",
-            two()
-                .key("a", Column::Id)
-                .key("b", Column::Id)
-                .kept_for_ever("x"),
-        ),
-        (
-            "text from nobody",
-            base()
-                .optional(
-                    "note",
-                    Column::Machine {
-                        max: 9,
-                        made_by: "",
-                    },
-                )
-                .kept_for_ever("x"),
-        ),
-    ] {
-        assert!(build(table).await.is_err(), "{why}");
-    }
 }
 
 /// A site's table made earlier, however it was written, is taken when it means
@@ -432,8 +367,18 @@ async fn the_table_a_site_has_must_agree_with_the_declaration() {
             "thing text, n integer not null, by text, unique(n, by)".to_owned(),
         ),
         (
-            "column more",
+            "",
             format!("{KEY}, n integer not null, by text, more text, unique(n, by)"),
+        ),
+        (
+            "",
+            format!(
+                "{KEY}, n integer not null, by text, more text not null default '', unique(n, by)"
+            ),
+        ),
+        (
+            "column more",
+            format!("{KEY}, n integer not null, by text, more text not null, unique(n, by)"),
         ),
         (
             "unique (n,by)",
