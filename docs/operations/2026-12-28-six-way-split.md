@@ -6,6 +6,16 @@
 >
 > Only `SYSTEM_MAP.md` differs from 8021d2b61 (looked at). All 22 parts and the repeats on this one, nothing beside it.
 >
+> **For `5`, does the image build (`deploy`) hold up the first claim? No, not since the queue of tonight.** The parts begin when `boundary` is green, `deploy` runs beside them, and only the merge waits for it:
+>
+> | Head | On GitHub | `boundary` green | First claim | `deploy` done |
+> |---|---|---|---|---|
+> | B, f34ba46ea | 03:43:53 | 03:44:24 | 03:44:38, five machines within 13 s | 03:50:26 |
+> | batch 1, 8021d2b61 | 04:23:44 | 04:24:05 | 04:24:27, the 2nd to 5th machine 04:26:41 to 04:28:08 | 04:31:06 |
+> | batch 1, 756475cee | 04:44:01 | 04:44:28 | 04:44:37 | runs |
+>
+> So 20 to 40 seconds go to `boundary`, and that is right: it is quick and stops a bad head before six machines work on it. **What did cost minutes: the machines were on a maker's branch (tree 2f3daf0f) when the head came.** In a gap the queue gives idle machines the makers' `try/*`, and a piece that has begun is not broken off: 2 to 4 minutes later for batch 1. That work is of use to its maker, so I would leave it; `5` can have the gap kept empty instead, by a word to the makers when a head is minutes away.
+>
 > ## Batch 1 (#1560), 8021d2b61: RED in tests-p-z (04:33 UTC). It needs a new head
 >
 > One test of 1,531, `system_map_is_current` (`crates/modules/all/tests/system_map.rs:101`, `shop`'s machine): **`docs/architecture/SYSTEM_MAP.md` is stale.** The batch changes what the map describes and does not touch the map. Not chance, not the product.
