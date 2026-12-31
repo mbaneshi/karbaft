@@ -976,6 +976,13 @@ pub async fn build_app_with(
         state.clone(),
         crate::maintenance::gate,
     ));
+    // Around all of it: a write is not left half done with its caller.
+    let app = app.layer(axum::middleware::from_fn(crate::to_the_end::run));
+    // Last, so around everything: a panic anywhere in it, a write included, is answered.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::faults::answer,
+    ));
     Ok((app, state))
 }
 
@@ -1154,7 +1161,9 @@ async fn build_parts(
     )));
     Gate::register_commands(&gate, &modules, &mut commands);
     settings.register_commands(&mut commands);
-    let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
+    // One gate a site: signing in and adding a colleague share its places.
+    let passwords = PasswordGate::standard();
+    let staff = karb_core::staff::Staff::new(pool.clone(), passwords.clone());
     karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
@@ -1326,7 +1335,7 @@ async fn build_parts(
         policy,
         clock,
         ids,
-        passwords: PasswordGate::standard(),
+        passwords,
         modules: Arc::new(modules),
         entities,
         changesets,

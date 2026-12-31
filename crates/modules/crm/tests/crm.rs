@@ -204,6 +204,83 @@ async fn contacts_of_lost_or_idle_opportunities_go_after_24_months() {
     assert_eq!(due, want);
 }
 
+/// The rule finds an activity by its opportunity's id whatever the id looks
+/// like, one that reads as a number too; and what points at a record is text,
+/// never a number, which would not be found.
+#[tokio::test]
+async fn a_contact_is_kept_by_an_activity_whatever_the_ids_look_like() {
+    let s = site().await;
+    let def = s.def("crm_contact");
+    let (old, recent) = ("2024-06-01T00:00:00.000Z", "2026-11-20T00:00:00.000Z");
+    let ids = [
+        "5",
+        "05",
+        "5.0",
+        "1e3",
+        "-0",
+        " x",
+        "x",
+        "X",
+        "شناسه",
+        "a'b",
+        "",
+    ];
+    for (n, id) in ids.iter().enumerate() {
+        for (side, at) in [("kept", recent), ("due", old)] {
+            let biz = format!("{side} {n}");
+            let mark = if side == "kept" { "" } else { "~" };
+            let deal = format!("{id}{mark}");
+            for (table, row, data, at) in [
+                (
+                    "crm_crm_opportunity",
+                    deal.clone(),
+                    json!({"business": biz}),
+                    old,
+                ),
+                (
+                    "crm_crm_activity",
+                    biz.clone(),
+                    json!({"opportunity": deal}),
+                    at,
+                ),
+                (
+                    "crm_crm_contact",
+                    biz.clone(),
+                    json!({"business": biz}),
+                    old,
+                ),
+            ] {
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "INSERT INTO {table} (id, data, version, search_key, created_at, updated_at)
+                     VALUES (?1, ?2, 1, '', ?3, ?4)"
+                )))
+                .bind(row)
+                .bind(data.to_string())
+                .bind(old)
+                .bind(at)
+                .execute(s.pool())
+                .await
+                .unwrap();
+            }
+        }
+    }
+    let mut due: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT t.id FROM {} t WHERE t.created_at < ?1 AND ({CONTACT_RETENTION_WHERE})",
+        def.table
+    )))
+    .bind("2024-12-10T00:00:00.000Z")
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    due.sort();
+    let mut want: Vec<String> = (0..ids.len()).map(|n| format!("due {n}")).collect();
+    want.sort();
+    assert_eq!(due, want);
+
+    let number = json!({"opportunity": 5, "occurred_at": recent, "summary": "x"});
+    assert!(s.create("crm_activity", number).await.is_err());
+}
+
 #[tokio::test]
 async fn logging_an_activity_moves_the_follow_up_in_one_audited_command() {
     let s = site().await;

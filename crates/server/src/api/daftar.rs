@@ -73,6 +73,11 @@ impl From<DaftarError> for Problem {
             DaftarError::Forbidden(why) => {
                 Problem::new(StatusCode::FORBIDDEN, "data.forbidden", why)
             }
+            why @ DaftarError::QueryJoin => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "data.query_join",
+                why.to_string(),
+            ),
             DaftarError::QueryRejected(why) => {
                 Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "data.query_rejected", why)
             }

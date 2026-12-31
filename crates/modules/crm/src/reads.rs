@@ -1,10 +1,11 @@
 //! What another module may read of the contacts, by name.
 
+use crate::nudge::seen_table;
 use crate::outreach::other;
-use crate::{NUDGE_TEXT, nudge_target, unreminded_offers};
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use crate::{NUDGE_TEXT, nudge_target};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 use karb_core::sdk::jalali::persian_digits;
-use karb_core::sdk::{CommandError, ModuleBuilder, NamedRead, Read, Value, anyhow, json, zone_in};
+use karb_core::sdk::{CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json};
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
     // For the program that files the follow-up cards; no module asks it.
@@ -51,10 +52,22 @@ async fn offers_unanswered(read: &mut Read, asked: Value) -> Result<Value, Comma
         .map_err(|_| other(anyhow::anyhow!("crm.offers_unanswered: `now` is a moment")))?
         .with_timezone(&Utc);
     let after = Duration::days(asked["after"].as_i64().unwrap_or_default());
-    let opened = unreminded_offers(read.conn()).await.map_err(other)?;
-    let zone = zone_in(read.conn()).await?;
+    let unreminded = Find::all().empty("nudged_at");
+    let mut opened: Vec<(String, i64)> = read
+        .rows(&seen_table(), &unreminded)
+        .await?
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row["opened_at"].as_str()?.to_owned(),
+                row["offer"].as_i64()?,
+            ))
+        })
+        .collect();
+    opened.sort_unstable();
+    let zone = read.site().await?.zone()?;
     let mut waiting = Vec::new();
-    for (id, opened) in opened {
+    for (opened, id) in opened {
         let Ok(opened) = DateTime::parse_from_rfc3339(&opened) else {
             continue;
         };
@@ -69,7 +82,8 @@ async fn offers_unanswered(read: &mut Read, asked: Value) -> Result<Value, Comma
             .ok()
             .and_then(|d| d.succ_opt())
             .and_then(|d| {
-                zone.from_local_datetime(&d.and_time(NaiveTime::MIN))
+                d.and_time(NaiveTime::MIN)
+                    .and_local_timezone(zone)
                     .earliest()
             })
         else {
