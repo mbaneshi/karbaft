@@ -177,3 +177,24 @@ status, headers (not `Date`, `Set-Cookie`) and body compared. No timing. Builds 
 - A rule that closes a circle still answers 500, as 15 found in both programs.
 - Leads' follow-up, v0.18.54, new, v0.18.54, new on one site: four runs exit 0, no number got a second message.
 - My script's own last count query had a wrong table name; it was run again by hand. The whole workspace was not run.
+
+## Shape triggers made in one write (4760f72f9 against dev 97fed9c54, #1540)
+
+**Holds.** Invented data, debug builds, four real programs (v0.18.35, v0.18.54, dev, new). Builds and scripts exit 0.
+The whole workspace was not run.
+
+- Tables and triggers as text, against dev's: 0 different on a new site and on sites made by v0.18.35 and v0.18.54
+  (129 shape triggers), also at a second start, and with 80 records each; records unchanged, a stamp goes with its
+  record's update or delete, and the old program still starts on the file.
+- Killed at 60 moments of the start (v0.18.35 site): after the kill 0 or 129 triggers, never between; the next start
+  is right. The same kill on dev left many part sets, so the test sees them.
+- Two starts at once on one file, 12 times: both up, dev and new alike.
+- A trigger removed by hand (three, on each site): made again, text as dev's.
+- Another program holding the write lock: 2 s is waited out; at 8 s and 20 s the start exits after 5.1 s with no
+  trigger made, and the next start is right. Dev does the same.
+- **One difference, not on the list:** with the table `record_shape` dropped by hand on a site that has the triggers,
+  dev starts and the new program does not (`module crm setup DDL`, again on every start): module setup now runs
+  before the table is made. The program itself never leaves triggers without the table.
+- Planted faults: red for statements without a transaction, a trigger left out, the old id forgotten, the text
+  changed, a lock with nothing to make, only the table looked for, a type skipped, the call removed.
+  **No test sees** the write lock taken late (`pool.begin()` for `begin_write_in`).
