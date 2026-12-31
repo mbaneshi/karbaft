@@ -39,7 +39,16 @@
 		if (put_off || signInAgain.open) return;
 		signInAgain.open = true;
 		await tick();
-		setTimeout(() => document.querySelector<HTMLElement>('#again-phone, #again-username')?.focus(), 50);
+		// Twice: the tab changes when the site says it cannot send a code.
+		for (const after of [50, 500]) setTimeout(first, after);
+	}
+
+	/** The first field of the way that is shown, unless the person is in a field already. */
+	function first() {
+		const fields = [...document.querySelectorAll<HTMLElement>('#again-phone, #again-username')];
+		const shown = fields.find((f) => !f.closest('[hidden]'));
+		const at = document.activeElement;
+		if (!(at instanceof HTMLInputElement) || !at.id.startsWith('again-') || at.closest('[hidden]')) shown?.focus();
 	}
 
 	function back(tries = 40) {
