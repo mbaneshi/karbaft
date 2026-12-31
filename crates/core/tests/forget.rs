@@ -1,0 +1,110 @@
+//! `Tx::forget`: the update that empties personal fields and leaves the row.
+
+use karb_core::command::{Autonomy, Command, CommandError};
+use karb_core::ctx::Ctx;
+use karb_core::module::{Module, ModuleBuilder};
+use karb_core::module_db::Db;
+use karb_core::sdk::Entity;
+use karb_core::testkit::TestSite;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::Path;
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Leaf {
+    name: String,
+}
+
+impl Entity for Leaf {
+    const TYPE: &'static str = "leaf";
+    const LABEL: &'static str = "l";
+    const LABEL_PLURAL: &'static str = "l";
+    const TITLE_FIELD: &'static str = "name";
+    const VERSIONED: bool = true;
+}
+
+struct Forget(Db);
+
+#[async_trait::async_trait]
+impl Command for Forget {
+    const NAME: &'static str = "leaves.forget";
+    const DESCRIPTION: &'static str = "Empties a leaf's name.";
+    const PERMISSION: &'static str = "leaf:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let id = input["id"].as_str().unwrap_or_default();
+        let mut tx = self.0.write(Self::NAME).await?;
+        tx.forget(ctx, Leaf::TYPE, id, json!({"name": "-"}), 2)
+            .await?;
+        tx.commit().await?;
+        Ok(Value::Null)
+    }
+}
+
+struct Leaves;
+
+impl Module for Leaves {
+    fn manifest(&self) -> &'static str {
+        "id = \"leaves\"\nversion = \"0.1.0\"\nlabel = \"l\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Leaf>();
+        m.command_with(Forget);
+    }
+}
+
+#[tokio::test]
+async fn neither_the_row_nor_an_earlier_version_keeps_anything() {
+    let s = TestSite::new(vec![Box::new(Leaves)]).await;
+    let id = s.create("leaf", json!({"name": "mark-a"})).await.unwrap();
+    let input = json!({"id": id, "data": {"name": "mark-b"}, "version": 1});
+    s.run("leaf.update", input).await.unwrap();
+    sqlx::query("UPDATE leaves_leaf SET data = json_set(data, '$.later', 'mark-c') WHERE id = ?")
+        .bind(&id)
+        .execute(s.pool())
+        .await
+        .unwrap();
+
+    s.run("leaves.forget", json!({"id": id})).await.unwrap();
+
+    let held: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM leaves_leaf WHERE instr(data, 'mark-'))
+              + (SELECT COUNT(*) FROM document_version WHERE instr(body, 'mark-'))
+              + (SELECT COUNT(*) FROM event_log
+                 WHERE instr(concat(before, after, changed), 'mark-'))",
+    )
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(held, 0);
+}
+
+fn callers(dir: &Path, root: &Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            callers(&path, root, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            let code: String = text.split_whitespace().collect();
+            for _ in code.matches(".forget(ctx,") {
+                out.push(path.strip_prefix(root).unwrap().display().to_string());
+            }
+        }
+    }
+}
+
+#[test]
+fn every_caller_of_forget_is_listed() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut got = Vec::new();
+    for dir in ["modules", "server/src", "core/src"] {
+        callers(&crates.join(dir), crates, &mut got);
+    }
+    got.retain(|f| !f.contains("/tests/"));
+    got.sort();
+    assert_eq!(got, ["modules/charges/src/records.rs"]);
+}

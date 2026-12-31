@@ -346,8 +346,7 @@ async fn blank(
     let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
     data["name"] = Value::from(ERASED);
     data["phone"] = Value::Null;
-    tx.update_erasing(ctx, Tenant::TYPE, id, data, version)
-        .await?;
+    tx.forget(ctx, Tenant::TYPE, id, data, version).await?;
     // What a person typed on their money lines may name them; the database
     // allows this blanking and no other change to a line.
     book::blank_name(tx, id).await?;

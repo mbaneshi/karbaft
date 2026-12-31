@@ -1439,9 +1439,10 @@ pub(crate) async fn update_in(
 }
 
 /// [`update_in`] for erasing: the row keeps no key that the type does not
-/// have, since one that a newer version wrote may name a person.
+/// have, since one that a newer version wrote may name a person, and a
+/// versioned row loses the versions stored before.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn erase_update_in(
+pub(crate) async fn forget_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
@@ -1533,6 +1534,9 @@ async fn write_update(
         command,
     )
     .await?;
+    if !keep && def.versioned {
+        crate::document::erase_in(tx, &def.type_, id).await?;
+    }
     record_version(tx, ctx, def, id, new_version, &whole, ops).await?;
     let was = was.as_ref().map(|w| w as &Before);
     (def.on_updated)(def, tx, ctx, command, id, was, &data).await?;

@@ -23,7 +23,7 @@ use crate::ctx::Ctx;
 use crate::customer::Customer;
 use crate::entity::commands::keep_owner;
 use crate::entity::{
-    EntityDef, EntityStore, ListOrder, create_in, delete_in, erase_update_in, update_in,
+    EntityDef, EntityStore, ListOrder, create_in, delete_in, forget_in, update_in,
 };
 use crate::eventlog::{self, NewEvent};
 use crate::inbox_item::{InboxView, Waits};
@@ -673,9 +673,11 @@ impl Tx {
     }
 
     /// [`Self::update`] for erasing: the row keeps no key that the type does
-    /// not have (a plain update keeps those for a newer version). Every write
-    /// that empties personal fields and leaves the row uses this one.
-    pub async fn update_erasing(
+    /// not have (a plain update keeps those for a newer version), and a
+    /// versioned type keeps no version from before. Every write that empties
+    /// personal fields and leaves the row uses this one; its callers are
+    /// listed in `tests/forget.rs`.
+    pub async fn forget(
         &mut self,
         ctx: &Ctx,
         type_: &str,
@@ -686,7 +688,7 @@ impl Tx {
         let def = self.db.def(type_)?;
         let data = self.owned(&def, Some(id), data).await?;
         let (tx, command) = (&mut self.tx, &self.command);
-        let v = erase_update_in(tx, ctx, &def, id, data, version, command).await?;
+        let v = forget_in(tx, ctx, &def, id, data, version, command).await?;
         self.events += 1;
         self.emitted.push((def, id.to_owned(), "updated"));
         Ok(v)
