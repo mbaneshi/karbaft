@@ -1,0 +1,777 @@
+#!/usr/bin/env bash
+# Old build against new build, page by page: how many pixels differ. cell-design's
+# way for the visits page (scripts/compare-bazdid), for a list of pages. By hand;
+# no gate, no reference picture. fa, en, pt; 360x780 and 1280x860; light and dark;
+# normal, waiting, failed, empty: 48 pairs a page.
+#
+#   scripts/compare-pages BASE HEAD [page ...]
+#   scripts/compare-pages --self HEAD HEAD visits-live      # one build against itself
+#   scripts/compare-pages --test                            # does a planted change come out red?
+#   OUT=somewhere scripts/compare-pages BASE HEAD shop       # keep the pictures
+#
+# A page is its name (visits-overview, shop-orders-id, e-type) or a part of one;
+# a whole name takes only that page. No page named: all of them.
+# BASE = HEAD shows whether a page gives 0 against itself. Both builds are shot
+# side by side; WORKERS (default: the processors) browsers are split between them.
+# One page takes about a minute.
+# Needs web/dashboard/node_modules of the current checkout (same lock file),
+# Python with Pillow, and Chromium at /opt/pw-browsers/chromium.
+#
+# Red (exit 1): a differing pixel; a picture that is missing; a normal picture
+# without the page's mark (a title or a filled row of its invented data), with a
+# read nothing mocks, an error answer or an alert; a waiting, failed or empty
+# picture equal to the normal one, unless the page is on the list of exceptions
+# with its reason; an error thrown in the page; a failed picture run.
+# Not seen: animations and transitions (only the end state is pictured), hover,
+# focus, and whatever a person has to open or press first.
+#
+# Both sides use this checkout's node_modules, test fixtures and invented data,
+# so the two commits' lock files must be the checkout's. Equal commits are
+# refused without --self.
+#
+# The data is invented: mostly what the picture tests of this checkout already use
+# (made-up ones where they have none), the same for both builds. "empty" on a
+# page of one record means the record is not there.
+set -euo pipefail
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 2; }
+root=$(git rev-parse --show-toplevel)
+
+if [ "${1:-}" = --test ]; then
+	# The script's own test: on one page one pixel is painted, on another one row
+	# is taken away, both on the head side only. Both have to be red, a third
+	# page has to stay at 0.
+	log=$(mktemp)
+	if PLANT=1 "$0" --self HEAD HEAD shop-categories daftar-t-table shop-delivery >"$log" 2>&1; then
+		cat "$log"
+		echo "SELF-TEST FAILED: the planted changes came out green"
+		exit 1
+	fi
+	cat "$log"
+	grep -qE '^shop-categories: 48 pairs, 48 differing pixels, 48 differ' "$log" &&
+		grep -qE '^daftar-t-table: 48 pairs, [1-9][0-9]* differing pixels, [1-9][0-9]* differ' "$log" &&
+		grep -qE '^shop-delivery: 48 pairs, 0 differing pixels, 0 differ \[\]' "$log" ||
+		{ echo "SELF-TEST FAILED: not the red that was planted"; exit 1; }
+	echo "self-test passed: one pixel and one missing row are both red"
+	exit 0
+fi
+
+self=
+if [ "${1:-}" = --self ]; then self=1; shift; fi
+[ $# -ge 2 ] || usage
+base_ref=$(git rev-parse --verify --quiet "$1^{commit}") || { echo "not a commit: $1"; exit 2; }
+head_ref=$(git rev-parse --verify --quiet "$2^{commit}") || { echo "not a commit: $2"; exit 2; }
+shift 2
+export PAGES="$*"
+echo "base $base_ref"
+echo "head $head_ref"
+echo "data and fixtures: this checkout ($(git -C "$root" rev-parse HEAD))"
+if [ "$base_ref" = "$head_ref" ] && [ -z "$self" ]; then echo "base and head are the same commit; say --self if that is meant"; exit 2; fi
+lock=web/dashboard/pnpm-lock.yaml
+for ref in "$base_ref" "$head_ref"; do
+	git -C "$root" show "$ref:$lock" | cmp -s - "$root/$lock" ||
+		{ echo "$lock of $ref is not the checkout's, whose node_modules both sides would use"; exit 2; }
+done
+workers=${WORKERS:-$(nproc)}
+each=$((workers > 1 ? workers / 2 : 1))
+tmp=$(mktemp -d)
+out=${OUT:-$tmp/pics}
+if { [ -e "$out/base" ] || [ -e "$out/head" ]; } && [ ! -e "$out/.compare-pages" ]; then
+	echo "$out has a base/ or head/ that this script did not make; name another OUT"
+	exit 2
+fi
+mkdir -p "$out/base" "$out/head"
+: >"$out/.compare-pages"
+rm -f "$out"/base/*.{png,problem,txt} "$out"/head/*.{png,problem,txt}
+out=$(cd "$out" && pwd)
+trap 'for d in "$tmp"/*-tree; do git -C "$root" worktree remove --force "$d" 2>/dev/null || true; done' EXIT
+
+shoot() { # ref, side, port
+	local dir="$tmp/$2-tree"
+	git -C "$root" worktree add --quiet --detach "$dir" "$1"
+	ln -s "$root/web/dashboard/node_modules" "$dir/web/dashboard/node_modules"
+	cd "$dir/web/dashboard"
+	python3 -I - "$root/web/dashboard/e2e" "$3" <<'PY'
+import shutil, sys
+src, port = sys.argv[1], sys.argv[2]
+# One set for both builds, whatever either commit has of its own.
+shutil.copytree(src + '/fixtures', 'e2e/fixtures', dirs_exist_ok=True)
+for f in ('fixtures.ts', 'overviewMock.ts', 'operatorHomeMock.ts'):
+	shutil.copy(f'{src}/{f}', 'e2e/' + f)
+shutil.copy(src + '/../playwright.config.ts', 'playwright.config.ts')
+
+def data(file, until):
+	text = open(f'{src}/{file}', encoding='utf-8').read()
+	return text[:text.index(until)] + "\nimport { pages } from './zz-pages';\n"
+
+def write(name, text):
+	open('e2e/' + name, 'w', encoding='utf-8').write(text)
+
+write('zz-pages.ts', r'''
+import { writeFileSync } from 'node:fs';
+import type { Page, Request, Route } from '@playwright/test';
+import { open, quiet, test } from './fixtures';
+
+const ALL: string[] = JSON.parse(process.env.ALL_PAGES ?? '[]');
+
+export interface Spec {
+	name: string;
+	path: string;
+	mock: (page: Page) => Promise<unknown>;
+	/** The page's own reads: they wait or fail. */
+	reads: (string | RegExp)[];
+	empty: (page: Page) => Promise<unknown>;
+	/** What the person does before the page reads anything. */
+	act?: (page: Page) => Promise<unknown>;
+	/** What must be on the page before a normal or empty picture. */
+	ready?: (page: Page) => Promise<unknown>;
+	/** States in which the frame itself does not come up (the page's read is the frame's too). */
+	bare?: string[];
+}
+
+async function still(page: Page, ms: number) {
+	let last = '';
+	let since = Date.now();
+	const end = Date.now() + 30_000;
+	while (Date.now() - since < ms) {
+		const now = await page.evaluate(() => document.body.innerHTML);
+		if (now !== last) [last, since] = [now, Date.now()];
+		if (Date.now() > end) throw new Error('the page never stops changing');
+		await page.waitForTimeout(100);
+	}
+}
+
+/**
+ * What shows that the normal picture is the page: a title or a filled row of the
+ * invented data, looked for in the page's own area (text and field values).
+ */
+const MARKS: Record<string, string> = JSON.parse(process.env.MARKS ?? '{}');
+
+/** Alerts that belong to the page as its data has it, not to a failed read. */
+const ALERTS: string[] = [];
+
+/** Watches for what makes a normal picture something else than the page. */
+async function watch(page: Page) {
+	const problems: string[] = [];
+	// Reached only by a request no mock of the page took: the fixtures answer it.
+	const unmocked = new WeakSet<Request>();
+	await page.route('**/v1/**', (route) => {
+		unmocked.add(route.request());
+		return route.fallback();
+	});
+	page.on('pageerror', (e) => problems.push(`error in the page: ${e.message.split('\n')[0]}`));
+	const answered: string[] = [];
+	page.on('response', (r) => {
+		const url = new URL(r.url());
+		if (!url.pathname.startsWith('/v1/')) return;
+		const key = `${r.request().method()} ${url.pathname}`;
+		// The fixtures answer what they do not know with 404, or with 204 to a POST.
+		if (unmocked.has(r.request()) && (r.status() === 404 || r.status() === 204)) answered.push(`read nothing mocks: ${key}`);
+		else if (r.status() >= 400) answered.push(`answer ${r.status()}: ${key}`);
+	});
+	return { problems, answered };
+}
+
+/** Answers by "METHOD path", on top of what is mocked already. */
+export const answers = (api: Record<string, unknown>) => (page: Page) =>
+	page.route('**/v1/**', (route) => {
+		const key = `${route.request().method()} ${new URL(route.request().url()).pathname}`;
+		return key in api ? route.fulfill({ json: api[key] }) : route.fallback();
+	});
+
+/** An answer with nothing in it: no rows, every number 0. */
+export const zero = (v: unknown): unknown =>
+	Array.isArray(v) ? [] : typeof v === 'number' ? 0 : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, zero(x)])) : v;
+
+export function pages(list: Spec[]) {
+	const want = (process.env.PAGES ?? '').split(/\s+/).filter(Boolean);
+	const asked = (name: string) => !want.length || want.some((w) => (ALL.includes(w) ? name === w : name.includes(w)));
+	for (const p of list.filter((p) => asked(p.name)))
+		for (const lang of ['fa', 'en', 'pt'])
+			for (const [w, h] of [[360, 780], [1280, 860]])
+				for (const mode of ['light', 'dark'] as const)
+					for (const state of ['normal', 'waiting', 'failed', 'empty'])
+						test(`${p.name} ${lang} ${w} ${mode} ${state}`, async ({ page, external }) => {
+							void external;
+							const seen = await watch(page);
+							await p.mock(page);
+							// Transitions off, in both builds: a button's colour caught on its way to its end
+							// value left about 30 pixels, one step off in one channel, now and then between two
+							// runs of the same build. The end state, which is what is compared, is unchanged.
+							await page.addInitScript(() =>
+								addEventListener('DOMContentLoaded', () => {
+									const off = document.createElement('style');
+									off.textContent = '*, *::before, *::after { transition: none !important; }';
+									document.head.append(off);
+								})
+							);
+							if (state === 'empty') await p.empty(page);
+							if (state === 'waiting' || state === 'failed')
+								for (const glob of p.reads)
+									await page.route(glob, (route: Route) => (state === 'waiting' ? undefined : route.fulfill({ status: 500, json: { title: 'x', detail: 'x' } })));
+							await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
+							await page.setViewportSize({ width: w, height: h });
+							if (p.bare?.includes(state)) {
+								await page.addInitScript((m) => localStorage.setItem('karb.dashboard.mode', m), mode);
+								await page.goto(`/admin${p.path}`);
+							} else await open(page, p.path, mode);
+							if (p.act) await p.act(page);
+							if (state !== 'waiting') await quiet(page);
+							if (p.ready && (state === 'normal' || state === 'empty')) await p.ready(page);
+							await still(page, state === 'waiting' ? 1000 : 500);
+							await page.evaluate(() => document.querySelectorAll('img').forEach((i) => (i.loading = 'eager')));
+							await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+							await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
+							await page.evaluate(() => document.fonts.ready);
+							// The two builds are served on two ports, and a page may write its own address.
+							await page.evaluate(() => {
+								const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+								for (let n = walk.nextNode(); n; n = walk.nextNode())
+									if (/localhost:\d+/.test(n.nodeValue!)) n.nodeValue = n.nodeValue!.replace(/localhost:\d+/g, 'localhost');
+							});
+							const file = `${process.env.OUT}/${p.name}--${lang}-${w}-${mode}-${state}`;
+							const problems = [...seen.problems];
+							if (state === 'normal') {
+								problems.push(...seen.answered);
+								const text = await page.evaluate(() => {
+									const main = document.querySelector<HTMLElement>('#main');
+									const values = [...(main?.querySelectorAll<HTMLInputElement>('input, textarea') ?? [])].map((i) => i.value);
+									return [main?.innerText ?? '', ...values].join('\n');
+								});
+								const mark = MARKS[p.name];
+								if (!mark) problems.push('the page has no mark');
+								else if (mark.startsWith('css:') ? !(await page.locator(mark.slice(4)).count()) : !text.includes(mark)) problems.push(`the mark is not on the page: ${mark}`);
+								for (const alert of await page.locator('#main [role="alert"]:visible').allInnerTexts())
+									if (alert.trim() && !ALERTS.includes(p.name)) problems.push(`alert: ${alert.trim().split('\n')[0]}`);
+								writeFileSync(`${file}.txt`, text);
+							}
+							if (problems.length) writeFileSync(`${file}.problem`, [...new Set(problems)].join('\n'));
+							if (process.env.PLANT)
+								await page.evaluate((name) => {
+									if (name === 'shop-categories') {
+										const dot = document.createElement('div');
+										dot.style.cssText = 'position:fixed;left:2px;top:2px;width:1px;height:1px;background:#f0f;z-index:99999';
+										document.body.append(dot);
+									}
+									if (name === 'daftar-t-table') [...document.querySelectorAll('#main tbody tr')].at(-1)?.remove();
+								}, p.name);
+							await page.screenshot({ path: `${file}.png`, fullPage: true, animations: 'disabled' });
+						});
+}
+''')
+
+write('zz-visits.spec.ts', data('bazdid.spec.ts', 'const SCREENS') + r'''
+const zero = (v: unknown, k = ''): unknown =>
+	k === 'range' ? v : Array.isArray(v) ? [] : typeof v === 'number' ? 0 : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, zero(b, a)])) : v;
+const empty = (page: Page) => page.route('**/v1/bazdid/**', (route) => route.fulfill({ json: zero(BAZDID[new URL(route.request().url()).pathname]) }));
+pages(['overview', 'pages', 'sources', 'devices', 'places', 'clicks', 'paths', 'live'].map((s) => ({
+	name: `visits-${s}`, path: s === 'overview' ? '/bazdid?compare=1' : `/bazdid/${s}`, mock, empty, reads: ['**/v1/bazdid/**']
+})));
+''')
+
+write('zz-shop.spec.ts', data('shop.spec.ts', 'const VIEWS') + r'''
+const none = (page: Page) => mock(page, { products: [], categories: [], requests: [] });
+pages([['shop', '/shop'], ['shop-categories', '/shop/categories'], ['shop-categories-id', '/shop/categories/c-case'],
+	['shop-products-id', '/shop/products/case-black'], ['shop-requests', '/shop/requests'], ['shop-requests-id', '/shop/requests/r3']]
+	.map(([name, path]) => ({ name, path, mock: (page: Page) => mock(page), empty: none, reads: ['**/v1/entities/shop_**'] })));
+''')
+
+write('zz-orders.spec.ts', data('shop-orders.spec.ts', 'const heading') + r'''
+const none = async (page: Page) => {
+	await mock(page, { orders: [], delivery: [] });
+	await page.route('**/v1/entities/shop_settings**', (route) => route.fulfill({ json: { items: [], next: null } }));
+};
+pages([['shop-orders', '/shop/orders'], ['shop-orders-id', '/shop/orders/o1006'], ['shop-delivery', '/shop/delivery'],
+	['shop-delivery-id', '/shop/delivery/d2'], ['shop-settings', '/shop/settings']]
+	.map(([name, path]) => ({ name, path, mock: (page: Page) => mock(page), empty: none, reads: ['**/v1/entities/shop_**'] })));
+''')
+
+write('zz-charges.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { pages } from './zz-pages';
+
+const row = (id: string, data: Record<string, unknown>) => ({ id, version: 1, data, updated_at: '2026-12-01T00:00:00Z' });
+const line = (id: number, month: string, amount_rial: number, paid_on = '') => ({ id, lease: 'l1', month, amount_rial, title: '', paid_on, tracking: paid_on && '123456', reverses: null, reversed: false });
+
+async function answer(page: Page, leases: unknown[], lines: unknown[]) {
+	await page.route('**/v1/entities/charges_**', (route) => {
+		const path = new URL(route.request().url()).pathname;
+		if (path.endsWith('charges_unit/u1')) return route.fulfill({ json: row('u1', { label: '1', building: 'b1' }) });
+		return route.fulfill({ json: { items: path.includes('charges_lease') ? leases : [], next: null, ref_titles: { t1: 'مستأجر ساختگی' } } });
+	});
+	await page.route('**/v1/commands/charges.**', (route) => route.fulfill({ json: { balance_rial: lines.length ? 85_000_000 : 0, lines } }));
+}
+
+pages([{
+	name: 'charges-unit-id', path: '/charges/unit/u1', reads: ['**/v1/entities/charges_**', '**/v1/commands/charges.**'],
+	mock: (page) => answer(page, [row('l1', { unit: 'u1', tenant: 't1', from: '2026-03-21' })], [line(1, '1405-07', 85_000_000), line(2, '1405-07', -85_000_000, '2026-10-05'), line(3, '1405-08', 85_000_000)]),
+	empty: (page) => answer(page, [], [])
+}]);
+''')
+
+write('zz-crm.spec.ts', data('sales.spec.ts', 'const views') + r'''
+const draft = (id: string, state: string, business: string) => row(id, { opportunity: `o${id.slice(1)}`, business, channel: 'sms', state, text: 'سلام، وقتتان به خیر. نمونهٔ سایت آماده است؛ اگر مایل نیستید بفرمایید.', first_contact: id === 'd1' });
+const QUEUE: Record<string, unknown[]> = { crm_outreach_draft: [draft('d1', 'draft', 'b1'), draft('d2', 'approved', 'b2'), draft('d3', 'sent', 'b3')], crm_outreach_settings: [] };
+const OUTREACH = ['crm_outreach_draft', 'crm_outreach_settings'];
+const withQueue = [{ ...MODULES[0], entities: [...MODULES[0].entities, ...OUTREACH.map((t) => entity(t, t, {}))] }];
+
+async function crm(page: Page) {
+	await mock(page);
+	await page.route('**/v1/modules', (route) => route.fulfill({ json: withQueue }));
+	await page.route('**/v1/entities/crm_outreach_**', (route) => {
+		const type = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+		return route.fulfill({ json: { items: QUEUE[type] ?? [], next: null, ref_titles: { o1: 'سایت و نوبت‌دهی', o2: 'سایت و نوبت‌دهی', o3: 'سایت و نوبت‌دهی', b1: 'کلینیک نمونهٔ ۲', b2: 'کلینیک نمونهٔ ۳', b3: 'کلینیک نمونهٔ ۴' } } });
+	});
+	await page.route('**/v1/commands/crm.outreach**', (route) => route.fulfill({ json: { allowed: true, reasons: [], refusals: [] } }));
+}
+const none = async (page: Page) => {
+	await page.route('**/v1/entities/**', (route) => route.fulfill({ json: { items: [], next: null, ref_titles: {} } }));
+	await page.route('**/v1/commands/crm.payments', (route) => route.fulfill({ json: { payments: [] } }));
+	await page.route('**/v1/commands/crm.stage_history', (route) => route.fulfill({ json: { since: '2026-12-07T07:00:00.000Z', changes: [] } }));
+};
+pages([['crm', '/crm'], ['crm-queue', '/crm/queue'], ['crm-import', '/crm/import'], ['sales', '/sales'], ['sales-numbers', '/sales/numbers']]
+	.map(([name, path]) => ({ name, path, mock: crm, empty: none, reads: ['**/v1/entities/**', '**/v1/commands/crm.*'] })));
+''')
+
+write('zz-notice.spec.ts', data('notice.spec.ts', 'async function show') + r'''
+const answer = (clients: unknown, result: unknown) => async (page: Page) => {
+	await page.route('**/v1/commands/crm.notice.clients', (route) => route.fulfill({ json: clients }));
+	await page.route('**/v1/commands/crm.notice.result', (route) => route.fulfill({ json: result }));
+};
+pages([{ name: 'crm-notice', path: '/crm/notice', reads: ['**/v1/commands/crm.notice.*'], mock: answer(CLIENTS, LATEST), empty: answer({ ...CLIENTS, clients: [] }, { key: null, messages: [] }) }]);
+''')
+
+write('zz-rent.spec.ts', data('rent.spec.ts', 'async function show') + r'''
+const rent = (buildings: unknown[], month: unknown) => async (page: Page) => {
+	await page.route('**/v1/entities/**', (route) => {
+		const path = new URL(route.request().url()).pathname;
+		const items = path.includes('charges_building') ? buildings : path.includes('charges_unit') && buildings.length ? [1, 2, 3].map((n) => row(`u${n}`, { label: String(n), building: 'b1' })) : [];
+		return route.fulfill({ json: { items, next: null } });
+	});
+	await page.route('**/v1/commands/charges.**', (route) => {
+		const name = route.request().url().split('/').pop();
+		if (name === 'charges.leases.ending') return route.fulfill({ json: { leases: [] } });
+		if (name === 'charges.expense.list') return route.fulfill({ json: { total_rial: 0, expenses: [] } });
+		return route.fulfill({ json: month });
+	});
+};
+const month = { month: '1405-09', posted: false, expected_rial: 255_000_000, received_rial: 0, owed_rial: 255_000_000, owing };
+const building = [row('b1', { title: 'ساختمان نمونه' })];
+pages([['charges', '/charges'], ['charges-setup', '/charges/setup']].map(([name, path]) => ({
+	name, path, reads: ['**/v1/entities/**', '**/v1/commands/charges.**'],
+	mock: rent(building, month), empty: rent([], { ...month, expected_rial: 0, owed_rial: 0, owing: [] })
+})));
+''')
+
+write('zz-channels.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { pages } from './zz-pages';
+
+const at = '2026-12-07T08:30:00.000Z';
+const thread = (id: string, name: string | null, unread: number, text: string) => ({ id, channel: 'sms', contact_id: `c${id}`, contact_name: name, address_masked: '0912***0000', state: 'open', unread, last_at: at, last_preview_masked: text });
+const THREADS = [thread('t1', 'مشتری ساختگی الف', 2, 'سلام، فردا باز هستید؟'), thread('t2', 'مشتری ساختگی ب', 0, 'ممنون، رسید.'), thread('t3', null, 0, 'قیمت را می‌فرمایید؟')];
+
+const answer = (items: unknown[]) => async (page: Page) => {
+	await page.route('**/v1/commands/channels.threads', (route) => route.fulfill({ json: { items } }));
+	await page.route('**/v1/overview', (route) => route.fulfill({ json: { services: { ai: { configured: true, providers: [] }, sms: { configured: true, providers: ['test'] }, bale: { own_bot: false, linked: false }, payments: { configured: false, test_mode: false } } } }));
+};
+pages([{ name: 'channels', path: '/channels', reads: ['**/v1/commands/channels.*'], mock: answer(THREADS), empty: answer([]) }]);
+''')
+
+write('zz-modules.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { pages } from './zz-pages';
+
+const module = (id: string, label: string, enabled: boolean, over: object = {}) => ({ id, version: '1', label, enabled, reason: null, entities: [], settings: [], ...over });
+const LIST = [module('blog', 'وبلاگ', true), module('shop', 'فروشگاه', false), module('crm', 'مشتریان', false, { reason: 'این بخش به تنظیم پیامک نیاز دارد.' }), module('channels', 'گفت‌وگوها', false, { locked: { feature: 'channels', unit: 'month', trial_available: true } })];
+const answer = (json: unknown) => (page: Page) => page.route('**/v1/modules', (route) => route.fulfill({ json }));
+pages([{ name: 'modules', path: '/modules', reads: ['**/v1/modules'], mock: answer(LIST), empty: answer([]), bare: ['waiting', 'failed'] }]);
+''')
+
+write('zz-entities.spec.ts', data('content.spec.ts', 'const UNSTUCK') + r'''
+// The page editor also reads the assistant's and the layout's settings.
+const written = async (page: Page) => {
+	await mock(page);
+	await page.route(/\/v1\/settings\/(ai|layout)$/, (route) => route.fulfill({ json: { value: route.request().url().endsWith('/ai') ? { enabled: true } : {}, version: 1 } }));
+};
+const none = (page: Page) =>
+	page.route('**/v1/entities/**', (route) =>
+		/\/v1\/entities\/[^/]+$/.test(new URL(route.request().url()).pathname)
+			? route.fulfill({ json: { items: [], next: null, ref_titles: {} } })
+			: route.fulfill({ status: 404, json: { title: 'not found', code: 'entity.not_found' } }));
+pages([['e-type', '/e/post'], ['e-type-id', '/e/post/tax-1405'], ['e-type-id-page', '/e/page/about']]
+	.map(([name, path]) => ({ name, path, mock: written, empty: none, reads: ['**/v1/entities/**'] })));
+''')
+
+write('zz-settings.spec.ts', data('settings.spec.ts', '/** Pick an option') + r'''
+// "empty" is a group nobody has saved yet: the kernel's defaults.
+const none = (page: Page) =>
+	page.route('**/v1/settings/*', (route) => {
+		const g = new URL(route.request().url()).pathname.split('/').pop()!;
+		return route.fulfill({ json: { value: (FIXTURE.defaults as Record<string, unknown>)[g] ?? {}, version: 0 } });
+	});
+const ready = (group: string) => async (page: Page) => {
+	await page.waitForSelector('form.schema-form');
+	if (group !== 'theme' && group !== 'site') return;
+	const html = page.frameLocator('iframe[data-preview-mode]').locator('html');
+	await html.locator('nav').first().waitFor();
+	await html.evaluate(() => document.fonts.ready.then(() => true));
+};
+pages(GROUPS.map((g) => ({ name: `settings-group-${g}`, path: `/settings/${g}`, mock: (page: Page) => mock(page), empty: none, ready: ready(g), reads: ['**/v1/settings/*'] })));
+''')
+
+# The other pages of the 63.
+write('zz-desk.spec.ts', data('content.spec.ts', 'const UNSTUCK').replace("import { pages }", "import { answers, pages, zero }") + r'''
+const nothing = (keys: string[]) => answers(Object.fromEntries(keys.map((k) => [k, zero(API[k])])));
+const desk = (name: string, path: string, reads: string[], keys: string[]) => ({ name, path, reads, mock: (page: Page) => mock(page), empty: nothing(keys) });
+const column = { name: 'title', kind: 'text' };
+const agent = async (page: Page) => {
+	await page.addInitScript(() => sessionStorage.setItem('agent.conversation', 'c1'));
+	await mock(page, { 'GET /v1/changesets': [CHANGESET] });
+	await answers({ 'GET /v1/settings/ai': { value: { enabled: true }, version: 1 } })(page);
+};
+pages([
+	desk('daftar', '/daftar', ['**/v1/daftar/**'], ['GET /v1/daftar/tables']),
+	{
+		name: 'daftar-query', path: '/daftar/query', reads: ['**/v1/daftar/query'],
+		mock: async (page: Page) => {
+			await mock(page);
+			await answers({ 'POST /v1/daftar/query': { columns: [column.name], rows: [['خرید کاغذ'], ['تماس با حسابدار']], truncated: false, elapsed_ms: 3, event_seq: 12 } })(page);
+		},
+		empty: answers({ 'POST /v1/daftar/query': { columns: [column.name], rows: [], truncated: false, elapsed_ms: 3, event_seq: 12 } }),
+		act: async (page: Page) => {
+			await page.locator('textarea').fill('select title from note');
+			await page.locator('#main button[type="submit"]').first().click();
+		}
+	},
+	desk('usage', '/usage', ['**/v1/wallet**', '**/v1/ai/invocations**'], ['GET /v1/wallet', 'GET /v1/wallet/ledger', 'GET /v1/ai/invocations']),
+	desk('wallet', '/wallet', ['**/v1/wallet**'], ['GET /v1/wallet']),
+	desk('account', '/account', ['**/v1/bot/links'], ['GET /v1/bot/links']),
+	desk('files', '/files', ['**/v1/storage/**'], ['GET /v1/storage/files']),
+	desk('outbox', '/outbox', ['**/v1/outbox/**'], ['GET /v1/outbox/failures']),
+	{ name: 'agent', path: '/agent', reads: ['**/v1/agent/**', '**/v1/changesets**'], mock: agent, empty: async (page: Page) => {
+		await page.addInitScript(() => sessionStorage.removeItem('agent.conversation'));
+		await answers({ 'GET /v1/changesets': [] })(page);
+	} }
+]);
+''')
+
+write('zz-daftar-table.spec.ts', data('daftar-table.spec.ts', 'const grid') + r'''
+pages([{
+	name: 'daftar-t-table', path: '/daftar/t/note', reads: ['**/v1/daftar/**'], mock: (page: Page) => mock(page),
+	empty: (page: Page) => page.route('**/v1/daftar/tables/note/rows**', (route) => route.fulfill({ json: { columns: NOTE.columns.map((c) => c.name), rows: [], next: null } }))
+}]);
+''')
+
+write('zz-colleagues.spec.ts', data('colleagues.spec.ts', 'type View') + r'''
+pages([{
+	name: 'colleagues', path: '/colleagues', reads: ['**/v1/commands/users.list'], mock: (page: Page) => mock(page),
+	empty: (page: Page) => page.route('**/v1/commands/users.list', (route) => route.fulfill({ json: [] }))
+}]);
+''')
+
+write('zz-end-users.spec.ts', data('end-users.spec.ts', 'type View') + r'''
+const answer = (rows: unknown[]) => (page: Page) =>
+	page.route('**/v1/end-users**', (route) => route.fulfill({ json: { columns: COLUMNS, rows, next: null, total: rows.length, sign_in: { enabled: true, sms: true } } }));
+pages([{ name: 'end-users', path: '/end-users', reads: ['**/v1/end-users**'], mock: answer([row('eu-c', 7), row('eu-b', 5), row('eu-a', 3)]), empty: answer([]) }]);
+''')
+
+write('zz-fleet-requests.spec.ts', data('fleet-requests.spec.ts', 'async function show') + r'''
+pages([{ name: 'fleet-requests', path: '/fleet/requests', reads: ['**/v1/entities/fleet_site_request**', '**/v1/fleet/status'], mock: (page: Page) => mock(page, 'list'), empty: (page: Page) => mock(page, 'empty') }]);
+''')
+
+write('zz-fleet.spec.ts', data('fleet-care.spec.ts', 'async function show') + r'''
+const answer = (status: unknown, list: typeof sites) => async (page: Page) => {
+	const items = (rows: { id: string; data: Record<string, unknown> }[]) => ({ items: rows.map((r) => ({ ...r, version: 1 })), next: null });
+	await page.route('**/v1/site/info', (route) => route.fulfill({ json: { site_name: 'کاربافت', operator_name: 'کاربافت', bale_bot: true, control_room: true } }));
+	await page.route('**/v1/fleet/status', (route) => route.fulfill({ json: status }));
+	await page.route('**/v1/entities/fleet_site_request**', (route) => route.fulfill({ json: items([]) }));
+	await page.route('**/v1/entities/fleet_customer_site**', (route) =>
+		route.fulfill({ json: items(list.map((s, i) => ({ id: `c${i}`, data: { site_id: s.site, host_id: 'host-1', brand: 'karbaft', domain: s.domain, business_id: `b${i}` } }))) }));
+	await page.route('**/v1/entities/crm_business**', (route) => route.fulfill({ json: items(list.map((_, i) => ({ id: `b${i}`, data: { name: `کسب‌وکار نمونه ${new Intl.NumberFormat('fa').format(i + 1)}` } }))) }));
+};
+pages([{ name: 'fleet', path: '/fleet', reads: ['**/v1/fleet/status', '**/v1/entities/**'], mock: answer(STATUS, sites), empty: answer({ ...STATUS, hosts: [] }, []) }]);
+''')
+
+write('zz-plans.spec.ts', data('plans.spec.ts', 'async function show').replace("import { pages }", "import { answers, pages, zero }") + r'''
+pages([{ name: 'plans', path: '/plans', reads: ['**/v1/plans**'], mock: (page: Page) => mock(page), empty: answers(Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [`GET ${k}`, zero(v)]))) }]);
+''')
+
+write('zz-inbox.spec.ts', data('inbox.spec.ts', 'async function show') + r'''
+pages([{ name: 'inbox', path: '/inbox', reads: ['**/v1/inbox'], mock: (page: Page) => mock(page, 'list'), empty: (page: Page) => mock(page, 'empty') }]);
+''')
+
+write('zz-home.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { mock as operator } from './operatorHomeMock';
+import { mock as overview, steps } from './overviewMock';
+import { answers, pages } from './zz-pages';
+
+// The frame's own reads stay; all others are the page's.
+const reads = [/\/v1\/(?!auth|modules|site|version|views|schema)/];
+const done = ['name', 'contact', 'logo', 'privacy', 'bale', 'first_post'];
+const brief = (lines: unknown[]) => answers({ 'GET /v1/brief': { enabled: true, can_leave: true, no_provider: false, waiting: lines.length, done: null, lines, proposal: null } });
+const filled = (done: string[]) => async (page: Page) => {
+	await overview(page, steps(done));
+	await brief([{ text: 'یک درخواست تازه از سایت', path: '/e/lead' }])(page);
+};
+const fresh = async (page: Page) => {
+	await brief([])(page);
+	await overview(page, steps([]));
+	await page.route('**/v1/entities/**', (route) => route.fulfill({ json: { items: [], next: null } }));
+};
+pages([
+	{ name: 'home', path: '/', reads, mock: filled(['name', 'logo']), empty: fresh },
+	{ name: 'overview', path: '/overview', reads, mock: filled(done), empty: fresh },
+	{ name: 'control', path: '/control', reads, mock: (page: Page) => operator(page, 'loaded'), empty: (page: Page) => operator(page, 'empty') }
+]);
+''')
+
+write('zz-guide.spec.ts', r'''
+import { pages } from './zz-pages';
+
+// The guide asks nothing of its own: waiting, failed and empty are the page itself.
+const nothing = async () => {};
+pages([{ name: 'guide', path: '/guide', reads: [], mock: nothing, empty: nothing }, { name: 'guide-id', path: '/guide/domain', reads: [], mock: nothing, empty: nothing }]);
+''')
+
+write('zz-studio.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { answers, pages } from './zz-pages';
+
+const MODULES = [{ id: 'studio', version: '1', label: 'کارگاه', enabled: true, reason: null, settings: [], entities: [{ type: 'studio_composition', label: 'اسلاید', label_plural: 'اسلایدها', title_field: 'title', schema: { type: 'object', properties: {} } }] }];
+const text = (id: string, page: number, value: string, props?: object) => ({ id, at: { page }, content: { type: 'text', text: value }, ...(props && { props }) });
+const document = {
+	format: 1, kind: 'paged', canvas: { width: 1080, height: 1350 },
+	tracks: [
+		{ id: 'title', kind: 'visual', items: [text('t1', 0, 'سه نکتهٔ نمونه', { background: '#0F766E' }), text('t2', 1, 'نکتهٔ یکم', { background: '#FFFFFF' })] },
+		{ id: 'body', kind: 'visual', items: [text('b1', 0, 'متن نمونهٔ صفحهٔ یکم'), text('b2', 1, 'متن نمونهٔ صفحهٔ دوم')] }
+	]
+};
+const row = (id: string, title: string) => ({ id, version: 2, updated_at: '2026-12-07T08:30:00Z', data: { title, document } });
+const ROWS = [row('s1', 'اسلاید نمونه'), row('s2', 'معرفی خدمات')];
+const PICTURE = "<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350'><rect width='1080' height='1350' fill='#0f766e'/></svg>";
+
+const mock = (rows: unknown[]) => async (page: Page) => {
+	await answers({ 'GET /v1/modules': MODULES, 'POST /v1/theme/preview': { html: '<!doctype html>', pages: [], colors: { primary: '#0f766e', accent: '#b45309' } } })(page);
+	await page.route('**/v1/entities/studio_composition**', (route) => {
+		const path = new URL(route.request().url()).pathname;
+		return route.fulfill({ json: path.endsWith('/s1') ? ROWS[0] : { items: rows, next: null } });
+	});
+	await page.route('**/v1/studio/compositions/*/pages/*/preview**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }));
+};
+const missing = (page: Page) => page.route('**/v1/entities/studio_composition/s1', (route) => route.fulfill({ status: 404, json: { title: 'not found', code: 'entity.not_found' } }));
+pages([
+	{ name: 'studio', path: '/studio', reads: ['**/v1/entities/studio_composition**'], mock: mock(ROWS), empty: mock([]) },
+	{ name: 'studio-id', path: '/studio/s1', reads: ['**/v1/entities/studio_composition**'], mock: mock(ROWS), empty: missing }
+]);
+''')
+
+write('zz-languages.spec.ts', r'''
+import { answers, pages } from './zz-pages';
+
+const languages = (enabled: string[]) => ({ 'GET /v1/settings/languages': { value: { base: 'fa', enabled }, version: 1 } });
+const row = (id: string, title: string) => ({ id, version: 1, updated_at: '2026-12-07T08:30:00Z', data: { title, slug: id } });
+const field = (path: string, base: string, text: string | null, state: string) => ({ path, base, text, state });
+const LISTS = { 'GET /v1/entities/page': { items: [row('about', 'دربارهٔ ما')], next: null }, 'GET /v1/entities/post': { items: [row('tax', 'راهنمای مالیات')], next: null } };
+const view = { published: true, fields: [field('title', 'کافه نمونه', 'Sample Cafe', 'done'), field('tagline', 'قهوهٔ تازه', null, 'missing'), field('footer', 'تماس با ما', 'Contact us', 'stale')] };
+pages([
+	{ name: 'languages', path: '/languages', reads: ['**/v1/settings/languages'], mock: answers(languages(['fa', 'en'])), empty: answers(languages([])) },
+	{
+		name: 'translations', path: '/translations', reads: ['**/v1/settings/languages', '**/v1/translations/**'],
+		mock: answers({ ...languages(['fa', 'en']), ...LISTS, 'GET /v1/translations/en/settings/site': view }),
+		empty: answers(languages([]))
+	}
+]);
+''')
+
+write('zz-mcp.spec.ts', r'''
+import { answers, pages } from './zz-pages';
+
+const key = (id: string, label: string, over: object = {}) => ({ id, label, created_at: '2026-12-01T07:00:00Z', expires_at: '2027-03-01T07:00:00Z', last_used_at: null, types: null, unpublished: false, api: null, ...over });
+const names = { 'GET /v1/mcp/types': { items: [{ type: 'post', label: 'نوشته', read: true, propose: true }, { type: 'page', label: 'صفحه', read: true, propose: false }] }, 'GET /v1/api/names': { items: [{ name: 'post.list', label: 'فهرست نوشته‌ها', waits: false }] } };
+const keys = (list: unknown[]) => answers({ ...names, 'POST /v1/commands/mcp.key.list': { keys: list } });
+pages([{ name: 'mcp', path: '/mcp', reads: ['**/v1/commands/mcp.key.list', '**/v1/mcp/types'], mock: keys([key('k1', 'دستیار نمونه', { last_used_at: '2026-12-07T09:00:00Z' }), key('k2', 'برنامهٔ حسابداری', { api: ['post.list'] })]), empty: keys([]) }]);
+''')
+
+write('zz-week.spec.ts', r'''
+import { answers, pages } from './zz-pages';
+
+const item = (id: string, day: string, title: string, state: string, channel = 'bale') => ({ id, post_id: 'tax', channel, day, title, text: title, state });
+const days = (items: ReturnType<typeof item>[]) => Array.from({ length: 7 }, (_, i) => {
+	const day = `2026-12-${String(8 + i).padStart(2, '0')}`;
+	return { day, items: items.filter((x) => x.day === day) };
+});
+const week = (items: ReturnType<typeof item>[], posts: unknown[]) =>
+	answers({ 'POST /v1/commands/content.plan.week': { today: '2026-12-08', days: days(items), missed: [], posts, channel: true, handle: '@sample' } });
+pages([{
+	name: 'content-week', path: '/content/week', reads: ['**/v1/commands/content.plan.week'],
+	mock: week([item('p1', '2026-12-08', 'راهنمای مالیات', 'planned'), item('p2', '2026-12-10', 'دفتر تازهٔ ما', 'done', 'site')], [{ id: 'tax', title: 'راهنمای مالیات', published: true }]),
+	empty: week([], [])
+}]);
+''')
+
+write('zz-appointments.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { answers, pages } from './zz-pages';
+
+const choice = (values: string[], labels: string[]) => ({ type: 'string', enum: values, 'x-labels': labels });
+const entity = (type: string, label: string, properties: object = {}) => ({ type, label, label_plural: label, title_field: 'name', schema: { type: 'object', properties } });
+const MODULES = [{
+	id: 'appointments', version: '1', label: 'نوبت‌دهی', enabled: true, reason: null, settings: [],
+	entities: [
+		entity('booking', 'نوبت', { status: choice(['booked', 'confirmed', 'attended', 'cancelled'], ['رزرو شده', 'تأیید شده', 'آمد', 'لغو شد']) }),
+		entity('booking_settings', 'تنظیمات نوبت', {
+			key: { type: 'string' },
+			online: { type: 'boolean', 'x-label': 'رزرو اینترنتی' },
+			horizon_days: { type: 'integer', 'x-label': 'تا چند روز جلوتر', default: 30 },
+			confirmation: choice(['auto', 'manual'], ['خودکار', 'با تأیید'])
+		}),
+		entity('availability_override', 'تعطیلی'), entity('location', 'شعبه'), entity('provider', 'همکار')
+	]
+}];
+const row = (id: string, data: Record<string, unknown>) => ({ id, version: 1, data, updated_at: '2026-12-01T00:00:00Z' });
+const list = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
+const booking = (id: string, start: string, name: string, status: string) => ({ id, start_label: start, end_label: '۱۱:۰۰', service: 'ویزیت', service_id: 'sv1', status, name, mobile: '09120000000', tracking_code: 'A1B2', allowed: ['confirmed', 'cancelled'], movable: true, reminder: null });
+const ahead = (id: string, date: string, name: string) => ({ id, date, day_label: 'سه‌شنبه ۱۷ آذر', start_label: '۱۰:۳۰', service: 'ویزیت', provider: 'دکتر نمونه', name, mobile: '09120000000', status: 'booked', tracking_code: 'C3D4', updated_at: '2026-12-07T08:00:00Z' });
+
+const mock = (full: boolean) =>
+	answers({
+		'GET /v1/modules': MODULES,
+		// The site's own word for a provider, which the frame asks for.
+		'POST /v1/commands/appointment.find_slots': { provider_label: 'پزشک', days: [] },
+		'POST /v1/commands/appointment.day': { date_label: 'سه‌شنبه ۱۷ آذر ۱۴۰۵', providers: [{ id: 'pr1', name: 'دکتر نمونه', bookings: full ? [booking('b1', '۱۰:۳۰', 'مراجعهٔ نمونهٔ یک', 'booked'), booking('b2', '۱۲:۰۰', 'مراجعهٔ نمونهٔ دو', 'confirmed')] : [] }] },
+		'POST /v1/commands/appointment.upcoming': { bookings: full ? [ahead('b1', '2026-12-08', 'مراجعهٔ نمونهٔ یک'), ahead('b3', '2026-12-09', 'مراجعهٔ نمونهٔ سه')] : [], waiting: full ? 1 : 0 },
+		'GET /v1/entities/availability_override': list(full ? [row('o1', { from: '2026-12-20', until: '2026-12-21', kind: 'closed', note: 'تعطیلی نمونه' })] : []),
+		'GET /v1/entities/location': list(full ? [row('l1', { name: 'شعبهٔ مرکزی' })] : []),
+		'GET /v1/entities/provider': list(full ? [row('pr1', { name: 'دکتر نمونه' })] : []),
+		'GET /v1/entities/booking_settings': list(full ? [row('bs', { key: 'site', online: true, horizon_days: 21, confirmation: 'manual' })] : []),
+		'POST /v1/commands/appointment.hours.get': { same: true, providers: full ? [{ id: 'pr1', name: 'دکتر نمونه', dated_rules: 0, days: [{ weekday: 'sat', ranges: [{ start: '09:00', end: '17:00' }] }, { weekday: 'mon', ranges: [{ start: '09:00', end: '13:00' }] }] }] : [] },
+		'GET /v1/overview': { services: { ai: { configured: true, providers: [] }, sms: { configured: true, providers: ['test'] }, bale: { own_bot: false, linked: false }, payments: { configured: false, test_mode: false } } }
+	});
+const at = (name: string, path: string, reads: string[]) => ({ name, path, reads, mock: mock(true), empty: mock(false) as (page: Page) => Promise<unknown> });
+const commands = '**/v1/commands/appointment.';
+pages([
+	// Not appointment.*: the frame waits for find_slots (the provider's word) before it shows anything.
+	at('appointments', '/appointments', [commands + 'day', commands + 'upcoming']),
+	at('appointments-all', '/appointments/all', [commands + 'upcoming']),
+	at('appointments-closed', '/appointments/closed', ['**/v1/entities/**']),
+	at('appointments-settings', '/appointments/settings', ['**/v1/entities/booking_settings**', '**/v1/commands/appointment.hours.*'])
+]);
+''')
+
+# The two drawing flags: with them off, the same build against itself differed now and
+# then by about 30 pixels at a button's rounded edge. Chromium then redraws only the
+# part of a tile that changed (partial raster) and picks its drawing code by processor
+# at run time (skia runtime opts); both may round a colour one step differently.
+# The third: a scaled picture, decoded off to the side while the page is drawn, came
+# out a step or two apart in 79 pixels on /files; so it is decoded first.
+write('../zz.config.ts', """import base from './playwright.config';
+export default { ...base, testDir: './e2e', testMatch: 'zz-*.spec.ts', reporter: 'line',
+	use: { ...base.use, baseURL: 'http://localhost:PORT' },
+	webServer: { ...base.webServer, command: 'node_modules/.bin/vite build && node_modules/.bin/vite preview --port PORT --strictPort', url: 'http://localhost:PORT/admin/', reuseExistingServer: false },
+	projects: [{ name: 'c', use: { browserName: 'chromium' as const, launchOptions: { executablePath: '/opt/pw-browsers/chromium', args: ['--disable-partial-raster', '--disable-skia-runtime-opts', '--disable-checker-imaging'] } } }] };
+""".replace('PORT', port))
+PY
+	PLANT="$([ -n "${PLANT:-}" ] && [ "$2" = head ] && echo 1 || true)" MARKS="$marks" ALL_PAGES="$all" OUT="$out/$2" CI=1 node_modules/.bin/playwright test -c zz.config.ts --trace off --workers "$each" >"$out/$2.log" 2>&1 || true
+	echo "$2: $(grep -E "^ +[0-9]+ (passed|failed|flaky)" "$out/$2.log" | tr -s ' \n' ' ')"
+	grep -E "^ +[0-9]+\) " "$out/$2.log" | head -10 || true
+}
+
+# Every page's name, so that a whole name asked for takes only that page.
+all='["visits-overview","visits-pages","visits-sources","visits-devices","visits-places","visits-clicks","visits-paths","visits-live","shop","shop-categories","shop-categories-id","shop-products-id","shop-requests","shop-requests-id","shop-orders","shop-orders-id","shop-delivery","shop-delivery-id","shop-settings","charges-unit-id","crm","crm-queue","crm-import","sales","sales-numbers","crm-notice","charges","charges-setup","channels","modules","e-type","e-type-id","e-type-id-page","settings-group-site","settings-group-theme","settings-group-brain","settings-group-ai","settings-group-notify","daftar","daftar-query","usage","wallet","account","files","outbox","agent","daftar-t-table","colleagues","end-users","fleet-requests","fleet","plans","inbox","home","overview","control","guide","guide-id","studio","studio-id","languages","translations","mcp","content-week","appointments","appointments-all","appointments-closed","appointments-settings"]'
+# What shows that a normal picture is the page: a string of its invented data (the
+# same in every language), or css: a filled part of the page where it has no such string.
+marks='{"visits-overview":"css:#main svg","visits-pages":"/services","visits-sources":"css:#main table tbody tr","visits-devices":"css:#main table tbody tr","visits-places":"css:#main svg","visits-clicks":"cta-call","visits-paths":"/blog/tax-1405","visits-live":"/contact","shop":"قاب مشکی ساده","shop-categories":"شارژر","shop-categories-id":"قاب گوشی","shop-products-id":"قاب مشکی ساده","shop-requests":"خریدار نمونهٔ سه","shop-requests-id":"09120000000","shop-orders":"خریدار دوم","shop-orders-id":"خیابان نمونه","shop-delivery":"تحویل حضوری","shop-delivery-id":"پیک درون شهر","shop-settings":"6037990000000006","charges-unit-id":"123456","crm":"سایت و نوبت‌دهی","crm-queue":"سایت و نوبت‌دهی","crm-import":"css:#main input[type=file]","sales":"کلینیک نمونهٔ ۱","sales-numbers":"css:#main li, #main tbody tr","crm-notice":"کلینیک نمونهٔ الف","charges":"مستأجر ساختگی الف","charges-setup":"css:#main textarea","channels":"مشتری ساختگی الف","modules":"css:#main [role=\"switch\"], #main input[type=\"checkbox\"], #main button","e-type":"دفتر تازهٔ ما در شیراز","e-type-id":"راهنمای مالیات ۱۴۰۵","e-type-id-page":"دربارهٔ ما","settings-group-site":"دفتر حسابداری نمونه","settings-group-theme":"css:#main iframe[data-preview-mode]","settings-group-brain":"دفتر حسابداری نمونه","settings-group-ai":"css:#main form.schema-form","settings-group-notify":"css:#main form.schema-form","daftar":"css:#main a[href*=\"daftar/t/\"]","daftar-query":"خرید کاغذ","usage":"css:#main table tbody tr","wallet":"css:#main form input","account":"css:#main input[type=\"password\"]","files":"فاکتور آذر.pdf","outbox":"css:#main li, #main tbody tr","agent":"دربارهٔ ما","daftar-t-table":"خرید کاغذ و جوهر","colleagues":"sample-secretary","end-users":"eu-c","fleet-requests":"دفتر خدماتی","fleet":"site-18.example.ir","plans":"basic","inbox":"sms.send_all","home":"یک درخواست تازه از سایت","overview":"abc123d","control":"کلینیک لبخند","guide":"css:#main a[href*=\"guide/\"]","guide-id":"localhost","studio":"اسلاید نمونه","studio-id":"متن نمونهٔ صفحهٔ یکم","languages":"css:#main input, #main [role=\"switch\"]","translations":"Sample Cafe","mcp":"دستیار نمونه","content-week":"دفتر تازهٔ ما","appointments":"مراجعهٔ نمونهٔ یک","appointments-all":"مراجعهٔ نمونهٔ سه","appointments-closed":"css:#main li","appointments-settings":"09:00"}'
+shoot "$base_ref" base 4311 &
+b=$!
+shoot "$head_ref" head 4312 &
+h=$!
+wait "$b" "$h"
+
+status=0
+ALL_PAGES="$all" python3 - "$out" <<'PY' || status=$?
+import collections, glob, json, os, sys
+from PIL import Image, ImageChops
+S = sys.argv[1]
+ALL = json.loads(os.environ['ALL_PAGES'])
+STATES = ('normal', 'waiting', 'failed', 'empty')
+NOTHING = "reads nothing of its own on load"
+# (page, state): why that state's picture is the normal one.
+EXCEPTIONS = {
+	**{(p, s): NOTHING for p in ('guide', 'guide-id', 'wallet') for s in STATES[1:]},
+	**{('crm-import', s): 'reads the business list only after a file is chosen' for s in STATES[1:]},
+	**{(f'settings-group-{g}', 'empty'): "the test data holds the kernel's defaults" for g in ('ai', 'notify')},
+}
+want = os.environ.get('PAGES', '').split()
+def asked(name):
+	return not want or any(name == w if w in ALL else w in name for w in want)
+red = []
+unknown = [w for w in want if not any(w == p if w in ALL else w in p for p in ALL)]
+if unknown:
+	red.append('no page of that name')
+	print('no page of that name:', ' '.join(unknown))
+pages = [p for p in ALL if asked(p)]
+for f in glob.glob(f'{S}/*/*.png'):
+	name = os.path.basename(f).split('--')[0]
+	if name not in ALL:
+		red.append(name)
+		print(f'{name}: pictured but not on the list of all pages')
+unused = set()
+for page in sorted(pages):
+	pairs = pixels = 0
+	differ, same, problems = [], collections.Counter(), collections.Counter()
+	for lang in ('fa', 'en', 'pt'):
+		for size in ('360', '1280'):
+			for mode in ('light', 'dark'):
+				for state in STATES:
+					rest = f'{lang}-{size}-{mode}-{state}'
+					files = [f'{S}/{side}/{page}--{rest}' for side in ('base', 'head')]
+					for side, f in zip(('base', 'head'), files):
+						if os.path.exists(f + '.problem'):
+							problems.update(f'{side}: {line}' for line in open(f + '.problem', encoding='utf-8').read().splitlines())
+					a, b = (f + '.png' for f in files)
+					if not (os.path.exists(a) and os.path.exists(b)):
+						differ.append((rest, 'missing'))
+						continue
+					x, y = Image.open(a).convert('RGB'), Image.open(b).convert('RGB')
+					pairs += 1
+					if x.size != y.size:
+						differ.append((rest, f'size {x.size} {y.size}'))
+					# A pixel differs when any of its three colours does.
+					elif (d := x.width * x.height - ImageChops.difference(x, y).point(lambda v: 255 if v else 0).convert('L').histogram()[0]):
+						pixels += d
+						differ.append((rest, d))
+					if state == 'normal':
+						continue
+					equal = False
+					for f in files:
+						normal = f[: -len(state)] + 'normal.png'
+						if os.path.exists(normal) and open(normal, 'rb').read() == open(f + '.png', 'rb').read():
+							equal = True
+					if equal:
+						same[state] += 1
+	listed = {s: n for s, n in same.items() if (page, s) in EXCEPTIONS}
+	unlisted = {s: n for s, n in same.items() if (page, s) not in EXCEPTIONS}
+	unused |= {(p, s) for (p, s) in EXCEPTIONS if p == page and s not in same}
+	line = f'{page}: {pairs} pairs, {pixels} differing pixels, {len(differ)} differ {differ[:4]}'
+	if unlisted:
+		line += f'; RED, equal to normal: {unlisted}'
+	if listed:
+		line += f"; equal to normal as listed: {', '.join(listed)} ({EXCEPTIONS[(page, next(iter(listed)))]})"
+	print(line)
+	for problem, n in problems.most_common(6):
+		print(f'    RED, {problem} ({n})')
+	if pairs != 48 or differ or unlisted or problems:
+		red.append(page)
+for page, state in sorted(unused):
+	print(f'note: {page} {state} is listed as equal to normal and was not')
+for side in ('base', 'head'):
+	log = open(f'{S}/{side}.log', encoding='utf-8', errors='replace').read()
+	if not pages or any(line.strip().endswith(('failed', 'flaky')) and line.strip().split()[0].isdigit() for line in log.splitlines()) or ' passed' not in log:
+		red.append(side)
+		print(f'RED: the picture run of {side} did not pass whole, see {S}/{side}.log')
+print(f'{len(pages)} pages asked, {len([p for p in set(red) if p in ALL])} red' if red else f'{len(pages)} pages asked, all green')
+sys.exit(1 if red else 0)
+PY
+echo "pictures and logs in $out"
+exit "$status"
