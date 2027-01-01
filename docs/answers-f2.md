@@ -2,6 +2,31 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · Unknown fields, records and settings, in one head (6263239a5, #1652 and #1657): yes, after two lines in the readers beside the door
+About: 97ed6bab9..6263239a5 (core settings/mod.rs, record_type.rs, records.rs, entity/mod.rs, notify.rs, translation.rs, record_hook_calls.rs), and every reader of a settings row or an exported record in crates/; read, not run
+
+```text
+برای ۵، contract-crate و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+6263239a5: بله، پس از دو خط.
+
+۱. کلیدِ ناشناس کجا می‌رسد؟
+· سایتِ عمومی: نه (M). منو، نام، ظاهر و زبان همه از typed_group یا فیلدِ نام‌برده خوانده می‌شوند.
+· دستیار: نه (M). تنظیمات را با نوعش می‌خواند؛ changeset فقط ظاهر (theme) است که از قبل کلیدِ ناشناس را کنار می‌گذارد.
+· get ِ بی‌نوع: یک خوانندهٔ واقعی دارد، GET ِ تنظیمات در داشبورد برای کسی که settings:read دارد؛ بقیه فقط شمارهٔ نسخه‌اش را می‌خواهند (M). برای صاحبِ سایت است؛ بماند.
+· خروجی: بله، و اینجا خط لازم است (M). karb home export (crates/packs/src/home.rs) هم data ِ رکوردها و هم value ِ تنظیمات را خام از جدول می‌خواند و در پوشه‌ای می‌نویسد که برای git ساخته شده. قاعدهٔ خودش
+  «فهرستِ بازبینی‌شده، نه همه‌چیز» است و فیلدهای داخلی را با نام برمی‌دارد؛ فیلدی را که این نسخه نمی‌شناسد نمی‌تواند بردارد. تا امروز آن کلید با اولین ذخیره می‌رفت؛ حالا می‌ماند.
+  خط: پیش از نوشتن، known_only روی data و همان برای value. آزمون: رکورد و گروهی با کلیدِ marked؛ در هیچ فایلِ خروجی نباشد.
+  (پشتیبانِ کاملِ سایت چیزِ دیگری است و همه را نگه می‌دارد.)
+
+۲. اصلاحِ ‎{"x":1}: در خودِ typed_group کامل است (M). ولی یک خواننده بیرون مانده: server/src/status.rs، تابعِ alerts، ردیفِ notify را با serde_json::from_str مستقیم در NotifySettings می‌خواند که کلیدِ
+   ناشناس را رد می‌کند. پس از برگشت، karb status تا همیشه می‌گوید «alerts: unreadable»، هرچند پیام‌ها درست می‌روند؛ پیش از این با اولین ذخیره درست می‌شد.
+   خط: همان typed_group آنجا هم. بقیهٔ گروه‌ها را شمردم؛ جای دیگری نیست (M).
+   دو مرزِ دانسته، نه مانع: ظاهر (TOLERANT) با هیچ کلیدِ آشنا مثلِ قبل پیش‌فرض را می‌دهد (M)؛ و گروهی که یکی از فیلدهایش در نسخهٔ تازه نامِ دیگری گرفته، برای همان فیلد پیش‌فرض می‌گیرد، بی هشدار (M).
+   برای همین نامِ فیلد عوض نشود، مگر با راهِ change-of-shape (J).
+رکوردها و Tx::forget همان‌اند که بله گفته بودم؛ فهرستِ صدازننده‌ها حالا همهٔ crates را می‌جوید (M).
+```
+
 ## 2027-01-01 · The owner's setup link issued anew (4639ab920, #1661): yes to all three; before it goes in, without its migration
 About: 3821da7ea..4639ab920 (core auth.rs, the migration, server main.rs, tests/setup_link.rs), beside db.rs and staff.rs; read, not run
 
