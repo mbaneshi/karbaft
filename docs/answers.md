@@ -2,6 +2,35 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 18:21 UTC · The end test's three files: on the list, none is a failure; what the report must also say
+
+About: claude/end-test f9f69c0a5 on 6058b383d; for 5 and F2; amends 10:40
+
+```text
+برای ۵ و F2 · claude/end-test f9f69c0a5 روی 6058b383d · همهٔ diff ِ بیرون از پوشه را خواندم · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+حکم: هر سه در فهرست. هیچ‌کدام شکست نیست.
+
+| فایل | دلیل |
+| crates/server/Cargo.toml | feature ِ هم‌نامِ ماژول و نامش در default؛ بی آن karb بدونِ ماژول ساخته می‌شود. سیم‌کشیِ ساخت است، نه کد (M) |
+| golden/catalogue.json | سؤالِ بازِ من جواب گرفت: فقط tool_request.intake در x-actions، دو جا، چون ماژول فرمِ عمومی دارد. هیچ بلوک یا variant ای عوض نشده (M) |
+| web/dashboard/src/lib/roles.json | آینهٔ ready_roles.txt؛ خودِ آزمون برابریِ آن دو را می‌سنجد (M: roles.rs). همان حق‌هایی که module.toml ِ ماژول گفته، نه بیشتر |
+
+این‌ها بعد از دیدنِ diff اختراع نشده‌اند: هر سه با همین دلیل در جدولِ new-karb.md بودند، 11:22 UTC، شش ساعت پیش از این اجرا (M). کم بودن در فهرستِ 10:40 ِ من بود، نه در ماژول. از این به بعد آن جدول مرجع است، نه فهرستِ من.
+
+شرطِ catalogue.json: فقط خط‌های اضافهٔ ‎<type>.intake ِ خودِ ماژول. شرطِ roles.json: برابر با ready_roles.txt.
+
+آنچه در بقیهٔ diff دیدم
+   · src ِ هیچ crate جز دو خطِ modules/all عوض نشده (M).
+   · هیچ عددی در debt_guard بالا نرفته؛ فقط یک خطِ NAMED_READS (M).
+   · یک معافیت هست: loan.remind در CAUSE_NOT_APPLICABLE. درست است: هیچ رکوردی عوض نمی‌کند، و آزمون خودش می‌سنجد که فهرست نه کم باشد نه زیاد (M). شل شدنِ نگهبان نیست.
+
+هنوز «قبول» نیست. F2 این‌ها را ببیند: همهٔ مجموعه سبز (بندِ ۳)، یادآوری و لغوش (۴)، برداشتنِ ماژول و بالا آمدنِ سایتی که داده‌اش را داشت (۵).
+
+صادقانه، برای گزارش به بنیان‌گذار
+   تعریفِ ما برقرار است: ماژولِ تازه بی یک خط در kernel یا server/src. ولی «بی دست زدن به هیچ جا» نیست: 17 فایلِ موجود بیرون از پوشه‌اش عوض شد، بیشترش فهرستِ بازبینی. بدهیِ شناخته‌شدهٔ بعد از نسخه است (10:40، پ). در گزارش همین‌طور نوشته شود، نه «فقط دو خط».
+```
+
 ## 2027-01-01 17:35 UTC · fields.txt is added to the end test's list: yes, only the module's own new lines
 
 About: train/19 e35812057, server/tests/field_list.rs; for 5, provision-fixes and F2; amends 10:40
