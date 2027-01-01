@@ -18,6 +18,7 @@ pub mod post;
 mod reads;
 mod store;
 pub mod translation;
+pub mod translation_view;
 
 pub use post::Post;
 pub use store::stored;

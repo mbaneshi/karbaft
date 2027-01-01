@@ -46,7 +46,6 @@ pub use karb_sheet::{style, tokens};
 pub mod supervise;
 pub mod to_the_end;
 pub mod translations_import;
-pub mod translations_view;
 pub mod views {
     pub use karb_views::*;
 }

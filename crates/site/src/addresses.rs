@@ -1,11 +1,13 @@
-//! What is asked about the piece library over HTTP (UI primitives stage 5c-2,
-//! ADR 0039): the pieces the program ships, and where a piece is used. Both
-//! only read. Adopting another version proposes a change set and is still the
-//! server's.
+//! What is asked over HTTP about what a site stored, all of it reading: the
+//! pieces the program ships and where a piece is used (UI primitives stage
+//! 5c-2, ADR 0039), and the translator's view of a record. Adopting another
+//! version of a piece proposes a change set and is still the server's.
 
-use crate::library;
+use crate::{library, translation, translation_view};
+use karb_core::command::FieldErrors;
 use karb_core::sdk::{
-    Address, Answer, CommandError, ModuleBuilder, Refuse, Request, Who, async_trait, json,
+    Address, Answer, CommandError, Lang, ModuleBuilder, Refuse, Request, Value, Who, async_trait,
+    json,
 };
 use karb_core::site::composition;
 
@@ -67,5 +69,49 @@ impl Address for Uses {
             .map_err(CommandError::from)?;
         let body = json!({ "items": items });
         Ok(Answer::Data { status: 200, body })
+    }
+}
+
+/// `GET /v1/translations/{lang}/{type}/{id}`: the translation view for the
+/// dashboard, base text beside the translation. Writing goes through the
+/// `translation.set` and `translation.delete` commands.
+pub(crate) struct Translations;
+
+fn refused(pointer: &str, code: &str, message: &str) -> Refuse {
+    let mut errors = FieldErrors::default();
+    errors.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
+    CommandError::Invalid(errors).into()
+}
+
+#[async_trait]
+impl Address for Translations {
+    fn path(&self) -> &'static str {
+        "/v1/translations/{lang}/{type}/{id}"
+    }
+
+    fn who(&self) -> Who {
+        Who::Person(&["translation:write"])
+    }
+
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let mut read = req.read().await?;
+        let lang = serde_json::from_value::<Lang>(Value::String(req.param("lang").to_owned()));
+        let enabled = translation::languages_in(read.conn()).await?.enabled;
+        let Some(lang) = lang.ok().filter(|l| enabled.contains(l)) else {
+            let message = "this language is not enabled for the site";
+            return Err(refused("/lang", "translation.lang_off", message));
+        };
+        match translation_view::view(read.conn(), req.param("type"), req.param("id"), lang).await {
+            Ok(v) => {
+                let body = json!(v);
+                Ok(Answer::Data { status: 200, body })
+            }
+            Err(CommandError::Invalid(_)) => Err(refused(
+                "/type",
+                "translation.target",
+                "translate a `page`, or `settings` `site` / `chrome`",
+            )),
+            Err(e) => Err(e.into()),
+        }
     }
 }

@@ -886,7 +886,7 @@ async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<(
     let caps = karb_server::app::capabilities(&config)?;
     let modules = karb_server::app::modules(&config);
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let rows = karb_server::translations_view::missing(&state, lang).await?;
+    let rows = karb_site::translation_view::missing(&state.pool, lang).await?;
     println!("{}", serde_json::to_string_pretty(&rows)?);
     Ok(())
 }

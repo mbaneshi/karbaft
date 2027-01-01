@@ -1187,7 +1187,7 @@ async fn build_parts(
             ))
         };
     }
-    let translations = crate::translations_view::register;
+    let translations = karb_site::translation_view::register;
     // Daftar reads the module list, which is built after the parts.
     let daftar = karb_daftar::Host {
         modules: Arc::default(),

@@ -28,7 +28,6 @@ pub mod site;
 pub mod storage;
 pub mod storage_small;
 pub mod theme;
-pub mod translations;
 pub mod views;
 pub mod visits;
 
@@ -58,7 +57,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     brief::routes,
     onboarding::routes,
     fleet::routes,
-    translations::routes,
     inbound::routes,
     views::routes,
     colleagues::routes,

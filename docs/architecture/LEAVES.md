@@ -187,7 +187,7 @@ Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link
 - **Members and plans** `server/api/end_users.rs`, `server/end_users.rs`, `server/plans.rs`
 - **Sign-in and staff** no file left in the server that is to go: all stay
 - **Files** `server/api/storage.rs`, `server/storage_links.rs`
-- **Languages** `server/api/translations.rs`, `server/language.rs`, `server/translations_view.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/wording.rs`
+- **Languages** `server/language.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/wording.rs`
 - **Wallet's shop front** `server/pay.rs`
 - **Notices and inbox** no file left in the server, two in the kernel's own row
 - **Packs and samples** no file left in the server
