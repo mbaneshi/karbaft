@@ -1,0 +1,16 @@
+part=cad
+tree=cad1b217381cd48ec4381edee6bb49a0e64c6ddd
+commit=58266b882529bb94de29ecdb9fccf0fa01345d8b
+dev=5b75cf442242c3e8497de99eecf654f8879b985b
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=98
+build_seconds=88
+test_seconds=10
+log=d3a2d3d59b1c5ed78b2227f787762b28f367764e
+passed=49
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
