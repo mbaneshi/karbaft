@@ -138,5 +138,52 @@ fn every_caller_of_forget_is_listed() {
     callers(crates, crates, &mut got);
     got.retain(|f| !f.contains("/tests/"));
     got.sort();
-    assert_eq!(got, ["modules/charges/src/records.rs"]);
+    assert_eq!(
+        got,
+        [
+            "modules/charges/src/records.rs",
+            "modules/shop/src/order_commands.rs",
+            "modules/shop/src/order_commands.rs",
+        ]
+    );
+}
+
+/// The commands named `*.retention` and `*.erase` empty or delete: none calls
+/// `update`, which keeps the keys a type does not have. It reads the command's
+/// own block, not the functions it calls.
+fn erasing_blocks(dir: &Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            if !path.ends_with("tests") && !path.ends_with("target") {
+                erasing_blocks(&path, out);
+            }
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            for block in text.split("\nimpl Command for ").skip(1) {
+                let block = block.split("\n}\n").next().unwrap_or(block);
+                let Some(name) = block.split("const NAME: &'static str = \"").nth(1) else {
+                    continue;
+                };
+                let name = name.split('"').next().unwrap_or_default();
+                if name.ends_with(".retention") || name.ends_with(".erase") {
+                    out.push((name.to_owned(), block.split_whitespace().collect()));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn no_erasing_command_writes_with_update() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut blocks = Vec::new();
+    erasing_blocks(crates, &mut blocks);
+    assert!(blocks.len() >= 4, "the commands are found");
+    let wrong: Vec<&str> = blocks
+        .iter()
+        .filter(|(_, code)| code.contains(".update("))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(wrong.is_empty(), "use forget: {wrong:?}");
 }
