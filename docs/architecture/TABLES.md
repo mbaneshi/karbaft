@@ -37,7 +37,6 @@ this file: a table with no line is red, and in the build with all features a lin
 | `changeset` | kernel | yes | no | retention: 365 days after decided |
 | `channels_channels_message` | channels | yes | no | its record's deleting or erasing; retention 180 days |
 | `channels_channels_thread` | channels | yes | no | its record's deleting or erasing; retention 180 days |
-| `channels_seal` | channels | no | no | the same write (trigger) |
 | `charges_charges_building` | charges | no | no | its record's deleting |
 | `charges_charges_lease` | charges | points | no | its record's deleting |
 | `charges_charges_tenant` | charges | yes | no | its record's deleting; retention blanks name and phone after 730 days |

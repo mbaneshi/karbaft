@@ -3,7 +3,6 @@
 //! kernel's outbox (`sdk::outbox::progress`); nothing here shows an address
 //! in full, and only `channels.thread` returns bodies.
 
-use crate::guard;
 use crate::records::{Message, Thread};
 use crate::send::update;
 use karb_core::sdk::outbox::{Progress, progress};
@@ -385,7 +384,6 @@ impl Command for MarkRead {
             t.unread = 0;
             update(&mut tx, ctx, Thread::TYPE, &i.thread_id, &t, version).await?;
         }
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(MarkReadOutput {
             thread_id: i.thread_id,

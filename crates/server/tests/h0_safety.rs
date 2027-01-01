@@ -707,6 +707,44 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
     // random address; noindex, not stored, no referrer. Its button posts the
     // address and nothing else, and records an interest once.
     ("crm", "/proposal/{token}", Some("crm_offer_reply"), true),
+    // The patient's cancel link: one booking, found only by the hash of its
+    // 256-bit token; no name, no mobile; noindex, not stored. No intake: its
+    // form runs `appointment.cancel_by_link`, reviewed among the commands.
+    (
+        "appointments",
+        "/b/cancel/{token}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    // What became of one booking and its printable ticket, by the booking's
+    // random id: tracking code, status, service, day, time, place and provider;
+    // no name, no mobile; noindex, not stored, no form.
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/done/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/ticket/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    // The code of a held time: service, day and time, no name, no mobile; its
+    // form is sent to the second one, which runs the confirm as a visitor.
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/code/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/confirm",
+        None,
+        cfg!(feature = "appointments"),
+    ),
     // The shop's catalogue: published categories and products only.
     ("shop", "/products", None, cfg!(feature = "shop")),
     // One published product; the request form runs `shop_request.intake`.

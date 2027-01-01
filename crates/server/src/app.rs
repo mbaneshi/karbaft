@@ -100,8 +100,6 @@ pub struct AppState {
     pub intake_limiter: Arc<RateLimiter>,
     /// Refused sends waiting for their redirect to be read ([`Flash`]).
     pub flash: Arc<Flash>,
-    /// Per-IP limit for booking holds and code confirms (separate budget).
-    pub booking_limiter: Arc<RateLimiter>,
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
     /// address (the per-phone limit is `end_users.codes_by_phone`).
     pub booking_limits: Arc<crate::booking::BookingLimits>,
@@ -113,7 +111,7 @@ pub struct AppState {
     /// Chat link redeem misses per `external_ref` and per site.
     pub bot_limits: Arc<crate::api::bot::BotLimits>,
     /// The public sample switch as last read ([`crate::sample_site`]).
-    pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
+    pub sample_forms: Arc<karb_public::sample::Switch>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
@@ -204,10 +202,68 @@ impl AppState {
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let (caps, gates) = capabilities_and_gates(&config)?;
-    let (app, state) = build_app_with(config, karb_modules::all(), caps).await?;
+    let (app, state) = build_app_with(config.clone(), modules(&config), caps).await?;
     fleet_only_on_control_room(&state).await?;
     spawn_sms_alarm(&state, gates);
     Ok((app, state))
+}
+
+/// The modules of the build, with the control room's parts where the config
+/// has `[control_room]`.
+pub fn modules(config: &Config) -> Vec<Box<dyn Module>> {
+    match &config.control_room {
+        Some(_) => modules_checked_in_by(config, karb_modules::Outbound::new()),
+        None => karb_modules::all(),
+    }
+}
+
+/// [`modules`] of a control room whose check-ins are remembered in `outbound`.
+pub fn modules_checked_in_by(
+    config: &Config,
+    outbound: Arc<karb_modules::Outbound>,
+) -> Vec<Box<dyn Module>> {
+    let mut room = room(&config.data_dir);
+    room.outbound = outbound;
+    if let Some(cr) = &config.control_room {
+        room.polled = cr.hosts.iter().map(|h| h.id.clone()).collect();
+        let signer = crate::fleet::FileSigner::new(cr.signing_key_file.clone());
+        room.signer = Arc::new(signer);
+    }
+    karb_modules::all_with(Some(room))
+}
+
+/// The modules with the control room's parts, whatever the config says: what
+/// lists names and shapes asks for all of them.
+pub fn modules_of_a_room(data_dir: &std::path::Path) -> Vec<Box<dyn Module>> {
+    karb_modules::all_with(Some(room(data_dir)))
+}
+
+/// [`modules_of_a_room`] whose check of the demos asks `probe`.
+pub fn modules_with_probe(
+    data_dir: &std::path::Path,
+    probe: Arc<dyn crate::fleet::DemoProbe>,
+) -> Vec<Box<dyn Module>> {
+    let mut room = room(data_dir);
+    room.probe = probe;
+    karb_modules::all_with(Some(room))
+}
+
+/// The room's parts with no config behind them: it polls no host and signs
+/// nothing.
+fn room(data_dir: &std::path::Path) -> karb_modules::Room {
+    use crate::sample_site::{INTAKE_DISCARDED, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
+    karb_modules::Room {
+        names: Arc::new(karb_provider_fleet_http::Dns),
+        data_dir: data_dir.to_owned(),
+        probe: Arc::new(karb_provider_fleet_http::Probe::default()),
+        sample: karb_modules::Sample {
+            lines: &[LINE_FA, LINE_AR, LINE_EN, LINE_PT],
+            intake_discarded: INTAKE_DISCARDED,
+        },
+        polled: Vec::new(),
+        outbound: karb_modules::Outbound::new(),
+        signer: Arc::new(karb_modules::NoSigner),
+    }
 }
 
 /// The control room's `fleet` module is on only where `[control_room]` is
@@ -906,7 +962,6 @@ pub async fn build_app_with(
             )),
             caps.sms(),
         );
-        crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));
     }
     spawn_reloader(
         &state.tasks,
@@ -1087,9 +1142,6 @@ async fn build_parts(
     registry.register::<crate::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
-    if config.control_room.is_some() {
-        registry.register::<crate::fleet::ControlRoomSettings>();
-    }
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());
@@ -1283,6 +1335,7 @@ async fn build_parts(
         let (filters, fields, right) = (r.filters, r.fields, r.right);
         crate::views::install_module_read(owner, name, label, filters, fields, right, &r.parts)?;
     }
+    crate::public::asks_are_answered(&modules)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
@@ -1397,7 +1450,6 @@ async fn build_parts(
         inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         flash: Arc::default(),
-        booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         beacon_limiter: Arc::new(RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)),
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),

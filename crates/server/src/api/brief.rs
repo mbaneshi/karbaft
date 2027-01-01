@@ -35,7 +35,7 @@ use karb_core::{
     policy::Decision,
 };
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub fn routes() -> Router<AppState> {
@@ -262,11 +262,17 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
             }
         }
         Some("appointment.approve_and_tell") => {
-            let row = booking_contact(state, detail["input"]["booking"].as_str()).await?;
-            if let Some((number, date)) = row {
-                phone = number;
-                days = date
-                    .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok())
+            if let Some(id) = detail["input"]["booking"].as_str() {
+                let asked = json!({"booking": id});
+                let got = state
+                    .modules
+                    .ask(&state.pool, "appointments.contact", asked);
+                let got = got.await?.unwrap_or_default();
+                let got = &got["contact"];
+                phone = got["mobile"].as_str().map(str::to_owned);
+                days = got["local_date"]
+                    .as_str()
+                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
                     .map_or(0, |d| (d - today).num_days());
             }
         }
@@ -288,12 +294,4 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
         phone: phone.unwrap_or_default(),
         days,
     })
-}
-
-/// One booking's mobile and local date.
-async fn booking_contact(
-    state: &AppState,
-    id: Option<&str>,
-) -> anyhow::Result<Option<crate::booking_facts::BookingContact>> {
-    Ok(crate::booking_facts::booking_contact((&state.modules, &state.pool), id).await?)
 }

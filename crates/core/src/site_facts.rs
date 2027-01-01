@@ -123,7 +123,8 @@ pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool
 }
 
 /// Stored names that are not their module's id: a live site's name never changes.
-const OLD_GROUPS: [(&str, &str); 6] = [
+const OLD_GROUPS: [(&str, &str); 7] = [
+    ("fleet", "control_room"),
     ("work", "task_rules"),
     ("pages", "theme"),
     ("pages", "header"),

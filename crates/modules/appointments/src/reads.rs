@@ -5,7 +5,9 @@
 //! shows: a mobile only on the board of a day. An answer with lists in lists is
 //! laid flat, each inner row with the id of the outer one.
 
+use crate::approve::approval_text;
 use crate::browse::{FindSlots, FindSlotsInput};
+use crate::counts::{booking_contact, pending_approvals, provider_hours};
 use crate::hours::{Get, load, today};
 use crate::model::{
     AvailabilityOverride, BookingStatus, OverrideKind, Provider, ResourceUnit, Weekday,
@@ -264,6 +266,7 @@ async fn closures(read: &mut Read, now: DateTime<Utc>) -> Result<Value, CommandE
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    for_the_program(m);
     m.named_read(
         NamedRead::new("appointments.closures")
             .rows("closures")
@@ -329,6 +332,70 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             .screen("وقت‌های خالی", "booking:write")
             .load(|read, asked| Box::pin(slots(read, asked))),
     );
+}
+
+/// What the program itself asks, for its owner's brief, its cards, the first
+/// steps and `karb pack`: no module does, and no screen.
+fn for_the_program(m: &mut ModuleBuilder) {
+    m.named_read(
+        NamedRead::new("appointments.seeded")
+            .value("hours")
+            .gives(&["any", "as_seeded", "providers"])
+            .load(|read, _| Box::pin(seeded(read))),
+    );
+    m.named_read(crate::block_view::declared());
+    m.named_read(
+        NamedRead::new("appointments.written_hours")
+            .rows("ranges")
+            .gives(&["weekday", "start", "end"])
+            .load(|read, _| Box::pin(written_hours(read))),
+    );
+    m.named_read(
+        NamedRead::new("appointments.contact")
+            .value("contact")
+            .gives(&["mobile", "local_date"])
+            .for_the_program()
+            .narrow_by(&["booking"])
+            .load(|read, asked| Box::pin(contact(read, asked))),
+    );
+    m.named_read(
+        NamedRead::new("appointments.to_approve")
+            .rows("bookings")
+            .gives(&["id", "start_at", "mobile", "body"])
+            .for_the_program()
+            .narrow_by(&["day"])
+            .load(|read, asked| Box::pin(to_approve(read, asked))),
+    );
+}
+
+async fn seeded(read: &mut Read) -> Result<Value, CommandError> {
+    let (any, as_seeded, providers) = crate::hours_as_seeded(read).await?;
+    Ok(json!({"hours": {"any": any, "as_seeded": as_seeded, "providers": providers}}))
+}
+
+async fn written_hours(read: &mut Read) -> Result<Value, CommandError> {
+    let rows = provider_hours(&mut read.records()).await?;
+    let row = |(weekday, start, end)| json!({"weekday": weekday, "start": start, "end": end});
+    Ok(json!({"ranges": rows.into_iter().map(row).collect::<Vec<_>>()}))
+}
+
+async fn contact(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let found = booking_contact(&mut read.records(), asked["booking"].as_str()).await?;
+    let found = found.map(|(mobile, date)| json!({"mobile": mobile, "local_date": date}));
+    Ok(json!({"contact": found}))
+}
+
+/// The bookings of `day` that wait for approval, each with the message its
+/// patient would get.
+async fn to_approve(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let day = asked["day"].as_str().unwrap_or_default();
+    let mut bookings = Vec::new();
+    for (id, b) in pending_approvals(&mut read.records(), day).await? {
+        let body = approval_text(read, &b).await?;
+        let row = json!({"id": id, "start_at": b["start_at"], "mobile": b["mobile"], "body": body});
+        bookings.push(row);
+    }
+    Ok(json!({"bookings": bookings}))
 }
 
 /// How many bookings of `day` (a local date) wait for a confirmation.

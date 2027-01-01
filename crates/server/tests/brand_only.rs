@@ -40,7 +40,7 @@ const LINES: [(&str, &str); 3] = [
 /// who runs their own clients needs it under their brand. Each entry is a
 /// file, the line it was on when written, and what that line holds. Take an
 /// entry out when its line is done; a new mention fails the test.
-const TODO: [(&str, u32, &str); 22] = [
+const TODO: [(&str, u32, &str); 20] = [
     (
         "crates/modules/fleet/src/tests.rs",
         53,
@@ -56,12 +56,6 @@ const TODO: [(&str, u32, &str); 22] = [
         "crates/modules/fleet/src/lib.rs",
         142,
         "\"x-label\" = \"نام سایت\"",
-    ),
-    ("crates/server/src/fleet/settings.rs", 26, "PROVISION_ZONE"),
-    (
-        "crates/server/src/fleet/settings.rs",
-        74,
-        "a lower-case domain such as karbaft.ir",
     ),
     (
         "web/dashboard/src/routes/fleet/requests/form.ts",

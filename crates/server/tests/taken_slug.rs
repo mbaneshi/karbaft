@@ -169,3 +169,21 @@ async fn a_pack_refuses_it() {
     assert!(e.contains("/slug"), "{e}");
     assert!(slugs(state).await.is_empty());
 }
+
+/// The steps of a booking stand under `/b/…`, and nothing at `/b`: an owner's
+/// page may have that name, as before those steps were a module's.
+#[tokio::test]
+async fn a_word_that_only_starts_a_step_is_free() {
+    let s = site().await;
+    let page = json!({"slug": "b", "title": "t", "published": true, "doc": {"sections": []}});
+    let made = s
+        .state
+        .commands
+        .run(&s.owner, "page.create", json!({"data": page}));
+    made.await.unwrap();
+    let res = s
+        .app
+        .clone()
+        .oneshot(Request::get("/b").body(Body::empty()).unwrap());
+    assert_eq!(res.await.unwrap().status(), 200);
+}
