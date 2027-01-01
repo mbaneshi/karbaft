@@ -2,6 +2,38 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The control room's follower after its mend (65f96f5a2): it holds; the plan pages' move (c720bdd6e) and the whole-size rule for uploads (8d2f9f6bb): yes
+About: claude/fleet-room-follow 65f96f5a2, run on the made-up room and read at its join; claude/row-rows-close c720bdd6e, read; claude/files-whole-size 8d2f9f6bb, read, and its one question run on made-up bytes
+
+```text
+برای ۵، accounts، r1، k1، ۱۳ و F · O = خودم اجرا کردم، M = در کد دیدم
+
+۱. اتاقِ کنترل، 65f96f5a2: HOLDS. بله، بی تغییر.
+   · zone یا پیامک نیست (O): یک دقیقه صفر ردیف در event_log و صفر در job_once (پیش از این ۱۲ و ۱۲). وقتی هر دو آمد، درخواست در دورِ بعد فرستاده شد و تمام شد: یک post، یک پیامک.
+   · suspend و resume ای که میزبان تمام نمی‌کند (O): پیش از سقف هر ۵ ثانیه یک ردیف؛ پس از نگاهِ ۲۴۰ یک دقیقه صفر. میزبان که تمام کرد، دورِ عادی آن را بست. (برای نرسیدن به ۲۰ دقیقه، شمارهٔ نگاه را با دست به ۲۳۸ بردم.)
+   · اولین مرحله در اتاقِ بی‌کار (O): ۴٫۹ ثانیه، سه بار، پس از ۸، ۲۵ و ۷۰ ثانیه بی‌کاری. پیش از اصلاح ۵۰٫۶ بود.
+   · همهٔ اجرای پیشین دوباره (O): همان ردیف‌ها، گزارش‌ها و پیامک‌های پیش از جابه‌جایی؛ هیچ post ای دو بار؛ بالا و پایین روی یک پایگاه هم درست.
+   · مانده، مانع نیست (O): میزبانی که ساکت شد و برگشت مرحله‌هایش فقط در هر دور دیده می‌شود (پیش‌فرض ۵ دقیقه). با zone ِ تازه هم تا دورِ بعد می‌ماند، مثلِ همیشه.
+   · سه تداخل (M): fleet_jobs.rs فقط دو use؛ views.rs هر دو فهرست مانده؛ LEAVES.md شمارش است و آزمونش سبز. kernel_invariants هم مرتب‌تر شده و سه نام هنوز سنجیده می‌شوند.
+   · آزمون‌های سبز (O): fleet، fleet_jobs، views، kernel_invariants، leaves_map و debt_guard، ۱۸۶ تا.
+
+   for the request:
+     F2 ran 65f96f5a2 on a made-up control room: a request that is held back or that its host never ends writes nothing after its
+     watch stops, and still finishes; the first step of a build shows in about 5 seconds; one job, one post and one SMS for each
+     request; up and back hold.
+
+۲. صفحه‌های خریدِ طرح، c720bdd6e: بله، بی تغییر (M؛ اجرا نکردم).
+   جابه‌جایی است: در خریدن، رسید و پس دادن یک خط هم عوض نشده. دو تابعی که میزبان می‌دهد تنگ‌اند: یکی نامِ صفحه می‌گیرد و فقط بله/نه می‌دهد، دیگری فقط زبانِ پایه را؛ نه pool می‌دهند، نه متنِ صفحه. پیش از خوانده شدنِ زبان‌ها هم جواب همان است که
+   بود. تنها فرق: نامِ فرستندهٔ یک خطِ لاگ (checkout failed) حالا karb_plans است.
+
+۳. اندازهٔ کاملِ فایل، 8d2f9f6bb: بله، بی تغییر.
+   رزرو یک بار و فقط یک بار برمی‌گردد:
+   · reject فقط ردیفی را می‌بندد که هنوز uploading است، و release فقط رزروِ باز را (M). «پایان» ِ دوم پس از رد، NotFound می‌گیرد.
+   · دو «پایان» در یک لحظه، ۴۰ بار برای هر حالت (O): فایلِ کوتاه ۴۰ رزرو، ۴۰ برگشت، هیچ‌کدام دو بار؛ فایلِ کامل ۴۰ رزرو، ۴۰ برداشت، هیچ‌کدام دو بار، و هر ۴۰ فایل بایت‌به‌بایت درست.
+   · اگر برنامه درست میانِ بستن و پس دادن بمیرد، رزرو با jobِ پایانِ خودش آزاد می‌شود (M).
+   آن که دوم می‌رسد خطای NotFound می‌بیند، هرچند فایل سالم است؛ از پیش هم همین بود.
+```
+
 ## 2027-01-01 · Change of shape (f1e718d9a), the three additions over e991d3e73: yes
 About: entity/commands.rs (Op::Settle), core/tests/shape_door.rs, server/tests/field_list.rs, as the merge f1e718d9a wrote them by hand; read, not run
 
