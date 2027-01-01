@@ -14,7 +14,10 @@ use karb_pages::settings::{
     chrome::{ChromeSettings, MenuItem},
     site::SiteSettings,
 };
-use karb_public::chrome::{Chrome, render_chrome};
+use karb_public::{
+    around::{Around, around},
+    chrome::Chrome,
+};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -125,23 +128,6 @@ pub(super) async fn base_ctx_of(
 ) -> (Value, Value) {
     let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
     let stored = stored(state, lang).await;
-    // The privacy notice is linked only once the owner has published it:
-    // until then the address answers "not found".
-    let privacy_page = stored.privacy;
-    // A second language lists only the pages it has, under its own address.
-    let nav_pages: Vec<Value> = if pl.prefix.is_empty() {
-        menu_pages(stored.pages)
-    } else {
-        stored
-            .pages
-            .into_iter()
-            .map(|(slug, title)| {
-                context! { slug => format!("{}/{slug}", pl.prefix.trim_start_matches('/')), title => title }
-            })
-            .collect()
-    };
-    let has_posts = stored.posts;
-    let blog_href = format!("{}/blog", pl.prefix);
     let mut chrome = match &pl.chrome {
         Some(c) => c.clone(),
         None => stored
@@ -158,13 +144,6 @@ pub(super) async fn base_ctx_of(
         chrome.header_cta_label = None;
         chrome.header_cta_href = None;
     }
-    let nav_pages: Vec<Value> = nav_pages
-        .into_iter()
-        .filter(|p| {
-            let slug = p.get_attr("slug").ok();
-            !slug.is_some_and(|s| leads(&format!("/{s}")))
-        })
-        .collect();
     let site_info = match (site_draft, &pl.site) {
         (Some(s), _) | (None, Some(s)) => Value::from(Serde(s)),
         // A row that cannot be read leaves the last good one standing.
@@ -173,16 +152,6 @@ pub(super) async fn base_ctx_of(
             None => Value::from(Serde(&*state.live.site())),
         },
     };
-    let alternates: Vec<Value> = pl
-        .alternates
-        .iter()
-        .map(|a| context! { lang => a.lang, label => a.label, href => &a.href })
-        .collect();
-    let hreflangs: Vec<Value> = pl
-        .hreflangs
-        .iter()
-        .map(|(l, u)| context! { lang => *l, url => u })
-        .collect();
     // What the chrome says of the store (`karb_modules::store_front`).
     let (on_sale, takes_orders) = karb_modules::store_front(&state.modules, &state.read_pool).await;
     // The site's currency, for prices on its pages (`|toman` reads it).
@@ -192,23 +161,6 @@ pub(super) async fn base_ctx_of(
             .unwrap_or(karb_core::money::Currency::IRR),
         Err(_) => karb_core::money::Currency::IRR,
     };
-    let site_info = context! {
-        currency => currency.code(),
-        cart => takes_orders,
-        // The site's own address, for one that is to be copied elsewhere.
-        origin => state.config.base_url.as_str().trim_end_matches('/'),
-        lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
-        home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
-        privacy_page => privacy_page,
-        hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
-        // The footer links to the visitor's account only where sign-in is on
-        // and a provider is set to carry the code. Read from configuration;
-        // a set provider does not prove that it delivers.
-        member_login => state.end_users.enabled() && state.end_users.sms_ready(),
-        ..site_info
-    };
-    let phone = stored.phone;
-    let stay = seen.stay;
     let pairs = |items: &[MenuItem]| -> Vec<(String, String)> {
         items
             .iter()
@@ -217,76 +169,54 @@ pub(super) async fn base_ctx_of(
     };
     let (header_block, footer_block) = (chrome.header_block(), chrome.footer_block());
     let (menu, footer_links) = (pairs(&chrome.menu), pairs(&chrome.footer_links));
-    let (header, footer) = render_chrome(
+    // A second language books under its own address.
+    let book = stored.phone.bar_book_href.as_deref().map(|href| {
+        if pl.prefix.is_empty() {
+            href.to_owned()
+        } else {
+            language::localize(&pl.prefix, href)
+        }
+    });
+    let alternates: Vec<(&str, &str, &str)> = pl
+        .alternates
+        .iter()
+        .map(|a| (a.lang, a.label, a.href.as_str()))
+        .collect();
+    around(
         &state.renderer,
-        (phone.fold_menu, stay),
-        Chrome {
-            header: &header_block,
-            footer: &footer_block,
-            menu: &menu,
-            footer_links: &footer_links,
-        },
-        &site_info,
-        &nav_pages,
-        (has_posts, &blog_href),
-        on_sale.then(|| format!("{}/products", pl.prefix)),
-        pl.lang,
-    );
-    let bar = crate::phone_ui::bar(&phone, &pl.prefix, pl.lang);
-    let site = context! {
-        bar => bar,
-        fold => phone.fold_menu,
-        stay => stay,
-        nav_pages => nav_pages,
-        has_posts => has_posts,
-        header => header,
-        footer => footer,
-        ..site_info
-    };
-    let theme = &seen.theme;
-    let css = crate::tokens::site_css(theme);
-    // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),
-    // so it is safe inside a `<style>`.
-    let scales = theme.scales();
-    let safe = |c: &karb_theme::scale::Css| Value::from_safe_string(c.as_str().to_owned());
-    let theme = Value::from(std::collections::BTreeMap::from([
-        ("css", Value::from_safe_string(css.to_string())),
-        ("preset", Value::from(theme.preset.id())),
-        ("derivation_version", Value::from(theme.derivation_version)),
-        ("type_pair", Value::from(Serde(&theme.type_pair))),
-        ("roundness", Value::from(Serde(&theme.roundness))),
-        ("density", Value::from(Serde(&theme.density))),
-        ("motion", Value::from(Serde(&theme.motion))),
-        // `classic` is how every site looked before looks existed: no attribute.
-        (
-            "look",
-            match theme.look.as_str() {
-                "classic" => Value::UNDEFINED,
-                l => Value::from(l),
+        Around {
+            look: seen,
+            lang: pl.lang,
+            dir: pl.dir,
+            prefix: &pl.prefix,
+            alternates: &alternates,
+            hreflangs: &pl.hreflangs,
+            canonical: &pl.canonical,
+            x_default: &pl.x_default,
+            site_info,
+            pages: stored.pages,
+            privacy: stored.privacy,
+            posts: stored.posts,
+            phone: &stored.phone,
+            book,
+            chrome: Chrome {
+                header: &header_block,
+                footer: &footer_block,
+                menu: &menu,
+                footer_links: &footer_links,
             },
-        ),
-        ("look_css", Value::from_safe_string(theme.look_css())),
-        // A site's own first-level heading size wins over a look's motif.
-        (
-            "own_display",
-            Value::from(theme.scales.get("type", "display").is_some()),
-        ),
-        ("fonts", Value::from(Serde(&theme.fonts()))),
-        (
-            "screen",
-            context! { small => safe(&scales.screen.small), tablet => safe(&scales.screen.tablet), desktop => safe(&scales.screen.desktop) },
-        ),
-        (
-            "width",
-            context! { narrow => safe(&scales.width.narrow), page => safe(&scales.width.page) },
-        ),
-        // A list of pairs, not `context!`: `type` is a Rust keyword.
-        (
-            "type",
-            context! { display => safe(&scales.type_.steps.display) },
-        ),
-    ]));
-    (site, theme)
+            closed: &leads,
+            on_sale,
+            takes_orders,
+            currency: currency.code(),
+            // The site's own address, for one that is to be copied elsewhere.
+            origin: state.config.base_url.as_str().trim_end_matches('/'),
+            // The footer links to the visitor's account only where sign-in is
+            // on and a provider is set to carry the code. Read from
+            // configuration; a set provider does not prove that it delivers.
+            member_login: state.end_users.enabled() && state.end_users.sms_ready(),
+        },
+    )
 }
 
 /// What `pages.frame` says, in one snapshot.
@@ -400,4 +330,23 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
     Ok(Page::lenient(&v))
+}
+
+#[cfg(test)]
+mod tests {
+    use karb_core::sdk::Lang;
+    use karb_public::{Phone, phone_bar::bar};
+
+    #[test]
+    fn a_second_language_gets_its_own_booking_address_and_words() {
+        let phone = Phone {
+            action_bar: true,
+            bar_book_href: Some("/nobat".into()),
+            ..Default::default()
+        };
+        let book = crate::language::localize("/en", "/nobat");
+        let bar = bar(&phone, Some(book), crate::render::HOST, Lang::En);
+        assert_eq!(bar.get_attr("book").unwrap().as_str(), Some("/en/nobat"));
+        assert_eq!(bar.get_attr("book_label").unwrap().as_str(), Some("Book"));
+    }
 }
