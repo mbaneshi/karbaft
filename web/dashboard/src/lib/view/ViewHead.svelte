@@ -2,6 +2,8 @@
 	import type { Snippet } from 'svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import PageHeader from '$lib/components/frame/PageHeader.svelte';
+	import LessonLinks from '$lib/components/patterns/LessonLinks.svelte';
+	import type { LessonId } from '$lib/lessons';
 	import { rowTitle } from '$lib/entityTitle';
 	import type { EntityInfo } from '$lib/types';
 	import { useRecordRules } from './recordRules';
@@ -18,6 +20,7 @@
 		pending = false,
 		record,
 		badge,
+		lessons,
 		children
 	}: {
 		title: string;
@@ -27,6 +30,8 @@
 		record?: Pick<EntityInfo, 'title_field' | 'schema'> & { id: string; version: number; value: Record<string, unknown> };
 		/** A yes/no field of the record with two words: the word is shown beside the actions. */
 		badge?: string;
+		/** The guide's lessons that explain the page, by name; one that is none draws nothing. */
+		lessons?: LessonId[];
 		children?: Snippet;
 	} = $props();
 	const screen = useScreen();
@@ -57,11 +62,12 @@
 {#snippet actions()}
 	{#if state}<Badge tone={state.tone}>{state.word}</Badge>{/if}
 	{@render children?.()}
+	{#if lessons?.length}<LessonLinks ids={lessons} />{/if}
 {/snippet}
 
 <PageHeader
 	title={name ?? (shut ? title : (rules.newName ?? title))}
 	{pending}
 	description={shut ? undefined : description}
-	actions={shut || (pending && badge) || (!children && !state) ? undefined : actions}
+	actions={shut || (pending && badge) || (!children && !state && !lessons?.length) ? undefined : actions}
 />

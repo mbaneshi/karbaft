@@ -1,3 +1,4 @@
+import { lessonById } from '$lib/lessons';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadInfo, ViewDefinition, ViewNode } from '$lib/api/views';
 import { buildMenu, routeMenus } from '$lib/menu';
@@ -95,6 +96,17 @@ describe('screen documents', () => {
 				}
 			}
 		}
+	});
+
+	it('every lesson a document names is one', () => {
+		const named: string[] = [];
+		const walk = (node: { props?: object; children?: unknown[] }) => {
+			named.push(...((node.props as { lessons?: string[] } | undefined)?.lessons ?? []));
+			for (const child of node.children ?? []) walk(child as typeof node);
+		};
+		for (const name of NAMES) walk(SCREENS[name].root as never);
+		expect(named).toContain('payment');
+		expect(named.filter((id) => !lessonById(id))).toEqual([]);
 	});
 
 	it('the switch is off for every screen on merge', () => {

@@ -11,19 +11,11 @@
         "id": "head",
         "type": "view-head",
         "props": {
-          "title": "text:WALLET.title"
-        },
-        "children": [
-          {
-            "id": "lesson",
-            "type": "view-action",
-            "props": {
-              "label": "text:GUIDE.whatIsThis",
-              "href": "/guide/payment",
-              "look": "framed"
-            }
-          }
-        ]
+          "title": "text:WALLET.title",
+          "lessons": [
+            "payment"
+          ]
+        }
       },
       {
         "id": "topup",

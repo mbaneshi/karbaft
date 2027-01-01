@@ -3603,7 +3603,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon. Look \"framed\" is a link in a box: it goes somewhere, as a lesson beside the title, and opens in a new tab like any link.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -3662,16 +3662,14 @@
             "enum": [
               "button",
               "link",
-              "secondary",
-              "framed"
+              "secondary"
             ],
             "type": "string",
             "x-label": "شکل",
             "x-labels": [
               "دکمه",
               "پیوند",
-              "دکمهٔ دوم",
-              "پیوند در کادر"
+              "دکمهٔ دوم"
             ]
           },
           "may": {
@@ -3881,7 +3879,7 @@
     },
     {
       "accepts": "actions",
-      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name. badge: the name of a yes/no field of that record which has two words of its own; its word is shown beside the buttons.",
+      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name. badge: the name of a yes/no field of that record which has two words of its own; its word is shown beside the buttons. lessons: the names of the guide's lessons that explain the page; the dashboard knows the address and the words of each and links to it beside the buttons.",
       "fixtures": [
         {
           "id": "with-action",
@@ -3929,6 +3927,15 @@
             "type": "string",
             "x-label": "توضیح"
           },
+          "lessons": {
+            "items": {
+              "pattern": "^[a-z][a-zA-Z0-9-]*$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array",
+            "x-label": "درس‌ها"
+          },
           "title": {
             "type": "string",
             "x-label": "عنوان"
@@ -3941,7 +3948,8 @@
         "x-order": [
           "title",
           "description",
-          "badge"
+          "badge",
+          "lessons"
         ]
       },
       "slots": [],
