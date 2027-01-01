@@ -42,7 +42,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 999 | 12 | 7 |
 | Agent and brief | a consumer of the kernel: the agent loop | 2,631 | 30 | 16 |
-| Page builder and look | a shared program | 590 | 15 | 61 |
+| Page builder and look | a shared program | 551 | 15 | 62 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program. **Gone: `karb-plans`** holds the selling of plans and its seven writes (the kernel has seven fewer); the host keeps customers' sign-in and its cookie, erasing an account, the wiring of `PurchaseSink` and the site's frame | 1,473 | 37 | 9 |
 | Sign-in and staff | closed (the founder's yes, 31 December 2026, 23:48 Tehran, to session 5: the sign-in of staff and customers stays in the kernel; before it `F`, 19:55 UTC): sign-in stays, a door that opens a session is given to no module; its files are counted in Stays: server and Stays: kernel, not gone. Left beside it: `EndTurns` (to be taken out after the big version), the server's short list of ready-role rights (until those two parts have a manifest), and later, for the founder, one kernel function for the order of signing in with a code | 0 | 0 | 0 |
@@ -64,7 +64,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 211 | – | – |
 | Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 2,087 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,689 | – | – |
-| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look", and `karb-site`, the library of what a site stored, for which ten kernel functions are open (listed in `debt_guard.rs`); what moved there is counted here, not as gone | 4,388 | – | – |
+| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look", and `karb-site`, the library of what a site stored, for which ten kernel functions are open (listed in `debt_guard.rs`); what moved there is counted here, not as gone | 4,461 | – | – |
 | Stays: brand, library | `karb-brand`, whose name the site shows, a library under the server only; it went out of the server | 492 | – | – |
 | Stays: sheet, pure | `karb-sheet`, the style sheets of a public page written from values; it went out of the server, and is not counted as gone | 1,293 | – | – |
 | Stays: public side | `karb-public`, the shared program of the public side; it went out of the server | 3,518 | – | – |
@@ -150,10 +150,12 @@ before, none of it as gone; nothing of the row stays in the kernel but what is n
 
 `server/public/tests.rs` is three tests of `language::translated_*`: it stays counted in the row until those functions go.
 
-**Not gone yet** (F, 1 January, 12:54): `server/api/compositions.rs` goes to `karb-site` in two steps: `shipped` and
-`uses` only read the library and go now; `adopt` proposes a change set and goes with `server/api/changesets.rs`, not before
-it. `server/posts_source.rs` goes to `karb-site` after `stored.rs`; the source name `site.posts` and its owner `site` stay,
-for they are written in stored pages. `server/api/changesets.rs` has its preview stay in the server, drawn as the page is.
+**Not gone yet** (F, 1 January, 12:54). The two reads of `compositions.rs`, `shipped` and `uses`, are `karb-site`'s
+(`addresses.rs`); `adopt`, left in `server/api/compositions.rs`, proposes a change set and goes with
+`server/api/changesets.rs`, not before it. `server/posts_source.rs` goes to `karb-site` after the two reads it calls;
+`newest_published_on` has gone, `translated_newest_on` is still in `server/language.rs`. The source name `site.posts`
+and its owner `site` stay, for they are written in stored pages. `server/api/changesets.rs` has its preview stay in the
+server, drawn as the page is.
 
 ## Order of the moves
 
