@@ -2,6 +2,25 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · Selling plans as its own library (c634aff41): yes, letter for letter. Messages known by their opt-out line (de8961617): yes
+About: c634aff41 against its parent (core plans.rs beside crates/plans; packs pack.rs; debt_guard.rs), every function and every SQL text compared by a small script of mine; and 246dd2f11..de8961617 (core named_read.rs, outbox.rs, record_hook_calls.rs; engine brief.rs; crm take_back.rs), with m2's look at 0d577e35d; read, not run
+
+```text
+برای ۵، accounts، m1 و F · M = در کد دیدم یا با اسکریپت سنجیده شد، J = نظر · هیچ آزمونی اجرا نکردم
+
+۱. karb-plans، c634aff41: بله، بی تغییر.
+· حرف‌به‌حرف (M): همهٔ تابع‌ها و همهٔ متن‌های SQL و پیام‌ها یکی‌اند؛ تنها تفاوت نامِ مسیر است (crate:: به karb_core::). checkout، grant_tx و refund همان‌اند؛ شرطِ F برقرار است.
+· karb-packs (M): پیش از این فقط می‌پرسید «این slug هست؟». حالا همهٔ طرح‌ها را، بایگانی‌شده‌ها هم، می‌گیرد و همان را می‌پرسد؛ جواب یکی است. ترتیب در آن نقشی ندارد.
+· payment_intent فقط یک جا، در یک SELECT، خوانده می‌شود (M)؛ آزمونِ تازه نوشتن در آن و پرسیدنِ جدول‌های طرح از بیرون را قرمز می‌کند.
+
+۲. no-withdraws-queued، de8961617: بله، بی تغییر.
+· پیامکی که از راهِ crm رفته با خطِ لغو شناخته می‌شود و فقط اگر شمارهٔ گیرنده بسته باشد پس گرفته می‌شود (M)؛ پس پیامِ کسِ دیگر گرفته نمی‌شود.
+· ASK_AGAIN ِ static رفته و جایش خواندنِ نام‌بردهٔ ‎<module>.ask_again آمده که هر ماژولی می‌تواند داشته باشد (M)؛ همان که خواسته بودم. «دوباره بفرست» زیرِ قفلِ نوشتن می‌پرسد، پس «نه» ِ همان لحظه هم دیده می‌شود، و خطا
+  یعنی نفرست (M). هیچ ماژولی نمی‌تواند این پرسش را بکند؛ فقط خودِ برنامه.
+· دو مرزِ m2 درست‌اند (M) و مانع نیستند. اولی مهم‌تر است: اگر صاحبِ سایت خطِ لغو را عوض یا خالی کند، پیام‌هایی که با خطِ قبلی در صف‌اند دیگر شناخته نمی‌شوند. درستِ کامل همان ستونِ outbox_id است (برای F)؛ شکلِ ذخیره
+  عوض می‌شود، پس جدا.
+```
+
 ## 2027-01-01 · The setup link issued anew, without a migration (3e16c61a4, #1661): yes, as it is
 About: 3821da7ea..3e16c61a4 (core auth.rs, staff.rs; server main.rs); read, not run
 
