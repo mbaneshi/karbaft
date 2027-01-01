@@ -91,7 +91,7 @@ Every write found that empties what is about a person, and how it treats a key i
 | `crm.outreach.erase`; an end user's account and records | deletes the row |
 | `charges.tenant.erase`: the money lines | neither: fixed columns, no record |
 | outbox texts and numbers, inbound bodies, proposals, engine step output | neither: a fixed column is emptied whole |
-| engine chat run: the text inside its input | neither: the engine's own value, not a record; the text is emptied |
+| engine chat run: its input, when the run ends | neither: not a record; rebuilt from the keys the program reads, the text empty |
 | unlinking the owner's Bale chat | neither: a settings row; the one field is emptied |
 | on create, the shop's order and claim and the CRM's offer reply | neither: the row is the one just made |
 

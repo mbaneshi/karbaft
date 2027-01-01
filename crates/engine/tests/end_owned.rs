@@ -152,11 +152,23 @@ async fn a_worker_still_on_the_run_is_fenced() {
 async fn a_chat_run_loses_its_text_and_its_key() {
     let t = setup().await;
     run(&t, "c", "gone", "chat", "running").await;
+    sqlx::query(
+        "UPDATE engine_run SET input = json_set(input, '$.later', 'mark-1',
+             '$.conversation_id', 'c1', '$.after_document', 1)",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
 
     t.runs.end_owned_by(&t.ctx, "gone").await.unwrap();
 
     let input = text(&t, "SELECT input FROM engine_run WHERE id = ?", "c").await;
-    assert!(!input.unwrap().contains("SECRET"));
+    let input: serde_json::Value = serde_json::from_str(&input.unwrap()).unwrap();
+    // What the program reads the row by, and nothing else.
+    assert_eq!(
+        input,
+        serde_json::json!({"text": "", "conversation_id": "c1", "after_document": 1})
+    );
     let output = text(&t, "SELECT output FROM engine_step WHERE run_id = ?", "c").await;
     assert_eq!(output, None);
     assert_eq!(key(&t, "c").await, None);
