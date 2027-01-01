@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/settings', () => ({ getSettings: vi.fn() }));
 vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn() }));
@@ -21,7 +21,20 @@ function setup(enabled: string[]) {
 	vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
 }
 
-describe('translations screen', () => {
+describe.each([
+	['the page', false],
+	['its document', true]
+])('translations screen: %s', (_, tree) => {
+	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
+	afterEach(() => localStorage.removeItem('karb.screens.tree'));
+
+	it('has exactly one main heading', async () => {
+		setup([]);
+		render(Page);
+		await screen.findByTestId('no-language');
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
+	});
+
 	it('lists the posts as targets too', async () => {
 		vi.mocked(settings.getSettings).mockResolvedValue({ value: { base: 'fa', enabled: ['en'] }, version: 1 });
 		vi.mocked(entities.listEntities).mockImplementation(async (type: string) => ({

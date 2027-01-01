@@ -20,6 +20,10 @@ import Layout from './+layout.svelte';
 import ViewHead from '$lib/view/ViewHead.svelte';
 import { schema } from '$lib/api/settings';
 import { siteInfo } from '$lib/api/site';
+import { goto } from '$app/navigation';
+import { me } from '$lib/api/auth';
+import { modules } from '$lib/api/modules';
+import { Problem } from '$lib/api';
 import { FLEET } from '$lib/messages/fleet';
 import { AGENT } from '$lib/messages/agent';
 import { SHELL } from '$lib/messages/shell';
@@ -72,6 +76,30 @@ describe('dashboard shell', () => {
 		render(Layout, { children });
 		const nav = within(await screen.findByRole('navigation', { name: SHELL.menu }));
 		await waitFor(() => expect(nav.getAllByRole('link').map((a) => a.getAttribute('href'))).toContain('/admin/fleet'));
+	});
+
+	it('asks for the groups and the modules while it still waits for who this is, and draws nothing yet', async () => {
+		let answer = (_: Awaited<ReturnType<typeof me>>) => {};
+		vi.mocked(me).mockReturnValueOnce(new Promise((done) => (answer = done)));
+		vi.mocked(schema).mockClear();
+		vi.mocked(modules).mockClear();
+		render(Layout, { children });
+		await waitFor(() => expect(modules).toHaveBeenCalled());
+		expect(schema).toHaveBeenCalled();
+		expect(screen.queryByRole('navigation')).toBeNull();
+		expect(screen.queryByText('child')).toBeNull();
+		answer({ sub: 'u', username: 'admin', perms: ['*:*'] });
+		expect(await screen.findByText('child')).toBeInTheDocument();
+	});
+
+	it('goes to sign-in when no one is signed in, whichever of the three fails first', async () => {
+		vi.mocked(goto).mockClear();
+		vi.mocked(me).mockReturnValueOnce(new Promise((_, no) => setTimeout(() => no(new Problem({ status: 401, code: 'auth.unauthenticated', title: '', detail: '' })), 20)));
+		vi.mocked(schema).mockRejectedValueOnce(new TypeError('offline'));
+		render(Layout, { children });
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/admin/login'));
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.queryByText('child')).toBeNull();
 	});
 
 	it('shows a retryable error panel when the dashboard cannot load', async () => {

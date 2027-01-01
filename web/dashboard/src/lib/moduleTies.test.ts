@@ -39,8 +39,8 @@ const NOT_THE_MODULE: Record<string, string> = {
 	'./menu.ts#site': 'a menu section called site',
 	// Two REAL ties, left on purpose: the modules screen hides the kernel's own module and the
 	// control-room module until it is on. They need a flag in what the server serves per module.
-	'../routes/modules/+page.svelte#site': 'REAL TIE: hides the kernel\'s own module (needs a flag from the server)',
-	'../routes/modules/+page.svelte#fleet': 'REAL TIE: hides the control-room module until it is on (needs a flag from the server)',
+	'../routes/modules/parts.ts#site': 'REAL TIE: hides the kernel\'s own module (needs a flag from the server)',
+	'../routes/modules/parts.ts#fleet': 'REAL TIE: hides the control-room module until it is on (needs a flag from the server)',
 	'./components/frame/AppShell.svelte#content': 'the CSS grid area called content',
 	'./widgets/outlineDom.ts#content': 'a block group called content',
 	'../routes/e/menu.ts#content': 'a menu section called content',

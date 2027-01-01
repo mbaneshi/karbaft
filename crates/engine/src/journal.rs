@@ -8,6 +8,7 @@ use anyhow::Context;
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
+use karb_core::eventlog;
 use serde_json::Value;
 use sqlx::{Row, SqlitePool};
 use std::sync::Arc;
@@ -150,17 +151,15 @@ impl Journal {
             }
             next = no + 1;
         }
-        sqlx::query(
-            "INSERT INTO engine_step (run_id, step_no, kind, input_hash, provenance, status, started_at)
-             VALUES (?, ?, ?, ?, ?, 'started', ?)",
+        crate::store::journal::begin(
+            &mut *tx,
+            &l.run_id.0,
+            next,
+            kind.as_str(),
+            &hash,
+            prov.as_str(),
+            to_db(self.clock.now()),
         )
-        .bind(&l.run_id.0)
-        .bind(next)
-        .bind(kind.as_str())
-        .bind(&hash)
-        .bind(prov.as_str())
-        .bind(to_db(self.clock.now()))
-        .execute(&mut *tx)
         .await
         .context("inserting engine_step")?;
         tx.commit().await?;
@@ -178,21 +177,16 @@ impl Journal {
         attrs: Value,
     ) -> anyhow::Result<bool> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let res = sqlx::query(
-            "UPDATE engine_step
-             SET status = 'done', output = ?1, cost_usd_micros = ?2, attrs = ?3, finished_at = ?4
-             WHERE run_id = ?5 AND step_no = ?6 AND status = 'started'
-               AND EXISTS (SELECT 1 FROM engine_run
-                           WHERE id = ?5 AND lease_token = ?7 AND status = 'running')",
+        let res = crate::store::journal::finish(
+            &mut *tx,
+            output.to_string(),
+            cost_usd_micros,
+            attrs.to_string(),
+            to_db(self.clock.now()),
+            &l.run_id.0,
+            step_no,
+            l.token,
         )
-        .bind(output.to_string())
-        .bind(cost_usd_micros)
-        .bind(attrs.to_string())
-        .bind(to_db(self.clock.now()))
-        .bind(&l.run_id.0)
-        .bind(step_no)
-        .bind(l.token)
-        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         Ok(res.rows_affected() == 1)
@@ -203,19 +197,14 @@ impl Journal {
     /// stale or the step is not `started`.
     pub async fn fail(&self, l: &Lease, step_no: i64, error_kind: &str) -> anyhow::Result<bool> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let res = sqlx::query(
-            "UPDATE engine_step
-             SET status = 'failed', attrs = ?1, finished_at = ?2
-             WHERE run_id = ?3 AND step_no = ?4 AND status = 'started'
-               AND EXISTS (SELECT 1 FROM engine_run
-                           WHERE id = ?3 AND lease_token = ?5 AND status = 'running')",
+        let res = crate::store::journal::fail(
+            &mut *tx,
+            serde_json::json!({ "error.type": error_kind }).to_string(),
+            to_db(self.clock.now()),
+            &l.run_id.0,
+            step_no,
+            l.token,
         )
-        .bind(serde_json::json!({ "error.type": error_kind }).to_string())
-        .bind(to_db(self.clock.now()))
-        .bind(&l.run_id.0)
-        .bind(step_no)
-        .bind(l.token)
-        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         Ok(res.rows_affected() == 1)
@@ -276,13 +265,7 @@ pub async fn effect_cause(pool: &SqlitePool, run: &RunId, step_no: i64) -> anyho
 /// True once a command committed with `cause = key` (K1: its event_log row
 /// is written in the same transaction as the effect).
 pub async fn effect_applied(pool: &SqlitePool, key: &str) -> anyhow::Result<bool> {
-    Ok(
-        sqlx::query("SELECT 1 FROM event_log WHERE cause = ? LIMIT 1")
-            .bind(key)
-            .fetch_optional(pool)
-            .await?
-            .is_some(),
-    )
+    Ok(eventlog::caused(pool, key, None).await?.is_some())
 }
 
 #[derive(Debug)]

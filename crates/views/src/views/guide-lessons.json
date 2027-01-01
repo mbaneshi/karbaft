@@ -1,0 +1,32 @@
+{
+  "type": "guide-lessons",
+  "label": "فهرست راهنماها",
+  "hint": "",
+  "description": "Every lesson of the guide that this site can use, each a link to it. A whole piece: it reads what it shows by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "lessons",
+      "label": "فهرست راهنماها",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "guide-lessons",
+        "props": {}
+      }
+    }
+  ]
+}

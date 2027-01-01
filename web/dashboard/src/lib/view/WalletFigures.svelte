@@ -12,7 +12,7 @@
 </script>
 
 <div class="wallet-figures">
-	<div class="grid">
+	<div class="grid" data-cards>
 		{#each figures as f (f.key)}
 			<StatCard label={f.label} value={f.value} format={f.format ?? 'number'} hint={f.hint} compare={false} />
 		{/each}

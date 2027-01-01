@@ -6,6 +6,7 @@
 	import DatePicker from '../DatePicker.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
+	import Link from '../Link.svelte';
 	import NumberField from '../NumberField.svelte';
 	import Select from '../Select.svelte';
 	import Skeleton from '../Skeleton.svelte';
@@ -56,9 +57,13 @@
 		emptyIcon = 'table',
 		tools = true,
 		reload = 0,
+		wraps = false,
+		look = 'framed',
 		asked = '',
 		rowAction,
 		rowActionLabel = '',
+		named,
+		link,
 		onrowopen
 	}: {
 		/** Accessible name of the grid. */
@@ -86,11 +91,19 @@
 		tools?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
+		/** Text and headings break onto lines instead of being cut; numbers, dates and money stay whole. */
+		wraps?: boolean;
+		/** `plain`: rows on the page itself, with no frame and no grey head; on a phone each value at the card's edge. */
+		look?: 'framed' | 'plain';
 		/** What the loader is asked besides: a new one starts again at page one. */
 		asked?: string;
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
+		/** The column a row is called by; the first one without it. */
+		named?: string;
+		/** Where the row's name leads: that cell is then a link. */
+		link?: (row: Row) => string;
 		/** The action column's header, read by screen readers only. */
 		rowActionLabel?: string;
 	} = $props();
@@ -183,8 +196,9 @@
 			? selected.filter((k) => !pageKeys.includes(k))
 			: [...selected, ...pageKeys.filter((k) => !selected.includes(k))];
 	}
+	const naming = $derived(shown.find((c) => c.key === named) ?? shown[0]);
 	function rowName(r: Row): string {
-		const first = shown[0];
+		const first = naming;
 		const c = first ? r.cells[first.key] : undefined;
 		return c?.state === 'value' && c.value !== null ? cellText(c, first.kind) : r.key;
 	}
@@ -336,7 +350,7 @@
 	const firstData = $derived(selectable ? 1 : 0);
 </script>
 
-<div class="dt">
+<div class="dt" class:plain={look === 'plain'}>
 	{#if tools}
 	<div class="toolbar">
 		<ul class="chips" aria-label={KIT_DATA.filters}>
@@ -445,6 +459,7 @@
 				aria-multiselectable={selectable || undefined}
 				aria-rowcount={-1}
 				class:busy
+				class:wraps
 				onkeydown={onkey}
 				{onfocusin}
 			>
@@ -517,6 +532,7 @@
 										class:sticky={ci === 0}
 										class:first={ci === 0}
 										class:num={c.kind === 'integer' || c.kind === 'real'}
+										class:whole={c.kind !== 'text' || c.whole}
 										data-r={ri + 1}
 										data-c={ci + firstData}
 										data-label={c.label}
@@ -532,7 +548,7 @@
 										{:else if cell && cell.value === null}
 											<span class="null"><span aria-hidden="true">—</span><span class="kit-visually-hidden">{KIT_DATA.empty}</span></span>
 										{:else}
-											<span class="v"><bdi>{cellText(cell, c.kind)}</bdi></span>
+											<span class="v"><bdi>{#if link && c === naming}<Link href={link(row)}>{cellText(cell, c.kind)}</Link>{:else}{cellText(cell, c.kind)}{/if}</bdi></span>
 										{/if}
 									</td>
 								{/each}
@@ -686,6 +702,10 @@
 		text-overflow: ellipsis;
 		background: var(--color-surface-raised);
 	}
+	.wraps th,
+	.wraps td:not(.whole) {
+		white-space: normal;
+	}
 	tbody tr:last-child td {
 		border-block-end: 0;
 	}
@@ -788,6 +808,37 @@
 		justify-content: center;
 		gap: 1rem;
 		font-size: var(--font-size-sm);
+	}
+
+	/* a list of the page's own: no frame, no grey head, the letters of the page */
+	.plain .scroller {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+	.plain table {
+		font-size: inherit;
+	}
+	.plain th,
+	.plain td {
+		padding: 0.5rem;
+		background: transparent;
+	}
+	.plain thead th {
+		position: static;
+	}
+	.plain tbody tr:last-child td {
+		border-block-end: 1px solid var(--color-border-default);
+	}
+	.plain .first {
+		position: static;
+		border-inline-end: 0;
+	}
+	.plain tbody .first {
+		font-weight: inherit;
+	}
+	.plain .v :global(.link) {
+		font-weight: 700;
 	}
 
 	/* phones (narrow containers): each row is a card */
@@ -914,6 +965,24 @@
 		}
 		tbody td.sel ~ td.act {
 			inset-inline-end: calc(0.25rem + var(--size-touch));
+		}
+		.plain tbody tr {
+			padding: var(--space-inset-card);
+			margin-block-end: var(--space-gap-stack);
+		}
+		.plain tbody td,
+		.plain tbody td.first,
+		.plain tbody tr:last-child td {
+			display: flex;
+			justify-content: space-between;
+			gap: var(--space-gap-inline);
+			min-block-size: 0;
+			padding: 0.2rem 0;
+			font-size: inherit;
+			border: 0;
+		}
+		.plain tbody td.first[data-label]::before {
+			content: attr(data-label);
 		}
 		tr.selected,
 		tbody tr:hover {

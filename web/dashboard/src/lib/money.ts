@@ -81,11 +81,12 @@ export function ownCurrency(data: Record<string, unknown>): string {
 /**
  * An amount of minor units of `code` as a person reads it. Rial is shown as it
  * always was (`toman` or `rial`, the caller's choice); another currency in the
- * locale's own money format; while the currency is not known, the bare number
- * with no unit. An order passes its own currency, a product the site's.
+ * locale's own money format. While the currency is not known the amount is
+ * unknown too, and says so: a bare number of rials beside toman reads as ten
+ * times as much, one of cents as a hundred. An order passes its own currency, a product the site's.
  */
 export function showAmount(minor: number, code: string | undefined, rialStyle: 'toman' | 'rial' = 'toman'): string {
-	if (!code) return Math.trunc(minor).toLocaleString(NUMBER_TAG);
+	if (!code) return MONEY.unknown;
 	if (code === 'IRR') return rialStyle === 'toman' ? toman(minor) : rial(Math.round(minor));
 	return new Intl.NumberFormat(NUMBER_TAG, { style: 'currency', currency: code }).format(minor / 10 ** exponentOf(code));
 }

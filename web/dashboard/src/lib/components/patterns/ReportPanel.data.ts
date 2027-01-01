@@ -7,6 +7,7 @@
  * - `series` → LineChart
  * - `ranking` → BarChart (or DonutChart for shares) over the first measure,
  *   plus a DataTable with every measure
+ * - `table` → PlainTable: rows with an order of their own, all of them, no tools
  */
 import type { Row } from '$lib/api/daftar';
 import { formatValue, type ValueFormat } from '../data/format';
@@ -68,9 +69,25 @@ export interface RankingData {
 	more?: number;
 }
 
-export type ReportData = ScalarData | SeriesData | RankingData;
+/**
+ * A few rows with an order of their own (days, stages, steps), drawn as given.
+ * A null is a number nobody could count. A longer list is a `ranking`.
+ */
+export interface TableData {
+	shape: 'table';
+	/** Heading of the first column. */
+	keyLabel: string;
+	measures: Measure[];
+	dimensions?: Dimension[];
+	rows: (Omit<RankingRow, 'values'> & { values: Record<string, number | null> })[];
+}
 
-export type ReportView = 'stat-card' | 'line-chart' | 'bar-chart' | 'donut-chart' | 'data-table';
+/** More rows than this in a `table` is a mistake of whoever made the data. */
+export const TABLE_ROWS = 50;
+
+export type ReportData = ScalarData | SeriesData | RankingData | TableData;
+
+export type ReportView = 'stat-card' | 'line-chart' | 'bar-chart' | 'donut-chart' | 'data-table' | 'plain-table';
 
 /** The catalog entries a panel renders for its data, in order. */
 export function viewsFor(data: ReportData): ReportView[] {
@@ -83,6 +100,10 @@ export function viewsFor(data: ReportData): ReportView[] {
 			const chart = data.chart ?? 'bar';
 			return chart === 'none' ? ['data-table'] : [chart === 'donut' ? 'donut-chart' : 'bar-chart', 'data-table'];
 		}
+		case 'table':
+			// Said where it is built, never cut or hidden from the person who reads it.
+			if (import.meta.env.DEV && data.rows.length > TABLE_ROWS) throw new Error(`a table of ${data.rows.length} rows: over ${TABLE_ROWS} is a ranking`);
+			return ['plain-table'];
 	}
 }
 
@@ -94,6 +115,7 @@ export function isEmpty(data: ReportData): boolean {
 		case 'series':
 			return data.series.every((s) => s.points.every((p) => !p.y));
 		case 'ranking':
+		case 'table':
 			return data.rows.length === 0;
 	}
 }

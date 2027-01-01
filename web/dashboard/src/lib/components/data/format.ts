@@ -7,11 +7,13 @@ import type { Cell, ColumnKind } from '$lib/api/daftar';
 import { jalali, jalaliDay } from '$lib/jalali';
 import { NUMBER_TAG } from '$lib/i18n';
 import { rial } from '$lib/messages/format';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import { KIT_DATA } from '$lib/messages/kit-data';
 import { faDigits } from '../digits';
 
-/** How a measure is shown. */
-export type ValueFormat = 'number' | 'percent' | 'duration' | 'rial' | 'compact';
+/** How a measure is shown. `money` is the site's own money, for a number that is wholly in it; `rial` is for our wallet, always in rial. */
+export type ValueFormat = 'number' | 'percent' | 'duration' | 'rial' | 'compact' | 'money';
 
 const TAG = NUMBER_TAG;
 const num = new Intl.NumberFormat(TAG, { maximumFractionDigits: 1 });
@@ -45,6 +47,9 @@ export function formatValue(v: number, format: ValueFormat = 'number'): string {
 			return faDuration(v);
 		case 'rial':
 			return rial(Math.round(v));
+		case 'money':
+			// Without its currency it could be ten times too much, so it is no number yet.
+			return session.currency ? showAmount(v, session.currency) : KIT_DATA.unknown;
 		case 'compact':
 			return compact.format(v);
 		default:
@@ -71,6 +76,9 @@ export function valueText(v: unknown, kind: ColumnKind): string {
 		case 'integer':
 		case 'real':
 			return typeof v === 'number' ? num.format(v) : faDigits(String(v));
+		case 'money':
+		case 'money-form':
+			return typeof v === 'number' ? showAmount(v, session.currency, kind === 'money' ? 'toman' : 'rial') : String(v);
 		case 'boolean':
 			return v === true || v === 1 ? KIT_DATA.yes : KIT_DATA.no;
 		case 'datetime': {
