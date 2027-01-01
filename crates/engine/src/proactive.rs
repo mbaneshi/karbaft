@@ -157,7 +157,7 @@ struct Card {
     skip_held: &'static [&'static str],
 }
 
-const NEVER: &[&str] = &["do_not_contact", "needs_mobile"];
+const NEVER: &[&str] = &["do_not_contact", "needs_mobile", "unreadable_no"];
 
 /// A rule whose module says who waits.
 struct Rule {
@@ -476,7 +476,12 @@ impl Scan {
                 ),
                 ttl,
                 // A card that cannot be sent this evening is no help.
-                skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
+                skip_held: &[
+                    "do_not_contact",
+                    "needs_mobile",
+                    "unreadable_no",
+                    "quiet_hours",
+                ],
                 subject: id.clone(),
             };
             let went = self.file(ctx, run, card).await;

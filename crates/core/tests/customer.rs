@@ -806,3 +806,45 @@ async fn a_read_from_the_registry_reaches_no_customers_row() {
     let n = read.records().count("matter", &Find::all()).await.unwrap();
     assert_eq!(n, 0);
 }
+
+/// Whose a row is that nobody can read, nobody knows: it is not written anew,
+/// where it would lose its owner without a word. It can be deleted.
+#[tokio::test]
+async fn an_unreadable_record_of_a_customer_is_not_written_over() {
+    let s = site().await;
+    let person = admin(&s.pool).await;
+    let one = sign_in(&s.pool, "09120000001", Utc::now()).await;
+    for stored in ["null", "{bad"] {
+        let id = write(&s, "a", Some(&one)).await;
+        if stored == "{bad" {
+            // The index on the owner refuses it: as a hand may have left it.
+            let name: Vec<String> = sqlx::query_scalar(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND sql LIKE '%json_extract%'",
+            )
+            .fetch_all(&s.pool)
+            .await
+            .unwrap();
+            for name in name {
+                let drop = sqlx::AssertSqlSafe(format!("DROP INDEX {name}"));
+                sqlx::query(drop).execute(&s.pool).await.unwrap();
+            }
+        }
+        sqlx::query("UPDATE rec_matter SET data = ? WHERE id = ?")
+            .bind(stored)
+            .bind(&id)
+            .execute(&s.pool)
+            .await
+            .unwrap();
+        let anew = json!({"id": id, "version": 1, "data": {"title": "b"}});
+        let no = s.commands.run(&person, "matter.update", anew).await;
+        let Err(CommandError::Invalid(no)) = no else {
+            panic!("{stored}: {no:?}")
+        };
+        assert_eq!(no.codes[""], "record.owner_unknown", "{stored}");
+        let gone = json!({"id": id, "version": 1});
+        s.commands
+            .run(&person, "matter.delete", gone)
+            .await
+            .unwrap();
+    }
+}
