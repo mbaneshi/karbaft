@@ -1,6 +1,8 @@
 //! Colleagues through the real server: the owner adds people, switches them
 //! off and gives them new sign-in links; an assistant can do none of it.
 
+mod ready_list;
+
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -193,7 +195,7 @@ async fn an_added_colleague_signs_in_with_the_link_and_has_only_their_role() {
     let t = setup().await;
     let (id, cookie) = colleague(&t, "nevisande", PHONE, "writer").await;
     let got = send(&t, "GET", "/v1/auth/me", Some(&cookie), Value::Null).await;
-    let mut expected: Vec<&str> = karb_server::colleagues::WRITER.to_vec();
+    let mut expected: Vec<&str> = ready_list::role("writer");
     expected.sort_unstable();
     let mut perms: Vec<&str> = got.body["perms"]
         .as_array()

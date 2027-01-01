@@ -222,12 +222,13 @@ fn the_built_in_parts_are_the_ones_named_here() {
         "Box::new(karb_public::Public{notes:crate::brand::note,})",
         "Box::new(events)",
         "Box::new(karb_notices::Notices)",
+        "Box::new(karb_views::Views)",
         "part!(\"colleagues\",crate::colleagues::register)",
         "part!(\"hooks\",crate::hooks::register)",
         "part!(\"pay\",pay)",
         "part!(\"plans\",plan_part)",
         "part!(\"jobs\",crate::supervise::register)",
-        "part!(\"translations\",crate::translations_view::register)",
+        "part!(\"translations\",translations)",
     ];
     assert_eq!(
         list.trim_end_matches(",]"),

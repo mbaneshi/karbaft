@@ -165,12 +165,7 @@ pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
     sqlx::raw_sql("CREATE TABLE IF NOT EXISTS engine_schema_version (version INTEGER NOT NULL)")
         .execute(pool)
         .await?;
-    sqlx::raw_sql(
-        "INSERT INTO engine_schema_version (version)
-         SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM engine_schema_version)",
-    )
-    .execute(pool)
-    .await?;
+    crate::store::schema::seed_version(pool).await?;
     for (target, sql) in MIGRATIONS {
         let mut conn = pool.acquire().await?;
         sqlx::raw_sql("BEGIN IMMEDIATE").execute(&mut *conn).await?;
@@ -180,10 +175,7 @@ pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
                 .await?;
             if current < *target {
                 sqlx::raw_sql(*sql).execute(&mut *conn).await?;
-                sqlx::query("UPDATE engine_schema_version SET version = ?")
-                    .bind(*target)
-                    .execute(&mut *conn)
-                    .await?;
+                crate::store::schema::set_version(&mut *conn, *target).await?;
             }
             anyhow::Ok(())
         }

@@ -1208,3 +1208,24 @@ async fn a_built_in_part_without_records_is_not_listed() {
     let ids: Vec<_> = list.as_array().unwrap().iter().map(|m| &m["id"]).collect();
     assert_eq!(ids, ["notes"]);
 }
+
+/// A manifest gives a ready role only its module's own rights, and only to
+/// one of the three.
+#[tokio::test]
+async fn a_manifest_gives_a_ready_role_only_its_own_rights() {
+    const OWN: &str = "id = \"notes\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n[roles]\nsecretary = [\"note:read\"]\n";
+    const OTHERS: &str = "id = \"notes\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n[roles]\nsecretary = [\"lead:read\"]\n";
+    const NEW_ROLE: &str = "id = \"notes\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n[roles]\nhelper = [\"note:read\"]\n";
+    let (_t, r) = try_build(vec![notes(OWN)], &Capabilities::default()).await;
+    let roles = r.expect("its own right").ready_roles();
+    assert!(roles["secretary"].contains("note:read"), "{roles:?}");
+    assert!(roles["orders"].is_empty());
+    for (manifest, says) in [
+        (OTHERS, "not a right of its own"),
+        (NEW_ROLE, "is no ready role"),
+    ] {
+        let (_t, r) = try_build(vec![notes(manifest)], &Capabilities::default()).await;
+        let said = format!("{:#}", r.err().expect("must fail"));
+        assert!(said.contains(says), "{said}");
+    }
+}

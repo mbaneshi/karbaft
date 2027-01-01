@@ -8,11 +8,11 @@
 use karb_core::capability::AiSettings;
 use karb_core::notify::NotifySettings;
 use karb_core::settings::Registry;
-use karb_core::settings::site::SiteSettings;
-use karb_core::site::ChromeSettings;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
 use karb_engine::agent::brain::Brain;
+use karb_pages::settings::chrome::ChromeSettings;
 use karb_pages::settings::layout::LayoutSettings;
+use karb_pages::settings::site::SiteSettings;
 use karb_pages::settings::theme::ThemeGroup;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
