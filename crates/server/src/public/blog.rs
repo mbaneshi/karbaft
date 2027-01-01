@@ -10,8 +10,8 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
-use karb_core::site::Post;
 use karb_public::{STATIC_CACHE, blog_html, home_html, post_html, theme_file};
+use karb_site::Post;
 use karb_visits::analytics::Visit;
 
 pub(super) async fn home(

@@ -36,7 +36,6 @@ use karb_core::{
     policy::{Policy, RolePolicy},
     proposal::Proposals,
     settings::{Registry, SettingsStore},
-    site::SiteModule,
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
@@ -51,6 +50,7 @@ use karb_provider_smsgate::{Limits, SmsGate};
 use karb_provider_stripe::Stripe;
 use karb_provider_zarinpal::Zarinpal;
 use karb_provider_zibal::Zibal;
+use karb_site::SiteModule;
 use karb_site::changeset::Changesets;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -1187,13 +1187,7 @@ async fn build_parts(
             ))
         };
     }
-    // A translation of a settings group is checked against the store, which
-    // is built once every group is registered.
-    let words = karb_core::translation::Store::default();
-    let handed = words.clone();
-    let translations = move |m: &mut ModuleBuilder, db: &SqlitePool| {
-        crate::translations_view::register(m, db, &handed)
-    };
+    let translations = crate::translations_view::register;
     // Daftar reads the module list, which is built after the parts.
     let daftar = karb_daftar::Host {
         modules: Arc::default(),
@@ -1247,15 +1241,13 @@ async fn build_parts(
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
-    karb_core::site::library::load(&pool).await?;
+    karb_site::library::load(&pool).await?;
     let registry = Arc::new(registry);
     let settings = Arc::new(SettingsStore::new(
         pool.clone(),
         registry.clone(),
         bus.clone(),
     ));
-    // Set once: nothing else holds the cell.
-    let _ = words.set((*settings).clone());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
     inbound.set_lane(config.lane.into());
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(

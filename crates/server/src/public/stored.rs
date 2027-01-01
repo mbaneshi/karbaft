@@ -1,7 +1,8 @@
 //! Every read of a stored page or post for the public side, on a connection or
 //! a pool: nothing here knows the server.
 
-use karb_core::site::{Page, Post};
+use karb_core::site::Page;
+use karb_site::Post;
 
 /// The published page with this slug.
 pub(crate) async fn published_page(
@@ -84,7 +85,7 @@ fn date_key(post: &Post) -> Option<&str> {
 }
 
 /// The order of `/blog` in SQL, the same as [`sort_newest`].
-pub(crate) use karb_core::newest_first;
+pub(crate) use karb_site::newest_first;
 
 /// Rows one query of [`newest_published_on`] reads.
 const NEWEST_PAGE: i64 = 64;
@@ -205,8 +206,8 @@ mod posts_bounded_tests {
     use crate::public::{newest_published_on, published_post_on, published_posts_on};
     use karb_core::config::Config;
     use karb_core::module::{Capabilities, Module};
-    use karb_core::site::{Post, SiteModule};
     use karb_core::text::Lang;
+    use karb_site::{Post, SiteModule};
     use serde_json::{Value, json};
     use sqlx::SqlitePool;
 

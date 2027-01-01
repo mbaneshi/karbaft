@@ -9,13 +9,13 @@ use karb_core::{
     config::{Config, ControlRoomConfig, FleetHost},
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_fleet_proto::{JobAccepted, JobState, ProvisionRequest, SiteJobRequest};
 use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_state};
 use karb_server::fleet::ReportStore;
 use karb_server::fleet::{Transport, TransportError, follow_jobs, spawn_poller};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};

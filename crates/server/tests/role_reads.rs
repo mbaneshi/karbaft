@@ -20,9 +20,9 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     proposal::{NewProposal, Provenance},
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
+use karb_site::SiteModule;
 use karb_site::changeset::Op;
 use serde_json::{Value, json};
 use tower::ServiceExt;

@@ -18,9 +18,9 @@ use karb_core::{
     end_user,
     module::Module,
     sdk::{AppMount, ModuleBuilder},
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};

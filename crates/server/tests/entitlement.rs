@@ -15,10 +15,10 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
     wallet::{self, PriceList, UnitPrice, WalletCtx},
 };
 use karb_server::app::{AppState, build_app_with, build_state};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 use std::sync::Arc;

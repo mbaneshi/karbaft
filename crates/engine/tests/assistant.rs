@@ -16,7 +16,6 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
-use karb_core::site::SiteModule;
 use karb_engine::agent;
 use karb_engine::agent::{Brain, RecordProposals};
 use karb_engine::{
@@ -24,6 +23,7 @@ use karb_engine::{
     ChatError, ConfigError, Control, EngineConfig, FakeAlertSink, MAX_DOCUMENT_CHARS, TurnDocument,
     TurnOutcome, assistant_role, load_dir, schema,
 };
+use karb_site::SiteModule;
 use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -1821,7 +1821,7 @@ async fn the_assistant_is_refused_containers_while_the_switch_is_off() {
 static LIB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn builder_on(t: &T) {
-    karb_core::site::library::load(&t.pool).await.unwrap();
+    karb_site::library::load(&t.pool).await.unwrap();
     t.deps
         .commands
         .run(

@@ -14,11 +14,11 @@ use karb_core::{
     clock,
     config::Config,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
 use karb_server::health::PROBE_MAX_AGE;
 use karb_server::maintenance::{FILE, HEADER, SENTENCE};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;

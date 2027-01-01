@@ -6,8 +6,8 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
 use karb_core::{db, eventlog};
+use karb_site::SiteModule;
 use karb_site::changeset::{Changesets, Op};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -660,7 +660,7 @@ async fn rows(t: &T, type_: &str) -> i64 {
 async fn a_changeset_saves_a_piece_and_places_it() {
     let _one = LIB.lock().await;
     let t = setup().await;
-    karb_core::site::library::load(&t.pool).await.unwrap();
+    karb_site::library::load(&t.pool).await.unwrap();
     layout_switch(&t, true).await;
     let ty = "lib_cs_saved";
     let ops = vec![save_op(piece(ty), 0), place_op(&t.page_id, 1, ty)];
@@ -691,7 +691,7 @@ async fn a_changeset_saves_a_piece_and_places_it() {
 async fn a_changeset_with_a_bad_piece_is_refused_at_its_op() {
     let _one = LIB.lock().await;
     let t = setup().await;
-    karb_core::site::library::load(&t.pool).await.unwrap();
+    karb_site::library::load(&t.pool).await.unwrap();
     layout_switch(&t, true).await;
     let mut bad = piece("lib_cs_bad");
     bad["variants"][0]["body"]["type"] = json!("marquee");
@@ -730,7 +730,7 @@ async fn a_changeset_with_a_bad_piece_is_refused_at_its_op() {
 async fn the_overlay_never_outlives_its_call() {
     let _one = LIB.lock().await;
     let t = setup().await;
-    karb_core::site::library::load(&t.pool).await.unwrap();
+    karb_site::library::load(&t.pool).await.unwrap();
     layout_switch(&t, true).await;
     let ty = "lib_cs_overlay";
     let ops = vec![save_op(piece(ty), 0), place_op(&t.page_id, 1, ty)];
@@ -773,7 +773,7 @@ async fn the_overlay_never_outlives_its_call() {
 async fn approval_reads_the_library_again() {
     let _one = LIB.lock().await;
     let t = setup().await;
-    karb_core::site::library::load(&t.pool).await.unwrap();
+    karb_site::library::load(&t.pool).await.unwrap();
     layout_switch(&t, true).await;
     let ty = "lib_cs_removed";
     t.commands

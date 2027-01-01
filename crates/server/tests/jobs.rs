@@ -502,9 +502,9 @@ mod moved {
     use karb_core::ctx::Ctx;
     use karb_core::jobs::Lane;
     use karb_core::module::Module;
-    use karb_core::site::SiteModule;
     use karb_core::wallet::{self, HoldId, WalletCtx};
     use karb_server::app::{AppState, build_app_with};
+    use karb_site::SiteModule;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 

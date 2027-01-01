@@ -1108,7 +1108,7 @@ impl EntityStore {
         Ok(out)
     }
 
-    pub(crate) async fn update(
+    pub async fn update(
         &self,
         ctx: &Ctx,
         def: &EntityDef,
@@ -1253,7 +1253,7 @@ impl EntityStore {
     /// avoids SQLITE_BUSY_SNAPSHOT).
     /// Every write of the entity store (and `Db::write`) begins here, in the
     /// write queue (`db::begin_write`, #608).
-    pub(crate) async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
+    pub async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
         crate::db::begin_write(&self.pool).await
     }
 }
@@ -1678,7 +1678,7 @@ async fn write_update(
 
 /// The delete on the caller's transaction; refused while referenced;
 /// `on_deleted` runs last.
-pub(crate) async fn delete_in(
+pub async fn delete_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,

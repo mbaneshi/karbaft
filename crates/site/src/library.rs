@@ -5,12 +5,13 @@
 //! by the hooks: create is checked like save, update is refused, delete is
 //! refused while a page or a piece pins the version.
 
-use super::composition::{self, LIB_PREFIX, PieceDef, check_body, check_cycles};
-use super::page::Page;
-use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
-use crate::ctx::Ctx;
-use crate::entity::{self, Entity, EntityDef, EntityStore};
+use crate::store::library as store;
 use async_trait::async_trait;
+use karb_core::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
+use karb_core::ctx::Ctx;
+use karb_core::entity::{self, Entity, EntityDef, EntityStore};
+use karb_core::site::Page;
+use karb_core::site::composition::{self, LIB_PREFIX, PieceDef, check_body, check_cycles};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -48,7 +49,8 @@ fn type_errors(t: &str) -> Vec<(String, String)> {
         && name
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
-    let block = super::blocks::block_def(t).is_some() || super::blocks::module_block(t).is_some();
+    let block = karb_core::site::blocks::block_def(t).is_some()
+        || karb_core::site::blocks::module_block(t).is_some();
     if ident && t.len() <= 40 && !block {
         vec![]
     } else {
@@ -101,7 +103,7 @@ impl Entity for Composition {
         data: &Value,
     ) -> anyhow::Result<()> {
         anyhow::ensure!(
-            crate::settings::layout_on_in(tx).await?,
+            karb_core::settings::layout_on_in(tx).await?,
             "layout.off: the page builder is off"
         );
         let t = data["type"].as_str().unwrap_or("");
@@ -123,13 +125,7 @@ impl Entity for Composition {
         id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        let (before, after): (Option<String>, Option<String>) = sqlx::query_as(
-            "SELECT before, after FROM event_log WHERE entity_type = 'composition'
-             AND entity_id = ? ORDER BY seq DESC LIMIT 1",
-        )
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let (before, after) = store::last_change(tx, id).await?;
         let read = |t: Option<String>| t.and_then(|t| serde_json::from_str::<Value>(&t).ok());
         let same = read(before).is_some_and(|b| Some(b) == read(after));
         anyhow::ensure!(
@@ -140,14 +136,7 @@ impl Entity for Composition {
     }
 
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
-        let before: Option<String> = sqlx::query_scalar(
-            "SELECT before FROM event_log WHERE entity_type = 'composition' AND entity_id = ?
-             ORDER BY seq DESC LIMIT 1",
-        )
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .flatten();
+        let before = store::last_before(tx, id).await?;
         let p = before.and_then(|b| read_stored(&b).ok());
         let Some(p) = p else { return Ok(()) };
         anyhow::ensure!(
@@ -165,14 +154,7 @@ async fn stored_versions(
     t: &str,
     except: Option<&str>,
 ) -> anyhow::Result<Vec<u64>> {
-    let rows: Vec<i64> = sqlx::query_scalar(
-        "SELECT json_extract(data, '$.version') FROM site_composition
-         WHERE json_extract(data, '$.type') = ? AND id != ?",
-    )
-    .bind(t)
-    .bind(except.unwrap_or(""))
-    .fetch_all(&mut *conn)
-    .await?;
+    let rows = store::versions(conn, t, except.unwrap_or("")).await?;
     Ok(rows.into_iter().map(|v| v.max(0) as u64).collect())
 }
 
@@ -188,9 +170,7 @@ pub struct Use {
 
 /// Every instance of `type_` on every page, with the version it pins.
 pub async fn uses(conn: &mut SqliteConnection, type_: &str) -> anyhow::Result<Vec<Use>> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM site_page ORDER BY id")
-        .fetch_all(&mut *conn)
-        .await?;
+    let rows = store::pages(conn).await?;
     let mut out = vec![];
     for (id, data) in rows {
         let Some(page) = serde_json::from_str(&data)
@@ -237,11 +217,7 @@ pub async fn adopt_ops(
     }
     let mut out = vec![];
     for (page_id, ops) in by_page {
-        let q = "SELECT version FROM site_page WHERE id = ?";
-        let version: i64 = sqlx::query_scalar(q)
-            .bind(&page_id)
-            .fetch_one(&mut *conn)
-            .await?;
+        let version = store::page_version(conn, &page_id).await?;
         let input = json!({"page_id": page_id, "version": version, "ops": ops});
         let command = "page.change".to_owned();
         out.push(crate::changeset_op::Op { command, input });
@@ -265,10 +241,7 @@ async fn pinned(conn: &mut SqliteConnection, t: &str, version: u32) -> anyhow::R
 }
 
 async fn read_all(conn: &mut SqliteConnection) -> anyhow::Result<Vec<PieceDef>> {
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, data FROM site_composition ORDER BY id")
-            .fetch_all(&mut *conn)
-            .await?;
+    let rows = store::pieces(conn).await?;
     let read = |(id, d): &(String, String)| match read_stored(d) {
         Ok(p) => Some(p),
         Err(e) => {
@@ -292,9 +265,7 @@ pub async fn sync(conn: &mut SqliteConnection) -> anyhow::Result<()> {
 /// site module is not in the build: then the library is empty).
 pub async fn load(pool: &SqlitePool) -> anyhow::Result<()> {
     let mut conn = pool.acquire().await?;
-    let q = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'site_composition'";
-    let n: i64 = sqlx::query_scalar(q).fetch_one(&mut *conn).await?;
-    if n == 0 {
+    if !store::has_table(&mut conn).await? {
         composition::replace_library(vec![]);
         return Ok(());
     }
@@ -346,40 +317,30 @@ pub async fn install_batch(
         return Ok(out);
     }
     let def = Arc::new(EntityDef::of::<Composition>("site"));
-    let sql = |q: &'static str| sqlx::query(q);
-    sql("SAVEPOINT pieces")
-        .execute(&mut *conn)
-        .await
-        .map_err(anyhow::Error::from)?;
+    store::savepoint(conn).await.map_err(anyhow::Error::from)?;
     for p in pieces.iter().filter(|p| {
         out.iter()
             .any(|(t, v, a)| *a && *t == p.type_ && *v == p.version)
     }) {
         let data = serde_json::to_value(p).map_err(anyhow::Error::from)?;
         if let Err(e) = entity::create_in(conn, ctx, &def, data, "composition.create").await {
-            sql("ROLLBACK TO pieces")
-                .execute(&mut *conn)
-                .await
-                .map_err(anyhow::Error::from)?;
+            store::roll_back(conn).await.map_err(anyhow::Error::from)?;
             return Err(e);
         }
     }
-    sql("RELEASE pieces")
-        .execute(&mut *conn)
-        .await
-        .map_err(anyhow::Error::from)?;
+    store::release(conn).await.map_err(anyhow::Error::from)?;
     Ok(out)
 }
 
 /// The piece `composition.save` writes: the switch on, `base_version` the
 /// latest stored (or saved earlier in the same changeset: `drafts`), the
 /// version set to the next. The checks run on the write (`Entity::check`).
-pub async fn prepare(
+pub(crate) async fn prepare(
     conn: &mut SqliteConnection,
     i: &SaveInput,
     drafts: &[PieceDef],
 ) -> Result<Value, CommandError> {
-    if !crate::settings::layout_on_in(conn).await? {
+    if !karb_core::settings::layout_on_in(conn).await? {
         return Err(one("/piece", "layout.off"));
     }
     if !i.piece.is_object() {
@@ -401,7 +362,7 @@ pub async fn prepare(
 
 /// A piece as the store would write it (its schema, then every piece check),
 /// errors under `/piece`: the changeset's replay of `composition.save`.
-pub fn validate(data: Value, lang: crate::text::Lang) -> Result<PieceDef, CommandError> {
+pub(crate) fn validate(data: Value, lang: karb_core::text::Lang) -> Result<PieceDef, CommandError> {
     let def = EntityDef::of::<Composition>("site");
     let data = def
         .validate(data, lang, Default::default())
@@ -483,15 +444,9 @@ impl Command for Remove {
 
     async fn execute(&self, ctx: &Ctx, i: RemoveInput) -> Result<Value, CommandError> {
         let mut tx = self.0.store.begin().await?;
-        let row: Option<(String, i64)> = sqlx::query_as(
-            "SELECT id, version FROM site_composition
-             WHERE json_extract(data, '$.type') = ? AND json_extract(data, '$.version') = ?",
-        )
-        .bind(&i.type_)
-        .bind(i.version)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(anyhow::Error::from)?;
+        let row = store::row_of(&mut tx, &i.type_, i.version)
+            .await
+            .map_err(anyhow::Error::from)?;
         let Some((id, row_version)) = row else {
             return Err(CommandError::EntityNotFound);
         };
@@ -535,7 +490,7 @@ pub fn read_stored(raw: &str) -> Result<PieceDef, serde_json::Error> {
         let emptied = match n.get_mut("style") {
             Some(Value::Object(style)) => {
                 let bad: Vec<String> =
-                    crate::site::node::unread_keys(&Value::Object(style.clone()))
+                    karb_core::site::node::unread_keys(&Value::Object(style.clone()))
                         .into_iter()
                         .map(|(k, _)| k.clone())
                         .collect();
