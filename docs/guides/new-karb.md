@@ -31,6 +31,7 @@ only the rows your module has something for, and expect no number to rise.
 | `crates/server/tests/kernel_invariants.rs` | sample data for each type, a fixture for each command | `kernel_invariants` |
 | `crates/server/tests/names.txt` | each command's name, right and autonomy | `command_list` |
 | `web/dashboard/src/lib/messages/en/server-names.json` | English for each served name | `english_names` |
+| `web/dashboard/src/lib/messages/pt/server-names.json` | the same names in European Portuguese | `serverNames.pt.test.ts` |
 | `crates/server/tests/h0_safety.rs` | what a visitor sees of each type; each public page | `h0_safety` |
 | `docs/architecture/TABLES.md` | one line for each table | `h0_safety` |
 | `docs/architecture/SYSTEM_MAP.md` | regenerated: `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test system_map` | `system_map` |
@@ -39,6 +40,7 @@ only the rows your module has something for, and expect no number to rise.
 | `web/dashboard/src/lib/roles.json` | the same rights, in the same order | `roles` |
 | `crates/core/tests/debt_guard.rs`, `NAMED_READS` only | each named read with its fields | `debt_guard` |
 | `packs/showcase` | rows for your module | `pack_demo` |
+| `web/dashboard/src/lib/pack-previews.json`, `web/dashboard/static/pack-previews` | after a change to a pack: its pictures, taken with `scripts/pack-previews.mjs` in the image its header names; keep only that pack's | `previews.test.ts` |
 | `crates/server/tests/fixtures/golden/catalogue.json` | only with a public form: its `<type>.intake` joins the actions a page block may use. Refresh with `UPDATE_GOLDEN=1 cargo test -p karb-server --test catalogue_snapshots` and say so in the pull request | `catalogue_snapshots` |
 
 ## 2. Declare entities
