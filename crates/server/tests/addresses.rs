@@ -218,6 +218,11 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
             "/v1/daftar/tables/{table}/rows",
             "/v1/daftar/tables/{table}/rows/{key}",
             "/v1/daftar/tables/{table}/rows/{key}/history",
+            // The assistant's: the caller's own commands and chat links, asked
+            // of a session with no right while the server served them too.
+            "/v1/agent/tools",
+            "/v1/bot/links",
+            "/v1/bot/links/{id}",
         ]
     );
     // The failed messages are asked of a person with the right.

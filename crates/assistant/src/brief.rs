@@ -1,10 +1,12 @@
 //! `GET /v1/brief`: the morning brief as the dashboard home shows it, for the
 //! owner. What is in it is the engine's ([`karb_engine::brief_today`]).
 
+use crate::kept;
 use karb_core::sdk::{Address, Answer, Refuse, Request, Who, async_trait, json};
-use karb_engine::brief_today::{Reader, SITE_STATUS};
+use karb_engine::brief_today::{Host, SITE_STATUS};
+use std::sync::{OnceLock, Weak};
 
-pub(crate) struct Today(pub Reader);
+pub(crate) struct Today(pub Weak<OnceLock<Host>>);
 
 #[async_trait]
 impl Address for Today {
@@ -17,8 +19,8 @@ impl Address for Today {
     }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let host = self.0.get();
-        let host = host.ok_or_else(|| Refuse::Failed("the brief has no site yet".to_owned()))?;
+        let cell = kept(&self.0)?;
+        let host = cell.get().expect("filled");
         let brief = host.today(req.person()?.clone(), req.now()).await;
         let brief = brief.map_err(|e| Refuse::Failed(format!("{e:#}")))?;
         let body = json!(brief);

@@ -259,7 +259,7 @@ async fn chat(
     };
     // Spawned so a client disconnect cannot cancel the turn mid-way.
     let turn = chat::bot_turn(
-        state.assistant.clone(),
+        state.assistant.assistant.clone(),
         state.agent.clone(),
         ctx,
         user,

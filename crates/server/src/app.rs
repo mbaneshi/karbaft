@@ -89,7 +89,7 @@ pub struct AppState {
     pub agent: AgentDeps,
     /// The same chat as runs of the engine, used while the site's switch is
     /// on (issue #834).
-    pub assistant: karb_engine::Assistant,
+    pub assistant: crate::held::Held,
     /// Starts the child that reads an attached document
     /// (`karb_docs::sandbox`). Unset until the first one, then this program;
     /// a test, which is not `karb`, sets it first.
@@ -1008,7 +1008,7 @@ pub async fn build_app_with(
         state.pool.clone(),
         state.modules.clone(),
         state.clock.clone(),
-        state.assistant.clone(),
+        state.assistant.assistant.clone(),
         state.maintenance.clone(),
     );
     // Only the server's start writes the job rows; one-shot commands do not.
@@ -1507,7 +1507,11 @@ async fn build_parts(
         proposals,
         inbox,
         agent,
-        assistant,
+        assistant: crate::held::Held {
+            assistant,
+            desk: desk.clone(),
+            brief: brief_reader.clone(),
+        },
         readers: Arc::default(),
         inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
