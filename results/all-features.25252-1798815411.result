@@ -1,0 +1,16 @@
+part=all-features
+tree=0ba61f33c63bffd7010789be4a55649c3d2bdc6a
+commit=ab17533fdf4fabf83f190f4343f3f3f16955e6ce
+dev=9f7de4005978e73899d5f585d55b4fdcfbae4c69
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=85
+build_seconds=62
+test_seconds=23
+log=5b6b561402729e035dd256f453ba137ba4cabb4d
+passed=72
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
