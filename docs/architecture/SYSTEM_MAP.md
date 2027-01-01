@@ -22,7 +22,7 @@
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 | `work` | کارها | 0.1.0 |  | tasks |
 
-## Commands (232)
+## Commands (234)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -136,6 +136,8 @@
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
 | `fleet.demo.check` | `fleet_demo:write` | never | Check the listed demos that are due. |
+| `fleet.follow` | `fleet_site_request:write` | never | System only: look after the site requests with a host job. |
+| `fleet.poll` | `fleet_report:write` | never | System only: ask every host for its status. |
 | `fleet.report.keep` | `fleet_report:write` | never | System only: keep what a host's agent answered. |
 | `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
 | `fleet.site.check_certificate` | `fleet:lifecycle` | ask | Check a connected domain's certificate again after the checks stopped. |

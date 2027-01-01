@@ -4,7 +4,7 @@
 
 pub mod domain;
 
-use karb_core::config::FleetHost;
+pub use karb_core::config::FleetHost;
 use karb_core::sdk::async_trait;
 use std::net::{IpAddr, Ipv4Addr};
 

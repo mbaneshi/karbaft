@@ -1,5 +1,5 @@
 use super::*;
-use crate::usage::month;
+use crate::usage::{day_of_host, month};
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{CommandError, json, sqlx};
 use karb_fleet_proto::{SiteStatus, SiteUsage, StatusReport};
@@ -986,7 +986,7 @@ async fn an_old_host_gets_no_line() {
             .is_empty()
     );
     assert!(
-        of_day(site.pool(), "h1", "2026-12-11")
+        day_of_host(&mut site.read_as("fleet").await, "h1", "2026-12-11")
             .await
             .unwrap()
             .is_empty()

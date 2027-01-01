@@ -28,6 +28,7 @@ import { FLEET } from '$lib/messages/fleet';
 import { AGENT } from '$lib/messages/agent';
 import { SHELL } from '$lib/messages/shell';
 import { WALLET } from '$lib/wallet';
+import { MODULES } from '$lib/messages/modules';
 
 const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
 
@@ -118,5 +119,27 @@ describe('dashboard shell', () => {
 		await waitFor(() => expect(nav.queryByRole('link', { name: SHELL.sections.money })).toBeNull());
 		expect(nav.queryByRole('link', { name: WALLET.nav })).toBeNull();
 		expect(nav.getByRole('link', { name: SHELL.sections.system })).toBeInTheDocument();
+	});
+
+	// A page of an ended feature: the sentence for everyone, the way to renew only for who may pay for it.
+	it.each([
+		['may renew', ['*:*'], 'IRR', true],
+		['may not renew', ['fleet:read'], 'IRR', false],
+		['has no wallet to pay from', ['*:*'], 'EUR', false]
+	])('says a feature has ended to someone who %s', async (_, perms, currency, button) => {
+		vi.mocked(me).mockResolvedValueOnce({ sub: 'u', username: 'x', perms });
+		vi.mocked(siteInfo).mockResolvedValueOnce({ site_name: 'x', operator_name: 'x', bale_bot: false, currency });
+		vi.mocked(modules).mockResolvedValueOnce([
+			{ id: 'agent', label: 'دستیار', enabled: false, entities: [], locked: { unit: 'agent_30d', feature: 'agent', readable: true, ended_at: '2026-12-30T00:00:00Z' } } as never
+		]);
+		render(Layout, { children });
+		expect(await screen.findByText(MODULES.readOnlyEnded, { exact: false })).toBeInTheDocument();
+		if (button) {
+			await fireEvent.click(await screen.findByRole('button', { name: MODULES.renew }));
+			expect(goto).toHaveBeenCalledWith('/admin/modules?unlock=agent');
+		} else {
+			await waitFor(() => expect(screen.queryByRole('button', { name: MODULES.renew })).toBeNull());
+			expect(screen.queryByRole('link', { name: MODULES.renew })).toBeNull();
+		}
 	});
 });

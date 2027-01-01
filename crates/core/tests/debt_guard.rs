@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 232;
+const MODULE_RAW_QUERIES: usize = 230;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -197,7 +197,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 21;
+const SERVER_TO_MODULE_LINES: usize = 12;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -221,11 +221,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 324;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 321;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 171;
+const MODULE_SQLITE_TYPES: usize = 168;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -1665,6 +1665,24 @@ fn the_server_names_modules_no_more_than_before() {
         SERVER_TO_MODULE_LINES,
         "ask the module through a door it registers, so the server names no module",
     );
+}
+
+/// Taking a time stayed in the server (F, 1 January 2027), and with it the one
+/// place that calls into a module's code and counts at its address. A second
+/// would go unseen without this. Asking by a public name is no reaching in.
+#[test]
+fn only_the_booking_flow_reaches_into_a_module() {
+    let src = root().join("crates/server/src");
+    let mut files: Vec<String> = src_files(&root().join("crates/server"))
+        .into_iter()
+        .filter(|file| {
+            let source = read(file);
+            source.contains("booking_token_service") || source.contains(".find(|(m, _)| *m ==")
+        })
+        .map(|file| file.strip_prefix(&src).unwrap().display().to_string())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["booking.rs", "booking_facts.rs"]);
 }
 
 #[test]

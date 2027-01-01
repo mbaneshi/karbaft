@@ -3,6 +3,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { fleetStatus, listSiteRequests, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
 	import { createEntity, listEntities } from '$lib/api/entities';
+	import { modules } from '$lib/api/modules';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -21,21 +22,29 @@
 		statusOf = fleetStatus,
 		requestsOf = listSiteRequests,
 		entities = listEntities,
-		create = createEntity
-	}: { statusOf?: typeof fleetStatus; requestsOf?: typeof listSiteRequests; entities?: typeof listEntities; create?: typeof createEntity } = $props();
+		create = createEntity,
+		modulesOf = modules
+	}: { statusOf?: typeof fleetStatus; requestsOf?: typeof listSiteRequests; entities?: typeof listEntities; create?: typeof createEntity; modulesOf?: typeof modules } = $props();
 
 	let status = $state<FleetStatus | null>(null);
 	let loadError = $state('');
+	/** With the module off there is no status address; the list of modules says why. */
+	let off = $state(false);
 	/** The clock, read once per load so a render is deterministic (tests fake `Date`). */
 	let now = $state(Date.now());
 
 	async function load() {
 		loadError = '';
+		off = false;
 		try {
 			status = await statusOf();
 			now = Date.now();
 		} catch (e) {
-			loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			if (e instanceof Problem && e.status === 404) {
+				const all = await modulesOf({ fresh: true }).catch(() => []);
+				off = all.some((m) => m.id === 'fleet' && !m.enabled);
+			}
+			if (!off) loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
 	}
 
@@ -153,9 +162,9 @@
 	}
 </script>
 
-{#if status?.module_off}<p role="alert" data-testid="module-off">{WORDS.moduleOff}</p>{/if}
-
-{#if loadError}
+{#if off}
+	<p role="alert" data-testid="module-off">{WORDS.moduleOff}</p>
+{:else if loadError}
 	<ErrorPanel message={loadError} onretry={load} />
 {:else if !status}
 	<Skeleton lines={4} />
