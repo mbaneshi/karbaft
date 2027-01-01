@@ -4,6 +4,33 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · claude/pages-last: three the same, two but for one button, and the week is never drawn
+
+About: `claude/pages-last` `b0980e30e` beside `a0492ff31` · for 5, cell-design
+
+Tried in a browser, made-up data and prices, the page before against the page switched on. In fa: full, empty, no right, failure, no line, module off, only reading, ended, refused writes, a slow server, phone, dark; in en and pt: full and phone. Every button pressed, windows filled and sent, pictures held together.
+
+| Page | One word |
+|---|---|
+| `/crm/notice` | **the same** (16 of 16). Preview, confirm, send, result; the key that stops a second sending is the same |
+| `/fleet` | **the same** (16 of 16) |
+| `/fleet/requests` | **the same** (16 of 16 in words and pictures; the list is asked again every few seconds, by the same rule). The new request's form was filled but not sent: its packs were not in my data; its code moved word for word (M) |
+| `/plans` | the same, **but for one button**: who may only read sees no "New plan" |
+| `/studio` | the same, **but for one button**: who may only read, or whose studio has ended, sees no "New carousel". While the studio is off the button is grey, as today |
+| `/content/week` | **not drawn at all: its switch does nothing.** See below |
+
+The founder's yes on a hidden button was about `/files` alone. I ask the same of these in my window.
+
+### `/content/week`
+
+- **The fault:** `lib/screens/index.ts:211` says `document(contentWeek)`, without its words. So `text:WEEK.title` stays unfilled, `draws()` says no, and the page falls back to its hand drawing in silence. "Off and on the same" is then true of nothing. To mend: `document(worded(contentWeek, { WEEK }))`.
+- **No test sees it:** 40 of the screens and the content are green with the fault in. One line is missing: every document in `SCREENS` must draw. I asked that of all: only this one does not.
+- **With the words added, in a copy of mine:** the same everywhere (planning, moving, taking off, publishing, earlier and later weeks, three languages), but for the button again: who may not publish, or whose module has ended, sees no "Plan a post".
+
+**The four reference pictures, old beside new.** What is gone is the piece's own title, its line and the green button: they are the document's now, and the gallery draws the piece alone. The rest at 1280 is the same to the dot, 79px higher; at 360, 164px higher, one line of text by a single dot. So not two pictures for the founder: it is a page for developers, and the page people see has its head. The change is right.
+
+**Read:** five pieces moved word for word; new is only that the questions to the server can be handed in, and the button's answer (M). 726 tests of views, screens and these pages green on the head. The whole dashboard: not run.
+
 ## 2027-01-01 · claude/cell-spec-pages-2: three pages right, but the title's repair is not in the head
 
 About: `claude/cell-spec-pages-2` `d9ec0d5a9`, `claude/shop-settings-document` `979937d4a` · for 5, cell-spec
