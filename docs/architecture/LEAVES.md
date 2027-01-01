@@ -40,7 +40,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Studio | the `studio` module | 394 | 9 | 0 |
 | Keys and MCP | the `mcp` module | 0 | 0 | 0 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
-| Control room | the `fleet` module | 1,284 | 12 | 6 |
+| Control room | the `fleet` module | 825 | 9 | 7 |
 | Agent and brief | a consumer of the kernel: the agent loop | 2,629 | 35 | 16 |
 | Page builder and look | a shared program | 5,685 | 64 | 96 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
@@ -53,8 +53,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
 | Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
 | Dashboard shell | a shared program | 1,660 | 37 | 4 |
-| Stays: server | the program that starts, listens and hands out | 11,709 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 30,816 | – | – |
+| Stays: server | the program that starts, listens and hands out | 11,781 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 30,826 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,220 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
@@ -124,7 +124,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Studio** `server/api/studio.rs`, `server/studio_brand.rs`
 - **Keys and MCP** no file left in the server
 - **Search engines** no file left in the server
-- **Control room** `server/fleet/`, `server/api/fleet.rs`
+- **Control room** `server/fleet/`
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/engine.rs`, `server/proactive.rs`, `core/bot_link.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/posts_source.rs`, `server/public.rs`, `server/public/`, `server/render.rs`, `core/site/change.rs`, `core/site/library.rs`, `core/site/mod.rs`, `core/site/module.toml`, `core/site/page.rs`, `core/site/post.rs`, `core/site/reads.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
 - **Visitor numbers** no file left in the server

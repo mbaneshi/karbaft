@@ -19,6 +19,10 @@ pub struct Room {
     pub sample: Sample<'static>,
     /// The ids of the hosts the room polls: none of them may also check in.
     pub polled: Vec<String>,
+    /// A host that has not been heard of for this long is said to be silent.
+    pub stale_after_secs: u64,
+    /// Whether the site can send an SMS; set when the module's commands are built.
+    pub sms_ready: Arc<std::sync::OnceLock<bool>>,
     /// What the check-in remembers between requests.
     pub outbound: Arc<Outbound>,
     /// Signs the commands a check-in is answered with.

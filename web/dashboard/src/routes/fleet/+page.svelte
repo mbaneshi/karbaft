@@ -4,6 +4,7 @@
 	import { fleetStatus, listSiteRequests, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
 	import { createEntity, listEntities } from '$lib/api/entities';
 	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import { modules } from '$lib/api/modules';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { FLEET, REQUESTS, ageText, diskText, errorKind } from '$lib/messages/fleet';
@@ -13,16 +14,23 @@
 
 	let status = $state<FleetStatus | null>(null);
 	let loadError = $state('');
+	/** With the module off there is no status address; the list of modules says why. */
+	let off = $state(false);
 	/** The clock, read once per load so a render is deterministic (tests fake `Date`). */
 	let now = $state(Date.now());
 
 	async function load() {
 		loadError = '';
+		off = false;
 		try {
 			status = await fleetStatus();
 			now = Date.now();
 		} catch (e) {
-			loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			if (e instanceof Problem && e.status === 404) {
+				const all = await modules({ fresh: true }).catch(() => []);
+				off = all.some((m) => m.id === 'fleet' && !m.enabled);
+			}
+			if (!off) loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
 	}
 
@@ -142,9 +150,9 @@
 
 <PageHeader title={FLEET.title} description={FLEET.intro} />
 
-{#if status?.module_off}<p role="alert" data-testid="module-off">{WORDS.moduleOff}</p>{/if}
-
-{#if loadError}
+{#if off}
+	<p role="alert" data-testid="module-off">{WORDS.moduleOff}</p>
+{:else if loadError}
 	<ErrorPanel message={loadError} onretry={load} />
 {:else if !status}
 	<Skeleton lines={4} />

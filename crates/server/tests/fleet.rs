@@ -447,6 +447,23 @@ fn control_room_api(state: &AppState, hosts: &[&str]) -> Router {
     karb_server::api::api_router().with_state(state)
 }
 
+/// A control room serving `hosts`, whole, but with no poller writing behind
+/// the test's back: the modules are a control room's, the site's config is not.
+async fn control_room_of(hosts: &[&str]) -> (Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let cr = ControlRoomConfig {
+        hosts: hosts.iter().map(|h| host(h)).collect(),
+        ..control_room(PathBuf::from("/unused/fleet.key"))
+    };
+    let of_a_room = modules(&Config {
+        control_room: Some(cr),
+        ..Config::minimal(dir.path())
+    });
+    let (app, state) = app_with_admin_modules(Config::minimal(dir.path()), of_a_room).await;
+    switch_fleet(&state, true).await;
+    (app, state, dir)
+}
+
 async fn login(app: &Router, username: &str) -> String {
     let res = app
         .clone()
@@ -490,8 +507,7 @@ async fn fleet_status(app: &Router, cookie: Option<&str>) -> (StatusCode, Value)
 
 #[tokio::test]
 async fn fleet_status_requires_login() {
-    let (_app, state, _d) = app_with_admin().await;
-    let app = control_room_api(&state, &["h1"]);
+    let (app, _state, _d) = control_room_of(&["h1"]).await;
     let (status, _) = fleet_status(&app, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let editor = login(&app, "editor").await;
@@ -507,27 +523,24 @@ async fn fleet_status_is_404_off_the_control_room() {
         .record_ok("h1", T1, &report("h1", &["alpha"]))
         .await
         .unwrap();
-    // Signed out it needs a session like every API route; signed in it
-    // is not there.
+    // The address is not there at all, signed in or not.
     let (status, _) = fleet_status(&app, None).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let owner = login(&app, "owner").await;
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    assert_eq!(body["status"], 404, "{body}");
     assert!(!body.to_string().contains("alpha"), "{body}");
 }
 
 #[tokio::test]
 async fn fleet_status_lists_hosts_for_admin() {
-    let (_app, state, _d) = app_with_admin().await;
+    let (app, state, _d) = control_room_of(&["h1"]).await;
     let store = keeper(&state).await;
     store
         .record_ok("h1", T1, &report("h1", &["alpha", "beta"]))
         .await
         .unwrap();
     store.record_err("h1", T2, "unreachable").await.unwrap();
-    let app = control_room_api(&state, &["h1"]);
     let owner = login(&app, "owner").await;
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -543,7 +556,7 @@ async fn fleet_status_lists_hosts_for_admin() {
 
 #[tokio::test]
 async fn fleet_status_follows_the_configured_hosts() {
-    let (_app, state, _d) = app_with_admin().await;
+    let (app, state, _d) = control_room_of(&["new-box", "h1"]).await;
     let store = keeper(&state).await;
     for h in ["h1", "retired"] {
         store
@@ -552,7 +565,6 @@ async fn fleet_status_follows_the_configured_hosts() {
             .unwrap();
     }
     // Config order: a host never polled yet, then h1. `retired` is gone.
-    let app = control_room_api(&state, &["new-box", "h1"]);
     let owner = login(&app, "owner").await;
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -820,12 +832,7 @@ async fn http_transport_caps_the_body() {
 
 #[tokio::test]
 async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
-    // The module's addresses with the room's parts, and no `[control_room]`:
-    // no poller writes behind the test's back.
-    let dir = tempfile::tempdir().unwrap();
-    let mut with_room: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    with_room.extend(karb_server::app::modules_of_a_room(dir.path()));
-    let (reads, state) = app_with_admin_modules(Config::minimal(dir.path()), with_room).await;
+    let (reads, state, _d) = control_room_of(&["h1"]).await;
     let store = keeper(&state).await;
     let at = karb_core::clock::to_db(state.clock.now());
     let mut r = report("h1", &["alpha", "old"]);
@@ -835,7 +842,7 @@ async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
         ..Default::default()
     });
     store.record_ok("h1", &at, &r).await.unwrap();
-    let app = control_room_api(&state, &["h1"]);
+    let app = reads.clone();
     let owner = login(&app, "owner").await;
     let (_, body) = fleet_status(&app, Some(&owner)).await;
     let today = &body["hosts"][0]["today"];
@@ -946,15 +953,18 @@ async fn a_report_of_many_sites_is_kept_from_a_poll() {
 }
 
 #[tokio::test]
-async fn a_control_room_with_the_module_off_says_so() {
-    let (_app, state, _d) = app_with_admin().await;
-    let app = control_room_api(&state, &["h1"]);
+async fn a_control_room_with_the_module_off_has_no_status() {
+    let (app, state, _d) = control_room_of(&["h1"]).await;
     let owner = login(&app, "owner").await;
     for on in [false, true] {
         switch_fleet(&state, on).await;
         let (status, body) = fleet_status(&app, Some(&owner)).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["module_off"], !on, "{body}");
+        let want = if on {
+            StatusCode::OK
+        } else {
+            StatusCode::NOT_FOUND
+        };
+        assert_eq!(status, want, "{body}");
     }
 }
 

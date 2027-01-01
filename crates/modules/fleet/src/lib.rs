@@ -26,6 +26,7 @@ mod request;
 mod room;
 mod settings;
 mod sql;
+mod status;
 mod store;
 mod usage;
 
@@ -43,10 +44,11 @@ pub use request::{
 };
 pub use room::Room;
 pub use settings::{ControlRoomSettings, OutboundHost, valid_zone};
+pub use status::{BLOCKER_SMS, BLOCKER_ZONE, provision_blockers};
 pub use store::{
     FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
 };
-pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, of_day};
+pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of};
 
 use std::time::Duration;
 
@@ -561,9 +563,16 @@ impl Module for Fleet {
         m.setup(usage::days_table());
         m.setup(demo::SETUP);
         let room_of_check = self.room.clone();
-        m.command_with(move |db| check::Check {
-            db,
-            room: room_of_check.clone(),
+        m.command_with(move |db| {
+            // Fixed at start, as the providers are; the status address has no
+            // `Db` of its own to ask.
+            if let Some(room) = &room_of_check {
+                let _ = room.sms_ready.set(db.has("sms"));
+            }
+            check::Check {
+                db,
+                room: room_of_check.clone(),
+            }
         });
         m.address(door::Door {
             room: self.room.is_some(),
@@ -586,6 +595,7 @@ impl Module for Fleet {
                 perms: &["fleet_demo:write"],
                 lane: Lane::Network,
             });
+            m.address(status::Status(room.clone()));
             m.address(addresses::Usage);
             m.address(addresses::Domain(room.clone()));
             m.address(checkin::Checkin(room.clone()));

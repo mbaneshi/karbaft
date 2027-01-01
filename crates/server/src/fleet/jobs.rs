@@ -39,7 +39,9 @@ use karb_fleet_proto::{
     Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
     clean_reason, valid_job_id,
 };
-use karb_module_fleet::{RequestRow, RequestState, SqliteFleetStore, active_requests};
+use karb_module_fleet::{
+    RequestRow, RequestState, SqliteFleetStore, active_requests, provision_blockers,
+};
 use serde_json::json;
 use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -78,25 +80,6 @@ const PROVISION_WITH_DETAILS: u64 = 2;
 const PROVISION_WITH_DEMO: u64 = 3;
 /// The domain's records did not point to the host when the job was to go.
 pub const DNS_NOT_READY: &str = "dns_not_ready";
-
-/// `provision_zone` is not set: a new site would have no address.
-pub const BLOCKER_ZONE: &str = "zone";
-/// No SMS provider is configured: the owner's setup link has no way out.
-pub const BLOCKER_SMS: &str = "sms";
-
-/// What keeps an accepted request from being sent to its host, in a fixed
-/// order; empty when nothing does. The follower and `/v1/fleet/status` both
-/// read it, so the dashboard says what the log says (#354).
-pub fn provision_blockers(zone: Option<&str>, sms_ready: bool) -> Vec<&'static str> {
-    let mut missing = Vec::new();
-    if zone.is_none() {
-        missing.push(BLOCKER_ZONE);
-    }
-    if !sms_ready {
-        missing.push(BLOCKER_SMS);
-    }
-    missing
-}
 
 /// Which requests a round takes up.
 #[derive(Clone, Copy)]
@@ -629,18 +612,5 @@ fn done_step(state: RequestState) -> &'static str {
         RequestState::Resuming => "resumed",
         RequestState::Connecting => "connected",
         _ => "ready",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blockers_name_only_what_is_missing() {
-        assert_eq!(provision_blockers(None, false), [BLOCKER_ZONE, BLOCKER_SMS]);
-        assert_eq!(provision_blockers(None, true), [BLOCKER_ZONE]);
-        assert_eq!(provision_blockers(Some("example.ir"), false), [BLOCKER_SMS]);
-        assert!(provision_blockers(Some("example.ir"), true).is_empty());
     }
 }

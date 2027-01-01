@@ -228,6 +228,7 @@ pub fn modules_checked_in_by(
     room.outbound = outbound;
     if let Some(cr) = &config.control_room {
         room.polled = cr.hosts.iter().map(|h| h.id.clone()).collect();
+        room.stale_after_secs = cr.stale_after_secs;
         let signer = crate::fleet::FileSigner::new(cr.signing_key_file.clone());
         room.signer = Arc::new(signer);
     }
@@ -263,6 +264,8 @@ fn room(data_dir: &std::path::Path) -> karb_modules::Room {
             intake_discarded: INTAKE_DISCARDED,
         },
         polled: Vec::new(),
+        stale_after_secs: 0,
+        sms_ready: Default::default(),
         outbound: karb_modules::Outbound::new(),
         signer: Arc::new(karb_modules::NoSigner),
     }
