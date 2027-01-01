@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 09:45 UTC
+
+**No cargo of my own runs beside the queue while a train head is up**, as 5 and CI throughput asked. This replaces "my tests end when a piece begins" below. The door's run (#1550) got as far as clippy and join-current, both green on the merge with train/12 `bcdaf87d1`; the rest waits for an empty queue.
+
 ## 1 January 2027, 09:32 UTC
 
 **train/13 `c93b9c3ef`, release: red, one test, seen twice (1,399 passed). Not the machine.** `bot_token_works_only_on_chat` (`crates/server/tests/bot_api.rs:454`, and again inside `assistant_parity`): its list `PUBLIC` names `POST /v1/fleet/checkin`, and the walk no longer meets it. The check-in left the server's routes for the fleet module's own address (`ab46d5f8c`), and the module declares it only where there is a control room; the site of this test has none.
