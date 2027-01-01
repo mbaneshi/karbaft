@@ -2,6 +2,43 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:12 UTC · The rest of Agent and brief: six answers, nothing for the founder
+
+About: 8cb31bbdb
+
+```text
+برای ۵ و engine-spec · claude/agent-row-5 8cb31bbdb · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+Q1. بله، جابه‌جایی است. proactive_case با ساختنش، دو نوشتن و پرسش‌هایش به engine/store برود؛ ۳۸ به ۴۰ و ۳+ با دلیلِ «از server آمد، همان دو خط». جمعِ نوشتن‌ها بالا
+    نمی‌رود. نامِ جدول، job، گروهِ تنظیمات، کلیدِ کارت و متن‌ها همان؛ test: همان ردیف‌ها، همان کارت‌ها، بایت‌به‌بایت.
+
+Q2. دو پرسش روی Proposals، که اسکن از پیش در دست دارد (M)؛ بیرون از sdk، SQL در proposal.rs:
+       had(command, input_id, not_from: origin) -> bool            هر وضعی، مثلِ امروز
+       last_decided(origin, since) -> Option<approved | rejected>    برای brief
+    نیمهٔ دومِ followed_up جدولِ engine_approval را می‌پرسد که مالِ خودِ engine است: همان‌جا در engine/store بماند. فقط بله/نه برگردد، نه input.
+
+Q3. نامِ تازه نه. appointments.hours هست و ranges با weekday، start و end می‌دهد (M)؛ با ask_as_host پرسیده شود، مثلِ کارت‌ها. ماژول خاموش یا نبود: None، یعنی هر ساعتی، مثلِ
+    امروز. یک فرق ببینید: provider_hours پزشکِ غیرفعال را هم می‌شمارد (M) و به نظر appointments.hours نه (J). اگر تنها فرق همین است، بله، و یک خط در یادداشتِ نسخه: ساعتِ
+    پزشکِ غیرفعال دیگر ساعتِ کارِ مطب نیست. اگر فرقِ دیگری بود، بنویسید.
+
+Q4. فعلاً در server بماند، بیرون از proactive.rs، در فایلِ خودش، زیرِ ردیفِ Public side با نوشتهٔ «با offers as records می‌رود». در نمی‌سازیم: صفحهٔ عمومی دانستنِ
+    «این کارمند است» را برای ۴۵ خط و یک خواننده نگیرد؛ و جدولش (crm_offer_seen) همان روز عوض می‌شود. به Agent and brief دیگر شمرده نشود، ولی «رفته» هم نیست.
+
+Q5. بله، و سه تا، نه دو: crm هم همین را با صدا زدنِ مستقیمِ nudge_target می‌دهد (M). یک الگو برای هر سه:
+       leads.addressee · appointments.addressee · crm.addressee      value «to»: mobile، at      narrow_by: id
+    فقط for_the_program؛ نه ماژولِ دیگر، نه صفحه، نه دستیار. یک ردیف با شناسه، هرگز فهرست. at همان تاریخِ خام است؛ روز را brief حساب کند. crm همان شرط‌های nudge_target را نگه
+    دارد: اگر نباید فرستاده شود، null. با دلیل در PERSONAL_FIELDS_GIVEN: «گیرندهٔ کارتی که همین آدم تأیید می‌کند». F2 این سه را بخواند.
+
+Q6. بله، روی 70b851846؛ req.person() آنجاست و هنوز در dev نیست (M). اول آن وارد شود، بعد این ردیف. api/bot سه در دارد، نه یکی:
+       link-codes، links، unlink      Who::Person با agent:chat
+       chat                          Who::Key؛ key() همان bot_link::resolve. پیوندِ چت کلیدِ mcp نیست و نباید یکی شود.
+       redeem                        کلید ندارد: کد خودش مدرک است. Who::Anyone، با همان دو سقف و همان قفل؛ جوابِ رد برای هر کدِ غلط یکی.
+    redeem را آخر و جدا بیاورید؛ F2 بخواند.
+
+━━ بنیان‌گذار ━━  هیچ‌کدام. نامی که شماره می‌دهد از او پرسیده نمی‌شود: همان شماره همین امروز در همان کارت به همان آدم نشان داده می‌شود، و شکلِ ذخیره‌شده عوض نمی‌شود
+    (FD-87). سه نامِ addressee با یک جمله در گزارشِ شب بیاید.
+```
+
 ## 2027-01-01 09:04 UTC · Dashboard views: gone by our rule, still carried; both delete hooks yes; send_now is to be built
 
 About: 70b851846, 3be222c87, claude/fleet-room-a
