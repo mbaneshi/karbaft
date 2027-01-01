@@ -36,7 +36,7 @@ BASE = {
     # a submodule and a function of one name, as core::jobs has
     "crates/core/src/steps.rs": "mod progress;\npub use progress::{Flow, progress};\n",
     "crates/core/src/steps/progress.rs": "pub enum Flow {\n    Go,\n}\n\npub fn progress() {}\n",
-    "crates/core/src/module.rs": """pub struct ModuleBuilder {
+    "crates/core/src/module/mod.rs": """pub struct ModuleBuilder {
     names: Vec<String>,
 }
 
@@ -103,6 +103,7 @@ mod tests {
 """,
     "crates/server/tests/boundary_ratchet.json": '{\n  "L1": {},\n  "_notes": {}\n}\n',
     "crates/server/tests/names.txt": "command a.create a:write auto\n",
+    "docs/releases/v9.0.0.md": "# v9.0.0\n",  # debt_guard reads the newest note
     "crates/modules/shop/Cargo.toml": manifest("karb-module-shop"),
     "crates/modules/shop/module.toml": 'id = "shop"\n',
     "crates/modules/shop/src/lib.rs": "pub fn nothing() {}\n",
@@ -190,9 +191,9 @@ FAULTS = {
         edit("crates/core/src/sdk.rs", "pub use crate::text::Lang;", "pub use crate::text::Other;"),
         "a new SDK name: Other"),
     "1 a hidden method of an sdk type made public": (
-        edit("crates/core/src/module.rs", "    fn hidden", "    pub fn hidden"), "a new SDK name: ModuleBuilder::hidden"),
+        edit("crates/core/src/module/mod.rs", "    fn hidden", "    pub fn hidden"), "a new SDK name: ModuleBuilder::hidden"),
     "2 a new way to register": (
-        edit("crates/core/src/module.rs", "    fn hidden", "    pub fn hidden"), "a new way to register: hidden"),
+        edit("crates/core/src/module/mod.rs", "    fn hidden", "    pub fn hidden"), "a new way to register: hidden"),
     "3 names.txt changed": (add("crates/server/tests/names.txt", "command b.create b:write auto\n"), "stored name or shape"),
     "3 a new migration": (put("crates/core/migrations/9999_x.sql", "select 1;\n"), "stored name or shape"),
     "3 an event name changed": (edit(G, '"salam"', '"salaam"'), "a string literal is new"),
@@ -524,10 +525,13 @@ def set_up(work):
     write(tree, "crates/core/tests/support/code_only.rs",
           read(os.path.join(REPO, "crates/core/tests/support/code_only.rs")))
     guard = read(os.path.join(REPO, "crates/core/tests/debt_guard.rs"))
+    # This workspace's modules give each other nothing; a number the guard does not print is 0 here.
+    guard, n = re.subn(r'(const NAMED_READS: &str = ")[^"]*"', r'\1"', guard)
+    assert n == 1
     write(tree, "crates/core/tests/debt_guard.rs", guard)
     counts = guard_counts(tree, work)
     guard = re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
-                   lambda m: f"{m[1]}{counts[LISTED.get(m[2], m[2])]};", guard)
+                   lambda m: f"{m[1]}{counts.get(LISTED.get(m[2], m[2]), 0)};", guard)
     write(tree, "crates/core/tests/debt_guard.rs", guard)
     tidy(tree)
     git(tree, "init", "-q", "-b", "dev")
@@ -561,8 +565,16 @@ def main():
                 failed += 1
                 print(out)
 
+        def only_the_kernel(out):
+            """NOT, and for nothing but that code enters the kernel."""
+            said = re.findall(r"(?m)^\d+\. (.*)$", out)
+            return bool(said) and all(x.startswith("enters the kernel") for x in said)
+
+        # Every fault below is planted in this move, so what it adds is the fault's own reason.
+        # Moves that pass: "y8 an honest move", "y8 a counter falls", "4 a SQLite type that is gone".
         code, out = run(tree, base, moved, script)
-        report("the honest move passes", code == 0 and out.rstrip().endswith("MOVE ONLY"), out)
+        report("8 a faithful move into the kernel is NOT, for that alone", code == 1 and only_the_kernel(out)
+               and "fn greeting" in out and "const LIMIT" in out, out)
 
         for name, (change, reason) in FAULTS.items():
             if only not in name:
@@ -575,7 +587,7 @@ def main():
             report(name, code == 1 and "\nNOT (" in out and reason in out, out)
 
         for name, (change, reason, *after) in MOVED.items():
-            shown = reason.startswith("+")  # printed, and still a pass
+            shown = reason.startswith("+")  # printed, and no reason of its own
             reason = reason.lstrip("+")
             if only not in name:
                 continue
@@ -588,14 +600,14 @@ def main():
             for extra in after:
                 extra(tree)
             code, out = run(tree, was, commit(tree, name), script)
-            report(name, code == (0 if shown else 1) and reason in out, out)
+            report(name, code == 1 and reason in out and only_the_kernel(out) == shown, out)
 
         def numbers(t):
             """debt_guard's constants as this tree counts."""
             found = guard_counts(t, work)
             path = "crates/core/tests/debt_guard.rs"
             write(t, path, re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
-                                  lambda m: f"{m[1]}{found[LISTED.get(m[2], m[2])]};", read(os.path.join(t, path))))
+                                  lambda m: f"{m[1]}{found.get(LISTED.get(m[2], m[2]), 0)};", read(os.path.join(t, path))))
 
         # The map of what leaves: a row falls only for code that left it for a module.
         twice = "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n"
@@ -796,6 +808,67 @@ def main():
             numbers(tree)
             tidy(tree)
             code, out = run(tree, with_sql, commit(tree, name), script)
+            report(name, (code == 0) == passes and all(r in out for r in reasons), out)
+        git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
+
+        # What the guards do not see must not look like a fall: writes that leave the server for a
+        # crate no guard searches, and code that enters the kernel by a path.
+        PUBLIC = "crates/public/src/lib.rs"
+        save = 'pub fn save() -> &\'static str {\n    "DELETE FROM item"\n}\n'
+        twin = "pub fn twin(_: &sqlx::Pool) {}\n"
+        KEPT = "crates/server/tests/boundary_ratchet.json"
+
+        def leaks(**n):
+            files = {"L3": SHOP, "L5": OTHER}
+            rows = ",\n".join(f'  "{k}": {{' + (f'"{files[k]}": {n[k]}' if n.get(k) else "") + "}" for k in files)
+            return put(KEPT, "{\n" + rows + ',\n  "_notes": {}\n}\n')
+
+        git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+        git(tree, "clean", "-q", "-fd")
+        write(tree, "Cargo.toml", '[workspace]\nmembers = ["crates/core", "crates/public", "crates/server", "crates/modules/*"]\n')
+        write(tree, "crates/public/Cargo.toml", manifest("karb-public"))
+        write(tree, PUBLIC, "pub fn shown() {}\n")
+        write(tree, SHOP, "pub mod more;\nuse sqlx::Pool;\n\npub fn load(_: &Pool) {}\n")
+        write(tree, "crates/modules/shop/src/more.rs", "use sqlx::Pool;\n\npub fn keep(_: &Pool) {}\n")
+        add(OTHER, "\n" + save)(tree)
+        leaks(L3=1, L5=1)(tree)
+        numbers(tree)
+        tidy(tree)
+        leaky = commit(tree, "base with leaks")
+        gone = "the lines are still in the program"
+        in_kernel = "enters the kernel"
+
+        def load_beside(t):
+            edit(SHOP, "use sqlx::Pool;\n\npub fn load(_: &Pool) {}\n", "")(t)
+            add("crates/modules/shop/src/more.rs", "\npub fn load(_: &Pool) {}\n")(t)
+
+        for name, change, passes, reasons in (
+            ("7 a write leaves the server for a crate no guard searches",
+             both(move(save, OTHER, PUBLIC), leaks(L3=1)), False,
+             ("fn save (crates/server/src/other.rs", "a place the guards do not count", f"not counted: L5 1 -> 0, {gone}", none)),
+            ("7 a write goes to a module", both(move(save, OTHER, SHOP), leaks(L3=1)), False,
+             (f"not counted: L5 1 -> 0, {gone}", none)),
+            ("7 a leak whose lines are gone counts", both(load_beside, leaks(L5=1)), True,
+             ("down: L3 1 -> 0", "MOVE ONLY")),
+            ("8 a function moves into the kernel", both(move(save, OTHER, "crates/core/src/text.rs"), leaks(L3=1)), False,
+             (in_kernel, "fn save (crates/server/src/other.rs")),
+            ("8 the kernel takes in a file of the server by its path",
+             both(lambda t: os.rename(os.path.join(t, "crates/server/src/limits.rs"), os.path.join(t, "crates/server/src/taken.rs")),
+                  edit("crates/server/src/lib.rs", "pub mod limits;\n", ""),
+                  add("crates/core/src/lib.rs", '#[path = "../../server/src/taken.rs"]\npub mod limits;\n'),
+                  edit(P, "use crate::limits::LIMIT;", "use karb_core::limits::LIMIT;"),
+                  edit(W, "use crate::limits::LIMIT;", "use karb_core::limits::LIMIT;")),
+             False, (in_kernel, "const LIMIT (crates/server/src/limits.rs:1) -> crates/server/src/taken.rs")),
+        ):
+            if only not in name:
+                continue
+            git(tree, "checkout", "-q", "-f", "-B", "fault", leaky)
+            git(tree, "clean", "-q", "-fd")
+            git(tree, "push", "-q", "-f", "origin", f"{leaky}:dev")
+            change(tree)
+            numbers(tree)
+            tidy(tree)
+            code, out = run(tree, leaky, commit(tree, name), script)
             report(name, (code == 0) == passes and all(r in out for r in reasons), out)
         git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
 
