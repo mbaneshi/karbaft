@@ -9,10 +9,10 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 |---|---|---|
 | on | 4 | drawn from its document and by nothing else, in `dev` |
 | in dev, off | 8 | the document is in `dev`; people see the page's own drawing |
-| branch, off | 22 | whole page from its document, on a branch, behind its switch |
+| branch, off | 23 | whole page from its document, on a branch, behind its switch |
 | branch, no switch | 6 | from its document alone on a branch: live when the branch reaches `dev` |
 | begun, off | 2 | a part of the page only; the switch must stay off |
-| pinned | 2 | today's behaviour held by a test; no document |
+| pinned | 1 | today's behaviour held by a test; no document |
 | – | 18 | nothing yet |
 
 ## A page's way
@@ -66,7 +66,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/daftar/query` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/mcp` | cell-design | branch, off | `mcp-screen` 981293a15 | Persian names for types and program calls (the read gives ids); G; join; founder saw the pictures: fine |
 | `/studio` | cell-spec | pinned | `screens-from-documents` | the document |
-| `/shop/settings` | cell-spec | pinned | `screens-from-documents` | the document |
+| `/shop/settings` | cell-spec | branch, off | `shop-settings-document` | G; founder’s look: buyers’ details line stands above the form |
 | `/account` | cell-design | – |  |  |
 | `/agent` | cell-design | – |  |  |
 | `/channels` | cell-spec | – |  |  |

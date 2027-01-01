@@ -5,15 +5,26 @@
 	import { setRecordRules, type RecordAbove } from '$lib/view/recordRules';
 	import ViewTree from '$lib/view/ViewTree.svelte';
 	import { shopInfo } from './data';
+	import { retentionLine } from './orders';
 	import { SHOP } from './messages';
 	import { ShopRules } from './rules.svelte';
 	import Seen from './Seen.svelte';
 
 	/**
 	 * One shop record drawn from its document, with the shop's own rules handed
-	 * to the record view. Mount it anew for another id.
+	 * to the record view. Mount it anew for another id. The settings row is the
+	 * site's one: a new one is keyed so, and what happens to buyers' details
+	 * stands above its form.
 	 */
-	let { screen, type, id, list }: { screen: ScreenName; type: string; id: string; list: string } = $props();
+	let {
+		screen,
+		type,
+		id,
+		list,
+		oncreated
+	}: { screen: ScreenName; type: string; id: string; list: string; oncreated?: () => void } = $props();
+	// svelte-ignore state_referenced_locally
+	const settings = type === 'shop_settings';
 
 	// svelte-ignore state_referenced_locally
 	const rules = new ShopRules(() => type);
@@ -32,15 +43,17 @@
 	setRecordRules({
 		newName: key ? undefined : SHOP.newTitle[type],
 		worded: rules.worded,
-		prepare: rules.prepare,
+		// svelte-ignore state_referenced_locally
+		prepare: settings ? async (data) => ({ ...data, key: 'site' }) : rules.prepare,
 		folded: ['slug'],
 		foldedLabel: SHOP.advanced,
-		above: seen,
+		above: settings ? kept : seen,
 		// Products are listed at the shop's own address, not at /shop/products.
 		// svelte-ignore state_referenced_locally
 		list,
 		created: (row) => {
-			rules.created(row, list);
+			if (oncreated) oncreated();
+			else rules.created(row, list);
 			return true;
 		}
 	});
@@ -50,8 +63,20 @@
 	<Seen {type} {rules} {...p} />
 {/snippet}
 
+{#snippet kept(p: RecordAbove)}
+	<p>{retentionLine(p.saved)}</p>
+{/snippet}
+
 {#await ready}
 	<Skeleton lines={8} />
 {:then}
-	<ViewTree root={fill(SCREENS[screen], { headKey: key, recordKey: key })} reads={apiReads()} />
+	<!-- The settings' head is its own words, not the row's: it takes no key. -->
+	<ViewTree root={fill(SCREENS[screen], settings ? { recordKey: key } : { headKey: key, recordKey: key })} reads={apiReads()} />
 {/await}
+
+<style>
+	p {
+		margin: 0 0 var(--space-gap-stack);
+		color: var(--color-text-muted);
+	}
+</style>

@@ -52,6 +52,7 @@ import shopRequest from './shop-request.json';
 import shopCategory from './shop-category.json';
 import shopProduct from './shop-product.json';
 import shopDeliveryMethod from './shop-delivery-method.json';
+import shopSettings from './shop-settings.json';
 import guide from './guide.json';
 import outbox from './outbox.json';
 import { GUIDE } from '$lib/messages/guide';
@@ -79,7 +80,7 @@ import { ORDERS, SHOP } from '../../routes/shop/messages';
 import { SALES } from '../../routes/sales/messages';
 import { DAYS, WEEKS } from '../../routes/sales/numbers/span';
 
-export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'shop-settings' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -174,6 +175,7 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'charges-setup': document(worded(chargesSetup, { CHARGES })),
 	'shop-category': document(worded(shopCategory, { SHOP, back: SHOP.back(SHOP.categories) })),
 	'shop-delivery-method': document(worded(shopDeliveryMethod, { SHOP, ORDERS, back: SHOP.back(ORDERS.delivery) })),
+	'shop-settings': document(worded(shopSettings, { SHOP, ORDERS, back: SHOP.back(ORDERS.orders) })),
 	'shop-product': document(worded(shopProduct, { SHOP, back: SHOP.back(SHOP.products) })),
 	'crm-pipeline': document(crmPipeline),
 	'appointments-day': document(appointmentsDay),

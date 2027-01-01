@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { listEntities } from '$lib/api/entities';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { EmptyState, ErrorPanel, PageHeader, Skeleton } from '$lib/components';
+	import { EmptyState, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
+	import { ENTITIES } from '$lib/messages/entities';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import DeliveryFirst from '../DeliveryFirst.svelte';
 	import Editor from '../Editor.svelte';
 	import { ORDERS, SHOP } from '../messages';
@@ -20,6 +23,9 @@
 	let attempt = $state(0);
 	/** The stored row, for the line that says what happens to buyers' details. */
 	let row = $state<Record<string, unknown>>({});
+	const tree = useTree('shop-settings');
+	/** After the first save the row is looked up again, and its stored form drawn. */
+	const again = () => ((id = null), void attempt++);
 
 	$effect(() => {
 		void attempt;
@@ -49,10 +55,10 @@
 	<Skeleton lines={6} />
 {:else}
 	<DeliveryFirst />
-	{#key id}
+	{#snippet hand()}
 		<Editor
 			type="shop_settings"
-			{id}
+			id={id!}
 			list="/shop/orders"
 			listLabel={ORDERS.orders}
 			heading={ORDERS.settings}
@@ -60,7 +66,36 @@
 			onrow={(data) => (row = data)}
 			preset={{ key: 'site' }}
 			keep
-			oncreated={() => ((id = null), void attempt++)}
+			oncreated={again}
 		/>
+	{/snippet}
+	{#key id}
+		{#if tree}
+			{#await loadTree()}
+				<Skeleton lines={6} />
+			{:then { SCREENS, draws }}
+				{#if draws(SCREENS['shop-settings'])}
+					{#await import('../DrawnRecord.svelte')}
+						<Skeleton lines={6} />
+					{:then { default: DrawnRecord }}
+						<DrawnRecord
+							screen="shop-settings"
+							type="shop_settings"
+							{id}
+							list="/shop/orders"
+							oncreated={() => (toasts.show(ENTITIES.created, 'success'), again())}
+						/>
+					{:catch}
+						{@render hand()}
+					{/await}
+				{:else}
+					{@render hand()}
+				{/if}
+			{:catch}
+				{@render hand()}
+			{/await}
+		{:else}
+			{@render hand()}
+		{/if}
 	{/key}
 {/if}
