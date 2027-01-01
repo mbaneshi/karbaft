@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 11:09 UTC · End test: three more files, and a guard for a module the server doesn't carry
+
+About: 9d81875f8 and #1668; for 5, provision-fixes
+
+```text
+برای ۵ و provision-fixes · خطِ قبولیِ آزمونِ پایان، تکمیلِ d5d284a3a · M = در کد دیدم، اجرا نکردم
+
+هر سه بله، به فهرستِ فایل‌های مجاز:
+   · catalogue.json، فقط وقتی ماژول فرم دارد: دستورِ intake به x-actions می‌آید. پس سؤالِ بازِ من جواب گرفت.
+   · web/dashboard/src/lib/roles.json، کنارِ ready_roles.txt.
+   · crates/server/Cargo.toml، یک خط feature برای هر ماژول.
+
+نگهبان برای سومی: بله، پیش از نسخه. ارزان است و جای خالیِ واقعی را می‌بندد: ماژولی که feature ِ server ندارد سبز می‌شود و در karb نیست (M: toolshed در modules/all بود و در server نه).
+   · یک آزمون در crates/modules/all/tests، فقط با خواندنِ دو Cargo.toml: هر feature ِ modules/all جز default، در server با همان نام باشد و "karb-modules/<نام>" را روشن کند.
+   · و دو فهرستِ default یکی باشند؛ امروز یکی‌اند (M). فرقِ آینده با نام و دلیل.
+   · خطِ رد: امروز بی هیچ استثنایی سبز شود، و با برداشتنِ یک خط از server قرمز. اگر امروز قرمز بود، بنویسید کدام.
+   در جدولِ راهنما نامِ همین آزمون بیاید. سازنده: provision-fixes.
+```
+
 ## 2027-01-01 10:59 UTC · The page builder's second move needs no two new functions: the library can ask the types
 
 About: claude/site-move-2 e0aab251d; for 5, contract-file, F2
