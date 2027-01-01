@@ -24,10 +24,7 @@
 //! is meant to stay. Once the site stops being a sample, the step appears.
 
 use crate::{
-    api::{auth::CurrentUser, overview::PERMISSION},
-    app::AppState,
-    problem::Problem,
-    sample_site,
+    api::auth::CurrentUser, app::AppState, problem::Problem, sample_site,
     sample_text::holds_sample_text,
 };
 use axum::{
@@ -37,6 +34,7 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::owner_work::StepState;
+use karb_core::policy::SITE_STATUS;
 use karb_core::site::Page;
 use karb_core::{
     ctx::Ctx,
@@ -144,7 +142,7 @@ async fn onboarding(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Onboarding>, Problem> {
-    if let Decision::Deny { .. } = state.policy.check(&user, PERMISSION) {
+    if let Decision::Deny { .. } = state.policy.check(&user, SITE_STATUS) {
         return Err(Problem::forbidden());
     }
     let steps = steps(&state, &user).await?;
@@ -161,7 +159,7 @@ async fn confirm(
     CurrentUser(user): CurrentUser,
     Path(step): Path<String>,
 ) -> Result<Json<Onboarding>, Problem> {
-    for perm in [PERMISSION, CONFIRM_PERMISSION] {
+    for perm in [SITE_STATUS, CONFIRM_PERMISSION] {
         if let Decision::Deny { .. } = state.policy.check(&user, perm) {
             return Err(Problem::forbidden());
         }

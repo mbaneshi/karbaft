@@ -1,5 +1,9 @@
 use crate::auth::Actor;
 
+/// The right to see the site's own state: the overview, the brief and the
+/// owner's first steps.
+pub const SITE_STATUS: &str = "site:status";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Allow,
