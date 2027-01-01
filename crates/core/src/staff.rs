@@ -20,7 +20,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::country_in;
 use crate::types::phone::local_mobile;
-use crate::{auth::ActorKind, auth::AuthError, auth::PasswordGate, hash::Secret};
+use crate::{auth::Actor, auth::ActorKind, auth::AuthError, auth::PasswordGate, hash::Secret};
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -511,6 +511,81 @@ pub struct SignInLinkInput {
 }
 
 struct SignInLink(Arc<Staff>);
+
+/// Why [`reissue_setup_link`] issued nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum ReissueError {
+    #[error("no such user")]
+    NoUser,
+    /// The user was not created with a setup link: there is nothing to send again.
+    #[error("the user has no setup link")]
+    NoLink,
+    /// The user can already sign in, by a password or by a phone code. Another link would
+    /// be a password reset, which this is not.
+    #[error("the user can already sign in")]
+    Active,
+    /// A switched-off account cannot redeem a link, so none is printed.
+    #[error("the account is switched off; switch it on, then ask for the link again")]
+    SwitchedOff,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+impl From<sqlx::Error> for ReissueError {
+    fn from(e: sqlx::Error) -> Self {
+        ReissueError::Other(e.into())
+    }
+}
+
+/// Replaces the unused setup link of `username` with a new one (#355), for an owner whose
+/// link never arrived or ran out: the old token stops working and the new one is returned.
+/// Once the user can sign in, by a password however it was set or by a phone code, no new
+/// link is made ([`ReissueError::Active`]). The event log gets `user.setup_link_reissued`
+/// without the token.
+pub async fn reissue_setup_link(pool: &SqlitePool, username: &str) -> Result<String, ReissueError> {
+    let mut tx = crate::db::begin_write_in(pool).await?;
+    let (id, active): (String, bool) =
+        sqlx::query_as("SELECT id, active FROM users WHERE username = ?")
+            .bind(username)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(ReissueError::NoUser)?;
+    if !active {
+        return Err(ReissueError::SwitchedOff);
+    }
+    // A way in: a password someone set (every path records the event; a redeemed link is
+    // one), or a phone that takes a sign-in code. Nothing trims the event log today;
+    // whoever adds trimming must keep `user.password_changed`.
+    let has_way_in: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND phone IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM event_log WHERE entity_type = 'user'
+                        AND entity_id = ?1 AND event = 'user.password_changed')",
+    )
+    .bind(&id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if has_way_in {
+        return Err(ReissueError::Active);
+    }
+    let removed = sqlx::query("DELETE FROM setup_link WHERE user_id = ?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if removed == 0 {
+        return Err(ReissueError::NoLink);
+    }
+    let made = |e: CommandError| anyhow!(e);
+    let token = new_link(&mut tx, &id, crate::clock::now_utc())
+        .await
+        .map_err(made)?;
+    let ctx = Ctx::system(Actor::system());
+    event(&mut tx, &ctx, &id, "user.setup_link_reissued", None, None)
+        .await
+        .map_err(made)?;
+    tx.commit().await?;
+    Ok(token)
+}
 
 #[async_trait]
 impl Command for SignInLink {
