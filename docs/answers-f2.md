@@ -2,6 +2,23 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · Writes that empty a person's fields (ef9c8d0d3): yes, as it is
+About: 9da2fce50..ef9c8d0d3 (shop order_commands.rs, engine store/run.rs, core tests/forget.rs, docs/architecture/unknown-fields.md), and every UPDATE and every field set to nothing in crates/; read, not run
+
+```text
+برای ۵ و contract-crate · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+ef9c8d0d3: بله، بی تغییر.
+
+۱. جدول کامل است (M). همهٔ UPDATE های SQL و همهٔ جاهایی را که فیلدی خالی می‌شود شمردم؛ هر چه دربارهٔ یک آدم است در جدول هست. بقیه‌ای که دیدم آدم نیست: hash ِ لغوِ نوبت، مرحلهٔ کار و دامنهٔ fleet، کدِ رهگیریِ
+   سفارش وقتی مرحله عوض می‌شود.
+   سفارش و رسیدهایش حالا با forget می‌روند (M). گفت‌وگوی تمام‌شده: از ورودی‌اش شش کلید و text ِ خالی می‌ماند. source و pictures دیگر نمی‌ماند و درست است: source را کسی نمی‌خواند و pictures فقط هنگامِ خودِ گفت‌وگو
+   خوانده می‌شود (M).
+   یک دام برای بعد (M): json_extract از true عددِ ۱ می‌سازد. امروز هیچ‌یک از شش کلید true/false نیست؛ کلیدِ تازه‌ای که باشد باید با ‎input -> '$.x'‎ بیاید. یک جمله بالای همان macro کافی است.
+۲. نگهبانِ کوچک تا آنجا که می‌رود درست است (M): هر چهار فرمانِ erase و retention را پیدا می‌کند و update ِ درونِ خودشان را قرمز می‌کند. تابعی را که صدا می‌زنند نمی‌بیند، و خودش هم همین را نوشته؛ فهرستِ صدازننده‌های
+   forget کنارش هست. کافی است.
+```
+
 ## 2027-01-01 · karb-site's first move (016e6799e), contract-file's four questions: nothing to change
 About: 016e6799e beside its parent 35f1038d1 (changeset_op.rs, the page reads, the opened-functions list, the engine's two reads); read. What was run at this commit stands in the entry below (4decb8bcd)
 
