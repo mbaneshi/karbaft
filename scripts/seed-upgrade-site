@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""A data folder made by a released `karb`, for rehearsing an upgrade.
+
+    scripts/seed-upgrade-site seed  --karb /path/to/released/karb --dir /tmp/site
+    # upgrade: run the newer program on /tmp/site/config.toml
+    scripts/seed-upgrade-site check --dir /tmp/site
+
+`seed` fills an empty folder with a pack, some modules on and some off, and a
+wallet: one top-up, one use, and a balance too small to buy a feature. It goes
+through the program's commands; the use of the wallet has no command, so it
+is written to the database the way a settled hold is recorded. All data is
+invented. `check` compares the folder with what `seed` recorded, after an
+upgrade and again after going back to the older program.
+"""
+
+import argparse
+import json
+import os
+import secrets
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from contextlib import closing
+from http.cookiejar import CookieJar
+from pathlib import Path
+
+TOPUP_RIAL = 60_000
+USE_RIAL = 12_345
+USER = "seed-owner"
+
+
+def fail(message):
+    sys.exit(f"seed-upgrade-site: {message}")
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def karb(binary, *args, stdin=None):
+    done = subprocess.run(
+        [binary, *args], input=stdin, capture_output=True, text=True
+    )
+    if done.returncode != 0:
+        fail(f"`karb {' '.join(args[:2])}` failed:\n{done.stderr.strip()}")
+    return done.stdout
+
+
+def database(folder):
+    return sqlite3.connect(folder / "data" / "karb.db", isolation_level=None)
+
+
+def state(folder):
+    """What an upgrade must keep."""
+    with closing(database(folder)) as db:
+        modules = dict(
+            db.execute("SELECT module, enabled FROM site_modules ORDER BY module").fetchall()
+        )
+        wallet = db.execute(
+            "SELECT balance_rial, held_rial FROM wallet WHERE id = 1"
+        ).fetchone()
+        ledger = db.execute(
+            "SELECT id, kind, amount_rial, ref FROM ledger_entry ORDER BY id"
+        ).fetchall()
+    return {
+        "modules": modules,
+        "wallet": list(wallet),
+        "ledger": [list(row) for row in ledger],
+    }
+
+
+class Site:
+    """The released program, serving the folder."""
+
+    def __init__(self, binary, config, port):
+        self.base = f"http://127.0.0.1:{port}"
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(CookieJar())
+        )
+        self.process = subprocess.Popen(
+            [binary, "serve", "--config", str(config)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    def __enter__(self):
+        for _ in range(100):
+            if self.process.poll() is not None:
+                fail("the site stopped while starting")
+            try:
+                self.opener.open(f"{self.base}/healthz", timeout=1)
+                return self
+            except (urllib.error.URLError, OSError):
+                time.sleep(0.1)
+        self.__exit__()
+        fail("the site did not answer")
+
+    def __exit__(self, *_):
+        self.process.terminate()
+        self.process.wait(timeout=30)
+
+    def call(self, method, path, body=None):
+        request = urllib.request.Request(
+            self.base + path,
+            data=None if body is None else json.dumps(body).encode(),
+            method=method,
+            headers={"Content-Type": "application/json", "Origin": self.base},
+        )
+        try:
+            with self.opener.open(request, timeout=30) as response:
+                return json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as error:
+            fail(f"{method} {path} answered {error.code}")
+
+
+def spend(folder, amount):
+    """One settled hold, as `wallet::hold` then `wallet::capture` record it."""
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+    with closing(database(folder)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        hold = db.execute(
+            "INSERT INTO wallet_hold (at, amount_rial, capability, ref, state,"
+            " expires_at, settled_at)"
+            " VALUES (?, ?, 'ai', 'seed-use-1', 'captured', ?, ?)",
+            (now, amount, now, now),
+        ).lastrowid
+        for kind in ("hold", "capture"):
+            db.execute(
+                "INSERT INTO ledger_entry (at, kind, amount_rial, capability,"
+                " provider, unit, quantity, ref, hold_id, actor)"
+                " VALUES (?, ?, ?, 'ai', 'seed', 'tokens', 100, 'seed-use-1',"
+                " ?, 'system')",
+                (now, kind, amount, hold),
+            )
+        db.execute(
+            "UPDATE wallet SET balance_rial = balance_rial - ?,"
+            " version = version + 1 WHERE id = 1",
+            (amount,),
+        )
+        db.execute("COMMIT")
+
+
+def seed(binary, folder, pack):
+    binary = str(Path(binary).resolve())
+    if folder.exists() and any(folder.iterdir()):
+        fail(f"{folder} is not empty")
+    (folder / "data").mkdir(parents=True)
+    port = free_port()
+    config = folder / "config.toml"
+    config.write_text(
+        f"data_dir = {json.dumps(str(folder / 'data'))}\n"
+        f'bind = "127.0.0.1:{port}"\n'
+        f'base_url = "http://127.0.0.1:{port}/"\n'
+    )
+    at = ["--config", str(config)]
+    karb(binary, "migrate", *at)
+    # Made now, used once below, and written nowhere.
+    password = secrets.token_hex(24)
+    karb(binary, "user", "add", *at, "--username", USER, stdin=password + "\n")
+    karb(binary, "pack", "apply", *at, "--pack", pack)
+    with Site(binary, config, port) as site:
+        login = {"username": USER, "password": password}
+        site.call("POST", "/v1/auth/login", login)
+        switched = {}
+        # Every other switchable module off, so that both states are there.
+        found = site.call("GET", "/v1/modules")
+        found = found["modules"] if isinstance(found, dict) else found
+        ids = sorted(m["id"] for m in found if m["id"] not in ("site", "fleet"))
+        for n, module in enumerate(ids):
+            want = n % 2 == 0
+            site.call(
+                "POST",
+                "/v1/commands/modules.set_enabled",
+                {"module": module, "enabled": want},
+            )
+            switched[module] = want
+    karb(binary, "wallet", "topup", *at, str(TOPUP_RIAL), "--ref", "seed-topup-1")
+    spend(folder, USE_RIAL)
+    recorded = state(folder)
+    if recorded["wallet"] != [TOPUP_RIAL - USE_RIAL, 0]:
+        fail(f"the wallet holds {recorded['wallet']}")
+    for module, want in switched.items():
+        if bool(recorded["modules"][module]) != want:
+            fail(f"module {module} did not take the switch")
+    (folder / "expected.json").write_text(json.dumps(recorded, indent=2) + "\n")
+    on = [m for m, e in recorded["modules"].items() if e]
+    off = [m for m, e in recorded["modules"].items() if not e]
+    print(f"seeded {folder}")
+    print(f"  modules on:  {', '.join(on) or '-'}")
+    print(f"  modules off: {', '.join(off) or '-'}")
+    print(f"  wallet:      {recorded['wallet'][0]} rial")
+    print(f"  config:      {config}")
+
+
+def check(folder):
+    expected = json.loads((folder / "expected.json").read_text())
+    now = state(folder)
+    wrong = []
+    for module, enabled in expected["modules"].items():
+        if now["modules"].get(module) != enabled:
+            wrong.append(
+                f"module {module}: was {enabled}, is {now['modules'].get(module)}"
+            )
+    for part in ("wallet", "ledger"):
+        if now[part] != expected[part]:
+            wrong.append(f"{part}: was {expected[part]}, is {now[part]}")
+    for module in sorted(set(now["modules"]) - set(expected["modules"])):
+        print(f"new module {module}: enabled={now['modules'][module]}")
+    if wrong:
+        print("\n".join(wrong))
+        sys.exit(1)
+    print("modules, balance and ledger are as seeded")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    one = commands.add_parser("seed")
+    one.add_argument("--karb", required=True, help="the released program")
+    one.add_argument("--dir", required=True, type=Path)
+    one.add_argument("--pack", default="professional")
+    two = commands.add_parser("check")
+    two.add_argument("--dir", required=True, type=Path)
+    args = parser.parse_args()
+    folder = args.dir.resolve()
+    os.umask(0o077)
+    if args.command == "seed":
+        seed(args.karb, folder, args.pack)
+    else:
+        check(folder)
+
+
+if __name__ == "__main__":
+    main()
