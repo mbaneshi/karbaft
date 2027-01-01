@@ -2,10 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
-## 1 January 2027, 06:50 UTC
+## 1 January 2027, 06:54 UTC
 
 **train/12 `61ee4b748`, release: red, 1,450 passed, 1 failed. Not the machine: a real fault of the code.** `the_outbox_has_the_network_lane_to_itself` (`crates/server/tests/jobs.rs:700`): `crates/modules/fleet/src/lib.rs:583` puts the new job `fleet.demo_check` in `Lane::Network`. That lane belongs to the outbox alone, so that a slow answer never holds up messages; the check of the demos asks other sites and can be slow. It came with `6ae3681c3` (the check of the demos is the module's job); on dev it was a task of the server, outside the lanes. Not train/ui-2's.
-Repair, not tried here: `Lane::Heavy` in that line (where the delivery question stands, for the same reason), and the same lane in `the_modules_job_runs_the_check` (`crates/server/tests/fleet_demos.rs:1048`), which runs the network lane. The test in `jobs.rs` stays as it is. The part that runs `jobs` in the main build will be red for the same line.
+Repair, not tried here: `Lane::Heavy` in that line (where the delivery question stands, for the same reason), and the same lane in `the_modules_job_runs_the_check` (`crates/server/tests/fleet_demos.rs:1048`), which runs the network lane. The test in `jobs.rs` stays as it is. tests-e-o is red for the same line and nothing else: 1,683 passed, 1 failed (`check-results/e88a44971be5d47fb9729a99a5a0b397366aa61d/steward-worker-2/23636-1798785876`).
 Result: `check-results/e88a44971be5d47fb9729a99a5a0b397366aa61d/steward-worker-2/22185-1798785326`.
 
 **train/ui-2 `17e9cb4f4` needs no new head any more** if train/12 goes in: it is inside it.
