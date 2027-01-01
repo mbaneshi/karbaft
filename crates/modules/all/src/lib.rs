@@ -49,6 +49,9 @@ pub fn all_with(room: Option<karb_module_fleet::Room>) -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_content::Content));
     #[cfg(feature = "charges")]
     modules.push(Box::new(karb_module_charges::Charges));
+    // A "no" takes back what is on its way, a conversation's message too.
+    #[cfg(feature = "channels")]
+    let _ = karb_module_crm::take_back::OTHERS.set(karb_module_channels::queued);
     #[cfg(feature = "channels")]
     modules.push(Box::new(karb_module_channels::Channels));
     #[cfg(feature = "seo")]

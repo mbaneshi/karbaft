@@ -636,8 +636,36 @@ pub fn register_commands(
         tz: config.tz(),
     });
     commands.register(outbox::AskDue::new(pool.clone(), caps.clone()));
-    commands.register(outbox::Retry::new(pool.clone()));
+    commands.register(outbox::Retry::new(pool.clone()).asking(Arc::new(Asks {
+        pool: pool.clone(),
+        modules: modules.clone(),
+    })));
     Ok(())
+}
+
+/// "Send again" asks each module that has a read `<module>.ask_again` whether the
+/// message may still go: its person may have said no since. Narrowed by `id`;
+/// its `answer` gives `why`, a code, or null when it may go or is another's. A
+/// module that is switched off is asked too: a "no" is a "no".
+struct Asks {
+    pool: SqlitePool,
+    modules: ModuleRegistry,
+}
+
+#[async_trait]
+impl outbox::AskAgain for Asks {
+    async fn why_not(&self, id: &str) -> Result<Option<String>, CommandError> {
+        for name in self.modules.screen_reads().names_ending(".ask_again") {
+            let answer = self
+                .modules
+                .ask(&self.pool, name, json!({ "id": id }))
+                .await?;
+            if let Some(why) = answer.as_ref().and_then(|a| a["answer"]["why"].as_str()) {
+                return Ok(Some(why.to_owned()));
+            }
+        }
+        Ok(None)
+    }
 }
 
 /// Outbox rows one `outbox.send` run takes per channel.

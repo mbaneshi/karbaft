@@ -32,5 +32,7 @@ export const OUTBOX = {
 
 export const OUTBOX_RETRY_ERRORS = {
 	'outbox.not_failed': 'This message is no longer failed.',
-	'outbox.body_removed': 'The message text was erased under the retention policy, so it cannot be sent again.'
+	'outbox.body_removed': 'The message text was erased under the retention policy, so it cannot be sent again.',
+	'do_not_contact': 'This person asked not to be contacted, so the message is not sent again.',
+	'unreadable_no': 'A record can’t be read and may say “do not contact”. Until it is put right, this message is not sent again.'
 };

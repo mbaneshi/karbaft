@@ -164,17 +164,27 @@ impl Entity for Business {
         "notes",
     ];
 
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        _id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        said_no::stop_the_rest(tx, ctx, data).await
+    }
+
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         offer::forget_business(tx, id).await
     }
 
     async fn on_updated(
         tx: &mut SqliteConnection,
-        _ctx: &Ctx,
+        ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::release(tx, id, data).await
+        assess::release(tx, id, data).await?;
+        said_no::stop_the_rest(tx, ctx, data).await
     }
 }
 
@@ -270,7 +280,8 @@ impl Entity for Contact {
         _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        said_no::keep(tx, ctx, data).await
+        said_no::keep(tx, ctx, data).await?;
+        said_no::stop_the_rest(tx, ctx, data).await
     }
 
     async fn on_updated(
@@ -279,7 +290,8 @@ impl Entity for Contact {
         _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        said_no::keep(tx, ctx, data).await
+        said_no::keep(tx, ctx, data).await?;
+        said_no::stop_the_rest(tx, ctx, data).await
     }
 }
 
@@ -1370,6 +1382,7 @@ impl Module for Crm {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         reads::register(m);
+        take_back::register(m);
         m.address(addresses::OfferPreview);
         m.address(addresses::DemoOpen);
         m.entity::<Business>();
@@ -1457,6 +1470,7 @@ pub use offer::{MAX_VALID_DAYS, OfferReply, REPLY_SETUP};
 mod prospect;
 mod said_no;
 mod sql;
+pub mod take_back;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.

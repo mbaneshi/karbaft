@@ -67,6 +67,7 @@ pub struct NamedRead {
     load: Option<Load>,
     screen: Option<(&'static str, &'static str)>,
     mine: bool,
+    program: bool,
 }
 
 struct Part {
@@ -90,6 +91,7 @@ impl NamedRead {
             load,
             screen: None,
             mine: false,
+            program: false,
         }
     }
 
@@ -149,6 +151,12 @@ impl NamedRead {
 
     pub fn load(mut self, load: Load) -> NamedRead {
         self.load = Some(load);
+        self
+    }
+
+    /// The program alone asks it: a module that says it does stops the start.
+    pub fn for_the_program(mut self) -> NamedRead {
+        self.program = true;
         self
     }
 
@@ -364,6 +372,11 @@ impl Reads {
                 false => absent || all.contains_key(name.as_str()),
             };
             ensure!(known, "module {asker} asks {name}: no such read");
+            let closed = all.get(name.as_str()).is_some_and(|(_, r)| r.program);
+            ensure!(
+                !closed,
+                "module {asker} asks {name}: the program alone does"
+            );
         }
         for r in kernel.screens() {
             ensure!(!kernel.has(r.name), "{}: for a module or a screen", r.name);
@@ -395,6 +408,14 @@ impl Reads {
             .chain(kernels)
             .filter_map(|r| r.expect("checked at the start"))
             .collect()
+    }
+
+    /// The reads whose name ends so, in the order of their names.
+    pub fn names_ending(&self, end: &str) -> Vec<&'static str> {
+        let mut names: Vec<_> = self.all.values().map(|(_, r)| r.name).collect();
+        names.retain(|name| name.ends_with(end));
+        names.sort_unstable();
+        names
     }
 
     /// What a screen gets. The caller has asked the person's right. It names

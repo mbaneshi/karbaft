@@ -12,6 +12,7 @@
 //! nobody guesses.
 
 use crate::outreach::other;
+use crate::take_back::{closed_unsent, take_these};
 use crate::{Business, Contact};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -450,6 +451,26 @@ pub(crate) async fn keep(
     .bind(to_db(ctx.clock.now()))
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+/// After a record that says no was written: what is on its way to that person is
+/// taken back, in the same write. The "no" comes first: when it can't be asked
+/// what is on its way, it is written all the same, and `crm.notice.feed` asks
+/// again each minute.
+pub(crate) async fn stop_the_rest(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    data: &Value,
+) -> anyhow::Result<()> {
+    if data["do_not_contact"] == true {
+        match closed_unsent(conn).await {
+            Ok(ids) => {
+                take_these(conn, ctx, &ids).await?;
+            }
+            Err(e) => tracing::warn!(error = ?e, "a no was written, what waits not taken back"),
+        }
+    }
     Ok(())
 }
 

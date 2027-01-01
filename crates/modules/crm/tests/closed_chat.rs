@@ -311,6 +311,39 @@ async fn a_no_taken_back_opens_the_chat_again() {
     }
 }
 
+/// The contact who said "no" is deleted: their chat opens as their number does,
+/// because no list of closed ones is kept; the business keeps the "no" it was
+/// given (the founder, 31 December 2026).
+#[tokio::test]
+async fn a_deleted_contact_opens_chat_and_number_and_the_business_stays_closed() {
+    let s = site().await;
+    let said = client(&s, json!("09120000001"), json!("700")).await;
+    let other = client(&s, json!("09120000002"), json!("700")).await;
+    let row = s.get("crm_contact", &said.contact).await.unwrap();
+    let mut data = row["data"].clone();
+    data["phone"] = json!("09120000008");
+    data["do_not_contact"] = json!(true);
+    let input = json!({"id": said.contact, "version": row["version"], "data": data});
+    s.run("crm_contact.update", input).await.unwrap();
+    let sms = async |phone: &str| {
+        let mut conn = s.pool().acquire().await.unwrap();
+        let sms = direct::check_sms(&mut conn, NOON.parse().unwrap(), phone, "x").await;
+        sms.unwrap().is_ok()
+    };
+    assert!(!sms("09120000008").await);
+    assert_eq!(senders(&s, &other, "700").await, no());
+    let row = s.get("crm_contact", &said.contact).await.unwrap();
+    // A draft that names the contact guards it.
+    let draft = json!({"id": said.draft, "version": 1});
+    s.run("crm_outreach_draft.delete", draft).await.unwrap();
+    let gone = json!({"id": said.contact, "version": row["version"]});
+    s.run("crm_contact.delete", gone).await.unwrap();
+    assert!(sms("09120000008").await);
+    assert_eq!(senders(&s, &other, "700").await, [None, None, None]);
+    assert_eq!(closed(&s).await, [said.business]);
+    assert!(!sms("09120000001").await, "the business's own number");
+}
+
 /// The owner's own chat for notices never closes by a contact's "no", though
 /// the same chat stands on a contact.
 #[tokio::test]
