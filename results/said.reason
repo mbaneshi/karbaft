@@ -1,0 +1,1 @@
+tests-unit=two tests moved, none gone: one_post_by_slug_is_the_one_the_whole_list_gave and the_newest_n_are_the_first_n_of_the_whole_list went from crates/server/src/public/stored.rs to crates/site/tests/posts_bounded.rs, and this part runs library and binary tests only
