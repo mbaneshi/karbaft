@@ -239,6 +239,24 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		overview: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
+	'client-notice': {
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-fleet': {
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		requestsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-requests': {
+		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		attach: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		readEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		saveEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		command: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
 	'modules-list': {
 		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',
