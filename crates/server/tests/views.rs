@@ -17,9 +17,9 @@ use karb_core::{
     ctx::Ctx,
     definition::check_schema,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -125,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 38);
+    assert_eq!(views.len(), 47);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -311,6 +311,11 @@ fn v1_routes() -> Vec<(String, String)> {
             }
         }
     }
+    // Daftar's, those a read may name: each a GET.
+    let daftar = include_str!("../../daftar/src/part.rs").lines();
+    let own = daftar.filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix('"'));
+    let own = own.filter(|p| p.starts_with("/v1/daftar/tables"));
+    out.extend(own.map(|p| ("GET".to_owned(), p.to_owned())));
     // The addresses `karb-views` declares, and the control room's status,
     // each a GET.
     for file in [
@@ -371,7 +376,7 @@ fn boots_at_the_same_moment_register_each_view_once() {
             });
         }
     });
-    assert_eq!(karb_core::view::views_json().len(), 38);
+    assert_eq!(karb_core::view::views_json().len(), 47);
 }
 
 #[tokio::test]

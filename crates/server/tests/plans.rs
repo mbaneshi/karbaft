@@ -24,10 +24,10 @@ use karb_core::{
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
     module::Module,
-    site::SiteModule,
 };
 use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -412,11 +412,11 @@ async fn an_end_user_buys_a_plan_and_replays_grant_once() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
     // What other capabilities read.
-    let held = karb_core::plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
+    let held = karb_plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
         .await
         .unwrap();
     assert_eq!(
-        held.quota(karb_core::plans::quota::STORAGE_BYTES),
+        held.quota(karb_plans::quota::STORAGE_BYTES),
         Some(10_000_000_000)
     );
 }

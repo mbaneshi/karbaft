@@ -9,9 +9,9 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     outbox,
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
+use karb_site::SiteModule;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

@@ -1,0 +1,6 @@
+id = "dashboard_data"
+version = "0.1.0"
+label = "دفتر داده"
+kernel = ">=0.0.1"
+requires = []
+provides = ["daftar"]

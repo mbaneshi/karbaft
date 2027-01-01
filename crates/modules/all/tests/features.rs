@@ -63,3 +63,36 @@ async fn the_mcp_door_is_in_the_build_only_with_its_feature() {
         .unwrap();
     assert_eq!(key, None);
 }
+
+/// `karb` takes each module through a feature of its own name in the server: a module
+/// that is only listed here is in this crate's tests and not in the program.
+#[test]
+fn the_server_offers_every_feature_of_the_modules() {
+    let features = |path: &str| -> toml::Table {
+        let text =
+            std::fs::read_to_string(format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let file: toml::Table = toml::from_str(&text).unwrap();
+        file["features"].as_table().unwrap().clone()
+    };
+    let (here, server) = (features("Cargo.toml"), features("../../server/Cargo.toml"));
+    let names = |list: &toml::Value| -> std::collections::BTreeSet<String> {
+        let list = list.as_array().unwrap();
+        list.iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect()
+    };
+    for feature in here.keys().filter(|f| *f != "default") {
+        let turns_on = format!("karb-modules/{feature}");
+        assert!(
+            server
+                .get(feature)
+                .is_some_and(|l| names(l).contains(&turns_on)),
+            "crates/server/Cargo.toml: add the feature `{feature}` with \"{turns_on}\""
+        );
+    }
+    assert_eq!(
+        names(&server["default"]),
+        names(&here["default"]),
+        "the default features of the server and of modules/all differ"
+    );
+}

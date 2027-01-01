@@ -14,7 +14,6 @@ use karb_core::{
     clock::FixedClock,
     config::{Config, ControlRoomConfig},
     module::Module,
-    site::SiteModule,
 };
 use karb_fleet_proto::{
     CHECKIN_PATH, CheckIn, CheckInReply, MAX_CHECKIN_BODY, PROTOCOL, PublicKey, SigningKey,
@@ -22,6 +21,7 @@ use karb_fleet_proto::{
 };
 use karb_module_fleet::{Outbound, QUEUE_CAP, RATE_PER_MINUTE, SqliteFleetStore};
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use ring::rand::SystemRandom;
 use ring::signature::Ed25519KeyPair;
 use serde_json::{Value, json};

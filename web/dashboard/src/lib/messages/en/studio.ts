@@ -72,7 +72,7 @@ export const STUDIO = {
 			'studio.render.slot_overflow': 'Some words of this page do not fit. Make them shorter.',
 			'studio.render.slot_uncovered': 'This page has a character the font does not have. Remove it.',
 			'studio.render.site': "The site's name or address does not fit in its place.",
-			'studio.render.logo': "The site's logo could not be read as a picture. Upload it again.",
+			'studio.render.logo': "The site's logo is not a public picture, or could not be read. Upload the logo again in the site's settings.",
 			'server.busy': 'The server is busy; try again in a moment.',
 			'studio.render.unsupported': 'This page holds something that is not drawn yet.',
 			'studio.render.no_such_page': 'This page no longer exists.',

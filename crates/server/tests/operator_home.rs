@@ -19,12 +19,12 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     proposal::{NewProposal, Provenance},
-    site::SiteModule,
 };
 use karb_fleet_proto::StatusReport;
 use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_app_with};
 use karb_server::fleet::ReportStore;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;

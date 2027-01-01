@@ -1,0 +1,36 @@
+{
+  "shape": 1,
+  "screen": "appointments-settings",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:SWITCHES.title",
+          "description": "text:SWITCHES.intro"
+        },
+        "children": [
+          {
+            "id": "back",
+            "type": "view-action",
+            "props": {
+              "label": "text:SWITCHES.back",
+              "href": "/appointments",
+              "look": "link"
+            }
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "type": "booking-switches",
+        "props": {}
+      }
+    ]
+  }
+}

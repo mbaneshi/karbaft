@@ -3,7 +3,6 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use karb_core::auth::{Actor, ActorKind, create_user};
-use karb_core::changeset::{Changesets, Op};
 use karb_core::clock::Clock;
 use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
@@ -15,7 +14,8 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::{NewProposal, Proposals, Provenance};
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
+use karb_site::SiteModule;
+use karb_site::changeset::{Changesets, Op};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 

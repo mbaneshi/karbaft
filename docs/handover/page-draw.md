@@ -116,3 +116,95 @@ passed, 0 failed, 2 ignored) and for `karb-core`, `karb-public`, `karb-pages` (1
 16 with the line without it, **0 differ**; the consent link turned off on purpose: 18 differ. Binaries, SHA-256:
 `10742839525ae61fa645d1d03c6805e46b86781474ff78d8c0ff2f3b956b2d6a` (before),
 `72cdd510b2b2ef6ac4219a447029da698dcc7a0ab1c68e31a914729efd044536` (after).
+
+## Step 1 of `page-rest.md`: the phone bar
+
+`0ff0a5f9e` (change): the bar takes the booking address in the page's language and the words from the renderer.
+`cf1866cb3` (moves only): `server/phone_ui.rs` is `karb_public::phone_bar`; `server/header_ui.rs` is gone and `app.rs`
+names `karb-pages`'s type. The bar's test stays in the server, beside the call. No kernel name and no door. The row's
+lines 5,680 to 5,653.
+
+Served bytes against `e40e26f0a` (the same tree as `d2143f22f`), two separate targets, four sites with the bar on:
+232 answers, **0 differ**; the bar's own words drawn in capitals on purpose: 32 differ. Binaries, SHA-256:
+`617e7bf2dc8f58be4cf2ac38bab2aefab1215f98c3c1b6686f99923f5c0f1ad1` (before),
+`964cf0572015db722add1b9d76d7638fcc4203478cc974f7a4adea360a6180f1` (after).
+
+## Step 2 of `page-rest.md`, first part: the frame
+
+`0ff0a5f9e` changes nothing a person sees: the same phone bar, drawn from values handed in.
+
+`72cd9530c` (change, nothing different for a person): the server reads what it read before and hands it to one function.
+`c29091c22` (moves only): that function is `karb_public::around`. No kernel name and no door. Still read by the server and
+handed in, since no name is decided for them: the store front, the currency, member sign-in, the closed addresses; the
+`site` and `chrome` groups are read into `karb-pages`'s types there too, which `karb-public` does not depend on. The
+row's lines: 5,575.
+
+Served bytes against `99b2a9f41`, two separate targets: 232 answers, **0 differ**; the cart's yes/no turned round on
+purpose: 225 differ. Binaries, SHA-256:
+`c06dad642e181a3f7ff5a6f9f0b19a0182e5a687be5f7af838e81dd0a47d37eb` (before),
+`ef361476fb1aabe6f193af76c486d2ba3c999e937e0f921a3e43e97e11b1cc3e` (after).
+
+## Step 2 of `page-rest.md`, second part: the drawing
+
+`e07769ded` (change, nothing different for a person): the page's HTML is made by one function from values handed in.
+`afb46b833` (moves only): it is `karb_public::draw::page_html`. The row's lines: 5,553.
+
+Served bytes against `d142f1edf`, two separate targets: 232 answers, **0 differ**; the second-language mark turned round
+on purpose: 58 differ. Binaries, SHA-256:
+`91d0acde1a8e579447b45f739d043777b1f53705b2c80c171056b27036608eb0` (before),
+`eed0afd83c356f65b97a3ad6f0010aaeb944e0e92a5e2a4e7a8b430615b3cbd3` (after). The comparison asks as a visitor only: a
+preview's and the editor's render are held by the tests.
+
+Stopped here, and not decided by anyone:
+
+- `bound_data` stays in the server. It asks the kernel which modules are on, which `sdk` does not say, and reads through
+  `sdk::source::read`, which `sdk` offers for a module's tests of its own sources. Either the host keeps handing the
+  answer in, or F names it.
+- A booking block is read and drawn in by the server; another session works on it.
+- The store front, the currency, member sign-in: no named read. The stored `site` and `chrome` groups are read into
+  `karb-pages`'s types in the server.
+- Routes, forms and change sets: not started.
+
+## Step 2 of `page-rest.md`, third part: the routes, the blog, the posts block (`claude/page-routes`)
+
+On `68545e55e`. Three pairs of commits, each a change (nothing different for a person) and then moves only:
+the posts block's link, day and summary (`karb_public::ready_fields`); a theme file's answer (`theme_file`,
+`static_etag`); the home, blog and post pages (`home_html`, `blog_html`, `post_html`). `karb-public` takes `sha2`,
+which the server already had. The row's lines: 5,553 to 5,511, calls 101 to 100.
+
+Served bytes against `68545e55e`, two separate targets: seven sites from packs (a second language, a Portuguese one),
+with status, body, caching headers and the second asking with `If-None-Match`, feeds, sitemap, robots and every theme
+file: 0 differ at `1fc60ad05` (1,157 answers, then 1,178 with a bound list) and at `8db9b5cd9` (1,178). Planted: the
+block's link 11 differ, the cache header 574, the blog's list 11. Binaries, SHA-256:
+`a63ee3da23e3f3271199acacf043163ec4b5c116e6f0d5321cd97aa3bdacb7bc` (before),
+`ca8d0ee726021f433b55856655be21bd9abb46075bcaf20d5d6b24d65da9b5d9` (after).
+
+Checked at both heads: fmt, `scripts/boundary-check`, `scripts/boundary-rises`, clippy with `-D warnings` (default,
+server without default features, `mcp`), the leads build, `scripts/ci-test` for `karb-server` without default features
+(1,305 passed, 0 failed, 2 ignored) and for `karb-core`, `karb-public`, `karb-pages` (1,385, 0, 2). Not run: the
+default-features tests, the modules' own tests, CI.
+
+Stopped, not decided by anyone:
+
+- The reads of a stored page (`load_page`) and of the site's own posts (`/blog`, one post, the posts block) have no
+  named read. `Post` and the order of the list are not in `sdk`.
+- A second language's pages and posts go with `language.rs`.
+- The routes stay in the server: no door answers `/`, `/{slug}`, `/blog/{slug}` or `/static/…`. The counted visit, old
+  addresses, aliases and the trailing-slash redirect stay the host's.
+
+## Step 4 of `page-rest.md`, the notice pages (`claude/page-next`, on `claude/page-queue` `ada380469`)
+
+`6a3eed038` (change, nothing different for a person): the words of the closed form and of too many tries, the drawing
+of `notice.html` and the thank-you address are plain functions over values. `96e9f14f7` (moves only): they are
+`karb_public::notice`. F, 31 December, 19:39 UTC. The redraw of a form stays in the server: it reads the translated
+page. No kernel name and no door. The row's lines 5,623 to 5,575.
+
+Served bytes against `ada380469`: a temporary test, not committed, sends forms to a Persian and a Portuguese site (one
+page also in English) and writes down status, headers and body of 32 answers: **0 differ**. Planted: the thank-you
+address changed, 13 differ; the closed form's Persian sentence changed, 2 differ. SHA-256 of both dumps:
+`d35608235d813f353db1f3616ff5b2dcdb20aef9602e20b8584948e9ee8efa59`.
+
+Checked at `96e9f14f7`: fmt, `scripts/boundary-check`, `scripts/boundary-rises` against `dev`, clippy with `-D warnings`
+(default, server without default features, `mcp`), the leads build, the tests of `karb-core`, `karb-public`,
+`karb-pages`, `karb-sheet`, `karb-brand` (1,440 passed, 0 failed, 6 ignored), and of the server's library and its form,
+page, public and language files (310 passed, 0 failed). Not run: the rest of the server's tests, CI.

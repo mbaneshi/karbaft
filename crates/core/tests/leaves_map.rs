@@ -30,7 +30,8 @@ use std::path::{Path, PathBuf};
 const PAGE: &str = "docs/architecture/LEAVES.md";
 /// The crates whose every file has a row: the server, the kernel, and every
 /// crate that took lines from either since the count began.
-const CRATES: [&str; 22] = [
+const CRATES: [&str; 25] = [
+    "languages",
     "server",
     "core",
     "base",
@@ -46,6 +47,7 @@ const CRATES: [&str; 22] = [
     "pages",
     "brand",
     "sheet",
+    "site",
     "public",
     "visits",
     "notices",
@@ -53,6 +55,7 @@ const CRATES: [&str; 22] = [
     "engine",
     "providers/disk",
     "providers/fleet_http",
+    "plans",
 ];
 
 /// A crate older than the count, of which only what came from the server or the
@@ -420,6 +423,14 @@ impl Tree {
     }
 }
 
+/// A door is open when `core::sdk` hands it on, by name or with its file, or
+/// when it is said in `core/sdk.rs` itself.
+fn is_open(open: &BTreeSet<Door>, door: &Door) -> bool {
+    door.0 == "core/sdk.rs"
+        || open.contains(door)
+        || open.contains(&(door.0.clone(), String::new()))
+}
+
 // --- the count -------------------------------------------------------------
 
 struct Count {
@@ -450,9 +461,7 @@ fn count(rows: &[Row], owner: &BTreeMap<String, String>, files: &BTreeSet<String
                 mine()
                     .flat_map(|f| uses[f].iter().cloned())
                     .filter(|door| owner[&door.0] != row.name)
-                    .filter(|door| {
-                        !open.contains(door) && !open.contains(&(door.0.clone(), String::new()))
-                    })
+                    .filter(|door| !is_open(&open, door))
                     .collect()
             };
             let calls = if stays(&row.name) {
@@ -633,6 +642,22 @@ fn set(names: &[&str]) -> BTreeSet<String> {
 }
 
 const SMALL: &str = "| Row | To | Lines | Doors | Calls |\n|---|---|---|---|---|\n| A | x | 1,000 | 2 | 0 |\n| Stays: b | y | 5 | – | – |\n\n## Files\n\n- **A** `server/a.rs`, `server/d/`\n- **Stays: b** `core/b.rs`\n";
+
+#[test]
+fn what_sdk_hands_on_is_no_door() {
+    let door = |file: &str, name: &str| (file.to_owned(), name.to_owned());
+    let open = BTreeSet::from([door("core/a.rs", "One"), door("core/b.rs", "")]);
+    for shut in [door("core/a.rs", "Two"), door("core/c.rs", "One")] {
+        assert!(!is_open(&open, &shut), "{shut:?}");
+    }
+    for said in [
+        door("core/a.rs", "One"),
+        door("core/b.rs", "Any"),
+        door("core/sdk.rs", "Three"),
+    ] {
+        assert!(is_open(&open, &said), "{said:?}");
+    }
+}
 
 #[test]
 fn a_file_in_no_row_in_two_or_gone_is_named() {

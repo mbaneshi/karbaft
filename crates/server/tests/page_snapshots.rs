@@ -28,12 +28,13 @@ use karb_core::{
     auth::create_user,
     config::Config,
     module::{Capabilities, Module},
-    site::{SiteModule, builtin_blocks, translatable::page_fields},
+    site::{builtin_blocks, translatable::page_fields},
 };
 use karb_server::{
     app::{build_app, build_app_with},
     pack::{self, PackVars},
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

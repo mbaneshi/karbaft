@@ -18,6 +18,7 @@ use crate::events::{Bus, Event};
 use crate::record_hook::{Before, RecordHook};
 use crate::record_type::RecordType;
 use crate::record_type::{Commanded, Kin};
+use crate::record_type::{known_only, unknown_key};
 use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
@@ -25,7 +26,7 @@ use crate::validate::{normalize_strings, schema_errors};
 use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
@@ -64,6 +65,18 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Off by default; the reviewed list of types that opt in lives in
     /// `crates/server/tests/h0_safety.rs` (`AGENT_PROPOSED_TYPES`).
     const AGENT_PROPOSES: bool = false;
+    /// Fields this type had once and drops from a row at its next save. A
+    /// field is named here one version after it left the type: until then a
+    /// row keeps it, as it keeps any key the type does not have, so that the
+    /// version before finds it after a way back. A name here is never used
+    /// for a field again.
+    ///
+    /// Only first-level keys are kept: a new field inside a nested object or a
+    /// list is still dropped by the version before, so a new field stands at
+    /// the first level (or is a page's block, which has its own way). A
+    /// record's field gets no serde alias: the old name would be kept beside
+    /// the new one.
+    const RETIRED: &'static [&'static str] = &[];
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
     /// Narrows the retention rule: an SQL condition the sweep ANDs onto
@@ -294,6 +307,8 @@ pub struct EntityDef {
     pub label_plural: String,
     pub title_field: String,
     pub schema: Value,
+    /// See [`Entity::RETIRED`].
+    retired: &'static [&'static str],
     /// See [`Entity::VERSION`].
     pub version: u32,
     /// See [`Entity::VERSIONED`].
@@ -455,6 +470,10 @@ impl EntityDef {
             let ok = is_identifier(field);
             assert!(ok, "{}: CUSTOMER field {field:?}", E::TYPE);
         }
+        for name in E::RETIRED {
+            let used = schema["properties"].get(name).is_some();
+            assert!(!used, "{}: {name:?} is retired and a field", E::TYPE);
+        }
         EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
@@ -463,6 +482,7 @@ impl EntityDef {
             label_plural: E::LABEL_PLURAL.to_owned(),
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
+            retired: E::RETIRED,
             version: E::VERSION,
             versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
@@ -558,7 +578,7 @@ impl EntityDef {
     /// Normalizes strings, validates against the schema and returns the
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
-    pub(crate) fn validate(
+    pub fn validate(
         &self,
         data: Value,
         lang: Lang,
@@ -586,6 +606,37 @@ impl EntityDef {
             return Err(CommandError::Invalid(errors));
         }
         Ok(data)
+    }
+
+    /// A stored row without the keys this build's type does not have: for a
+    /// copy that leaves the database.
+    pub fn known_only(&self, data: &mut Value) {
+        known_only(&self.schema, data);
+    }
+
+    /// Takes the keys this type does not have off a stored row and off what
+    /// is about to replace it, and answers those the new row keeps: from the
+    /// stored row only, so nothing unknown comes in, and none that is retired.
+    fn set_aside(&self, stored: Option<&mut Value>, input: &mut Value) -> Map<String, Value> {
+        let mut kept = Map::new();
+        let Some(input) = input.as_object_mut() else {
+            return kept;
+        };
+        input.retain(|key, _| !self.retired.contains(&key.as_str()));
+        let Some(stored) = stored.and_then(Value::as_object_mut) else {
+            return kept;
+        };
+        stored.retain(|key, value| {
+            if !unknown_key(&self.schema, key) {
+                return true;
+            }
+            input.remove(key);
+            if !self.retired.contains(&key.as_str()) {
+                kept.insert(key.clone(), value.take());
+            }
+            false
+        });
+        kept
     }
 
     /// `stored` as the type reads it, for a row today's rules refuse: texts
@@ -773,11 +824,11 @@ impl EntityStore {
         EntityStore { pool, bus }
     }
 
-    pub(crate) fn pool(&self) -> &SqlitePool {
+    pub fn pool(&self) -> &SqlitePool {
         &self.pool
     }
 
-    pub(crate) fn changed(&self, def: &EntityDef, id: &str, event: &str) {
+    pub fn changed(&self, def: &EntityDef, id: &str, event: &str) {
         self.bus.emit(Event::EntityChanged {
             type_: def.type_.clone(),
             id: id.to_owned(),
@@ -1015,7 +1066,11 @@ impl EntityStore {
         };
         let items = rows
             .into_iter()
-            .map(|(id, v, d, u)| row_json(id, v, d, u))
+            .map(|(id, v, d, u)| {
+                let mut row = row_json(id, v, d, u)?;
+                known_only(&def.schema, &mut row["data"]);
+                Ok(row)
+            })
             .collect::<anyhow::Result<Vec<_>>>()?;
         Ok(json!({ "items": items, "next": next }))
     }
@@ -1028,7 +1083,12 @@ impl EntityStore {
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|(id, v, d, u)| row_json(id, v, d, u)).transpose()
+        let row = row.map(|(id, v, d, u)| row_json(id, v, d, u));
+        let mut row = row.transpose()?;
+        if let Some(row) = &mut row {
+            known_only(&def.schema, &mut row["data"]);
+        }
+        Ok(row)
     }
 
     /// `op` is the command verb recorded in the log (`create` or `intake`).
@@ -1048,7 +1108,7 @@ impl EntityStore {
         Ok(out)
     }
 
-    pub(crate) async fn update(
+    pub async fn update(
         &self,
         ctx: &Ctx,
         def: &EntityDef,
@@ -1159,15 +1219,17 @@ impl EntityStore {
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
         let fields = guarded_fields(def, "", &data);
-        let (before, mut after, lang, phones) =
-            checked_update(&mut conn, ctx, def, id, data).await?;
-        if let Some(old) = before.clone().filter(|_| !fields.is_empty()) {
+        let checked = checked_update(&mut conn, ctx, def, id, data).await?;
+        let mut after = checked.data;
+        let (lang, phones) = (checked.lang, checked.phones);
+        if let Some(old) = checked.before.clone().filter(|_| !fields.is_empty()) {
             let was = def.validate(old.clone(), lang, phones);
             let was = was.unwrap_or_else(|_| def.shaped(old, lang, phones));
             keep_program_fields(def, &fields, &mut after, Some(&was))?;
         }
         check_version(&mut conn, def, id, expected_version).await?;
-        Ok((before.ok_or(CommandError::EntityNotFound)?, after))
+        let before = checked.before.ok_or(CommandError::EntityNotFound)?;
+        Ok((before, after))
     }
 
     /// What `delete` would remove, without writing.
@@ -1191,7 +1253,7 @@ impl EntityStore {
     /// avoids SQLITE_BUSY_SNAPSHOT).
     /// Every write of the entity store (and `Db::write`) begins here, in the
     /// write queue (`db::begin_write`, #608).
-    pub(crate) async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
+    pub async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
         crate::db::begin_write(&self.pool).await
     }
 }
@@ -1250,7 +1312,7 @@ fn refuse_language_slug(
 /// The place style keys of a page or a saved piece, while this release only
 /// reads them ([`crate::stored_shapes::WRITES_PLACE_KEYS`]). `before`: the data
 /// whose keys may be carried over.
-pub(crate) fn refuse_place_keys(
+pub fn refuse_place_keys(
     def_type: &str,
     data: &Value,
     before: &[Value],
@@ -1277,7 +1339,7 @@ pub(crate) fn refuse_place_keys(
 
 /// The stored versions of the saved piece `data` names. A new version of a
 /// piece is a new row, so what it may carry over is what those rows hold.
-pub(crate) async fn piece_versions(
+pub async fn piece_versions(
     tx: &mut SqliteConnection,
     def: &EntityDef,
     data: &Value,
@@ -1317,6 +1379,17 @@ async fn checked_new(
     refuse_place_keys(&def.type_, &data, &carried)?;
     check_refs(tx, def, &data, None).await?;
     Ok((data, lang, base))
+}
+
+/// An update that passed its checks.
+struct Checked {
+    /// The stored row it replaces, as this build knows it (`None`: no row).
+    before: Option<Value>,
+    data: Value,
+    /// Keys of the stored row that stay on it and that nothing reads.
+    kept: Map<String, Value>,
+    lang: Lang,
+    phones: (Country, bool),
 }
 
 /// The program fields `sent` names, when `command` is no command of the
@@ -1371,26 +1444,34 @@ fn keep_program_fields(
     }
 }
 
-/// What an update would store, with the stored data it replaces (`None`:
-/// no such row). The write and its dry run both call this.
+/// What an update would store ([`EntityDef::set_aside`] first). The write
+/// and its dry run both call this.
 async fn checked_update(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
     id: &str,
     data: Value,
-) -> Result<(Option<Value>, Value, Lang, (Country, bool)), CommandError> {
+) -> Result<Checked, CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
     let phones = phones_in(tx).await?;
+    let mut before = fetch_data(tx, def, id).await?;
+    let mut data = data;
+    let kept = def.set_aside(before.as_mut(), &mut data);
     let data = def.validate(data, lang, phones)?;
-    let before = fetch_data(tx, def, id).await?;
     refuse_language_slug(def, &data, before.as_ref())?;
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
-    Ok((before, data, lang, phones))
+    Ok(Checked {
+        before,
+        data,
+        kept,
+        lang,
+        phones,
+    })
 }
 
 /// Refuses a version that is not the stored one, as the guarded write does.
@@ -1408,7 +1489,7 @@ async fn check_version(
 
 /// The create on the caller's transaction (which holds the write lock):
 /// validation, reference check, row, event (as `command`), `on_created`.
-pub(crate) async fn create_in(
+pub async fn create_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
@@ -1468,7 +1549,7 @@ pub(crate) async fn create_in(
 /// The update on the caller's transaction; `on_updated` runs last. `ops`
 /// are the change's operations, kept with a versioned entity's version.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn update_in(
+pub async fn update_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
@@ -1478,8 +1559,56 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
+    write_update(tx, ctx, def, id, data, expected_version, ops, command, true).await
+}
+
+/// [`update_in`] for erasing: the row keeps no key that the type does not
+/// have, since one that a newer version wrote may name a person, and a
+/// versioned row loses the versions stored before.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn forget_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    command: &str,
+) -> Result<i64, CommandError> {
+    write_update(
+        tx,
+        ctx,
+        def,
+        id,
+        data,
+        expected_version,
+        None,
+        command,
+        false,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn write_update(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    ops: Option<&Value>,
+    command: &str,
+    keep: bool,
+) -> Result<i64, CommandError> {
     let fields = guarded_fields(def, command, &data);
-    let (before, mut data, lang, phones) = checked_update(tx, ctx, def, id, data).await?;
+    let Checked {
+        before,
+        mut data,
+        kept,
+        lang,
+        phones,
+    } = checked_update(tx, ctx, def, id, data).await?;
     // For the hooks: as it was, shaped as `data` is, so an untouched field is
     // equal.
     let was = before.clone().map(|old| {
@@ -1496,9 +1625,17 @@ pub(crate) async fn update_in(
     let mut filled = data.clone();
     (def.fill)(def, tx, ctx, command, was, &mut filled).await?;
     if filled != data {
-        data = checked_update(tx, ctx, def, id, filled).await?.1;
+        data = checked_update(tx, ctx, def, id, filled).await?.data;
     }
-    let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
+    // The row and its version hold the kept keys; the event, the hooks and
+    // the checks above do not see them.
+    let mut whole = data.clone();
+    if let Some(whole) = whole.as_object_mut() {
+        for (key, value) in kept.into_iter().filter(|_| keep) {
+            whole.entry(key).or_insert(value);
+        }
+    }
+    let text = serde_json::to_string(&whole).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
     let affected = sqlx::query(AssertSqlSafe(format!(
@@ -1531,14 +1668,17 @@ pub(crate) async fn update_in(
         command,
     )
     .await?;
-    record_version(tx, ctx, def, id, new_version, &data, ops).await?;
+    if !keep && def.versioned {
+        crate::document::erase_in(tx, &def.type_, id).await?;
+    }
+    record_version(tx, ctx, def, id, new_version, &whole, ops).await?;
     (def.on_updated)(def, tx, ctx, command, id, was, &data).await?;
     Ok(new_version)
 }
 
 /// The delete on the caller's transaction; refused while referenced;
 /// `on_deleted` runs last.
-pub(crate) async fn delete_in(
+pub async fn delete_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,

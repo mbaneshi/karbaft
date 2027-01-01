@@ -22,14 +22,14 @@ use karb_core::{
         FakeMessenger, FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError,
         PaymentProvider, PaymentStart, Report, SmsProvider, Update, Verified,
     },
-    changeset::Op,
     config::Config,
     ctx::Ctx,
     module::Module,
     notify, outbox,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_state};
+use karb_site::SiteModule;
+use karb_site::changeset::Op;
 use karb_visits::analytics::Visit;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -196,13 +196,13 @@ const INFRA_RUNS: &[&str] = &[
     "outbox.delivery",
     "inbound.process",
     "fleet.report.keep",
-    // Without the control room's parts there is nothing to check.
-    "fleet.demo.check",
-    // The same: no host to ask and no request to watch. What they do in a
-    // control room is `fleet.rs` and `fleet_jobs.rs`.
-    "fleet.follow",
-    "fleet.poll",
 ];
+
+/// Jobs of the control room. Without its parts they have nothing to do, so
+/// there is no write and no cause here to check; only jobs may run them. In a
+/// control room they are held to it in `fleet.rs`, `fleet_demos.rs` and
+/// `fleet_jobs.rs` (`follower_writes_are_audited_with_their_cause`).
+const NEEDS_A_ROOM: &[&str] = &["fleet.demo.check", "fleet.follow", "fleet.poll"];
 
 // ---------------------------------------------------------------- fakes
 
@@ -2278,7 +2278,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .await
                 .unwrap();
             let ctx = Ctx::system(Actor::visitor(vec![]));
-            let start = karb_core::plans::checkout(
+            let start = karb_plans::checkout(
                 &w.state.payments,
                 &w.state.pool,
                 &ctx,
@@ -3193,7 +3193,7 @@ async fn audited(part: usize) {
             );
             continue;
         }
-        if INFRA_RUNS.contains(&name.as_str()) {
+        if INFRA_RUNS.contains(&name.as_str()) || NEEDS_A_ROOM.contains(&name.as_str()) {
             assert!(
                 run.business.is_empty() && run.events == 0 && run.outbox == 0,
                 "{name} is listed as an infrastructure run but changed {:?} or wrote events",
@@ -3300,12 +3300,6 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
-    // Without the control room's parts there is no demo to check.
-    "fleet.demo.check",
-    // The same here. In a control room the follower's events carry
-    // `fleet:job`, and only the program's jobs may run either.
-    "fleet.follow",
-    "fleet.poll",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
@@ -3458,6 +3452,7 @@ async fn carried(part: usize) {
     }
     let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
         .iter()
+        .chain(NEEDS_A_ROOM)
         .map(|n| (*n).to_owned())
         .filter(|n| names.contains(n))
         .collect();
@@ -3494,7 +3489,7 @@ async fn a_dropped_site_is_gone() {
 #[tokio::test]
 async fn the_commands_without_a_cause_to_check_exist() {
     let names = command_names().await;
-    for listed in CAUSE_NOT_APPLICABLE {
+    for listed in CAUSE_NOT_APPLICABLE.iter().chain(NEEDS_A_ROOM) {
         assert!(names.iter().any(|n| n == listed), "{listed} is no command");
     }
 }
