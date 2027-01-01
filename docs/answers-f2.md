@@ -2,6 +2,18 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The setup link issued anew, without a migration (3e16c61a4, #1661): yes, as it is
+About: 3821da7ea..3e16c61a4 (core auth.rs, staff.rs; server main.rs); read, not run
+
+```text
+برای ۵ و provision-fixes · #1661 · M = در کد دیدم · چیزی اجرا نکردم
+
+3e16c61a4: بله، بی تغییر.
+· ردیفِ گذشته از وقت را هیچ‌کس نمی‌تواند به کار ببرد: وقت پیش از گذاشتنِ رمز سنجیده می‌شود و جواب همیشه «گذشته» است، بارِ دوم هم (M). فقط می‌گوید این آدم پیوندی داشته، پس می‌شود تازه‌ای ساخت.
+· پیوندِ تازه همهٔ ردیف‌های کهنهٔ همان آدم را در همان نوشتن حذف می‌کند (M). به‌کاررفته مثلِ امروز حذف می‌شود و دیگر پیوندی نمی‌گیرد.
+· migration ندارد، پس راهِ برگشت به v0.18.60 از این بابت باز است (M). 72 ساعت همان LINK_HOURS است.
+```
+
 ## 2027-01-01 · Unknown fields, records and settings, in one head (6263239a5, #1652 and #1657): yes, after two lines in the readers beside the door
 About: 97ed6bab9..6263239a5 (core settings/mod.rs, record_type.rs, records.rs, entity/mod.rs, notify.rs, translation.rs, record_hook_calls.rs), and every reader of a settings row or an exported record in crates/; read, not run
 
