@@ -4,11 +4,11 @@ Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and
 
 Written 1 January 2027, 01:03 Tehran. `dev` is `7d869ee3d`: v0.18.60, the lighter first visits, the keys, batch 8, the fast lists, the pure moves and the plan pages.
 
-## Now (1 January, about 03:00 Tehran)
+## Now (1 January, about 05:50 Tehran)
 
-- Waiting, in order: `train/11` `2d55b332c` (#1656); on it `train/ui-2` `f113f3e82` (#1659); then ui-3.
-- **The next set**, lifted onto ui-2, not pushed: goes up when one of the three is in `dev`, onto ui-3's head. Channels, daftar, fleet-room-a `26aea6b3f` (`ab46d5f8c` only with F2's test line), ready-once, people-only. Before a push: clippy in all builds, the server's whole suite, the dashboard's unit tests, all ended.
-- Then booking (r1's five heads, `row-booking-block` `43d70d8c9`; `row-old-addresses` `6ce5c5a71` after F); then page-draw-2 `68545e55e` with page-routes `1fc60ad05`.
+- Waiting, in order: `train/ui-2` `f113f3e82` (#1659), `train/ui-3` `5af48464d` (#1660), `train/12` `4252156cf` (#1663, GitHub checks green). `train/11` (#1656) is in `dev`.
+- **Booking's set**, joined and checked, not pushed: `f500757fb` on `train/12` (code-c, cancel-limit-words, public-side, stop-waits, cancel-limit, old-addresses, refusals `58917fa6d`). Goes up when one of the three is in. `row-booking-block` is not in it: its maker brings it onto `train/12`.
+- Then `claude/shell-rest` `70b851846`, keep-unknown `9da2fce50`, email-resend `faaea0d65`, page-draw-2 with page-routes.
 
 ## The stack, bottom first
 
