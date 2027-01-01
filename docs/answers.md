@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:04 UTC · Dashboard views: gone by our rule, still carried; both delete hooks yes; send_now is to be built
+
+About: 70b851846, 3be222c87, claude/fleet-room-a
+
+```text
+برای ۵، mcp، m1 و accounts · 70b851846، 3be222c87، claude/fleet-room-a · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. Dashboard views: وقتی آن سر در dev نشست، از «باید برود» رفته است، ولی از «آنچه حمل می‌کنیم» نه. قاعدهٔ خودِ LEAVES همین را می‌گوید (M): فایلی که به crate ِ خودش رفت
+   ردیفش را ترک کرده و خط‌هایش در سطرِ «Stays: …» می‌نشیند. پس همان کاری که با visits و notices شد:
+      «Stays: views · karb-views، برنامهٔ مشترکِ نماها · ۴٬۶۹۵ خط»، و در گزارش هر دو عدد با هم: از باقی‌مانده کم شد، ناپدید نشد.
+   نُه در واقعی نیست: شمارنده هر نامِ karb_core::sdk را هم در می‌شمارد. آدرس‌های این crate همان نُه نام را از sdk می‌گیرند (M: addresses.rs)، و بقیه از karb-tree است
+      که برای همه باز است. در leaves_map.rs هر چه از core/sdk.rs می‌آید باز شمرده شود، با یک test ِ کوچک، جدا از این جابه‌جایی.
+      شاید درهای ردیف‌های دیگر هم با آن کم شود؛ آن کم شدن اصلاحِ شمارش است، نه پیشرفت، و همین‌طور گفته شود.
+   برای راست بودنِ عدد: بیشترِ این خط‌ها JSON ِ کاتالوگ است، نه برنامه؛ Rust ِ آن حدودِ ۴۲۰ خط است (M). رشدش از ۳٬۷۱۹ نماهای تازهٔ ui-3 است، نه کدِ جابه‌جاشده.
+
+۲. 3be222c87 (m1): بله. هر دو hook در یک transaction اجرا می‌شوند، اول on_deleted و بعد deleted، در حذف و در پاک شدنِ مدت‌دار (M). یکی از دو تکه به دیگری تکیه ندارد.
+   موقت است، با نام: تا offers رکورد شوند. شرحِ trait که می‌گوید «یکی از دو تا» همان‌جا این استثنا را نام ببرد. claude/crm-writes-left از طرفِ من آزاد است.
+
+۳. send_now: همان در، که در فهرستِ بسته هست و هنوز ساخته نشده؛ راهِ دیگر نه. صف نمی‌شود، چون متن توکن دارد و ذخیره می‌شد.
+      db.sms()?.send_now(phone, text, code: Option<&str>) -> Result<(), CommandError>
+   · روی همان SmsSender ِ امروز: با code، send_code؛ بی آن، send.   · متن، شماره و کد در هیچ log، event و خطا نیست؛ خطا فقط نوعش را می‌گوید.
+   · بیرون از Tx: پیامک با rollback برنمی‌گردد. Tx آن را ندارد، و پیش از صدا زدنش حالتِ درخواست نوشته شده باشد.   · نبودِ پیامک CapabilityMissing("sms").
+   · صداکننده‌ها با نام در یک test؛ حالا فقط follower. «نه» ِ مخاطب را نمی‌پرسد، پس برای خبر و تبلیغ هرگز.
+   accounts خودش بسازد، تنها، پیش از قدمِ آخر؛ F2 بخواند. اولین مصرف‌کننده‌اش follower است؛ کدِ نوبت و ورود بعداً. یک خط در گزارشِ شب (FD-87).
+```
+
 ## 2027-01-01 01:18 UTC · The check-in writes as fleet.report.keep: the name is true
 
 About: cb3016d76
