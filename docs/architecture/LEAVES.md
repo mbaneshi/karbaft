@@ -53,7 +53,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
 | Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
 | Dashboard shell | closed (`F`, 1 January 2027, 00:27 UTC): what is left stays in the server or goes with the pages, said below; counted in Stays: server, not gone | 0 | 0 | 0 |
-| Stays: server | the program that starts, listens and hands out | 13,400 | – | – |
+| Stays: server | the program that starts, listens and hands out | 13,405 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 31,864 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,278 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
@@ -73,7 +73,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 3,001 | – | – |
 | Stays: fleet net | `karb-fleet-net`, what the control room asks of the network; it went out of the server | 347 | – | – |
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 900 | – | – |
-| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; of the kernel it names `core::sdk` only | 4,695 | 9 | 0 |
+| Stays: views | `karb-views`, the shared program of the views; of the kernel it names `core::sdk` only | 4,695 | – | – |
 
 ## The fields of `AppState` that one row reads
 
@@ -161,7 +161,7 @@ Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link
 - **Stays: files** `files/lib.rs`, `files/shelf.rs`, `files/upload.rs`, `files/caller.rs`, `files/store/`
 - **Stays: packs** `packs/`
 - **Stays: pages, the program** `pages/lib.rs`, `pages/look.rs`, `pages/settings/`, `pages/frame.rs`
-- **Dashboard views** `views/`
+- **Stays: views** `views/`
 - **Stays: brand, library** `brand/`
 - **Stays: sheet, pure** `sheet/`
 - **Stays: public side** `public/`
