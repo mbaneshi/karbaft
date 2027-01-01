@@ -35,6 +35,8 @@ crm.notice.feed: row by row | modules/crm/tests/notice_feed.rs an_odd_receiver_t
 crm.pulse: row by row | modules/crm/tests/pulse.rs a_deleted_business_skips_its_row_and_the_rest_still_run
 entitlement.expire: owes | one write for all alerts and all modules
 fleet.demo_check: row by row | server/tests/fleet_demos.rs one_demo_that_cannot_be_saved_holds_no_other_back
+fleet.follow: row by row | server/tests/fleet_jobs.rs one_request_that_cannot_be_saved_holds_no_other_back
+fleet.poll: row by row | server/tests/fleet.rs unreachable_host_records_error_keeps_last_ok
 inbox.notice: one work | one message with a count
 mcp.api_sweep: one work | one statement by age
 outbox.delivery: row by row | core/tests/outbox_delivery.rs one_message_nobody_can_answer_for_does_not_keep_the_others_waiting

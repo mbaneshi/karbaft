@@ -141,7 +141,9 @@ async fn followed(read: &mut Read) -> Result<Vec<RequestRow>, CommandError> {
         .into_iter()
         .filter_map(|mut row| {
             let (id, version) = (row["id"].as_str()?.to_owned(), row["version"].as_i64()?);
-            let data = serde_json::from_value(row["data"].take()).ok()?;
+            let data = serde_json::from_value(row["data"].take())
+                .inspect_err(|_| tracing::warn!(request = %id, "fleet jobs: request unreadable"))
+                .ok()?;
             Some(RequestRow { id, version, data })
         })
         .collect())
