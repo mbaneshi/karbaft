@@ -81,7 +81,8 @@ for (const { name, path, tree, kb, lang, never } of LIMITS)
  */
 const LEFT_KB = 35;
 
-for (const path of ['/modules', '/daftar/t/note', '/shop/categories'])
+// A page switched on in the code has no "off" left to measure against.
+for (const path of ['/modules', '/shop/categories'])
 	test(`switched on, ${path} says what it adds to the same page switched off`, async ({ page, external }, info) => {
 		test.skip(info.project.name !== 'chromium', 'one size for every project');
 		void external;

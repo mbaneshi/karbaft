@@ -1,12 +1,9 @@
-//! The site model: pages built from blocks, blog posts and theme tokens.
-//! A kernel module (compile-time like any other) the public renderer reads.
+//! The kernel's half of the site model: how a page is stored, what modules
+//! declare for blocks, and `karb-tree`'s names. The pages, posts and pieces as
+//! a module (`site`) are `karb-site`'s.
 
 pub mod action;
-pub mod change;
-pub mod library;
 pub mod page;
-pub mod post;
-mod reads;
 pub mod source;
 pub use karb_tree::{blocks, composition, expand, layout, node, questions, translatable};
 
@@ -20,22 +17,3 @@ pub use blocks::{
 };
 pub use node::{Node, Style};
 pub use page::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
-pub use post::Post;
-
-use crate::module::{Module, ModuleBuilder};
-
-pub struct SiteModule;
-
-impl Module for SiteModule {
-    fn manifest(&self) -> &'static str {
-        include_str!("module.toml")
-    }
-    fn register(&self, m: &mut ModuleBuilder) {
-        m.entity::<Page>();
-        m.entity::<Post>();
-        m.entity::<library::Composition>();
-        m.store_commands(change::commands);
-        m.store_commands(library::commands);
-        reads::register(m);
-    }
-}

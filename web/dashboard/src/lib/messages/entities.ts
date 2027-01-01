@@ -56,6 +56,8 @@ export const ENTITIES = bilingual({
 	saved: 'ذخیره شد.',
 	created: 'ساخته شد.',
 	deleted: 'حذف شد.',
+	notSaved: 'ذخیره نشد.',
+	notDeleted: 'حذف نشد.',
 	history: 'تاریخچه',
 	historyIntro: 'اگر چیزی را اشتباه ذخیره کردید، حالت قبلی این‌جاست: «بازگردانی» را بزنید و بعد «ذخیره» را.',
 	historyEmpty: 'هنوز نسخهٔ دیگری ثبت نشده است.',

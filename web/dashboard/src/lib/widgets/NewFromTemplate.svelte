@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { whileHere } from '$lib/whileHere';
 	import { base } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
@@ -18,6 +18,7 @@
 	 * linked, the page itself is the owner's own. Shown only when the site has
 	 * a template.
 	 */
+	const go = whileHere();
 	let list = $state<Piece[]>([]);
 	$effect(() => {
 		listPieces().then(
@@ -41,7 +42,7 @@
 			const doc = nodeToDoc(t.variants[0].body);
 			const out = await createEntity('page', { slug: slug.trim(), title: title.trim(), published: false, doc });
 			open = false;
-			await goto(`${base}/e/page/${encodeURIComponent(out.id)}`);
+			await go(`${base}/e/page/${encodeURIComponent(out.id)}`);
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		} finally {

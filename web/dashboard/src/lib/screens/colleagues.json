@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "colleagues",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:COLLEAGUES.title",
+          "description": "text:COLLEAGUES.intro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "colleague-list",
+        "props": {}
+      }
+    ]
+  }
+}

@@ -2,11 +2,10 @@
 //! an overall level and exit codes 0 healthy / 1 degraded / 2 critical.
 
 use assert_cmd::Command;
-use karb_core::{
-    capability::Capabilities, clock, config::Config, module::Module, site::SiteModule,
-};
+use karb_core::{capability::Capabilities, clock, config::Config, module::Module};
 use karb_server::app::{AppState, build_state};
 use karb_server::health;
+use karb_site::SiteModule;
 use std::path::{Path, PathBuf};
 
 fn write_config(dir: &Path) -> PathBuf {

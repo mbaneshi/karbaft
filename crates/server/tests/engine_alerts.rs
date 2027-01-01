@@ -3,9 +3,9 @@
 use karb_core::capability::Capabilities;
 use karb_core::config::Config;
 use karb_core::module::Module;
-use karb_core::site::SiteModule;
 use karb_engine::{Alert, AlertSink, BudgetScope, OwnerAlertSink};
 use karb_server::app::{AppState, build_state};
+use karb_site::SiteModule;
 
 const OWNER_EVENT: &str = "engine_alert.sent";
 const PROVIDER_EVENT: &str = "engine_alert.provider";

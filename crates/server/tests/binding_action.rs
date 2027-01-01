@@ -19,9 +19,9 @@ use karb_core::{
         BlockData, BlockDef, BlockRead, Entity, Layout, ModuleBlock, ModuleBuilder, PageError,
         PageFuture, Read, Slot, SourceDecl, SourceQuery, Variant,
     },
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

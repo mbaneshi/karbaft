@@ -18,9 +18,9 @@ use karb_core::{
         Ctx, Entity, ModuleBuilder, PageFuture, PageInput, PublicPage, Read, SqliteConnection,
         Value, anyhow, json,
     },
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
+use karb_site::SiteModule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;

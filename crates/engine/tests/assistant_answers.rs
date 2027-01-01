@@ -20,8 +20,6 @@ use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_core::sdk::{PageFuture, Read};
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
-use karb_core::site::SiteModule;
-use karb_core::site::change::{ChangeOp, KINDS};
 use karb_core::site::node::Node;
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::view::{
@@ -35,6 +33,8 @@ use karb_engine::{
     ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, Budgets, ChatError,
     Control, FakeAlertSink, MAX_MODEL_CALLS, TurnOutcome, schema,
 };
+use karb_site::SiteModule;
+use karb_site::change::{ChangeOp, KINDS};
 use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -111,6 +111,7 @@ fn leaf(type_: &str, fact: Option<(&str, &str)>, reads: Option<&str>) -> ViewDec
         }),
         variants: vec![variant("plain"), variant("wide")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: reads.map(str::to_owned),
         fixtures: vec![ViewFixture {
             id: "one".into(),
@@ -137,6 +138,7 @@ fn pile() -> ViewDecl {
         }),
         variants: vec![variant("stack")],
         accepts: ViewAccepts::Views,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![ViewFixture {
             id: "empty".into(),

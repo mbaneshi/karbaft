@@ -62,11 +62,11 @@ crm_contact.update crm_contact:write ask - 8e13b7156ef2
 crm_growth_asset.create crm_growth_asset:write ask - 744dc10adfa0
 crm_growth_asset.delete crm_growth_asset:write ask - a3a8bd9fb7f2
 crm_growth_asset.update crm_growth_asset:write ask - ba170ac259f3
-crm_offer_reply.create crm_offer_reply:write ask - 8fe8678bdfb2
+crm_offer_reply.create crm_offer_reply:write ask - 3e7a3a6129ed
 crm_offer_reply.delete crm_offer_reply:write ask - a3a8bd9fb7f2
 crm_offer_reply.erase crm_offer_reply:erase never - 3797626bd17e
-crm_offer_reply.intake crm_offer_reply:intake auto - 8fe8678bdfb2
-crm_offer_reply.update crm_offer_reply:write ask - 449e32ceb5f6
+crm_offer_reply.intake crm_offer_reply:intake auto - 3e7a3a6129ed
+crm_offer_reply.update crm_offer_reply:write ask - c97af8dadde6
 crm_opportunity.create crm_opportunity:write ask - 64a035ab8d2c
 crm_opportunity.delete crm_opportunity:write ask - a3a8bd9fb7f2
 crm_opportunity.update crm_opportunity:write ask - bfefa92776b2

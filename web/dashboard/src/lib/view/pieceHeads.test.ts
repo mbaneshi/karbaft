@@ -61,10 +61,10 @@ const BUILT: Record<Reason, () => boolean> = {
 			session.perms = [];
 		}
 	},
-	// A button that opens a window leads to no address, so `href` is no longer required of it.
+	// Built the day a button can open one: `asks` knows the word. An address that is not required says nothing of it.
 	window: () => {
-		const schema = DEFS.find((d) => d.type === 'view-action')!.schema as { required: string[] };
-		return DEFS.some((d) => d.type === 'command-form') && !schema.required.includes('href');
+		const schema = DEFS.find((d) => d.type === 'view-action')!.schema as { properties: { asks?: { enum: string[] } } };
+		return DEFS.some((d) => d.type === 'command-form') && (schema.properties.asks?.enum.includes('window') ?? false);
 	}
 };
 

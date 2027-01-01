@@ -26,7 +26,7 @@
           "label": "text:ORDERS.delivery",
           "pageSize": 25,
           "tools": false,
-          "columns": [{ "field": "name", "label": "text:ORDERS.colMethod" }, "price_rial", "position", { "field": "active", "label": "text:ORDERS.colActive" }],
+          "columns": [{ "field": "name", "label": "text:ORDERS.colMethod" }, { "field": "price_rial", "label": "text:ORDERS.colPrice" }, "position", { "field": "active", "label": "text:ORDERS.colActive" }],
           "emptyTitle": "text:ORDERS.methodsEmptyTitle",
           "emptyText": "text:ORDERS.methodsEmptyText",
           "emptyIcon": "map-pin",

@@ -11,12 +11,12 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::{Capabilities, Module},
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackVars},
 };
+use karb_site::SiteModule;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use tower::ServiceExt;

@@ -9,6 +9,7 @@ export const MODULE_ID = 'mcp';
 /** What the dashboard says about this module, in its own folder (see lib/moduleTexts.ts). Persian here, twins in en/ and pt/. */
 export const TEXTS: ModuleTexts = bilingual<ModuleTexts>(
 {
+	about: 'کلیدهای دسترسی برای عامل‌های بیرونی، مثل دستیار رومیزی یا برنامهٔ گوشی، که به سایت وصل می‌شوند.',
 	feature: 'درِ عامل‌های بیرونی (MCP)'
 },
 EN,

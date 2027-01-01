@@ -6,8 +6,8 @@
 use karb_core::capability::{Capabilities, FakeSms};
 use karb_core::config::Config;
 use karb_core::module::Module;
-use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use std::sync::Arc;
 use std::time::Duration;
 

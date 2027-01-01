@@ -15,6 +15,7 @@
 	 * (`check_only`): when a doctor's own hours would be replaced or bookings
 	 * fall outside, the owner is told and confirms. No booking is cancelled.
 	 */
+	let { run = runCommand }: { run?: typeof runCommand } = $props();
 	let hours = $state<Hours | null>(null);
 	let failure = $state('');
 	let doctor = $state('');
@@ -60,7 +61,7 @@
 	async function load() {
 		failure = '';
 		try {
-			hours = await runCommand<Hours>('appointment.hours.get', {});
+			hours = await run<Hours>('appointment.hours.get', {});
 			// Where doctors differ, "all" would overwrite what is not on screen.
 			if (!loaded && !hours.same && hours.providers.length > 1) doctor = byName(hours)[0].id;
 			loaded = true;
@@ -98,7 +99,7 @@
 		error = closed = '';
 		try {
 			if (!confirmed) {
-				const out = await runCommand<HoursResult>('appointment.hours.set', { ...input(), check_only: true });
+				const out = await run<HoursResult>('appointment.hours.set', { ...input(), check_only: true });
 				if (out.closed_days.length > 0) {
 					closedDay = out.closed_days[0];
 					closed = HOURS.closed(dayNames(out.closed_days));
@@ -110,7 +111,7 @@
 					return;
 				}
 			}
-			await runCommand('appointment.hours.set', input());
+			await run('appointment.hours.set', input());
 			toasts.show(HOURS.saved, 'success');
 			await load();
 		} catch (e) {

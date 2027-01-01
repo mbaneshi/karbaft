@@ -50,8 +50,8 @@ struct Alerts {
 }
 
 async fn current(state: &AppState) -> Result<(NotifySettings, i64), Problem> {
-    let (value, version) = state.settings.get(NotifySettings::GROUP).await?;
-    let settings = serde_json::from_value(value).map_err(internal)?;
+    let (_, version) = state.settings.get(NotifySettings::GROUP).await?;
+    let settings = state.settings.get_typed().await.map_err(internal)?;
     Ok((settings, version))
 }
 

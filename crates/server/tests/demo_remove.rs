@@ -6,9 +6,7 @@ use karb_core::{
     auth::{Actor, ActorKind},
     config::Config,
     ctx::Ctx,
-    module::Capabilities,
-    module::Module,
-    site::SiteModule,
+    module::{Capabilities, Module},
 };
 use karb_server::{
     app::{AppState, build_state},
@@ -17,6 +15,7 @@ use karb_server::{
     pack_demo_remove::{Options, Outcome, run},
     sample_site,
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -13,9 +13,9 @@ use karb_core::{
     capability::Capabilities,
     config::{BaleConfig, Config},
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -806,6 +806,24 @@ async fn a_shop_is_asked_for_a_delivery_method_and_a_way_to_pay() {
     .await;
     let (_, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(step(&body, "delivery")["done"], true, "{body}");
+    let keys: Vec<&str> = body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "name",
+            "contact",
+            "logo",
+            "privacy",
+            "first_product",
+            "delivery",
+            "first_post",
+        ]
+    );
 }
 
 /// #192: where the site can send SMS, the owner is asked to add a phone
@@ -1022,4 +1040,32 @@ async fn a_packs_booking_hours_are_to_be_checked_by_the_owner() {
     let (status, body, _) = confirm(&app, &owner, "booking_hours").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(step(&body, "booking_hours")["done"], true, "{body}");
+    // Its place in the list, and as booking itself says it.
+    let keys: Vec<&str> = body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "permit",
+            "name",
+            "contact",
+            "logo",
+            "privacy",
+            "booking_hours",
+            "sample_text",
+            "first_post",
+        ]
+    );
+
+    let off = json!({"module": "appointments", "enabled": false});
+    let uri = "/v1/commands/modules.set_enabled";
+    let (status, body, _) = call(&app, "POST", uri, Some(&owner), Some(off)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let steps = body["steps"].as_array().unwrap();
+    assert!(steps.iter().all(|s| s["key"] != "booking_hours"), "{body}");
 }
