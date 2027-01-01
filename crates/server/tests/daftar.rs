@@ -1271,3 +1271,166 @@ async fn a_message_body_outside_the_query_box() {
     assert_eq!(s, StatusCode::OK, "{t}");
     assert!(t.contains("body"), "{t}");
 }
+
+/// Status, content type and text of one call, its headers as given.
+async fn answered(app: &Router, request: Request<Body>) -> (u16, String, String) {
+    let res = app.clone().oneshot(request).await.unwrap();
+    let status = res.status().as_u16();
+    let kind = res.headers()[header::CONTENT_TYPE].to_str().unwrap();
+    let kind = kind.to_owned();
+    (status, kind, text_of(res).await)
+}
+
+/// The three calls that send a body.
+const POSTS: [&str; 3] = ["/v1/daftar/reveal", "/v1/daftar/export", "/v1/daftar/query"];
+
+fn post(uri: &str, cookie: &str, kind: Option<&str>, body: &str) -> Request<Body> {
+    let mut b = Request::post(uri).header(header::COOKIE, cookie);
+    if let Some(kind) = kind {
+        b = b.header(header::CONTENT_TYPE, kind);
+    }
+    b.body(Body::from(body.to_owned())).unwrap()
+}
+
+/// A body that cannot be read, and who is asked first about it.
+#[tokio::test]
+async fn a_bad_body_is_answered_by_its_fault() {
+    let (app, state, _d) = setup().await;
+    let admin = login(&app, "admin").await;
+    sqlx::query("INSERT INTO roles (id, name, perms) VALUES ('r-none', 'nobody', '[]')")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    create_user(&state.pool, "nobody", "pw-123456", "nobody")
+        .await
+        .unwrap();
+    let nobody = login(&app, "nobody").await;
+    let json_kind = Some("application/json");
+    for uri in POSTS {
+        let cases = [
+            (None, "{}", 415, "request.media_type", "application/json"),
+            (
+                json_kind,
+                "{",
+                422,
+                "validation.failed",
+                "EOF while parsing",
+            ),
+            (json_kind, "{}", 422, "validation.failed", "missing field"),
+        ];
+        for (kind, body, status, code, detail) in cases {
+            let got = answered(&app, post(uri, &admin, kind, body)).await;
+            assert_eq!(got.0, status, "{uri} {body}: {}", got.2);
+            assert_eq!(got.1, "application/problem+json", "{uri} {body}");
+            assert!(got.2.contains(code), "{uri}: {}", got.2);
+            assert!(got.2.contains(detail), "{uri}: {}", got.2);
+        }
+        // What was sent never comes back.
+        for body in [
+            r#""sent-word""#,
+            r#"{"table":["sent-word"],"sql":["sent-word"]}"#,
+        ] {
+            let got = answered(&app, post(uri, &admin, json_kind, body)).await;
+            assert_eq!(got.0, 422, "{uri} {body}: {}", got.2);
+            assert!(!got.2.contains("sent-word"), "{uri}: {}", got.2);
+        }
+        // The right is asked before the body is read.
+        let got = answered(&app, post(uri, &nobody, json_kind, "{")).await;
+        assert_eq!(got.0, 403, "{uri}: {}", got.2);
+        assert!(got.2.contains("auth.forbidden"), "{uri}: {}", got.2);
+        let got = answered(&app, post(uri, "", json_kind, "{")).await;
+        assert_eq!(got.0, 401, "{uri}: {}", got.2);
+    }
+}
+
+/// What the rows' query says that it cannot. A key sent twice is refused by
+/// the server, as on every address under `/v1/`.
+#[tokio::test]
+async fn a_bad_query_of_rows_is_answered_without_its_value() {
+    let (app, _state, _d) = setup().await;
+    let c = login(&app, "admin").await;
+    create_note(&app, &c, "a", "s", 1).await;
+    let rows = |q: &str| {
+        let uri = format!("/v1/daftar/tables/notes_note/rows?{q}");
+        req("GET", &uri, Some(&c), None)
+    };
+    let bad = [
+        ("limit=abc", 400, "limit: invalid digit found in string"),
+        (
+            "desc=yes",
+            400,
+            "desc: provided string was not `true` or `false`",
+        ),
+        ("q=a&q=b", 422, "/q"),
+        ("limit=1&limit=2", 422, "/limit"),
+    ];
+    for (q, status, why) in bad {
+        let got = answered(&app, rows(q)).await;
+        assert_eq!(got.0, status, "{q}: {}", got.2);
+        assert_eq!(got.1, "application/problem+json", "{q}");
+        assert!(got.2.contains(why), "{q}: {}", got.2);
+        assert!(
+            !got.2.contains("abc") && !got.2.contains("yes"),
+            "{}",
+            got.2
+        );
+    }
+    // The right to the table is asked before the query is read.
+    let uri = "/v1/daftar/tables/nothing/rows?limit=abc";
+    let got = answered(&app, req("GET", uri, Some(&c), None)).await;
+    assert_eq!(got.0, 404, "{}", got.2);
+    // A key the query does not have is let be.
+    assert_eq!(answered(&app, rows("nope=1")).await.0, 200);
+}
+
+/// The headers of the file.
+#[tokio::test]
+async fn the_export_is_a_file_nobody_keeps() {
+    let (app, _state, _d) = setup().await;
+    let c = login(&app, "admin").await;
+    create_note(&app, &c, "a", "s", 1).await;
+    let body = json!({"table": "notes_note"});
+    let request = req("POST", "/v1/daftar/export", Some(&c), Some(body));
+    let res = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let of = |name| res.headers()[name].to_str().unwrap().to_owned();
+    assert_eq!(of(header::CONTENT_TYPE), "text/csv; charset=utf-8");
+    let disposition = "attachment; filename=\"notes_note.csv\"; filename*=UTF-8''notes_note.csv";
+    assert_eq!(of(header::CONTENT_DISPOSITION), disposition);
+    assert_eq!(of(header::X_CONTENT_TYPE_OPTIONS), "nosniff");
+    assert_eq!(of(header::CACHE_CONTROL), "no-store");
+}
+
+/// Another site's page may send none of the three, signed in or not.
+#[tokio::test]
+async fn another_sites_page_may_not_post() {
+    let (app, _state, _d) = setup().await;
+    let c = login(&app, "admin").await;
+    for uri in POSTS {
+        for (name, value) in [
+            ("sec-fetch-site", "cross-site"),
+            ("sec-fetch-site", "same-site"),
+            ("origin", "https://other.example"),
+        ] {
+            let mut request = post(uri, &c, Some("application/json"), "{}");
+            let headers = request.headers_mut();
+            headers.insert(name, value.parse().unwrap());
+            let got = answered(&app, request).await;
+            assert_eq!(got.0, 403, "{uri} {value}: {}", got.2);
+            assert!(got.2.contains("request.cross_origin"), "{}", got.2);
+        }
+    }
+}
+
+/// An agent is refused before its body is read, whatever it holds.
+#[tokio::test]
+async fn an_agent_with_every_right_and_a_bad_body_is_refused() {
+    let (app, state, _d) = setup().await;
+    let agent = agent_cookie(&app, &state).await;
+    for uri in POSTS {
+        let request = post(uri, &agent, Some("application/json"), "{");
+        let got = answered(&app, request).await;
+        assert_eq!(got.0, 403, "{uri}: {}", got.2);
+        assert!(got.2.contains("data.forbidden"), "{uri}: {}", got.2);
+    }
+}
