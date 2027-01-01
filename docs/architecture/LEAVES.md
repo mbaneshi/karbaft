@@ -42,7 +42,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module; closed (`F`, 1 January): what is left in the server is a listener. A lane is not woken for a job just written; the day the kernel wakes it, the listener goes. Counted under Stays: server, not gone | 0 | 0 | 0 |
 | Agent and brief | closed (`F`, 1 January 2027). The assistant's outer door stays in the server, not gone: POST /agent/chat, /bot/chat, /bot/links/redeem (692 lines). What they do is in karb-engine; their answers are read by karb-hub and would need two kernel doors nobody else asks for. | 0 | 0 | 0 |
-| Page builder and look | a shared program | 590 | 15 | 61 |
+| Page builder and look | a shared program | 551 | 15 | 62 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | closed (F, 1 January 2027): the customer's sign-in and its cookie stay, and a door that opens a session is given to no module; the account page, the export, erasing an account and the list hang on that session, and stay with it (991 lines, counted in Stays: server, not gone). **Gone: `karb-plans`** holds the selling of plans, its seven writes (the kernel has seven fewer) and its pages | 0 | 0 | 0 |
 | Sign-in and staff | closed (the founder's yes, 31 December 2026, 23:48 Tehran, to session 5: the sign-in of staff and customers stays in the kernel; before it `F`, 19:55 UTC): sign-in stays, a door that opens a session is given to no module; its files are counted in Stays: server and Stays: kernel, not gone. Left beside it: `EndTurns` (to be taken out after the big version), the server's short list of ready-role rights (until those two parts have a manifest), and later, for the founder, one kernel function for the order of signing in with a code | 0 | 0 | 0 |
@@ -64,7 +64,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 211 | – | – |
 | Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 2,591 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,689 | – | – |
-| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look", and `karb-site`, the library of what a site stored, for which ten kernel functions are open (listed in `debt_guard.rs`); what moved there is counted here, not as gone | 4,388 | – | – |
+| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look", and `karb-site`, the library of what a site stored, for which ten kernel functions are open (listed in `debt_guard.rs`); what moved there is counted here, not as gone | 4,461 | – | – |
 | Stays: brand, library | `karb-brand`, whose name the site shows, a library under the server only; it went out of the server | 492 | – | – |
 | Stays: sheet, pure | `karb-sheet`, the style sheets of a public page written from values; it went out of the server, and is not counted as gone | 1,293 | – | – |
 | Stays: public side | `karb-public`, the shared program of the public side; it went out of the server | 3,518 | – | – |
