@@ -1,7 +1,6 @@
 {
   "L1": {
     "crates/server/src/api/brief.rs": 1,
-    "crates/server/src/api/fleet.rs": 1,
     "crates/server/src/proactive.rs": 3,
     "crates/server/src/problem.rs": 1
   },
@@ -18,7 +17,6 @@
     "crates/modules/appointments/src/hours.rs": 1,
     "crates/modules/appointments/src/messages.rs": 1,
     "crates/modules/appointments/src/occupancy.rs": 1,
-    "crates/modules/channels/src/guard.rs": 3,
     "crates/modules/channels/src/send.rs": 1,
     "crates/modules/channels/src/views.rs": 1,
     "crates/modules/charges/src/book.rs": 8,
@@ -43,11 +41,11 @@
     "crates/modules/crm/src/payments.rs": 6,
     "crates/modules/crm/src/pulse.rs": 9,
     "crates/modules/crm/src/said_no.rs": 2,
-    "crates/modules/fleet/src/demo.rs": 6,
+    "crates/modules/fleet/src/demo.rs": 2,
     "crates/modules/fleet/src/lib.rs": 2,
     "crates/modules/fleet/src/store.rs": 3,
     "crates/modules/fleet/src/tests.rs": 4,
-    "crates/modules/fleet/src/usage.rs": 3,
+    "crates/modules/fleet/src/usage.rs": 2,
     "crates/modules/knowledge/src/store.rs": 4,
     "crates/modules/licenses/src/compare_page.rs": 3,
     "crates/modules/licenses/src/derive_cmd.rs": 3,
@@ -77,10 +75,8 @@
   "L4": {
     "crates/server/src/app.rs": 3,
     "crates/server/src/booking.rs": 1,
-    "crates/server/src/booking_facts.rs": 4,
-    "crates/server/src/fleet/demos.rs": 2,
     "crates/packs/src/pack.rs": 1,
-    "crates/server/src/proactive.rs": 6,
+    "crates/server/src/proactive.rs": 4,
     "crates/server/src/status.rs": 1
   },
   "L5": {
@@ -98,6 +94,6 @@
   },
   "L7": {},
   "L8": {
-    "crates/server/src/app.rs AppState": 42
+    "crates/server/src/app.rs AppState": 41
   }
 }

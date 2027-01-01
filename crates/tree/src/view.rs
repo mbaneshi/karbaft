@@ -20,7 +20,7 @@ pub const VIEW_ROOT: &str = "view";
 const ACTION: &str = "view-action";
 
 /// What a button may ask of the view that answers it (`asks`, instead of an
-/// address). The view names what it answers in its schema's `x-answers`.
+/// address). The view names what it answers in [`ViewDecl::answers`].
 const ASKS: [&str; 1] = ["upload"];
 
 /// What a view holds: nothing (a leaf), other views (a layout view) or only
@@ -72,6 +72,9 @@ pub struct ViewDecl {
     /// A declared read, [`ANY`] or [`RECORDS`]; `None`: literal props only.
     #[serde(default)]
     pub reads: Option<String>,
+    /// What a head's button may ask of this view; each word is one of the asks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<String>,
     /// At least one; each passes [`check_view`] as a person.
     pub fixtures: Vec<ViewFixture>,
 }
@@ -220,7 +223,11 @@ pub fn register(owner: &str, v: ViewDecl) -> anyhow::Result<()> {
         view_name(&t),
         "view {t}: a view type is a-z and 0-9 words joined by hyphens, at least one hyphen, at most 40 characters"
     );
-    let signature = serde_json::to_string(&v.definition().to_json()).expect("serializes");
+    let mut signature = serde_json::to_string(&v.definition().to_json()).expect("serializes");
+    // Not in the served form, and still part of what was declared.
+    if !v.answers.is_empty() {
+        signature.push_str(&v.answers.join(","));
+    }
     if let Some(old) = loaded(&t) {
         anyhow::ensure!(
             old.owner == owner && old.signature == signature,
@@ -232,6 +239,12 @@ pub fn register(owner: &str, v: ViewDecl) -> anyhow::Result<()> {
     for (i, x) in v.variants.iter().enumerate() {
         let once = v.variants[..i].iter().all(|o| o.id != x.id);
         anyhow::ensure!(!x.id.is_empty() && once, "view {t}: variant {:?}", x.id);
+    }
+    for a in &v.answers {
+        anyhow::ensure!(
+            ASKS.contains(&a.as_str()),
+            "view {t}: {a} is not something a button asks"
+        );
     }
     ensure_schema("view", &t, &v.schema)?;
     anyhow::ensure!(
@@ -567,10 +580,7 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
             asking.push((format!("{}/props/asks", p.at), word.to_owned()));
         }
         for word in ASKS {
-            if d.schema["x-answers"]
-                .as_array()
-                .is_some_and(|a| a.iter().any(|x| x == word))
-            {
+            if d.answers.iter().any(|a| a == word) {
                 answering.push(word);
             }
         }

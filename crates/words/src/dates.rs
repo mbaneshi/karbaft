@@ -18,16 +18,7 @@ pub fn full_text(s: &str) -> String {
         .map_or_else(|| s.to_owned(), full)
 }
 
-/// What a Portuguese page calls the time of a zone; `None` for a zone that is
-/// not Portugal's.
-pub fn zone(tz: &str) -> Option<&'static str> {
-    match tz {
-        "Europe/Lisbon" => Some("hora de Lisboa"),
-        "Atlantic/Azores" => Some("hora dos Açores"),
-        "Atlantic/Madeira" => Some("hora da Madeira"),
-        _ => None,
-    }
-}
+pub use karb_core::portuguese::zone;
 
 #[cfg(test)]
 mod tests {

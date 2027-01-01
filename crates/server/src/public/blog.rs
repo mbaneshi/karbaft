@@ -11,8 +11,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use karb_core::site::Post;
+use karb_public::{STATIC_CACHE, blog_html, home_html, post_html, theme_file};
 use karb_visits::analytics::Visit;
-use minijinja::{Value, context, value::Serde};
 
 pub(super) async fn home(
     State(state): State<AppState>,
@@ -39,7 +39,7 @@ async fn home_inner(state: &AppState, q: PageQuery) -> Response {
         Err(e) => return server_error(&state, "home page lookup", &e),
     }
     let (site, theme) = base_ctx(&state).await;
-    match state.renderer.render("home.html", context! { site, theme }) {
+    match home_html(&state.renderer, site, theme) {
         Ok(html) => ok_html(html),
         Err(e) => server_error(&state, "home.html", &e),
     }
@@ -263,10 +263,7 @@ async fn blog_inner(state: &AppState) -> Response {
     };
     let pl = language::for_base_of(&state, language::Subject::Blog).await;
     let (site, theme) = base_ctx_in(&state, None, None, &pl).await;
-    match state.renderer.render(
-        "blog.html",
-        context! { site, theme, posts => Value::from(Serde(&posts)) },
-    ) {
+    match blog_html(&state.renderer, site, theme, &posts) {
         Ok(html) => ok_html(html),
         Err(e) => server_error(&state, "blog.html", &e),
     }
@@ -296,10 +293,7 @@ pub(super) async fn blog_post_inner(state: &AppState, slug: String) -> Response 
     };
     let pl = language::for_base_of(&state, language::Subject::Post(&slug)).await;
     let (site, theme) = base_ctx_in(&state, None, None, &pl).await;
-    match state.renderer.render(
-        "post.html",
-        context! { site, theme, post => Value::from(Serde(&post)) },
-    ) {
+    match post_html(&state.renderer, site, theme, &post) {
         Ok(html) => ok_html(html),
         Err(e) => server_error(&state, "post.html", &e),
     }
@@ -355,20 +349,14 @@ async fn lang_blog_inner(
     // One post: only that slug is read and translated.
     let posts = language::translated_posts_of(state, lang, slug).await;
     let (site, theme) = base_ctx_in(state, None, None, &pl).await;
-    let (template, ctx) = match slug {
-        None => (
-            "blog.html",
-            context! { site, theme, posts => Value::from(Serde(&posts)) },
-        ),
+    let (template, html) = match slug {
+        None => ("blog.html", blog_html(&state.renderer, site, theme, &posts)),
         Some(s) => match posts.into_iter().find(|p| p.slug == s) {
-            Some(post) => (
-                "post.html",
-                context! { site, theme, post => Value::from(Serde(&post)) },
-            ),
+            Some(post) => ("post.html", post_html(&state.renderer, site, theme, &post)),
             None => return not_found_in(state, &pl.without_head()).await,
         },
     };
-    match state.renderer.render(template, ctx) {
+    match html {
         Ok(html) => ok_html(html),
         Err(e) => server_error(state, template, &e),
     }
@@ -382,32 +370,21 @@ pub(super) async fn static_file(
     Path(path): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let Some((bytes, mime)) = state.renderer.static_file(&path) else {
+    let held = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok());
+    let Some(file) = theme_file(&state.renderer, &path, held) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let etag = static_etag(&bytes);
-    let fresh = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(',').any(|t| t.trim() == etag));
     let common = [
         (header::CACHE_CONTROL, STATIC_CACHE.to_owned()),
-        (header::ETAG, etag),
+        (header::ETAG, file.etag),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
     ];
-    if fresh {
+    if file.unchanged {
         return (StatusCode::NOT_MODIFIED, common).into_response();
     }
-    (common, [(header::CONTENT_TYPE, mime)], bytes).into_response()
-}
-
-const STATIC_CACHE: &str = "public, max-age=86400";
-
-pub(crate) fn static_etag(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let d = Sha256::digest(bytes);
-    let hex: String = d[..12].iter().map(|b| format!("{b:02x}")).collect();
-    format!("\"{hex}\"")
+    (common, [(header::CONTENT_TYPE, file.mime)], file.bytes).into_response()
 }
 
 #[cfg(test)]

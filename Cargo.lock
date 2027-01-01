@@ -2054,6 +2054,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-languages"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "karb-tree",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "karb-look"
 version = "0.1.0"
 
@@ -2188,6 +2198,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "karb-core",
+ "karb-fleet-net",
  "karb-fleet-proto",
  "karb-module-crm",
  "schemars",
@@ -2195,6 +2206,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2583,6 +2595,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "karb-core",
+ "karb-languages",
  "karb-markdown",
  "karb-sheet",
  "karb-theme",
@@ -2592,6 +2605,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tracing",
  "url",
 ]
@@ -2622,6 +2636,7 @@ dependencies = [
  "karb-files",
  "karb-fleet-net",
  "karb-fleet-proto",
+ "karb-languages",
  "karb-look",
  "karb-markdown",
  "karb-module-appointments",

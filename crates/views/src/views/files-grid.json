@@ -4,11 +4,9 @@
   "hint": "",
   "description": "The site's files as tiles, with preview, download, share link and delete, and the upload itself. It answers a head button that asks \"upload\". A whole piece: it reads by itself and takes no option.",
   "group": "patterns",
+  "answers": ["upload"],
   "schema": {
     "type": "object",
-    "x-answers": [
-      "upload"
-    ],
     "additionalProperties": false,
     "properties": {}
   },

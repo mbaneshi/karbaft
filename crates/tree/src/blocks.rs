@@ -104,13 +104,40 @@ pub struct BlockData {
     pub reads: Option<BlockRead>,
     /// What it runs when a visitor submits it, and what its template posts.
     pub acts: Option<BlockAct>,
+    /// What it asks a module for, for this visitor.
+    pub asks: Option<BlockAsk>,
+}
+
+/// A block a module answers for: with the module away or switched off it says
+/// its own closed sentence.
+#[derive(Debug, Clone, Copy)]
+pub struct BlockAsk {
+    /// The named read, `<module>.<name>`, one for the program alone.
+    pub read: &'static str,
+    /// The words of the page's address it is told, and no others.
+    pub words: &'static [&'static str],
+    /// The props it is told.
+    pub props: &'static [&'static str],
 }
 
 impl BlockData {
     pub const NONE: BlockData = BlockData {
         reads: None,
         acts: None,
+        asks: None,
     };
+
+    /// Of a block that only asks: see [`BlockAsk`].
+    pub const fn asking(
+        read: &'static str,
+        words: &'static [&'static str],
+        props: &'static [&'static str],
+    ) -> BlockData {
+        BlockData {
+            asks: Some(BlockAsk { read, words, props }),
+            ..BlockData::NONE
+        }
+    }
 }
 
 impl Slot {
@@ -593,6 +620,17 @@ pub fn is_container(type_: &str) -> bool {
 /// that reads nothing and for an unknown type.
 pub fn reads_of(type_: &str) -> Option<BlockRead> {
     any_block(type_)?.data.reads
+}
+
+/// What a block type asks a module for, if it does.
+pub fn asks_of(type_: &str) -> Option<BlockAsk> {
+    any_block(type_)?.data.asks
+}
+
+/// Every such question, with the type that asks it.
+pub fn all_asks() -> Vec<(&'static str, BlockAsk)> {
+    let of = |e: &Entry| Some((e.def.type_, e.def.data.asks?));
+    table().entries.iter().filter_map(of).collect()
 }
 
 /// What a block type runs (built in or from a module); `None` for a type

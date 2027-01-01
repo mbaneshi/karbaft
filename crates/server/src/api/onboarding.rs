@@ -48,7 +48,7 @@ use karb_core::{
 use karb_engine::agent::Brain;
 use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -512,7 +512,12 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
 /// those hours is still as a pack wrote it, and whether it has a provider.
 /// Only asked while booking is on.
 async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(crate::booking_facts::hours_as_seeded((&state.modules, &state.pool)).await?)
+    let got = state
+        .modules
+        .ask(&state.pool, "appointments.seeded", json!({}));
+    let got = got.await?.unwrap_or_default();
+    let is = |fact: &str| got["hours"][fact] == true;
+    Ok((is("any"), is("as_seeded"), is("providers")))
 }
 
 /// The newest published post the system wrote: the sample to review.

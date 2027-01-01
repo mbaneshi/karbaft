@@ -1472,10 +1472,7 @@
       "schema": {
         "additionalProperties": false,
         "properties": {},
-        "type": "object",
-        "x-answers": [
-          "upload"
-        ]
+        "type": "object"
       },
       "slots": [],
       "type": "files-grid",
