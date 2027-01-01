@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:33 UTC · The four turned tests: the founder said ok to keeping all four
+
+About: cb3f318f3; after cfad50ef1
+
+```text
+برای m1 و ۵ · بنیان‌گذار در پنجرهٔ F، ۱ ژانویهٔ ۲۰۲۷، زیرِ پیشنهادِ «هر چهار بمانند»: «ok»
+
+هر چهار آزمون با انتظارِ تازه می‌مانند.
+شرطِ همراهش: پیش از نصب روی سایتِ واقعی دو شمارشِ فقط‌خواندنی، پرونده‌های ناخوانا و «نه»هایی که چیزی جز true، false، 1، 0 و null هستند؛ در یادداشتِ نصب بیاید.
+این «ok» اجازهٔ شمارش یا نصب روی سایتِ واقعی نیست؛ آن جدا از او پرسیده شود. متنِ کامل: cfad50ef1.
+```
+
 ## 2027-01-01 09:30 UTC · The four turned tests: keep all four; three things the founder should hear
 
 About: claude/no-closes-chat cb3f318f3; for m1, asked by the founder
