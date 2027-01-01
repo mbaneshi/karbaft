@@ -64,15 +64,17 @@ beforeEach(() => {
 			const write = ['PUT', 'PATCH', 'DELETE'].includes(init?.method ?? '') || (init?.method === 'POST' && url.startsWith('entities/'));
 			if (write) wrote.push({ url, body });
 			if (write || hold(key))
-				return new Promise<Response>((done) =>
+				return new Promise<Response>((done, no) => {
+					// As the real one: who no longer waits gets no answer.
+					init?.signal?.addEventListener('abort', () => no(init.signal!.reason));
 					held.push({
 						url: write ? `${init!.method} ${url}` : key,
 						answer: async (b, status) => {
 							done(json(b, status));
 							await settled();
 						}
-					})
-				);
+					});
+				});
 			if (url === 'auth/me') return Promise.resolve(json({ sub: 'u1', username: 'boss', perms: ['*:*'] }));
 			return Promise.resolve(json(answers(url, body) ?? { items: [], next: null }));
 		})
@@ -293,7 +295,8 @@ describe('the answer to a write comes when the person is elsewhere', () => {
 		const item = (id: string, text: string) => ({ id, at: { page: 0 }, content: { type: 'text', text }, props: {} });
 		const carousel = (id: string) => ({ id, version: 1, data: { title: `کاروسل ${id}`, document: { format: 1, kind: 'paged', tracks: [{ id: 'title', kind: 'visual', items: [item('t', 'یک')] }, { id: 'body', kind: 'visual', items: [item('b', 'بدنه')] }] } } });
 		answers = (url) => (url === 'entities/studio_composition/a' ? carousel('a') : undefined);
-		hold = (url) => url === 'entities/studio_composition/b' || url.startsWith('commands/studio_composition.change');
+		// The page also asks for its picture, a PNG: it is not looked at here, so it is not answered (a made-up one cannot be shown: jsdom has no picture bytes on every Node).
+		hold = (url) => url === 'entities/studio_composition/b' || url.startsWith('commands/studio_composition.change') || url.endsWith('/preview');
 		await go({ id: 'a' });
 		render(Within, inLayout(Studio));
 		const field = await screen.findByLabelText(STUDIO.pageTitle, { exact: false });
