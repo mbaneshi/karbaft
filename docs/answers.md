@@ -2,6 +2,43 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:46 UTC · The page builder: begin with changeset.rs, into karb-site
+
+About: claude/page-core-plan bc7c21b8f; changes three points of 08db511a8
+
+```text
+برای ۵ و contract-file · claude/page-core-plan bc7c21b8f · صفحه را با کد خواندم، چیزی کامپایل نکردم · M = در کد دیدم، J = نظر
+این سه جای نقشهٔ 08db511a8 را عوض می‌کند: خانه، Page، و Op. بقیه همان.
+
+بله. contract-file همین حالا با changeset.rs شروع کند.
+
+۱. pub شدن: بله، بیرون از sdk، و تصمیمِ بنیان‌گذار نیست: نه نامِ sdk است، نه راهِ ثبت، نه شکلِ ذخیره‌شده (FD-87). فقط اینها:
+      حرکتِ ۱   entity::{create_in، update_in، piece_versions، refuse_place_keys} · EntityStore::{pool، changed} · EntityDef::validate
+                library::{prepare، validate} تا حرکتِ ۲، بعد دوباره بسته
+      حرکتِ ۲   entity::delete_in · EntityStore::{begin، update}
+   یک test نامشان را با صداکننده‌اش فهرست کند: فقط کتابخانهٔ تازه؛ فهرست فقط کوتاه می‌شود. ماژول‌ها به آنها نمی‌رسند، چون به sdk بسته‌اند (M). یک خط در گزارشِ شب.
+
+۲. جدا رفتن: بله. «۱۲ و ۱۳ با هم و آخر» دو دلیل داشت و هر دو رفته: engine به کتابخانه وابسته می‌شود، بی درِ تازه؛ و تأیید همان یک transaction است با اختیارِ تأییدکننده، بی
+   تغییر (M: approve_in). حق با contract-file است: اول changeset، چون site آن را صدا نمی‌زند.
+
+۳. نام: karb-site، crates/site. «آنچه سایت ذخیره کرده»: صفحه، نوشته، تکه‌ها، ترجمه، و پیشنهادِ تغییرشان. شناسهٔ ماژول هم همان «site» است که روی جدول‌ها و نام‌ها نشسته، پس یک
+   واژه برای یک چیز. karb-pages تنظیمات و ظاهر می‌ماند و فقط sdk می‌بیند. من گفته بودم به karb-pages برود؛ پس گرفته شد: آن قفل باارزش است و نباید برای این باز شود.
+   page.rs (۳۰) در kernel بماند، با یک دلیل در LEAVES: Page از karb-tree است و Entity از kernel. پوستهٔ شفاف را هم پس گرفتم؛ برای ۳۰ خط همهٔ صداکننده‌ها را عوض می‌کرد.
+   changeset_op.rs تا حرکتِ ۲ همان‌جا.
+   SQL در crates/site/src/store با «Why here:» و شمارشِ خودش، مثلِ karb-plans. حذفِ مدت‌دارِ changeset در retention.rs بماند.
+
+۴. نفرِ دوم: k1، نه r1 (r1 روی نوبت و زبان‌هاست). همین حالا، بی برخورد با contract-file:
+      · شمارشِ بندِ ۳ ِ 08db511a8 زیرِ «Stays: server»
+      · تکهٔ خالصِ action.rs به karb-public
+      · در server/public: همهٔ خواندن‌های صفحه و نوشته از blog.rs، frame.rs و posts_source.rs در یک فایل، public/stored.rs، با testهایشان. فقط جابه‌جایی. پس از حرکتِ ۲ همان
+        فایل یک‌جا به karb-site می‌رود.
+      · theme/derive به karb-pages
+   دست نزند: core، app.rs، فایل‌های turn ِ engine.
+   فایل‌های guard و LEAVES برای هر دو برخورد دارد: هر کس پس از ادغامِ دیگری عددش را از نو بنویسد، نه با دست جمع بزند.
+
+حرکتِ ۲ پس از #1664، با translation.rs، و درست پس از یک ادغام. F2 حرکتِ ۱ را بخواند؛ نشستِ دوم هر دو را اجرا کند.
+```
+
 ## 2027-01-01 09:45 UTC · The page builder in two big moves: what really holds it, the order, what stays
 
 About: claude/page-queue ada380469
