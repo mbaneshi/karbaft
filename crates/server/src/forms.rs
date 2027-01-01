@@ -10,6 +10,7 @@ use crate::app::AppState;
 use crate::language::{self, PageLang};
 use crate::limiter::ClientKey;
 use crate::public::{FormState, base_ctx, load_page, render_page, render_page_in, server_error};
+use crate::render::Renderer;
 use axum::{
     Form,
     extract::{Path, State},
@@ -18,59 +19,28 @@ use axum::{
 };
 use karb_core::site::Page;
 use karb_core::text::Lang;
-use minijinja::context;
+use minijinja::{Value, context};
 use std::collections::BTreeMap;
 
 /// Request bodies above this are refused with 413 before any work.
 pub const BODY_LIMIT: usize = 16 * 1024;
 
-async fn notice(
-    state: &AppState,
-    status: StatusCode,
-    code: &str,
-    title: &str,
-    message: &str,
-) -> Response {
+async fn notice(state: &AppState, status: StatusCode, said: Notice) -> Response {
     let (site, theme) = base_ctx(state).await;
-    match state.renderer.render(
-        "notice.html",
-        context! { site, theme, code, title, message },
-    ) {
+    match notice_html(&state.renderer, site, theme, said) {
         Ok(html) => (status, Html(html)).into_response(),
         Err(e) => server_error(state, "notice.html", &e),
     }
 }
 
 pub(crate) async fn closed(state: &AppState) -> Response {
-    let (title, message) = if state.live.base() == Lang::Pt {
-        (
-            "Este formulário não está disponível",
-            "Este formulário foi fechado ou não existe.",
-        )
-    } else {
-        ("این فرم در دسترس نیست", "این فرم بسته شده یا وجود ندارد.")
-    };
-    notice(
-        state,
-        StatusCode::NOT_FOUND,
-        "intake.closed",
-        title,
-        message,
-    )
-    .await
+    let said = closed_notice(state.live.base());
+    notice(state, StatusCode::NOT_FOUND, said).await
 }
 
-/// Back to the page (`/` for `home`), scrolled to the form's thank-you note.
-/// `Page::check` keeps block ids to `[a-z0-9-]`, so the fragment needs no
-/// encoding.
+/// See Other to the page the form was on, at [`sent_address`].
 fn sent(state: &AppState, slug: &str, block_id: &str, lang: Option<Lang>) -> Response {
-    let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
-    let path = match (slug, prefix.as_str()) {
-        ("home", "") => "/".to_owned(),
-        ("home", p) => p.to_owned(),
-        (slug, p) => format!("{p}/{slug}"),
-    };
-    match HeaderValue::try_from(format!("{path}?sent=1#{block_id}")) {
+    match HeaderValue::try_from(sent_address(slug, block_id, lang)) {
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
         Err(e) => server_error(state, "form redirect", &e),
     }
@@ -87,25 +57,8 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
 
 /// The 429 notice, to be tried again in `secs`.
 pub(crate) async fn too_many(state: &AppState, secs: u64) -> Response {
-    let (title, message) = if state.live.base() == Lang::Pt {
-        (
-            "Demasiadas tentativas",
-            "Demasiadas tentativas; volte a tentar dentro de alguns minutos.",
-        )
-    } else {
-        (
-            "تلاش‌ها زیاد بود",
-            "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
-        )
-    };
-    let mut res = notice(
-        state,
-        StatusCode::TOO_MANY_REQUESTS,
-        "intake.rate_limited",
-        title,
-        message,
-    )
-    .await;
+    let said = too_many_notice(state.live.base());
+    let mut res = notice(state, StatusCode::TOO_MANY_REQUESTS, said).await;
     res.headers_mut()
         .insert(header::RETRY_AFTER, HeaderValue::from(secs));
     res
@@ -220,4 +173,79 @@ pub async fn submit(
         }
         Outcome::Answer(res) => res,
     }
+}
+
+/// What a notice page says: its code, title and sentence.
+pub struct Notice {
+    pub code: &'static str,
+    pub title: &'static str,
+    pub message: &'static str,
+}
+
+/// A form that is closed or does not exist, in the site's base language.
+pub fn closed_notice(base: Lang) -> Notice {
+    let (title, message) = if base == Lang::Pt {
+        (
+            "Este formulário não está disponível",
+            "Este formulário foi fechado ou não existe.",
+        )
+    } else {
+        ("این فرم در دسترس نیست", "این فرم بسته شده یا وجود ندارد.")
+    };
+    Notice {
+        code: "intake.closed",
+        title,
+        message,
+    }
+}
+
+/// Too many sends, in the site's base language.
+pub fn too_many_notice(base: Lang) -> Notice {
+    let (title, message) = if base == Lang::Pt {
+        (
+            "Demasiadas tentativas",
+            "Demasiadas tentativas; volte a tentar dentro de alguns minutos.",
+        )
+    } else {
+        (
+            "تلاش‌ها زیاد بود",
+            "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+        )
+    };
+    Notice {
+        code: "intake.rate_limited",
+        title,
+        message,
+    }
+}
+
+/// `notice.html`: one notice on a page of its own.
+pub fn notice_html(
+    renderer: &Renderer,
+    site: Value,
+    theme: Value,
+    said: Notice,
+) -> Result<String, minijinja::Error> {
+    let Notice {
+        code,
+        title,
+        message,
+    } = said;
+    renderer.render(
+        "notice.html",
+        context! { site, theme, code, title, message },
+    )
+}
+
+/// Back to the page (`/` for `home`), scrolled to the form's thank-you note.
+/// `Page::check` keeps block ids to `[a-z0-9-]`, so the fragment needs no
+/// encoding.
+pub fn sent_address(slug: &str, block_id: &str, lang: Option<Lang>) -> String {
+    let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
+    let path = match (slug, prefix.as_str()) {
+        ("home", "") => "/".to_owned(),
+        ("home", p) => p.to_owned(),
+        (slug, p) => format!("{p}/{slug}"),
+    };
+    format!("{path}?sent=1#{block_id}")
 }
