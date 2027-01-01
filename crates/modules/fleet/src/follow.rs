@@ -178,7 +178,7 @@ pub(crate) async fn watch(
         input: &json!({"request": id, "step": n}),
         perms: &["fleet_site_request:write"],
         at: ctx.clock.now() + after,
-        lane: Lane::Network,
+        lane: Lane::Heavy,
         attempts: 1,
     };
     tx.at(ctx, once).await?;

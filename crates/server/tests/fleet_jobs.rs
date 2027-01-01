@@ -911,7 +911,7 @@ async fn step(w: &World) {
         .execute(&w.state.pool)
         .await
         .unwrap();
-    let lane = karb_core::jobs::Lane::Network;
+    let lane = karb_core::jobs::Lane::Heavy;
     w.state.jobs.run_due_in(lane).await.unwrap();
 }
 

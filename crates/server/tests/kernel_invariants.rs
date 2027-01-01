@@ -198,6 +198,10 @@ const INFRA_RUNS: &[&str] = &[
     "fleet.report.keep",
     // Without the control room's parts there is nothing to check.
     "fleet.demo.check",
+    // The same: no host to ask and no request to watch. What they do in a
+    // control room is `fleet.rs` and `fleet_jobs.rs`.
+    "fleet.follow",
+    "fleet.poll",
 ];
 
 // ---------------------------------------------------------------- fakes
@@ -1124,7 +1128,8 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
         "fleet.demo.check" => Some("fleet_demo:write"),
-        "fleet.report.keep" => Some("fleet_report:write"),
+        "fleet.report.keep" | "fleet.poll" => Some("fleet_report:write"),
+        "fleet.follow" => Some("fleet_site_request:write"),
         _ => None,
     };
     if let Some(permission) = job {
@@ -2355,7 +2360,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.set_host" => {
             json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
         }
-        "fleet.demo.check" => json!({}),
+        "fleet.demo.check" | "fleet.poll" | "fleet.follow" => json!({}),
         "fleet.site.check_certificate" => {
             let mut data = sample("fleet_site_request", 1);
             data["state"] = json!("ready");
@@ -3297,6 +3302,10 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Without the control room's parts there is no demo to check.
     "fleet.demo.check",
+    // The same here. In a control room the follower's events carry
+    // `fleet:job`, and only the program's jobs may run either.
+    "fleet.follow",
+    "fleet.poll",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",

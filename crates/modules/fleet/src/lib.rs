@@ -617,14 +617,14 @@ impl Module for Fleet {
                 command: "fleet.poll",
                 every,
                 perms: &["fleet_report:write"],
-                lane: Lane::Network,
+                lane: Lane::Heavy,
             });
             m.job(JobDecl {
                 name: "fleet.follow",
                 command: "fleet.follow",
                 every,
                 perms: &["fleet_site_request:write"],
-                lane: Lane::Network,
+                lane: Lane::Heavy,
             });
             m.address(status::Status(room.clone()));
             m.address(addresses::Usage);
