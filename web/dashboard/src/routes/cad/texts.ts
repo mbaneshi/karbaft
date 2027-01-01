@@ -9,6 +9,7 @@ export const MODULE_ID = 'cad';
 /** What the dashboard says about this module, in its own folder (see lib/moduleTexts.ts). Persian here, twins in en/ and pt/. */
 export const TEXTS: ModuleTexts = bilingual<ModuleTexts>(
 {
+	about: 'ویرایشگر نقشه‌کشی، در نشانی «/cad/» همین سایت.',
 	feature: 'نقشه‌کشی'
 },
 EN,

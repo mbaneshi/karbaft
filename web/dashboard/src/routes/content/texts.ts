@@ -9,6 +9,7 @@ export const MODULE_ID = 'content';
 /** What the dashboard says about this module, in its own folder (see lib/moduleTexts.ts). Persian here, twins in en/ and pt/. */
 export const TEXTS: ModuleTexts = bilingual<ModuleTexts>(
 {
+	about: 'انتشار دستی نوشته‌ها در کانال‌های خود کسب‌وکار؛ هر نوشته فقط یک بار، وقتی کسی بگوید.',
 	feature: 'محتوا'
 },
 EN,
