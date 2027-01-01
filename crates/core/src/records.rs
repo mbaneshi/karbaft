@@ -54,7 +54,7 @@ impl Find {
 
     /// A phone number in `field` that ends with `digits`, whatever spaces and
     /// hyphens it was stored with. A narrowing: the caller still compares the
-    /// number's normal form.
+    /// number's normal form. A record whose data is no JSON is not among them.
     pub fn phone_ends(mut self, field: &'static str, digits: impl Into<String>) -> Find {
         self.conditions
             .push((field, PHONE_ENDS, Value::from(digits.into())));
@@ -220,10 +220,15 @@ impl<'a> Records<'a> {
     fn select(&self, what: &str, type_: &str, find: &Find) -> Result<String, CommandError> {
         let def = self.def(type_)?;
         let way = if find.descending { "DESC" } else { "ASC" };
+        let mut wanted = find.condition(|f| column(&def, f))?;
+        // A number is looked for in every row, and SQLite fails the whole
+        // search on one whose data is no JSON. `CASE` reads no such row.
+        if find.conditions.iter().any(|c| c.1 == PHONE_ENDS) {
+            wanted = format!("CASE WHEN json_valid(data) THEN ({wanted}) ELSE 0 END");
+        }
         Ok(format!(
-            "SELECT {what} FROM {} WHERE {} ORDER BY {} {way}, id {way} LIMIT {}",
+            "SELECT {what} FROM {} WHERE {wanted} ORDER BY {} {way}, id {way} LIMIT {}",
             def.table,
-            find.condition(|f| column(&def, f))?,
             match find.order {
                 Some(field) => column(&def, field)?,
                 None => by_creation(find.conditions.iter().all(|c| c.0 == "created_at")).to_owned(),
