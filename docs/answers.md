@@ -2,6 +2,20 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:49 UTC · What a view answers stands beside accepts and reads, not in its schema
+
+About: claude/switched-on 4d85ccc72
+
+```text
+برای ۵ و cell-design · claude/switched-on 4d85ccc72 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+۱. نه در schema: در خودِ اعلامِ نما. schema می‌گوید چه propهایی می‌گیرد؛ «به چه جواب می‌دهد» کارِ نماست و جایش کنارِ accepts و reads است (M: ViewDecl در karb-tree، بیرون از core):
+      answers: Vec<String>   با serde(default) و skip وقتی خالی است، تا جوابِ /v1/views برای بقیه عوض نشود
+   سنجش همان بماند، فقط از decl.answers بخواند. هر واژه‌اش باید در ASKS باشد، وگرنه نما ثبت نشود.
+۲. پس x-answers نماند. نامِ ماندگار «answers» است.
+۳. بالا رفتنِ شمار لازم نبود؛ با این برمی‌گردد. files-grid.json و fixture ِ views عوض می‌شوند، نه چیزِ دیگر.
+```
+
 ## 2027-01-01 09:46 UTC · The page builder: begin with changeset.rs, into karb-site
 
 About: claude/page-core-plan bc7c21b8f; changes three points of 08db511a8
