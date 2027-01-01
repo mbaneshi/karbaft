@@ -90,7 +90,7 @@ pub async fn run(state: &AppState, ctx: &Ctx, file: &str, dry_run: bool) -> anyh
             ));
             continue;
         }
-        let base = match translation::base_fields(&state.settings, &mut conn, &ty, &id).await {
+        let base = match translation::base_fields(&mut conn, &ty, &id).await {
             Ok(b) => b,
             Err(e) => {
                 bad(e.to_string());

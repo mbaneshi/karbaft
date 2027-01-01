@@ -2041,6 +2041,7 @@ dependencies = [
  "karb-core",
  "karb-provider-bale",
  "karb-server",
+ "karb-site",
  "reqwest",
  "serde",
  "serde_json",

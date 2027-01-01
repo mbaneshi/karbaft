@@ -106,7 +106,7 @@ const ASKS_THE_CHANGESET_TABLE: [(&str, usize); 3] = [
 ];
 /// Kernel functions that are `pub` only for `crates/site` (F, 1 January 2027):
 /// no `sdk` name, so no module reaches them. The list only gets shorter.
-const OPENED_FOR_SITE_COUNT: usize = 12;
+const OPENED_FOR_SITE_COUNT: usize = 10;
 /// Each: the kernel file, how it is declared there, the words that call it.
 /// `crates/site` is the only caller outside the kernel. A function is seen by
 /// its name; a method by the names its receivers go by, so this is a reading
@@ -139,13 +139,6 @@ const OPENED_FOR_SITE: [(&str, &str, &str); OPENED_FOR_SITE_COUNT] = [
     // EntityStore::begin and EntityStore::update.
     ("entity/mod.rs", "pub async fn begin(&self)", "store.begin("),
     ("entity/mod.rs", "pub async fn update(", "store.update("),
-    // What a translation of a settings group is checked against.
-    ("settings/mod.rs", "pub fn default_of(", "store.default_of("),
-    (
-        "settings/mod.rs",
-        "pub fn schema_problems(",
-        "store.schema_problems(",
-    ),
 ];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel

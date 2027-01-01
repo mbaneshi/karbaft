@@ -7,13 +7,15 @@ For F2. Rulings: `docs/answers.md` on `claude/f-answers`, 1 January 09:45, 09:46
 `site/mod.rs` that names them and `karb-tree`'s parts. A move: no migration, no stored shape, stored name, address
 or permission meant to change. No `sdk` name. Server, engine and packs depend on the library.
 
-**Needs your yes.** Five functions are newly `pub`. Three are in F's list (`delete_in`, `EntityStore::begin`,
-`::update`). **Two are not**: `SettingsStore::default_of` and `::schema_problems`. `translation.rs` calls both to
-check a translation of the `site` and `chrome` groups. No public function gives the same schema problems.
+**Opened for `karb-site`.** Three functions, F's list: `delete_in`, `EntityStore::begin`, `::update`. The first
+commit also opened two of `SettingsStore`; F said no (10:59 UTC) and they are gone from the kernel. `translation.rs`
+asks `SiteSettings` and `ChromeSettings` themselves for their default and schema, so `karb-pages` is a dependency of
+`karb-site`. The translation commands no longer take the settings store.
+`crates/site/tests/translation_groups.rs` holds the answers for both groups; it passed on the code before this change.
 
 **Read these.**
 - `crates/site/src/store/`: every statement. The SQL text is as it stood; the functions around it are new.
-- `debt_guard.rs`: `OPENED_FOR_SITE` (12 lines), `SITE_TABLES` (written), `SITE_ONLY_READS`. The scan of callers now
+- `debt_guard.rs`: `OPENED_FOR_SITE` (10 lines), `SITE_TABLES` (written), `SITE_ONLY_READS`. The scan of callers now
   joins a method call to its receiver's line, so `store.update(` is seen.
 - `LEAVES.md`: `core/site/mod.rs` and `page.rs` stay counted in "Page builder and look", as before.
 

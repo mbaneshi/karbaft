@@ -6,11 +6,10 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::settings::SettingsStore;
 use karb_pages::settings::chrome::ChromeSettings;
 use karb_pages::settings::site::SiteSettings;
 use karb_site::SiteModule;
-use karb_site::translation::{DeleteTranslation, SetTranslation, Store};
+use karb_site::translation::{DeleteTranslation, SetTranslation};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -57,13 +56,7 @@ async fn setup(enabled: &str) -> T {
     )
     .await
     .unwrap();
-    let store = Store::default();
-    let _ = store.set(SettingsStore::new(
-        pool.clone(),
-        Arc::new(registry),
-        Bus::new(),
-    ));
-    commands.register(SetTranslation::new(pool.clone(), store));
+    commands.register(SetTranslation::new(pool.clone()));
     commands.register(DeleteTranslation::new(pool.clone()));
     sqlx::query(
         r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)

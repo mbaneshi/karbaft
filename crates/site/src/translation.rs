@@ -12,21 +12,17 @@ use karb_core::command::{Autonomy, Command, CommandError, FieldErrors};
 use karb_core::ctx::Ctx;
 use karb_core::entity::Entity;
 use karb_core::eventlog::{self, NewEvent};
-use karb_core::settings::SettingsStore;
+use karb_core::settings::SettingsGroup;
 use karb_core::settings::languages::Languages;
 use karb_core::site::Page;
 use karb_core::site::translatable;
 use karb_core::text::{Lang, normalize_on_save_in};
+use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::sync::{Arc, OnceLock};
 
 type Fields = Vec<(String, String)>;
-
-/// The settings store a translation of a settings group is checked against,
-/// given to the commands once the server has built it.
-pub type Store = Arc<OnceLock<SettingsStore>>;
 
 fn bad(pointer: &str, code: &str, message: String) -> CommandError {
     let mut e = FieldErrors::default();
@@ -57,7 +53,6 @@ pub async fn get(
 /// The record a translation belongs to, as JSON. `page` takes a page id;
 /// `settings` takes the group `site` or `chrome` (its defaults until saved).
 async fn load(
-    store: &SettingsStore,
     conn: &mut SqliteConnection,
     target_type: &str,
     target_id: &str,
@@ -65,7 +60,8 @@ async fn load(
     let (of, default) = match (target_type, target_id) {
         ("page", _) => (store_of::Of::Page, None),
         ("post", _) => (store_of::Of::Post, None),
-        ("settings", "site" | "chrome") => (store_of::Of::Settings, store.default_of(target_id)),
+        ("settings", "site") => (store_of::Of::Settings, default_of::<SiteSettings>()),
+        ("settings", "chrome") => (store_of::Of::Settings, default_of::<ChromeSettings>()),
         _ => {
             return Err(bad(
                 "/target_type",
@@ -82,6 +78,11 @@ async fn load(
     }
 }
 
+/// A settings group's default, as stored JSON.
+fn default_of<G: SettingsGroup>() -> Option<Value> {
+    serde_json::to_value(G::default()).ok()
+}
+
 fn fields_of(target_type: &str, target_id: &str, v: &Value) -> Fields {
     match (target_type, target_id) {
         ("page", _) => translatable::page_fields(v),
@@ -93,25 +94,18 @@ fn fields_of(target_type: &str, target_id: &str, v: &Value) -> Fields {
 
 /// The translatable text of a record, as `(path, base text)`.
 pub async fn base_fields(
-    store: &SettingsStore,
     conn: &mut SqliteConnection,
     target_type: &str,
     target_id: &str,
 ) -> Result<Fields, CommandError> {
-    let v = load(store, conn, target_type, target_id).await?;
+    let v = load(conn, target_type, target_id).await?;
     Ok(fields_of(target_type, target_id, &v))
 }
 
 /// What the translation would break if shown: the record with the merged
 /// text, checked like the owner's own edit. Problems the base text already
 /// has are not the translator's.
-fn problems(
-    store: &SettingsStore,
-    target_type: &str,
-    target_id: &str,
-    src: &Value,
-    m: &Merged,
-) -> Vec<String> {
+fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<String> {
     let mut shown = src.clone();
     match (target_type, target_id) {
         ("page", _) => translatable::apply_page(&mut shown, &m.values),
@@ -126,7 +120,8 @@ fn problems(
     let list = |v: &Value| match (target_type, target_id) {
         ("page", _) => named(Page::check(v)),
         ("post", _) => [named(Post::check(v)), schema_problems::<Post>(v)].concat(),
-        _ => store.schema_problems(target_id, v),
+        ("settings", "site") => schema_problems::<SiteSettings>(v),
+        _ => schema_problems::<ChromeSettings>(v),
     };
     let before = list(src);
     list(&shown)
@@ -168,11 +163,11 @@ pub struct SetInput {
     pub published: Option<bool>,
 }
 
-pub struct SetTranslation(SqlitePool, Store);
+pub struct SetTranslation(SqlitePool);
 
 impl SetTranslation {
-    pub fn new(pool: SqlitePool, store: Store) -> SetTranslation {
-        SetTranslation(pool, store)
+    pub fn new(pool: SqlitePool) -> SetTranslation {
+        SetTranslation(pool)
     }
 }
 
@@ -194,10 +189,7 @@ impl Command for SetTranslation {
                 format!("{} is not switched on", i.lang.as_str()),
             ));
         }
-        let store = self.1.get().ok_or_else(|| {
-            CommandError::Other(anyhow::anyhow!("the settings store is not given yet"))
-        })?;
-        let src = load(store, &mut tx, &i.target_type, &i.target_id).await?;
+        let src = load(&mut tx, &i.target_type, &i.target_id).await?;
         let base = fields_of(&i.target_type, &i.target_id, &src);
         let mut tr = get(&mut tx, &i.target_type, &i.target_id, i.lang)
             .await?
@@ -225,7 +217,7 @@ impl Command for SetTranslation {
         }
         tr.published = i.published.unwrap_or(tr.published);
         let m = merge(&base, &tr);
-        if let Some(p) = problems(store, &i.target_type, &i.target_id, &src, &m).first() {
+        if let Some(p) = problems(&i.target_type, &i.target_id, &src, &m).first() {
             return Err(bad(
                 "/fields",
                 "translation.invalid",
