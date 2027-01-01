@@ -569,7 +569,7 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
         (KERNEL.to_owned(), crate::brief::JOB),
         // The inbox cards of the follow-up rules (`crate::proactive`): each
         // off until switched on.
-        (KERNEL.to_owned(), crate::proactive::JOB),
+        (KERNEL.to_owned(), karb_engine::proactive::JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -998,7 +998,7 @@ pub async fn build_app_with(
     // Notes a first opening of a sent offer's page (`crate::proactive`).
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
-        crate::proactive::offer_seen,
+        crate::offer_seen::offer_seen,
     ));
     // A link's `?from=` rides the page's own links and forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
@@ -1118,7 +1118,7 @@ async fn build_parts(
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
-    registry.register::<crate::proactive::ProactiveSettings>();
+    registry.register::<karb_engine::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
     let bus = Bus::new();
@@ -1296,13 +1296,14 @@ async fn build_parts(
         &modules,
         sources,
     )?;
-    let scan_commands = crate::proactive::register_commands(
+    let scan_commands = karb_engine::proactive::register(
         &mut commands,
-        &config,
+        config.tz(),
         &pool,
         &settings,
         &modules,
         &proposals,
+        crate::booking_facts::scan_hours(&modules, &pool),
     )
     .await?;
     // registration: end

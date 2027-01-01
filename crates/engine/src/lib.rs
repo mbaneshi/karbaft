@@ -17,6 +17,7 @@ pub mod journal;
 mod owner_alerts;
 pub mod park;
 pub mod policy;
+pub mod proactive;
 pub mod retention;
 pub mod run;
 pub mod runner;

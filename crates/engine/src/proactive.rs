@@ -13,21 +13,15 @@
 //! clinic's working hours are written, they decide only when such a card
 //! appears: at the next opening once it is due.
 //!
-//! It lives in the server because it reads across modules (ADR 0022). The
+//! It is the engine's: it reads what waits by each module's named read, and
+//! the host hands it the one thing it cannot ask so, the working hours. The
 //! cards send no message to the owner themselves; they are counted by the
 //! inbox like any proposal.
 
-use crate::app::AppState;
+use crate::store::proactive as store;
 use async_trait::async_trait;
-use axum::{
-    extract::{FromRequestParts, Request, State},
-    http::{Method, StatusCode, header},
-    middleware::Next,
-    response::Response,
-};
 use chrono::{DateTime, Datelike, Duration, Utc};
 use chrono_tz::Tz;
-use karb_core::auth::Actor;
 use karb_core::clock::to_db;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
@@ -42,23 +36,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock, Weak};
 
 /// The proposals' origin; the dashboard words the buttons of these cards.
 pub const ORIGIN: &str = "proactive";
 /// The most cards that may wait undecided at once.
 pub const MAX_PENDING: u32 = 100;
-/// One row per case that got a card: never a second one, and the day's count.
-/// `who` is a hash of the number, so one person is not asked about twice.
-pub const SETUP: &str = "
-    CREATE TABLE IF NOT EXISTS proactive_case (
-        rule TEXT NOT NULL,
-        subject TEXT NOT NULL,
-        who TEXT NOT NULL,
-        day TEXT NOT NULL,
-        PRIMARY KEY (rule, subject)
-    );";
-
 pub const JOB: JobDecl = JobDecl {
     name: "proactive.scan",
     command: "proactive.scan",
@@ -226,6 +211,15 @@ fn hash(phone: &str) -> String {
         .collect()
 }
 
+/// The weekly hours written for the clinic's providers, each a weekday with a
+/// start and an end (`HH:MM`); none where there is no booking. The host's to
+/// answer.
+pub type Hours = Arc<
+    dyn Fn() -> Pin<Box<dyn Future<Output = anyhow::Result<Vec<(String, String, String)>>> + Send>>
+        + Send
+        + Sync,
+>;
+
 /// `proactive.scan`.
 pub struct Scan {
     pub pool: SqlitePool,
@@ -235,6 +229,7 @@ pub struct Scan {
     /// Bound once the registry exists.
     pub commands: Arc<OnceLock<Weak<Commands>>>,
     pub tz: Tz,
+    pub hours: Hours,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -259,28 +254,13 @@ impl Scan {
     /// Whether the day's ceiling is reached, or this case or person already
     /// had a card.
     async fn taken(&self, run: &Run, card: &Card) -> anyhow::Result<bool> {
-        let today: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM proactive_case WHERE day = ?")
-            .bind(&run.day)
-            .fetch_one(&self.pool)
-            .await?;
-        if today >= run.daily_max {
+        if store::cards_of_day(&self.pool, &run.day).await? >= run.daily_max {
             return Ok(true);
         }
         // A number asked about for a request is not asked about for another
         // one, on any day; and nobody gets two cards on one day.
-        let found: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM proactive_case
-             WHERE (rule = ?1 AND subject = ?2)
-                OR (who = ?3 AND (day = ?4 OR (?1 = 'lead' AND rule = 'lead')))
-             LIMIT 1",
-        )
-        .bind(card.rule)
-        .bind(&card.subject)
-        .bind(hash(&card.phone))
-        .bind(&run.day)
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(found.is_some())
+        let who = hash(&card.phone);
+        Ok(store::had_card(&self.pool, card.rule, &card.subject, &who, &run.day).await?)
     }
 
     /// Files one card, unless the command would refuse it or the rules say
@@ -303,18 +283,11 @@ impl Scan {
         {
             return Ok(());
         }
-        let claimed = sqlx::query(
-            "INSERT INTO proactive_case (rule, subject, who, day) VALUES (?, ?, ?, ?)
-             ON CONFLICT DO NOTHING",
-        )
-        .bind(card.rule)
-        .bind(&card.subject)
-        .bind(hash(&card.phone))
-        .bind(&run.day)
-        .execute(&self.pool)
-        .await?;
+        let who = hash(&card.phone);
+        let claimed =
+            store::keep_case(&self.pool, card.rule, &card.subject, &who, &run.day).await?;
         // Another scan filed this case since `taken` looked: nothing new.
-        if claimed.rows_affected() == 0 {
+        if !claimed {
             return Ok(());
         }
         let key = format!("{}:{}", card.rule, card.subject);
@@ -335,11 +308,7 @@ impl Scan {
             )
             .await;
         if let Err(e) = filed {
-            sqlx::query("DELETE FROM proactive_case WHERE rule = ? AND subject = ?")
-                .bind(card.rule)
-                .bind(&card.subject)
-                .execute(&self.pool)
-                .await?;
+            store::drop_case(&self.pool, card.rule, &card.subject).await?;
             return Err(e);
         }
         run.filed += 1;
@@ -444,10 +413,10 @@ impl Scan {
     /// weekday, merged ranges in minutes. Empty when none are written.
     async fn hours(&self) -> anyhow::Result<[Vec<(u32, u32)>; 7]> {
         let mut week: [Vec<(u32, u32)>; 7] = Default::default();
-        if !cfg!(feature = "appointments") || !self.modules.is_enabled("appointments") {
+        if !self.modules.is_enabled("appointments") {
             return Ok(week);
         }
-        let rows = crate::booking_facts::provider_hours((&self.modules, &self.pool)).await?;
+        let rows = (self.hours)().await?;
         let minutes = |t: &str| {
             let (h, m) = t.split_once(':')?;
             Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)
@@ -492,20 +461,10 @@ impl Scan {
 
     /// Whether a drafted follow-up of `command` already had this request.
     async fn followed_up(&self, command: &str, id: &str) -> anyhow::Result<bool> {
-        let found: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM proposal
-             WHERE command = ?2 AND origin != 'proactive'
-               AND json_extract(input, '$.id') = ?1
-             UNION ALL
-             SELECT 1 FROM engine_approval
-             WHERE tool = ?2 AND json_extract(input, '$.id') = ?1
-             LIMIT 1",
-        )
-        .bind(id)
-        .bind(command)
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(found.is_some())
+        if self.proposals.had(command, id, ORIGIN).await? {
+            return Ok(true);
+        }
+        Ok(store::approval_asked(&self.pool, command, id).await?)
     }
 
     /// The requests nobody answered, unless the drafted follow-up is on: then
@@ -516,12 +475,9 @@ impl Scan {
         run: &mut Run,
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
-        let drafted_on: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM engine_workflow WHERE name = ? AND enabled = 1")
-                .bind(LEAD.rival)
-                .fetch_optional(&self.pool)
-                .await?;
-        if drafted_on.is_some() {
+        if let Some(rival) = LEAD.rival
+            && store::workflow_on(&self.pool, rival).await?
+        {
             return Ok(());
         }
         let narrow = json!({"now": to_db(ctx.clock.now()), "after": settings.lead_wait_hours});
@@ -565,76 +521,29 @@ impl Command for Scan {
     }
 }
 
-/// The token of an offer's page address, in the base language or a second.
-fn offer_token(path: &str) -> Option<&str> {
-    let (before, token) = path.rsplit_once("/proposal/")?;
-    let plain = before.matches('/').count() <= 1
-        && token.len() == 32
-        && token.bytes().all(|b| b.is_ascii_hexdigit());
-    plain.then_some(token)
-}
-
-/// Notes the first time a sent offer's page is opened: not by a link preview
-/// or a bot, and not by someone signed in to the dashboard.
-pub async fn offer_seen(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let token = offer_token(req.uri().path())
-        .filter(|_| req.method() == Method::GET)
-        .map(str::to_owned);
-    let Some(token) = token else {
-        return next.run(req).await;
-    };
-    let ua = req
-        .headers()
-        .get(header::USER_AGENT)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    let person = !ua.is_empty() && !karb_core::address::Request::is_preview(ua);
-    let (mut parts, body) = req.into_parts();
-    let signed_in = crate::api::auth::CurrentUser::from_request_parts(&mut parts, &state)
-        .await
-        .is_ok();
-    let res = next.run(Request::from_parts(parts, body)).await;
-    if person && !signed_in && res.status() == StatusCode::OK {
-        // The server's own note, not a command a visitor may run.
-        let server = Ctx {
-            lang: None,
-            actor: Actor::job(&["crm:offer_open"]),
-            clock: state.clock.clone(),
-            ids: state.ids.clone(),
-            cause: None,
-        };
-        if let Err(e) = state
-            .commands
-            .run(&server, "crm.offer.opened", json!({"token": token}))
-            .await
-        {
-            tracing::warn!(code = e.code(), "an offer's opening was not noted");
-        }
-    }
-    res
-}
-
 /// The scan that offers the owner cards. The returned cell is filled with the
 /// finished registry.
-pub(crate) async fn register_commands(
+pub async fn register(
     commands: &mut Commands,
-    config: &karb_core::config::Config,
-    pool: &sqlx::SqlitePool,
-    settings: &std::sync::Arc<SettingsStore>,
+    tz: Tz,
+    pool: &SqlitePool,
+    settings: &Arc<SettingsStore>,
     modules: &ModuleRegistry,
     proposals: &Proposals,
-) -> anyhow::Result<std::sync::Arc<std::sync::OnceLock<std::sync::Weak<Commands>>>> {
+    hours: Hours,
+) -> anyhow::Result<Arc<OnceLock<Weak<Commands>>>> {
     // Its own table: the cases that had a card.
-    sqlx::raw_sql(SETUP).execute(pool).await?;
+    store::setup(pool).await?;
     proposals.limit(ORIGIN, MAX_PENDING);
-    let scan_commands = std::sync::Arc::new(std::sync::OnceLock::new());
+    let scan_commands = Arc::new(OnceLock::new());
     commands.register(Scan {
         pool: pool.clone(),
         settings: settings.clone(),
         modules: modules.clone(),
         proposals: proposals.clone(),
         commands: scan_commands.clone(),
-        tz: config.tz(),
+        tz,
+        hours,
     });
     Ok(scan_commands)
 }
