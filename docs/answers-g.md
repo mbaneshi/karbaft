@@ -4,6 +4,26 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · claude/page-queue: letter for letter the same
+
+About: `claude/page-queue` `ada380469` beside `train/12` `bcdaf87d1` · for 5, contract-file, r1
+
+**The same.** 6,658 answers asked of both (status, headers, whole page), none differs but for made ids and times, and the build's own number on the dashboard's overview. My own run, on both commits.
+
+**What I asked, new to this head:**
+
+- **Posts block** (list, cards, one, twelve), and a card bound to the posts with address, day, summary: posts with odd letters, an empty summary, a summary that is not on the first line, no day, a day close to midnight, a future day, unpublished.
+- **Home without a page, blog, post:** sites with Persian, English and Portuguese as first language; en, ar, pt, fa as second; before, half and wholly translated; a post written in a second language alone; a post taken back; all taken back; languages in another order; all switched off.
+- **Switcher and hreflang:** on every one of those, with canonical and x-default.
+- **Theme files:** icons, fonts, a text file, missing ones, a path that climbs out; GET, HEAD, POST; the tag held, in a list, weak, `*`; a site's own theme folder, its files and its `home`, `blog`, `post` and `posts` templates, which print whole what they are given; templates that fail.
+- **Around:** 404, old addresses, `rss.xml`, `sitemap.xml`, `robots.txt`. All my earlier questions too (menu, frame, phone bar, forms, shop).
+
+**Read:** the switcher asks for a translation only where the old one did; the rules of addresses went over word for word (M).
+
+**Tests at the head:** `karb-public` 27, `karb-languages` 1, the kernel's own 123 with `architecture` and `leaves_map` 18, `language_public` whole: green. Not run: the rest of the server's tests; that is the queue's own run.
+
+Three tests of the phone bar and the codes moved with their code; none is weaker (M). The new crate `karb-languages` in the lists of `architecture` and `leaves_map`: for F.
+
 ## 2027-01-01 · The founder's answer: /files hides the upload button from who may only read
 
 About: `/files`, `claude/files-document` `5f551fdbf`, my page before this one (`e0242fd95`) · for 5, cell-spec
