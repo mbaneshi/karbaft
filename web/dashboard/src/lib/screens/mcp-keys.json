@@ -1,0 +1,102 @@
+{
+  "shape": 1,
+  "screen": "mcp-keys",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:MCP.title",
+          "description": "text:MCP.intro"
+        }
+      },
+      {
+        "id": "form",
+        "type": "access-key-form",
+        "props": {}
+      },
+      {
+        "id": "list",
+        "type": "view-section",
+        "props": {
+          "title": "text:MCP.listTitle"
+        },
+        "children": [
+          {
+            "id": "keys",
+            "type": "data-table",
+            "props": {
+              "label": "text:MCP.listTitle",
+              "pageSize": 50,
+              "tools": false,
+              "columns": [
+                {
+                  "field": "label",
+                  "label": "text:MCP.label"
+                },
+                {
+                  "field": "created_at",
+                  "label": "text:MCP.created"
+                },
+                {
+                  "field": "expires_at",
+                  "label": "text:MCP.expires"
+                },
+                {
+                  "field": "last_used_at",
+                  "label": "text:MCP.lastUsed"
+                },
+                {
+                  "field": "reach",
+                  "label": "text:MCP.scope"
+                },
+                {
+                  "field": "types",
+                  "label": "text:MCP.colTypes"
+                },
+                {
+                  "field": "api",
+                  "label": "text:MCP.colApi"
+                },
+                {
+                  "field": "unpublished",
+                  "label": "text:MCP.seesUnpublished"
+                }
+              ],
+              "emptyTitle": "text:MCP.empty",
+              "emptyText": "text:MCP.emptyText",
+              "offText": "text:MCP.off",
+              "look": "plain"
+            },
+            "bind": {
+              "from": "mcp.keys"
+            },
+            "children": [
+              {
+                "id": "revoke",
+                "type": "view-action",
+                "props": {
+                  "label": "text:MCP.revokeNamed",
+                  "icon": "trash"
+                },
+                "on": {
+                  "press": {
+                    "command": "mcp.key.revoke",
+                    "input": {
+                      "id": "{{item.id}}"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

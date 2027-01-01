@@ -1,0 +1,17 @@
+{
+  "shape": 1,
+  "screen": "appointments-day",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "body",
+        "type": "appointments-day",
+        "props": {}
+      }
+    ]
+  }
+}

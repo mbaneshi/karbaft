@@ -66,7 +66,7 @@ export const galleryReads: ReadProvider = {
 		const key = [bind.from, w.table, w.key].filter((x) => x !== undefined).join(':');
 		const s = RECORDS[key];
 		if (!s) throw new Error(`gallery: no records for ${key}`);
-		return s;
+		return { ...s, sample: true };
 	},
 	items(): Item[] {
 		return [];

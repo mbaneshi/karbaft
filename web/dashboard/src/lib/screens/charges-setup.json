@@ -1,0 +1,24 @@
+{
+  "shape": 1,
+  "screen": "charges-setup",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:CHARGES.setup"
+        }
+      },
+      {
+        "id": "body",
+        "type": "charges-setup",
+        "props": {}
+      }
+    ]
+  }
+}

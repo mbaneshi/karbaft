@@ -1,0 +1,190 @@
+{
+  "shape": 1,
+  "screen": "charges-overview",
+  "arguments": {
+    "query": {
+      "node": "tabs",
+      "prop": "query",
+      "example": "?building=b1&month=1405-10"
+    }
+  },
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:CHARGES.title"
+        }
+      },
+      {
+        "id": "tabs",
+        "type": "view-tabs",
+        "props": {
+          "label": "text:CHARGES.tabs",
+          "links": [
+            {
+              "label": "text:CHARGES.monthTab",
+              "to": "charges-overview"
+            },
+            {
+              "label": "text:CHARGES.expensesTab",
+              "to": "charges-expenses"
+            },
+            {
+              "label": "text:CHARGES.allLeases",
+              "to": "charges-leases"
+            }
+          ],
+          "current": "charges-overview"
+        }
+      },
+      {
+        "id": "all",
+        "type": "view-stack",
+        "props": {
+          "gap": "m"
+        },
+        "children": [
+          {
+            "id": "sums",
+            "type": "view-grid",
+            "props": {
+              "label": "text:CHARGES.monthTab"
+            },
+            "children": [
+              {
+                "id": "expected",
+                "type": "stat-card",
+                "props": {
+                  "label": "text:CHARGES.expected",
+                  "value": "{{item.expected_rial}}",
+                  "format": "money",
+                  "compare": false
+                },
+                "bind": {
+                  "from": "charges.month"
+                }
+              },
+              {
+                "id": "received",
+                "type": "stat-card",
+                "props": {
+                  "label": "text:CHARGES.received",
+                  "value": "{{item.received_rial}}",
+                  "format": "money",
+                  "compare": false
+                },
+                "bind": {
+                  "from": "charges.month"
+                }
+              },
+              {
+                "id": "owed",
+                "type": "stat-card",
+                "props": {
+                  "label": "text:CHARGES.owed",
+                  "value": "{{item.owed_rial}}",
+                  "format": "money",
+                  "compare": false
+                },
+                "bind": {
+                  "from": "charges.month"
+                }
+              }
+            ]
+          },
+          {
+            "id": "owing",
+            "type": "view-section",
+            "props": {
+              "title": "text:CHARGES.whoOwes"
+            },
+            "children": [
+              {
+                "id": "owing-rows",
+                "type": "data-table",
+                "props": {
+                  "label": "text:CHARGES.whoOwes",
+                  "pageSize": 200,
+                  "tools": false,
+                  "columns": [
+                    {
+                      "field": "unit_label",
+                      "label": "text:CHARGES.unitWord"
+                    },
+                    {
+                      "field": "tenant_name",
+                      "label": "text:CHARGES.tenant"
+                    },
+                    {
+                      "field": "owed_rial",
+                      "label": "text:CHARGES.balance"
+                    },
+                    {
+                      "field": "has_phone",
+                      "label": "text:CHARGES.mobile"
+                    },
+                    {
+                      "field": "reminded_at",
+                      "label": "text:CHARGES.remind"
+                    }
+                  ],
+                  "emptyTitle": "text:CHARGES.nobodyOwes",
+                  "offText": "text:CHARGES.off",
+                  "look": "plain"
+                },
+                "bind": {
+                  "from": "charges.month"
+                }
+              }
+            ]
+          },
+          {
+            "id": "units",
+            "type": "view-section",
+            "props": {
+              "title": "text:CHARGES.account"
+            },
+            "children": [
+              {
+                "id": "unit-rows",
+                "type": "data-table",
+                "props": {
+                  "label": "text:CHARGES.account",
+                  "pageSize": 200,
+                  "tools": false,
+                  "columns": [
+                    {
+                      "field": "label",
+                      "label": "text:CHARGES.unitWord"
+                    }
+                  ],
+                  "offText": "text:CHARGES.off",
+                  "look": "plain"
+                },
+                "bind": {
+                  "from": "charges.units"
+                },
+                "children": [
+                  {
+                    "id": "account",
+                    "type": "view-action",
+                    "props": {
+                      "label": "text:CHARGES.account",
+                      "href": "/charges/unit/{{item.id}}",
+                      "look": "link"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

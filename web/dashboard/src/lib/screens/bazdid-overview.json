@@ -75,6 +75,14 @@
         }
       },
       {
+        "id": "range",
+        "type": "view-range",
+        "props": {
+          "label": "text:range",
+          "compare": true
+        }
+      },
+      {
         "id": "totals",
         "type": "view-grid",
         "props": {

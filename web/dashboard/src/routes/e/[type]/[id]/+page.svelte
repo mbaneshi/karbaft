@@ -16,7 +16,7 @@
 	import { readOnly, usable } from '$lib/moduleState';
 	import RecordView from '$lib/RecordView.svelte';
 	import { runCommand } from '$lib/api/commands';
-	import { setContext } from 'svelte';
+	import { onDestroy, setContext } from 'svelte';
 	import { PAGE_JOURNAL, PageJournal, asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
@@ -83,7 +83,7 @@
 	/** A visitor's message can become a site request (control room only). */
 	let canDemo = $state(false);
 	$effect(() => {
-		if (page.params.type === 'lead') mayRequestSite().then((yes) => (canDemo = yes));
+		if (type === 'lead') mayRequestSite().then((yes) => (canDemo = yes));
 	});
 	/** The mounted form, for the header's publish button. */
 	let form = $state<{ saveWith: (patch: Record<string, unknown>) => Promise<boolean> }>();
@@ -106,10 +106,17 @@
 		return () => media.removeEventListener('change', on);
 	});
 
-	const type = $derived(page.params.type ?? '');
-	const id = $derived(page.params.id ?? '');
-	const isNew = $derived(id === 'new');
-	const listHref = $derived(`${base}/e/${type}`);
+	/** This page's record, for good: another one gets a page of its own (`+layout.svelte`). Read once, so a late answer cannot take the next one's address. */
+	const type = page.params.type ?? '';
+	const id = page.params.id ?? '';
+	const isNew = id === 'new';
+	const listHref = `${base}/e/${type}`;
+
+	/** Left for another page: an answer that comes now moves nobody. What became of the write is said by the record's name. */
+	let left = false;
+	onDestroy(() => (left = true));
+	const tell = (text: string, tone: 'success' | 'info' | 'danger' = 'success') => toasts.show(left && title ? `${title}: ${text}` : text, tone, left && tone === 'danger' ? 0 : undefined);
+	const why = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
 	async function load() {
 		failure = '';
@@ -163,8 +170,6 @@
 	}
 
 	$effect(() => {
-		void type;
-		void id;
 		load();
 	});
 
@@ -175,7 +180,13 @@
 	);
 
 	/** The form's commands, through the entity's REST routes (which run the same commands on the server). */
-	const run: CommandRunner = async (name, input) => {
+	const run: CommandRunner = (name, input) =>
+		write(name, input).catch((e) => {
+			// The form that would show it is gone.
+			if (left) tell(why(e), 'danger');
+			throw e;
+		});
+	const write: CommandRunner = async (name, input) => {
 		const i = input as { id?: string; data?: Record<string, unknown>; version?: number };
 		if (name === 'create') return createEntity(type, i.data ?? {});
 		if (name === 'update' && type === 'page' && !restored) {
@@ -218,10 +229,10 @@
 				const change = pageChange(saved, live ?? saved, journal.ops);
 				const ops = [...change.ops, { op: 'detach' as const, id: blockId }];
 				await runCommand('page.change', { page_id: id, version, ...change, ops });
-				toasts.show(ENTITIES.saved, 'success');
+				tell(ENTITIES.saved);
 				await reloadSaved();
 			} catch (e) {
-				toasts.show(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR, 'danger');
+				tell(why(e), 'danger');
 			}
 		},
 		reload: () => reloadSaved()
@@ -234,14 +245,15 @@
 	async function ondecided(status: 'approved' | 'rejected') {
 		proposal = null;
 		if (status === 'approved') {
-			toasts.show(PAGE_CONVERSATION.approved, 'success');
+			tell(PAGE_CONVERSATION.approved);
 			await reloadSaved();
-		} else toasts.show(PAGE_CONVERSATION.rejected, 'info');
+		} else tell(PAGE_CONVERSATION.rejected, 'info');
 	}
 
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
-			toasts.show(ENTITIES.created, 'success');
+			tell(ENTITIES.created);
+			if (left) return;
 			// A new service has no one yet: stay on it and say so (a machine-only one needs no one).
 			const unoffered = type === 'service' && r.data.needs_provider !== false;
 			await goto(unoffered ? `${base}/e/service/${r.id}?unoffered=1` : listHref);
@@ -252,15 +264,16 @@
 		restored = false;
 		journal.reset(docOf(saved));
 		liveBase = live === null ? null : JSON.stringify(live);
-		toasts.show(ENTITIES.saved, 'success');
+		tell(ENTITIES.saved);
+		if (left) return;
 		// The system may rewrite its own fields on a save (a new address clears a check).
 		if (Object.values(info?.schema?.properties ?? {}).some((f) => f.readOnly)) return reloadSaved();
 		void loadHistory();
 	}
 
 	async function ondeleted() {
-		toasts.show(ENTITIES.deleted, 'success');
-		await goto(listHref);
+		tell(ENTITIES.deleted);
+		if (!left) await goto(listHref);
 	}
 
 	/** Loads a revision into the form, unsaved; the version check still applies on save. */
@@ -289,18 +302,18 @@
 		if (publishing) return;
 		publishing = true;
 		justPublished = null;
-		if (await setPublished(false)) toasts.show(PUBLISH.unpublished, 'success');
+		if (await setPublished(false)) tell(PUBLISH.unpublished);
 		publishing = false;
 	}
 
 	async function setPublished(published: boolean): Promise<boolean> {
 		try {
 			await run('update', { id, version, data: { ...saved, published } });
+			if (left && published) tell(PUBLISH.published);
 			await reloadSaved();
 			return true;
 		} catch (e) {
-			const problem = e instanceof Problem ? e : null;
-			toasts.show(problem ? problemMessage(problem) : NETWORK_ERROR, 'danger');
+			if (!left) tell(why(e), 'danger');
 			return false;
 		}
 	}
@@ -355,8 +368,8 @@
 					<Button variant="primary" disabled={publishing} onclick={publish}>{formDirty ? PUBLISH.saveAndPublish : PUBLISH.publish}</Button>
 				{/if}
 			{/if}
-			{#if canDemo && page.params.type === 'lead' && !isNew}
-				<Link href="{base}/fleet/requests?lead={encodeURIComponent(page.params.id ?? '')}">{FLEET_REQUESTS.makeDemo}</Link>
+			{#if canDemo && type === 'lead' && !isNew}
+				<Link href="{base}/fleet/requests?lead={encodeURIComponent(id)}">{FLEET_REQUESTS.makeDemo}</Link>
 			{/if}
 			<Link href={listHref}>{ENTITIES.back(info!.label_plural)}</Link>
 		{/snippet}

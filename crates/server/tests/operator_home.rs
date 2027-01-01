@@ -94,11 +94,10 @@ fn control_room_api(state: &AppState) -> Router {
     karb_server::api::api_router().with_state(state)
 }
 
-/// The inbox and the dashboard reads are modules' addresses, which the built
-/// site serves and the API routes alone do not; they ask nothing of
-/// `[control_room]`.
+/// The inbox and the wallet's read are parts' addresses, which the built site
+/// serves and the API routes alone do not; neither asks `[control_room]`.
 fn serving<'a>(t: &'a T, uri: &str) -> &'a Router {
-    if uri == ROUTES[0] || uri.starts_with("/v1/reads/") {
+    if uri == ROUTES[0] || uri == ROUTES[3] {
         &t.site
     } else {
         &t.control_room

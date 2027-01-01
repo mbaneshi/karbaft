@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "translations",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:T.title",
+          "description": "text:T.intro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "translation-editor",
+        "props": {}
+      }
+    ]
+  }
+}

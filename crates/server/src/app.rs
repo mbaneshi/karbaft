@@ -950,6 +950,7 @@ pub async fn build_app_with(
         .merge(crate::hooks::routes())
         .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
+        .merge(crate::storage_links::routes())
         .merge(crate::end_users::routes())
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
@@ -1246,7 +1247,7 @@ async fn build_parts(
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
-    crate::colleagues::ensure_roles(&pool).await?;
+    crate::colleagues::ensure_roles(&pool, &modules).await?;
     // One `register_commands` per area, beside what it registers. A new area
     // adds its call here, sorted by path (tests/registration.rs), so two new
     // areas add lines in two places.
@@ -1278,8 +1279,9 @@ async fn build_parts(
     modules.check_waiting_rights(&commands)?;
     modules.check_customers()?;
     for r in modules.screen_reads().screens() {
-        let (name, label, right) = (r.name, r.label, r.right);
-        crate::views::install_module_read(&r.owner, name, label, r.filters, r.fields, right)?;
+        let (owner, name, label) = (&r.owner, r.name, r.label);
+        let (filters, fields, right) = (r.filters, r.fields, r.right);
+        crate::views::install_module_read(owner, name, label, filters, fields, right, &r.parts)?;
     }
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;

@@ -3,6 +3,8 @@
 //! refused all of it except what is listed here, so a new command, table or
 //! route fails this test until someone says who may reach it.
 
+mod ready_list;
+
 use axum::{
     Router,
     body::Body,
@@ -255,10 +257,7 @@ fn get_routes() -> BTreeSet<String> {
             }
         };
         // Built only with the `mcp` feature.
-        // And these with `studio`.
-        if (file == "api/mcp.rs" && !cfg!(feature = "mcp"))
-            || (file == "api/studio.rs" && !cfg!(feature = "studio"))
-        {
+        if file == "api/mcp.rs" && !cfg!(feature = "mcp") {
             continue;
         }
         let source = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();
@@ -416,7 +415,7 @@ async fn refused_writes(t: &T, cookie: &str) {
 async fn a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else() {
     let t = site().await;
     let cookie = signed_in(&t, "secretary").await;
-    let perms = karb_server::colleagues::SECRETARY;
+    let perms = &ready_list::role("secretary")[..];
     let allowed = reachable(&t, perms);
     for (name, built) in [
         ("lead.update", cfg!(feature = "leads")),
@@ -443,7 +442,7 @@ async fn a_secretary_reaches_requests_customers_appointments_orders_and_nothing_
 async fn a_writer_reaches_pages_posts_and_media_and_no_customer_data() {
     let t = site().await;
     let cookie = signed_in(&t, "writer").await;
-    let perms = karb_server::colleagues::WRITER;
+    let perms = &ready_list::role("writer")[..];
     let allowed = reachable(&t, perms);
     for name in ["page.create", "post.update", "document.revert"] {
         assert!(allowed.contains(name), "{name}");
@@ -477,7 +476,7 @@ async fn a_writer_reaches_pages_posts_and_media_and_no_customer_data() {
 async fn a_shop_colleague_reaches_orders_and_nothing_else() {
     let t = site().await;
     let cookie = signed_in(&t, "orders").await;
-    let perms = karb_server::colleagues::ORDERS;
+    let perms = &ready_list::role("orders")[..];
     let allowed = reachable(&t, perms);
     for name in ["shop_order.set_state", "shop_order.confirm_payment"] {
         assert!(allowed.contains(name) || !cfg!(feature = "shop"), "{name}");
@@ -545,9 +544,9 @@ fn the_dashboard_knows_the_same_roles() {
     assert_eq!(
         held,
         json!({
-            "secretary": karb_server::colleagues::SECRETARY,
-            "orders": karb_server::colleagues::ORDERS,
-            "writer": karb_server::colleagues::WRITER,
+            "secretary": ready_list::role("secretary"),
+            "orders": ready_list::role("orders"),
+            "writer": ready_list::role("writer"),
         })
     );
 }

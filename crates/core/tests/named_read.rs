@@ -524,6 +524,22 @@ async fn the_kernel_answers_its_own_reads_from_a_closed_list() {
     assert!(says(e.unwrap_err()).contains("does not say"));
 }
 
+#[tokio::test]
+async fn the_packs_a_site_was_made_from_are_ids_and_nothing_else() {
+    let asks =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.packs']";
+    let s = site(vec![Box::new(Desk(asks))]).await.unwrap();
+    let got = s.read().await.ask("kernel.packs", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"ids": []})));
+    for (pack, key) in [("salon", "a"), ("salon", "b"), ("dental", "a")] {
+        let row = "INSERT INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, 'page', 'x')";
+        let row = sqlx::query(row).bind(pack).bind(key);
+        row.execute(&s.pool).await.unwrap();
+    }
+    let got = s.read().await.ask("kernel.packs", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"ids": ["dental", "salon"]})));
+}
+
 fn with_screen(right: &'static str) -> NamedRead {
     NamedRead::new("people.by_screen")
         .value("first")
