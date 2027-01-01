@@ -632,3 +632,28 @@ async fn aborting_an_interrupted_small_upload_removes_its_bytes() {
     t.s.delete(&ctx, &id, Scope::All).await.unwrap();
     assert!(!path.exists());
 }
+
+/// A file whose arrival can't be written down is taken back: no half-made row
+/// holds the room it asked for until the sweep.
+#[tokio::test]
+async fn a_small_file_that_cannot_be_logged_is_taken_back() {
+    let t = setup().await;
+    sqlx::query(
+        "CREATE TRIGGER no_upload BEFORE INSERT ON event_log
+         WHEN NEW.event = 'storage.uploaded' BEGIN SELECT RAISE(ABORT, 'made up'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let ctx = human();
+    let put =
+        t.s.put_small(&ctx, "s", Kind::File, "a.txt", "text/plain", vec![1; 1000]);
+    assert!(put.await.is_err());
+    let states: Vec<String> = sqlx::query_scalar("SELECT state FROM storage_object")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(states, ["deleted"]);
+    let quota = t.s.quota("s", ctx.clock.now()).await.unwrap();
+    assert_eq!((quota.used_bytes, quota.reserved_bytes), (0, 0));
+}

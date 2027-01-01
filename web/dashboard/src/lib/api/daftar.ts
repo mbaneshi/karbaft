@@ -37,7 +37,13 @@ export const MAX_PAGE = 200;
 
 export type TableClass = 'entity' | 'infrastructure' | 'personal';
 export type Mask = 'visible' | 'masked' | 'hidden';
-export type ColumnKind = 'text' | 'integer' | 'real' | 'boolean' | 'datetime' | 'json' | 'blob';
+/**
+ * `money` and `money-form` are the dashboard's own, never the server's: the
+ * cell holds the stored whole number and is written where it is drawn, for the
+ * site's currency may come after the rows. `money` as pages say it (toman on a
+ * rial site), `money-form` as the record's form takes it (rial).
+ */
+export type ColumnKind = 'text' | 'integer' | 'real' | 'boolean' | 'datetime' | 'json' | 'blob' | 'money' | 'money-form';
 
 export interface ForeignKey {
 	table: string;

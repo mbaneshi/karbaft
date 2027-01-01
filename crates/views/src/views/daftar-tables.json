@@ -1,0 +1,32 @@
+{
+  "type": "daftar-tables",
+  "label": "دفتر",
+  "hint": "",
+  "description": "Daftar's front page: the business tables first, each with its line and row count, the system tables closed under technical details, with a search and the way to the query box. A whole piece, its title included: it takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "tables",
+      "label": "دفتر",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "daftar-tables",
+        "props": {}
+      }
+    }
+  ]
+}

@@ -579,8 +579,8 @@ impl Request {
     }
 
     /// One read, `wheres` narrowing it. Asked in this order: the name, the
-    /// module on or still open to read, the person's right, then that each
-    /// filter is the read's. `None` for a name with no such read.
+    /// module on or still open to read, the person's right, that a read for
+    /// people is asked by one, then that each filter is the read's. `None` for a name with no such read.
     pub async fn screen(
         &self,
         name: &str,

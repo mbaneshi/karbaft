@@ -1,0 +1,32 @@
+{
+  "type": "translation-editor",
+  "label": "ترجمه‌ها",
+  "hint": "",
+  "description": "The site's pages, posts and names in a second language: the base text beside its translation, saved by language. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "editor",
+      "label": "ترجمه‌ها",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "translation-editor",
+        "props": {}
+      }
+    }
+  ]
+}

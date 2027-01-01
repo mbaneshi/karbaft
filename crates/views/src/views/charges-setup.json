@@ -1,0 +1,32 @@
+{
+  "type": "charges-setup",
+  "label": "راه‌اندازی شارژ",
+  "hint": "",
+  "description": "A building's units made from one number to another, then tenants and leases from a pasted table. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "setup",
+      "label": "راه‌اندازی شارژ",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "charges-setup",
+        "props": {}
+      }
+    }
+  ]
+}

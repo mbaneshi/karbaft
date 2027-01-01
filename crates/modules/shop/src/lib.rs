@@ -20,6 +20,7 @@ mod order_pages;
 mod owner;
 mod pages;
 mod product;
+mod reads;
 mod request;
 
 pub use attributes::{AttrValue, fold, validate_attributes};
@@ -117,5 +118,6 @@ impl Module for Shop {
         m.limit("purchases", 20, ten_minutes);
         pages::register(m);
         order_pages::register(m);
+        reads::register(m);
     }
 }

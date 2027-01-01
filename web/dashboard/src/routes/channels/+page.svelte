@@ -74,12 +74,17 @@
 		if (tab === 'log') void loadLog();
 	});
 
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
 	async function search() {
+		const mine = ++latest;
+		let found: typeof contacts = [];
 		try {
-			contacts = (await listEntities('crm_contact', { q: q || undefined, limit: 20 })).items;
+			found = (await listEntities('crm_contact', { q: q || undefined, limit: 20 })).items;
 		} catch {
-			contacts = [];
+			// nobody is offered
 		}
+		if (mine === latest) contacts = found;
 	}
 	$effect(() => {
 		if (starting) {

@@ -11,7 +11,7 @@
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../crm/data';
 	import { dayIn, shownStages, stageChoices, stageLabel, type Stage } from '../crm/logic';
-	import { toman } from './money';
+	import { amount } from './money';
 	import { CRM } from '../crm/messages';
 	import { closedBusinesses, listPayments, offerStates, type OfferState, type Payment } from '$lib/api/crm';
 	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, stepOff, todayList, type Deal, type Filters } from './logic';
@@ -139,8 +139,7 @@
 		editOpen = true;
 	};
 
-	const money = (rial: number | null) =>
-		rial === null ? SALES.none : toman(rial);
+	const money = (minor: number | null) => (minor === null ? SALES.none : amount(minor));
 	const chips = $derived([
 		{ value: 'all', label: SALES.all, note: faDigits(beforeStage.length) },
 		...shownStages((s) => counts[s]).map((s) => ({ value: s, label: stageLabel(stageLabels, s, CRM.legacyMark), note: faDigits(counts[s]) }))

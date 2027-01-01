@@ -30,9 +30,21 @@ import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { HOME } from '$lib/messages/home';
 import bazdidLive from './bazdid-live.json';
 import bazdidSources from './bazdid-sources.json';
+import bazdidPages from './bazdid-pages.json';
+import bazdidPaths from './bazdid-paths.json';
+import bazdidPlaces from './bazdid-places.json';
+import bazdidClicks from './bazdid-clicks.json';
+import bazdidDevices from './bazdid-devices.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
+import salesNumbers from './sales-numbers.json';
+import appointmentsAll from './appointments-all.json';
+import appointmentsPast from './appointments-past.json';
+import chargesExpenses from './charges-expenses.json';
+import chargesLeases from './charges-leases.json';
+import chargesOverview from './charges-overview.json';
+import appointmentsClosed from './appointments-closed.json';
 import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
@@ -40,15 +52,39 @@ import shopRequest from './shop-request.json';
 import shopCategory from './shop-category.json';
 import shopProduct from './shop-product.json';
 import shopDeliveryMethod from './shop-delivery-method.json';
+import guide from './guide.json';
+import outbox from './outbox.json';
+import { GUIDE } from '$lib/messages/guide';
+import { OUTBOX } from '$lib/messages/outbox';
+import translations from './translations.json';
+import daftar from './daftar.json';
+import daftarQuery from './daftar-query.json';
+import { TRANSLATIONS } from '$lib/messages/translations';
+import crmImport from './crm-import.json';
+import chargesSetup from './charges-setup.json';
+import { CHARGES } from '../../routes/charges/messages';
+import { CRM } from '../../routes/crm/messages';
+import crmPipeline from './crm-pipeline.json';
+import appointmentsDay from './appointments-day.json';
+import contentWeek from './content-week.json';
+import crmQueue from './crm-queue.json';
+import modulesList from './modules-list.json';
+import shopOrders from './shop-orders.json';
+import { MODULES } from '$lib/messages/modules';
 import { guideFor } from '$lib/messages/guides';
+import mcpKeys from './mcp-keys.json';
+import { MCP } from '../../routes/mcp/messages';
+import { APPT, CLOSED } from '../../routes/appointments/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
+import { SALES } from '../../routes/sales/messages';
+import { DAYS, WEEKS } from '../../routes/sales/numbers/span';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
+export type SwitchedScreen = Exclude<ScreenName, 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'operator-home' | 'sales-numbers' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -109,14 +145,42 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'bazdid-live': document(worded(bazdidLive, BAZDID)),
 	'bazdid-sources': document(worded(bazdidSources, BAZDID)),
+	'bazdid-pages': document(worded(bazdidPages, BAZDID)),
+	'bazdid-paths': document(worded(bazdidPaths, BAZDID)),
+	'bazdid-places': document(worded(bazdidPlaces, BAZDID)),
+	'bazdid-clicks': document(worded(bazdidClicks, BAZDID)),
+	'bazdid-devices': document(worded(bazdidDevices, BAZDID)),
 	'daftar-table': document(daftarTable),
+	'sales-numbers': document(
+		worded(salesNumbers, { SALES, contacts: SALES.tileContacts(DAYS), replyRate: SALES.tileReplyRate(DAYS), daily: SALES.dailyTitle(DAYS), weekly: SALES.weeklyTitle(WEEKS) })
+	),
 	'shop-categories': document(worded(shopCategories, { SHOP, why: guideFor('/shop/categories')?.why, edit: SHOP.editCategory('{name}') })),
 	'shop-delivery': document(worded(shopDelivery, { ORDERS, SHOP, why: guideFor('/shop/delivery')?.why, edit: ORDERS.editMethod('{name}') })),
 	'shop-requests': document(worded(shopRequests, { SHOP, why: guideFor('/shop/requests')?.why, open: SHOP.openRequest('{name}') })),
 	'shop-request': document(worded(shopRequest, { SHOP, back: SHOP.back(SHOP.requests) })),
+	'appointments-all': document(worded(appointmentsAll, { APPT })),
+	'appointments-past': document(worded(appointmentsPast, { APPT })),
+	'charges-overview': document(worded(chargesOverview, { CHARGES })),
+	'charges-expenses': document(worded(chargesExpenses, { CHARGES })),
+	'charges-leases': document(worded(chargesLeases, { CHARGES })),
+	'appointments-closed': document(worded(appointmentsClosed, { APPT, CLOSED })),
+	'mcp-keys': document(worded(mcpKeys, { MCP })),
+	'guide': document(worded(guide, { GUIDE })),
+	'outbox': document(worded(outbox, { OUTBOX })),
+	translations: document(worded(translations, { T: TRANSLATIONS })),
+	daftar: document(daftar),
+	'daftar-query': document(daftarQuery),
+	'crm-import': document(worded(crmImport, { CRM })),
+	'charges-setup': document(worded(chargesSetup, { CHARGES })),
 	'shop-category': document(worded(shopCategory, { SHOP, back: SHOP.back(SHOP.categories) })),
 	'shop-delivery-method': document(worded(shopDeliveryMethod, { SHOP, ORDERS, back: SHOP.back(ORDERS.delivery) })),
 	'shop-product': document(worded(shopProduct, { SHOP, back: SHOP.back(SHOP.products) })),
+	'crm-pipeline': document(crmPipeline),
+	'appointments-day': document(appointmentsDay),
+	'content-week': document(contentWeek),
+	'crm-queue': document(worded(crmQueue, { CRM })),
+	'modules-list': document(worded(modulesList, { MODULES })),
+	'shop-orders': document(worded(shopOrders, { ORDERS, why: guideFor('/shop/orders')?.why })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(

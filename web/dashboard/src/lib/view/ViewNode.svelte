@@ -133,7 +133,7 @@
 	{@const C = r.component}
 	{#if load}
 		<LazyView {load} props={shown} />
-	{:else if r.container && C}
+	{:else if r.container && C && (kids.length || !r.slotless)}
 		<C {...shown}>
 			{#if answer.state === 'items'}
 				{#each answer.items as it, i (i)}

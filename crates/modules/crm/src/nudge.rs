@@ -260,15 +260,8 @@ impl Command for Opened {
         let Some((id,)) = offer else {
             return Ok(nothing);
         };
-        let added =
-            sqlx::query("INSERT OR IGNORE INTO crm_offer_seen (offer, opened_at) VALUES (?, ?)")
-                .bind(id)
-                .bind(to_db(ctx.clock.now()))
-                .execute(tx.conn())
-                .await
-                .map_err(other)?
-                .rows_affected();
-        if added == 0 {
+        let seen = [("opened_at", json!(to_db(ctx.clock.now())))];
+        if !tx.add_row(&seen_table(), &id.to_string(), &seen).await? {
             return Ok(nothing);
         }
         tx.audit(
