@@ -1022,4 +1022,32 @@ async fn a_packs_booking_hours_are_to_be_checked_by_the_owner() {
     let (status, body, _) = confirm(&app, &owner, "booking_hours").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(step(&body, "booking_hours")["done"], true, "{body}");
+    // Its place in the list, and as booking itself says it.
+    let keys: Vec<&str> = body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "permit",
+            "name",
+            "contact",
+            "logo",
+            "privacy",
+            "booking_hours",
+            "sample_text",
+            "first_post",
+        ]
+    );
+
+    let off = json!({"module": "appointments", "enabled": false});
+    let uri = "/v1/commands/modules.set_enabled";
+    let (status, body, _) = call(&app, "POST", uri, Some(&owner), Some(off)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let steps = body["steps"].as_array().unwrap();
+    assert!(steps.iter().all(|s| s["key"] != "booking_hours"), "{body}");
 }
