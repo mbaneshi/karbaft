@@ -11,6 +11,8 @@
 	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import { PUBLISH } from '$lib/messages/publish';
+	import { previewSite } from '$lib/api/settings';
+	import { headingFaults, type HeadingFaults } from '$lib/headingOrder';
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { readOnly, usable } from '$lib/moduleState';
@@ -89,6 +91,7 @@
 	let form = $state<{ saveWith: (patch: Record<string, unknown>) => Promise<boolean> }>();
 	let publishing = $state(false);
 	let unpublishAsk = $state(false);
+	let headings = $state<HeadingFaults | null>(null);
 	/** Set after publishing from the header: the notice with the public address. */
 	let justPublished = $state<{ path: string | null } | null>(null);
 	function choose(next: EditorWay) {
@@ -292,8 +295,22 @@
 				}
 			} else if (!(await setPublished(true))) return;
 			justPublished = { path: publicPath(type, saved) };
+			headings = null;
+			if (type === 'page') void checkHeadings(String(saved.slug ?? ''));
 		} finally {
 			publishing = false;
+		}
+	}
+
+	/** A hint only: publishing has happened, and a failed look says nothing. */
+	async function checkHeadings(slug: string) {
+		const asked = justPublished;
+		try {
+			const found = headingFaults((await previewSite({ page: slug })).html);
+			// Another record, or another publish, may have come in between.
+			if (justPublished === asked) headings = found;
+		} catch {
+			// No hint.
 		}
 	}
 
@@ -386,6 +403,8 @@
 			{PUBLISH.published}
 			{#if justPublished.path}<a href={justPublished.path} target="_blank" rel="noopener">{PUBLISH.see}</a>{/if}
 		</p>
+		{#if headings?.skip}<p class="notice" role="status">{PUBLISH.headingSkip(...headings.skip)}</p>{/if}
+		{#if headings?.mains}<p class="notice" role="status">{PUBLISH.headingMains(headings.mains)}</p>{/if}
 	{/if}
 	{#if canPublish}
 		<Dialog bind:open={unpublishAsk} title={PUBLISH.confirmTitle} description={PUBLISH.confirmText}>

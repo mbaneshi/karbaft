@@ -8,5 +8,7 @@ export const PUBLISH = {
 	unpublished: 'Unpublished.',
 	confirmTitle: 'Unpublish this?',
 	confirmText: 'Visitors will no longer see it. The text and settings are kept.',
-	keep: 'Keep it published'
+	keep: 'Keep it published',
+	headingSkip: (from: number, to: number) => `Heading order: a level ${from} heading is followed by a level ${to} one.`,
+	headingMains: (count: number) => `This page has ${count} main headings; one is better.`
 };

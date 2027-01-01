@@ -867,3 +867,38 @@ describe('a module that may be read and not changed', () => {
 		params.id = 'new';
 	});
 });
+
+describe('heading order after publishing a page', () => {
+	const sitePage = {
+		type: 'page',
+		label: 'صفحه',
+		label_plural: 'صفحه‌ها',
+		title_field: 'title',
+		schema: { properties: { title: { type: 'string', 'x-label': 'عنوان' }, slug: { type: 'string', 'x-label': 'نشانی' }, published: { type: 'boolean' } } }
+	};
+
+	async function publish(html: string) {
+		params.type = 'page';
+		params.id = '5';
+		vi.mocked(modulesApi.modules).mockResolvedValue([{ ...mods[0], entities: [sitePage] }] as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: '5', version: 1, data: { title: 'خانه', slug: 'about', published: false } });
+		vi.mocked(commandsApi.runCommand).mockResolvedValue({ version: 2 } as never);
+		vi.mocked(api.revisions).mockResolvedValue({ items: [] } as never);
+		vi.mocked(settingsApi.previewSite).mockResolvedValue({ html, pages: [], colors: null });
+		render(EditPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'انتشار' }));
+		await screen.findByText(/منتشر شد/);
+	}
+
+	it('tells the publisher of a skipped level', async () => {
+		await publish('<h1>a</h1><h3>b</h3>');
+		expect(await screen.findByText(/ترتیب تیترها/)).toBeInTheDocument();
+		expect(settingsApi.previewSite).toHaveBeenCalledWith({ page: 'about' });
+	});
+
+	it('says nothing when the headings are in order', async () => {
+		await publish('<h1>a</h1><h2>b</h2>');
+		await waitFor(() => expect(settingsApi.previewSite).toHaveBeenCalled());
+		expect(screen.queryByText(/تیتر/)).toBeNull();
+	});
+});
