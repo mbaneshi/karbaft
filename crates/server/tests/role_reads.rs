@@ -175,8 +175,13 @@ fn built(request: &str) -> bool {
 }
 
 /// The paths of the `GET` routes declared in `src/api`, and of the addresses
+<<<<<<< HEAD
 /// of the shared programs of plans, notices, views and files, which are built
 /// in, and of Daftar's.
+=======
+/// of the shared programs of plans, notices, views and the site's library, which
+/// are built in, and of Daftar's.
+>>>>>>> ff057523b
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -228,10 +233,16 @@ fn declared() -> Vec<String> {
     let views = include_str!("../../views/src/addresses.rs").lines();
     let own = views.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
     out.extend(own.map(str::to_owned));
+<<<<<<< HEAD
     // One line for each, its method first. A customer's stand in a file apart.
     let files = include_str!("../../files/src/address/person.rs").lines();
     let own = files.filter_map(|l| l.trim().strip_prefix("Get \"/v1")?.split_once('"'));
     out.extend(own.map(|(path, _)| path.to_owned()));
+=======
+    let site = include_str!("../../site/src/addresses.rs").lines();
+    let own = site.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
+>>>>>>> ff057523b
     out.sort();
     out.dedup();
     out

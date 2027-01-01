@@ -155,13 +155,21 @@ before, none of it as gone; nothing of the row stays in the kernel but what is n
 
 `server/public/tests.rs` is three tests of `language::translated_*`: it stays counted in the row until those functions go.
 
-**Not gone yet** (F, 1 January, 12:54): `server/api/compositions.rs` goes to `karb-site` in two steps: `shipped` and
+**Not gone yet** (F, 1 January, 12:54). The two reads of `compositions.rs`, `shipped` and `uses`, are `karb-site`'s
 
-`uses` only read the library and go now; `adopt` proposes a change set and goes with `server/api/changesets.rs`, not before
+(`addresses.rs`); `adopt`, left in `server/api/compositions.rs`, proposes a change set and goes with
 
-it. `server/posts_source.rs` goes to `karb-site` after `stored.rs`; the source name `site.posts` and its owner `site` stay,
+`server/api/changesets.rs`, not before it. `server/posts_source.rs` goes to `karb-site` after the two reads it calls;
 
-for they are written in stored pages. `server/api/changesets.rs` has its preview stay in the server, drawn as the page is.
+`newest_published_on` has gone, `translated_newest_on` is still in `server/language.rs`. The source name `site.posts`
+
+and its owner `site` stay, for they are written in stored pages. `server/api/changesets.rs` has its preview stay in the
+
+server, drawn as the page is.
+
+
+
+
 
 
 

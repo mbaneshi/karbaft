@@ -58,9 +58,15 @@ Their fixtures and the start of the database are `crates/site/tests/common/mod.r
 lines, 19 -> 15 doors. "Languages": doors 9 -> 10. The function `public::stored` of `frame.rs` had the name of the removed
 module, so the count had not seen that `language.rs` asks it. Nothing new is asked.
 
-**Not in this head** (`LEAVES.md` has F's sentence): `compositions.rs` (`shipped`, `uses`; `adopt` with the change
-sets), `posts_source.rs`, and `api/changesets.rs`, which is unchanged. For its four addresses besides the preview, the
-ruling of 09:45 names `karb-pages`, written before the change sets went to `karb-site` (09:46); `karb-site` depends on
-`karb-pages`, so `karb-pages` cannot call them. `F` has to say where they go.
+**Second head: the two reads of the piece library** (12:54). `GET /v1/compositions/shipped` and `.../{type}/uses`
+are `karb-site`'s (`addresses.rs`); `adopt` stays until the change sets go. Compared before and after as signed out,
+admin and a role without rights, five methods: the one difference is `Cache-Control: no-store` on the 200 answers,
+which the kernel gives every address of a signed-in person (F, 09:19, Q9; it wants a line in the release note). As at
+every such address, a query key given twice is now refused.
+
+**Not in this head** (`LEAVES.md` has F's sentence). `posts_source.rs` waits for `language::translated_newest_on`.
+`adopt` and `api/changesets.rs` wait together: for the four addresses besides the preview, the ruling of 09:45 names
+`karb-pages`, written before the change sets went to `karb-site` (09:46); `karb-site` depends on `karb-pages`, so
+`karb-pages` cannot call them. `F` has to say where they go.
 
 **Run.** `cargo test -p karb-site`
