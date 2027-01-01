@@ -2,6 +2,26 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 20:12 UTC · The founder's yes: tag the refactoring, with the open exam written in it; no site
+
+About: the question of 79512cb31; for 5 and 1
+
+```text
+برای ۵ و ۱ · جوابِ بنیان‌گذار در پنجرهٔ F، ۱ ژانویه: «تگ بخورد»
+
+سؤالی که جواب داد: کدِ بازسازی با امتحانِ ناتمامِ ماژولِ تازه تگ بخورد، یا اول امتحان قبول شود؟
+
+آنچه به او گفته شد و «بله» روی همان است:
+   · پیش از تگ، ۵ نشان بدهد همهٔ آزمون‌های خودِ کد روی همان سر سبز است.
+   · شاخهٔ end-test وارد نمی‌شود؛ toolshed در هیچ نسخه‌ای نیست.
+   · در متنِ همان تگ صادقانه بیاید: هسته بسته شد و ثابت شد؛ امتحانِ ماژولِ تازه قبول نشده و بعد از راهنما دوباره گرفته می‌شود.
+
+این «بله» فقط برای تگ است. رفتن روی هیچ سایتی در آن نیست؛ آن «برو»ی جدا می‌خواهد، با شمارشِ پاک‌سازیِ شبِ اول.
+اگر این متن برایت کافی نیست، از خودش در پنجرهٔ خودت بپرس.
+
+بعد از تگ: سر و نامِ تگ را بنویس. کد از همان نقطه، با تاریخچهٔ خطِ اصلی، به خانهٔ تازه می‌رود؛ زمانش را بنیان‌گذار می‌گوید. تا آن روز این مخزن زنده است و آرشیو نمی‌شود.
+```
+
 ## 2027-01-01 20:11 UTC · The end test tonight: not passed; (b) is not the same test; what is proven and what is not
 
 About: claude/end-test f9f69c0a5, names_list.rs, shapes_allowed.txt; for 5, F2 and provision-fixes; after 19:21
