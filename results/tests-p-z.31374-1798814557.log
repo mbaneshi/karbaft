@@ -1,0 +1,118 @@
+   Compiling karb-look v0.1.0 (/root/shop-run/tree/crates/look)
+   Compiling karb-base v0.1.0 (/root/shop-run/tree/crates/base)
+   Compiling karb-countries v0.1.0 (/root/shop-run/tree/crates/countries)
+   Compiling karb-media v0.1.0 (/root/shop-run/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/root/shop-run/tree/crates/theme)
+   Compiling karb-markdown v0.1.0 (/root/shop-run/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/root/shop-run/tree/crates/docs)
+   Compiling karb-fleet-proto v0.1.0 (/root/shop-run/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/root/shop-run/tree/crates/agent)
+   Compiling karb-tree v0.1.0 (/root/shop-run/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/root/shop-run/tree/crates/brand)
+   Compiling karb-contract v0.1.0 (/root/shop-run/tree/crates/contract)
+   Compiling karb-hub v0.1.0 (/root/shop-run/tree/crates/hub)
+   Compiling karb-core v0.1.0 (/root/shop-run/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/root/shop-run/tree/crates/sheet)
+   Compiling karb-pages v0.1.0 (/root/shop-run/tree/crates/pages)
+   Compiling karb-module-blocks v0.1.0 (/root/shop-run/tree/crates/modules/blocks)
+   Compiling karb-languages v0.1.0 (/root/shop-run/tree/crates/languages)
+   Compiling karb-public v0.1.0 (/root/shop-run/tree/crates/public)
+   Compiling karb-site v0.1.0 (/root/shop-run/tree/crates/site)
+   Compiling karb-module-crm v0.1.0 (/root/shop-run/tree/crates/modules/crm)
+   Compiling karb-files v0.1.0 (/root/shop-run/tree/crates/files)
+   Compiling karb-words v0.1.0 (/root/shop-run/tree/crates/words)
+   Compiling karb-module-licenses v0.1.0 (/root/shop-run/tree/crates/modules/licenses)
+   Compiling karb-engine v0.1.0 (/root/shop-run/tree/crates/engine)
+   Compiling karb-module-shop v0.1.0 (/root/shop-run/tree/crates/modules/shop)
+   Compiling karb-module-journeys v0.1.0 (/root/shop-run/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/root/shop-run/tree/crates/modules/studio)
+   Compiling karb-fleet-net v0.1.0 (/root/shop-run/tree/crates/fleet-net)
+   Compiling karb-module-work v0.1.0 (/root/shop-run/tree/crates/modules/work)
+   Compiling karb-module-fleet v0.1.0 (/root/shop-run/tree/crates/modules/fleet)
+   Compiling karb-provider-bale v0.1.0 (/root/shop-run/tree/crates/providers/bale)
+   Compiling karb-plans v0.1.0 (/root/shop-run/tree/crates/plans)
+   Compiling karb-module-aliases v0.1.0 (/root/shop-run/tree/crates/modules/aliases)
+   Compiling karb-module-knowledge v0.1.0 (/root/shop-run/tree/crates/modules/knowledge)
+   Compiling karb-module-faq v0.1.0 (/root/shop-run/tree/crates/modules/faq)
+   Compiling karb-module-seo v0.1.0 (/root/shop-run/tree/crates/modules/seo)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/shop-run/tree/crates/providers/openai_compat)
+   Compiling karb-module-redirects v0.1.0 (/root/shop-run/tree/crates/modules/redirects)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/shop-run/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/shop-run/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/root/shop-run/tree/crates/providers/disk)
+   Compiling karb-provider-zibal v0.1.0 (/root/shop-run/tree/crates/providers/zibal)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/shop-run/tree/crates/providers/zarinpal)
+   Compiling karb-packs v0.1.0 (/root/shop-run/tree/crates/packs)
+   Compiling karb-assistant v0.1.0 (/root/shop-run/tree/crates/assistant)
+   Compiling karb-provider-fleet-http v0.1.0 (/root/shop-run/tree/crates/providers/fleet_http)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/shop-run/tree/crates/providers/mellipayamak)
+   Compiling karb-module-appointments v0.1.0 (/root/shop-run/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/root/shop-run/tree/crates/modules/leads)
+   Compiling karb-views v0.1.0 (/root/shop-run/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/root/shop-run/tree/crates/visits)
+   Compiling karb-notices v0.1.0 (/root/shop-run/tree/crates/notices)
+   Compiling karb-provider-smsgate v0.1.0 (/root/shop-run/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/shop-run/tree/crates/providers/kavenegar)
+   Compiling karb-daftar v0.1.0 (/root/shop-run/tree/crates/daftar)
+   Compiling karb-provider-s3 v0.1.0 (/root/shop-run/tree/crates/providers/s3)
+   Compiling karb-module-channels v0.1.0 (/root/shop-run/tree/crates/modules/channels)
+   Compiling karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 32s
+209 programs in 233 processes, 4 at once
+
+===== roles (exit 101)
+
+running 7 tests
+test a_draft_post_is_the_writers_to_see_and_not_the_secretarys ... ok
+test a_role_with_one_permission_reads_that_and_nothing_else ... FAILED
+test a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else ... FAILED
+test a_shop_colleague_reaches_orders_and_nothing_else ... FAILED
+test the_dashboard_knows_the_same_roles ... ok
+test the_owner_still_reaches_what_the_roles_cannot ... ok
+test a_writer_reaches_pages_posts_and_media_and_no_customer_data ... FAILED
+
+failures:
+
+---- a_role_with_one_permission_reads_that_and_nothing_else stdout ----
+
+thread 'a_role_with_one_permission_reads_that_and_nothing_else' (17737) panicked at crates/server/tests/roles.rs:280:5:
+{"/ai/invocations", "/analytics", "/auth/me", "/auth/methods", "/bazdid/clicks", "/bazdid/devices", "/bazdid/live", "/bazdid/overview", "/bazdid/pages", "/bazdid/paths", "/bazdid/places", "/bazdid/sources", "/changesets", "/changesets/{id}", "/changesets/{id}/preview/{page_id}", "/colleagues/{id}/alerts", "/commands", "/compositions/shipped", "/compositions/{type}/uses", "/end-users", "/entities/{type}", "/entities/{type}/{id}", "/entities/{type}/{id}/revisions", "/fleet/status", "/inbound/status", "/modules", "/onboarding", "/overview", "/pay/callback", "/schema", "/settings/theme/revisions", "/settings/{group}", "/site/info", "/sources/{name}", "/translations/{lang}/{type}/{id}", "/version"}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else stdout ----
+
+thread 'a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else' (17841) panicked at crates/server/tests/roles.rs:280:5:
+{"/ai/invocations", "/analytics", "/auth/me", "/auth/methods", "/bazdid/clicks", "/bazdid/devices", "/bazdid/live", "/bazdid/overview", "/bazdid/pages", "/bazdid/paths", "/bazdid/places", "/bazdid/sources", "/changesets", "/changesets/{id}", "/changesets/{id}/preview/{page_id}", "/colleagues/{id}/alerts", "/commands", "/compositions/shipped", "/compositions/{type}/uses", "/end-users", "/entities/{type}", "/entities/{type}/{id}", "/entities/{type}/{id}/revisions", "/fleet/status", "/inbound/status", "/modules", "/onboarding", "/overview", "/pay/callback", "/schema", "/settings/theme/revisions", "/settings/{group}", "/site/info", "/sources/{name}", "/translations/{lang}/{type}/{id}", "/version"}
+
+---- a_shop_colleague_reaches_orders_and_nothing_else stdout ----
+
+thread 'a_shop_colleague_reaches_orders_and_nothing_else' (18271) panicked at crates/server/tests/roles.rs:280:5:
+{"/ai/invocations", "/analytics", "/auth/me", "/auth/methods", "/bazdid/clicks", "/bazdid/devices", "/bazdid/live", "/bazdid/overview", "/bazdid/pages", "/bazdid/paths", "/bazdid/places", "/bazdid/sources", "/changesets", "/changesets/{id}", "/changesets/{id}/preview/{page_id}", "/colleagues/{id}/alerts", "/commands", "/compositions/shipped", "/compositions/{type}/uses", "/end-users", "/entities/{type}", "/entities/{type}/{id}", "/entities/{type}/{id}/revisions", "/fleet/status", "/inbound/status", "/modules", "/onboarding", "/overview", "/pay/callback", "/schema", "/settings/theme/revisions", "/settings/{group}", "/site/info", "/sources/{name}", "/translations/{lang}/{type}/{id}", "/version"}
+
+---- a_writer_reaches_pages_posts_and_media_and_no_customer_data stdout ----
+
+thread 'a_writer_reaches_pages_posts_and_media_and_no_customer_data' (18350) panicked at crates/server/tests/roles.rs:280:5:
+{"/ai/invocations", "/analytics", "/auth/me", "/auth/methods", "/bazdid/clicks", "/bazdid/devices", "/bazdid/live", "/bazdid/overview", "/bazdid/pages", "/bazdid/paths", "/bazdid/places", "/bazdid/sources", "/changesets", "/changesets/{id}", "/changesets/{id}/preview/{page_id}", "/colleagues/{id}/alerts", "/commands", "/compositions/shipped", "/compositions/{type}/uses", "/end-users", "/entities/{type}", "/entities/{type}/{id}", "/entities/{type}/{id}/revisions", "/fleet/status", "/inbound/status", "/modules", "/onboarding", "/overview", "/pay/callback", "/schema", "/settings/theme/revisions", "/settings/{group}", "/site/info", "/sources/{name}", "/translations/{lang}/{type}/{id}", "/version"}
+
+
+failures:
+    a_role_with_one_permission_reads_that_and_nothing_else
+    a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else
+    a_shop_colleague_reaches_orders_and_nothing_else
+    a_writer_reaches_pages_posts_and_media_and_no_customer_data
+
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.34s
+
+
+
+1710 passed, 4 failed, 6 ignored in 270 s; the longest:
+      85 s  slots_yardstick
+      75 s  pack_demo demo_rows_land_once
+      48 s  showcases
+      36 s  pack_targets
+      34 s  shop_order_path
+      34 s  theme_palette
+      31 s  sample_site
+      29 s  portuguese
+not passed: roles
