@@ -197,9 +197,13 @@ const INFRA_RUNS: &[&str] = &[
     "outbox.delivery",
     "inbound.process",
     "fleet.report.keep",
-    // Without the control room's parts there is nothing to check.
-    "fleet.demo.check",
 ];
+
+/// Jobs of the control room. Without its parts they have nothing to do, so
+/// there is no write and no cause here to check; only jobs may run them. In a
+/// control room they are held to it in `fleet.rs`, `fleet_demos.rs` and
+/// `fleet_jobs.rs` (`follower_writes_are_audited_with_their_cause`).
+const NEEDS_A_ROOM: &[&str] = &["fleet.demo.check", "fleet.follow", "fleet.poll"];
 
 // ---------------------------------------------------------------- fakes
 
@@ -1125,7 +1129,8 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
         "fleet.demo.check" => Some("fleet_demo:write"),
-        "fleet.report.keep" => Some("fleet_report:write"),
+        "fleet.report.keep" | "fleet.poll" => Some("fleet_report:write"),
+        "fleet.follow" => Some("fleet_site_request:write"),
         _ => None,
     };
     if let Some(permission) = job {
@@ -2367,7 +2372,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.set_host" => {
             json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
         }
-        "fleet.demo.check" => json!({}),
+        "fleet.demo.check" | "fleet.poll" | "fleet.follow" => json!({}),
         "fleet.site.check_certificate" => {
             let mut data = sample("fleet_site_request", 1);
             data["state"] = json!("ready");
@@ -3200,7 +3205,7 @@ async fn audited(part: usize) {
             );
             continue;
         }
-        if INFRA_RUNS.contains(&name.as_str()) {
+        if INFRA_RUNS.contains(&name.as_str()) || NEEDS_A_ROOM.contains(&name.as_str()) {
             assert!(
                 run.business.is_empty() && run.events == 0 && run.outbox == 0,
                 "{name} is listed as an infrastructure run but changed {:?} or wrote events",
@@ -3305,8 +3310,6 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
-    // Without the control room's parts there is no demo to check.
-    "fleet.demo.check",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
@@ -3459,6 +3462,7 @@ async fn carried(part: usize) {
     }
     let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
         .iter()
+        .chain(NEEDS_A_ROOM)
         .map(|n| (*n).to_owned())
         .filter(|n| names.contains(n))
         .collect();
@@ -3495,7 +3499,7 @@ async fn a_dropped_site_is_gone() {
 #[tokio::test]
 async fn the_commands_without_a_cause_to_check_exist() {
     let names = command_names().await;
-    for listed in CAUSE_NOT_APPLICABLE {
+    for listed in CAUSE_NOT_APPLICABLE.iter().chain(NEEDS_A_ROOM) {
         assert!(names.iter().any(|n| n == listed), "{listed} is no command");
     }
 }

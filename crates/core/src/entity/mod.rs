@@ -10,6 +10,7 @@ pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
 pub use only::Only;
 
+use crate::auth::ActorKind;
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::customer::Customer;
@@ -26,7 +27,8 @@ use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
 use anyhow::{Context as _, anyhow};
 use schemars::JsonSchema;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::Serialize;
+use serde::de::{DeserializeOwned, Deserializer, MapAccess, Visitor};
 use serde_json::{Map, Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
@@ -181,9 +183,9 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
-    /// [`Entity::on_deleted`] with a [`RecordHook`], run after it; a type
-    /// writes one. It gets the id alone, so that erasing a person never reads
-    /// their data back. Side rows that go with the record are gone by now.
+    /// [`Entity::on_deleted`] with a [`RecordHook`], run after it; a type writes
+    /// one (both: the CRM's deal, until its offers are records). It gets the id
+    /// of who is erased, never their data. Its own side rows are gone by now.
     fn deleted(
         _hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
@@ -1259,7 +1261,7 @@ impl EntityStore {
             c
         })?;
         let command = format!("{}.settle", def.type_);
-        let how = (true, true);
+        let how = (true, true, Unreadable::Fails);
         let version =
             write_update(&mut tx, ctx, def, id, chosen, expected, None, &command, how).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
@@ -1284,6 +1286,7 @@ impl EntityStore {
         Ok(out)
     }
 
+    /// Fails on a stored row nobody can read.
     pub async fn update(
         &self,
         ctx: &Ctx,
@@ -1293,10 +1296,37 @@ impl EntityStore {
         expected_version: i64,
         ops: Option<&Value>,
     ) -> Result<i64, CommandError> {
+        let fails = Unreadable::Fails;
+        self.update_or(ctx, def, id, data, expected_version, ops, fails)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn update_or(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        data: Value,
+        expected_version: i64,
+        ops: Option<&Value>,
+        unreadable: Unreadable,
+    ) -> Result<i64, CommandError> {
         let mut tx = self.begin().await?;
         let command = format!("{}.update", def.type_);
-        let version =
-            update_in(&mut tx, ctx, def, id, data, expected_version, ops, &command).await?;
+        let how = (true, false, unreadable);
+        let version = write_update(
+            &mut tx,
+            ctx,
+            def,
+            id,
+            data,
+            expected_version,
+            ops,
+            &command,
+            how,
+        )
+        .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         self.changed(def, id, "updated");
         Ok(version)
@@ -1315,11 +1345,26 @@ impl EntityStore {
         verb: &str,
         command: &str,
     ) -> anyhow::Result<bool> {
+        self.remove_if(ctx, def, id, verb, command, ("1", "")).await
+    }
+
+    /// [`remove`](Self::remove), only while `when` still holds of the row: SQL
+    /// on the row `t` and its `?1`, asked in the write that deletes.
+    pub(crate) async fn remove_if(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        verb: &str,
+        command: &str,
+        when: (&str, &str),
+    ) -> anyhow::Result<bool> {
         let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let affected = sqlx::query(AssertSqlSafe(format!(
-            "DELETE FROM {} WHERE id = ?",
-            def.table
+            "DELETE FROM {} AS t WHERE t.id = ?2 AND {}",
+            def.table, when.0
         )))
+        .bind(when.1)
         .bind(id)
         .execute(&mut *tx)
         .await?
@@ -1395,17 +1440,36 @@ impl EntityStore {
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
         let fields = guarded_fields(def, "", &data);
-        let checked = checked_update(&mut conn, ctx, def, id, data, false).await?;
-        let mut after = checked.data;
-        let (lang, phones) = (checked.lang, checked.phones);
+        let mut checked =
+            checked_update(&mut conn, ctx, def, id, data, false, Unreadable::Anew).await?;
+        let (read, lang, phones) = (checked.read, checked.lang, checked.phones);
         if let Some(old) = checked.before.clone().filter(|_| !fields.is_empty()) {
             let was = def.validate(old.clone(), lang, phones);
             let was = was.unwrap_or_else(|_| def.shaped(old, lang, phones));
-            keep_program_fields(def, &fields, &mut after, Some(&was))?;
+            keep_program_fields(def, &fields, &mut checked.data, read.then_some(&was))?;
         }
         check_version(&mut conn, def, id, expected_version).await?;
-        let before = def.opened(checked.before.ok_or(CommandError::EntityNotFound)?)?;
-        Ok((before, after))
+        let before = checked.before.ok_or(CommandError::EntityNotFound)?;
+        let before = if read { def.opened(before)? } else { before };
+        Ok((before, checked.data))
+    }
+
+    /// Refuses writing over a row nobody can read when it is some customer's:
+    /// whose, nobody knows, and without an owner it would be found neither for
+    /// them nor when their account goes. Deleting it stays open.
+    pub(crate) async fn owner_known(&self, def: &EntityDef, id: &str) -> Result<(), CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        match stored_text(&mut conn, def, id)
+            .await?
+            .as_deref()
+            .map(as_record)
+        {
+            Some(None) => Err(CommandError::Invalid(FieldErrors::root(
+                "record.owner_unknown",
+                "whose record this is can't be read; it can only be deleted".to_owned(),
+            ))),
+            _ => Ok(()),
+        }
     }
 
     /// What `delete` would remove, without writing.
@@ -1417,12 +1481,13 @@ impl EntityStore {
     ) -> Result<Value, CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
         // The order of the write: references first, then the version.
-        let before = fetch_data(&mut conn, def, id).await?;
-        if before.is_some() {
+        let stored = stored_text(&mut conn, def, id).await?;
+        if stored.is_some() {
             check_unreferenced(&mut conn, def, id).await?;
         }
         check_version(&mut conn, def, id, expected_version).await?;
-        before.ok_or(CommandError::EntityNotFound)
+        let stored = stored.ok_or(CommandError::EntityNotFound)?;
+        Ok(serde_json::from_slice(&stored).unwrap_or_default())
     }
 
     /// IMMEDIATE: takes the write lock up front (see SettingsStore::put:
@@ -1570,8 +1635,11 @@ pub(crate) enum Side {
 
 /// An update that passed its checks.
 struct Checked {
-    /// The stored row it replaces, as this build knows it (`None`: no row).
+    /// The stored row it replaces, as this build knows it (`None`: no row); an
+    /// empty one in place of a row nobody can read.
     before: Option<Value>,
+    /// Whether the stored row could be read.
+    read: bool,
     data: Value,
     /// Keys of the stored row that stay on it and that nothing reads.
     kept: Map<String, Value>,
@@ -1631,6 +1699,16 @@ fn keep_program_fields(
     }
 }
 
+/// What an update does with a stored row nobody can read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unreadable {
+    /// It fails: a module's own write, whoever runs its command, and a change
+    /// of a page piece by piece.
+    Fails,
+    /// A person writes it anew: `<type>.update` alone.
+    Anew,
+}
+
 /// What an update would store ([`EntityDef::set_aside`] first). The write
 /// and its dry run both call this.
 async fn checked_update(
@@ -1640,20 +1718,38 @@ async fn checked_update(
     id: &str,
     data: Value,
     over_unreadable: bool,
+    unreadable: Unreadable,
 ) -> Result<Checked, CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
     let phones = phones_in(tx).await?;
-    let mut before = fetch_data(tx, def, id).await?;
+    let stored = stored_text(tx, def, id).await?;
+    let record = stored.as_deref().map(as_record);
+    let read = record != Some(None);
+    // A row that is no record ([`as_record`]) has nothing to go by. A person may
+    // write it anew, whole and judged like a new one; what names it stays.
+    // Nobody else: a program would take "I don't know" for "nothing".
+    let by_a_person = ctx.actor.kind == ActorKind::Human && unreadable == Unreadable::Anew;
+    let two = stored.as_deref().is_some_and(says_two_things);
+    // Erasing and settling carry nothing of it on, so two values are no doubt
+    // there: whoever asked to be forgotten is.
+    if !read && !by_a_person && !(two && over_unreadable) {
+        return Err(match two {
+            true => two_values(),
+            false => corrupt("only a person may write over it"),
+        });
+    }
+    let mut before = record.map(|r| r.unwrap_or_else(|| json!({})));
     let mut data = data;
     let kept = def.set_aside(before.as_mut(), &mut data);
     let data = def.validate(def.opened(data)?, lang, phones)?;
     def.may_store(&data)?;
     // A row this program cannot read is not saved over. Erasing and settling
-    // it need no conversion: nothing of the stored values is carried on.
-    let was = match def.converted(before.as_ref()) {
+    // it need no conversion: nothing of the stored values is carried on. Nor
+    // has one that is no record any value to carry.
+    let was = match def.converted(before.as_ref().filter(|_| read)) {
         Ok(was) => was,
         Err(_) if over_unreadable => None,
         Err(e) => return Err(e),
@@ -1664,11 +1760,61 @@ async fn checked_update(
     check_refs(tx, def, &data, was).await?;
     Ok(Checked {
         before,
+        read,
         data,
         kept,
         lang,
         phones,
     })
+}
+
+/// The record in a stored text, if it is one: an object that says of each thing
+/// one value. Of a key said twice SQL reads the first and Rust the last, so
+/// where the two differ nobody can tell what such a row says; the same said
+/// twice is no doubt.
+fn as_record(text: &[u8]) -> Option<Value> {
+    struct Once;
+    impl<'de> Visitor<'de> for Once {
+        type Value = Map<String, Value>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a record")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Self::Value, A::Error> {
+            let mut record = Map::new();
+            while let Some((name, value)) = fields.next_entry()? {
+                let same = record
+                    .get(&name)
+                    .is_none_or(|before: &Value| *before == value);
+                record.insert(name, value);
+                if !same {
+                    return Err(serde::de::Error::custom("a key said twice"));
+                }
+            }
+            Ok(record)
+        }
+    }
+    let mut text = serde_json::Deserializer::from_slice(text);
+    let record = text.deserialize_map(Once).ok()?;
+    text.end().ok()?;
+    Some(Value::Object(record))
+}
+
+/// An object all the same, so it is no record only because of two values.
+fn says_two_things(text: &[u8]) -> bool {
+    serde_json::from_slice::<Map<String, Value>>(text).is_ok()
+}
+
+/// A program was to write over it. A person can put it right in the record's own
+/// form, so this is told by a code with words, not as an error of ours.
+fn two_values() -> CommandError {
+    CommandError::Invalid(FieldErrors::root(
+        "record.two_values",
+        "the stored record says two things of one field; save it in its own form first".to_owned(),
+    ))
+}
+
+fn corrupt(why: impl std::fmt::Display) -> CommandError {
+    CommandError::Other(anyhow!("stored entity corrupt: {why}"))
 }
 
 /// Refuses a version that is not the stored one, as the guarded write does.
@@ -1757,7 +1903,7 @@ pub async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let how = (true, false);
+    let how = (true, false, Unreadable::Fails);
     write_update(tx, ctx, def, id, data, expected_version, ops, command, how).await
 }
 
@@ -1783,7 +1929,7 @@ pub(crate) async fn forget_in(
         expected_version,
         None,
         command,
-        (false, false),
+        (false, false, Unreadable::Fails),
     )
     .await
 }
@@ -1798,21 +1944,24 @@ async fn write_update(
     expected_version: i64,
     ops: Option<&Value>,
     command: &str,
-    // Whether unknown keys stay, and whether a person is settling the row.
-    (keep, settling): (bool, bool),
+    // Whether unknown keys stay, whether a person is settling the row, and what
+    // to do with one nobody can read.
+    (keep, settling, unreadable): (bool, bool, Unreadable),
 ) -> Result<i64, CommandError> {
     // Neither an erase nor a settling carries the stored row's values on.
     let over = !keep || settling;
     let fields = guarded_fields(def, command, &data);
     let Checked {
         before,
+        read,
         mut data,
         kept,
         lang,
         phones,
-    } = checked_update(tx, ctx, def, id, data, over).await?;
+    } = checked_update(tx, ctx, def, id, data, over, unreadable).await?;
     // For the hooks: as it was, shaped as `data` is, so an untouched field is
-    // equal.
+    // equal. Of a row nobody can read an empty one, never none: that would be
+    // a creation, where a rule on what only a program fills lets it be filled.
     // A row erased may be one this program cannot read: then it is as stored.
     let old = def.converted(before.as_ref()).ok().flatten();
     let was = old.or_else(|| before.clone()).map(|old| {
@@ -1824,12 +1973,16 @@ async fn write_update(
     });
     let was = was.as_ref().map(|w| w as &Before);
     if let Some(was) = was.filter(|_| !fields.is_empty()) {
-        keep_program_fields(def, &fields, &mut data, Some(was))?;
+        // A row nobody can read had no value to keep: judged as a new one.
+        let was: Option<&Value> = if read { Some(was) } else { None };
+        keep_program_fields(def, &fields, &mut data, was)?;
     }
     let mut filled = data.clone();
     (def.fill)(def, tx, ctx, command, was, &mut filled).await?;
     if filled != data {
-        data = checked_update(tx, ctx, def, id, filled, over).await?.data;
+        data = checked_update(tx, ctx, def, id, filled, over, unreadable)
+            .await?
+            .data;
     }
     // The row and its version hold the kept keys; the event, the hooks and
     // the checks above do not see them.
@@ -1867,7 +2020,7 @@ async fn write_update(
         def,
         "updated",
         id,
-        before,
+        before.filter(|_| read),
         Some(data.clone()),
         command,
     )
@@ -1891,10 +2044,13 @@ pub async fn delete_in(
     expected_version: i64,
     command: &str,
 ) -> Result<(), CommandError> {
-    let before = fetch_data(tx, def, id).await?;
-    if before.is_some() {
+    // Deleting is the way out of a row whose text is no JSON: it goes too, and
+    // its event says nothing of what it held.
+    let stored = stored_text(tx, def, id).await?;
+    if stored.is_some() {
         check_unreferenced(tx, def, id).await?;
     }
+    let before = stored.and_then(|text| serde_json::from_slice(&text).ok());
     let affected = sqlx::query(AssertSqlSafe(format!(
         "DELETE FROM {} WHERE id = ? AND version = ?",
         def.table
@@ -1977,22 +2133,21 @@ fn write_error(def: &EntityDef, e: sqlx::Error) -> CommandError {
     CommandError::Other(e.into())
 }
 
-async fn fetch_data(
+/// What is stored, as bytes: a row that is no text can then be judged and
+/// deleted too, in place of an error of the database's.
+async fn stored_text(
     tx: &mut sqlx::SqliteConnection,
     def: &EntityDef,
     id: &str,
-) -> Result<Option<Value>, CommandError> {
-    let text: Option<String> = sqlx::query_scalar(AssertSqlSafe(format!(
-        "SELECT data FROM {} WHERE id = ?",
+) -> Result<Option<Vec<u8>>, CommandError> {
+    let text = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT CAST(data AS BLOB) FROM {} WHERE id = ?",
         def.table
     )))
     .bind(id)
     .fetch_optional(&mut *tx)
-    .await
-    .map_err(anyhow::Error::from)?;
-    text.map(|t| serde_json::from_str(&t))
-        .transpose()
-        .map_err(|e| CommandError::Other(anyhow!("stored entity corrupt: {e}")))
+    .await;
+    Ok(text.map_err(anyhow::Error::from)?)
 }
 
 /// After a version-guarded write touched no row: the row is gone, or newer.

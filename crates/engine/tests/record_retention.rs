@@ -243,3 +243,47 @@ async fn a_swept_workflow_run_keeps_its_key() {
     assert_eq!(again, first);
     assert!(ids(&pool, RUNS).await.is_empty());
 }
+
+/// One finished chat run whose input is no JSON stays, because nobody can say
+/// whether it had a document. The other old runs go, one that is no chat with
+/// whatever input it has, and nothing else does.
+#[tokio::test]
+async fn an_unreadable_run_keeps_only_itself() {
+    let pool = pool().await;
+    for (id, days) in [
+        ("odd", 91),
+        ("sound", 91),
+        ("odd-run", 91),
+        ("asked", 91),
+        ("young", 89),
+    ] {
+        run(&pool, id, "done", days).await;
+    }
+    let asked = r#"{"conversation_id": "c1", "document": "f", "after_document": 0}"#;
+    for (id, input) in [("odd", "{cut off"), ("asked", asked)] {
+        sqlx::query("UPDATE engine_run SET kind = 'chat', input = ? WHERE id = ?")
+            .bind(input)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("UPDATE engine_run SET input = '{cut off' WHERE id = 'odd-run'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
+         VALUES ('c1', 'u', 1, 'user', '{}', ?)",
+    )
+    .bind(to_db(now()))
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (runs, failed) in [(2, false), (0, true)] {
+        let swept = sweep_records(&pool, now()).await.unwrap();
+        assert_eq!((swept.runs, swept.unreadable), (runs, 1));
+        assert_eq!(swept.failed(), failed);
+        assert_eq!(ids(&pool, RUNS).await, ["asked", "odd", "young"]);
+    }
+}

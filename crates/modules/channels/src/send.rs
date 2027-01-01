@@ -13,6 +13,7 @@ use karb_core::sdk::{
     SqliteConnection, Tx, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
 };
 use karb_module_crm::direct;
+use karb_module_crm::take_back::Theirs;
 use serde::{Deserialize, Serialize};
 
 /// The count source the CRM records for every send made here.
@@ -338,4 +339,30 @@ pub(crate) async fn update<T: Serialize>(
     let data = json!(data);
     tx.update(ctx, type_, id, data, version).await?;
     Ok(())
+}
+
+/// Of these outbox ids the ones a conversation queued, each with its contact,
+/// for the CRM to take back when that person says no
+/// (`karb_module_crm::take_back`).
+pub fn queued<'a>(conn: &'a mut SqliteConnection, ids: &'a [String]) -> Theirs<'a> {
+    Box::pin(async move {
+        // As bytes: half a letter in one conversation is no error for the rest.
+        let rows: Vec<(String, Option<Vec<u8>>)> = sqlx::query_as(
+            "SELECT q.value, CASE WHEN json_valid(t.data)
+                                  THEN CAST(json_extract(t.data, '$.contact_id') AS BLOB) END
+             FROM channels_channels_message m
+             JOIN json_each(?) q ON q.value = CASE WHEN json_valid(m.data)
+                                                   THEN json_extract(m.data, '$.outbox_id') END
+             LEFT JOIN channels_channels_thread t ON t.id = json_extract(m.data, '$.thread_id')",
+        )
+        .bind(json!(ids).to_string())
+        .fetch_all(conn)
+        .await
+        .map_err(|e| CommandError::Other(e.into()))?;
+        let contact = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+        Ok(rows
+            .into_iter()
+            .map(|(id, of)| (id, of.map(contact)))
+            .collect())
+    })
 }

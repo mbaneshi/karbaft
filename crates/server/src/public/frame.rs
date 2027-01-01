@@ -10,7 +10,7 @@ use axum::{
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
-use karb_core::site::{Page, theme::ThemeSettings};
+use karb_core::site::Page;
 use karb_pages::settings::{
     chrome::{ChromeSettings, MenuItem},
     site::SiteSettings,
@@ -19,6 +19,7 @@ use karb_public::{
     around::{Around, around},
     chrome::Chrome,
 };
+use karb_theme::settings::ThemeSettings;
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;

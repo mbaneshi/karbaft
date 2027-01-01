@@ -410,6 +410,14 @@ impl Reads {
             .collect()
     }
 
+    /// The reads whose name ends so, in the order of their names.
+    pub fn names_ending(&self, end: &str) -> Vec<&'static str> {
+        let mut names: Vec<_> = self.all.values().map(|(_, r)| r.name).collect();
+        names.retain(|name| name.ends_with(end));
+        names.sort_unstable();
+        names
+    }
+
     /// What a screen gets. The caller has asked the person's right. It names
     /// nobody, so a read of one's own refuses it, and one for people only.
     pub async fn load_screen(

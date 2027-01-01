@@ -17,6 +17,10 @@
 + input fleet.demo.check*
 + input fleet.report.keep*
 + input studio_composition.export*
+# The control room's own rounds, run by the program alone: the input names a
+# site request and its step, is never kept, and no site holds it.
++ input fleet.follow*
++ input fleet.poll*
 
 # Gaps, allowed for one reason: the channels module is in no customer's build of
 # the next release. Its records and commands are written only where the module is

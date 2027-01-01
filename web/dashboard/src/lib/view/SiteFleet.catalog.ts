@@ -19,5 +19,5 @@ export const entry: CatalogEntry = {
 	permissions: [],
 	keyboard: "Links and buttons are in the tab order.",
 	// Sample answers in place of the server's: a preview asks nothing and writes nothing.
-	fixtures: [{ id: 'sample', label: 'نمونه', props: { statusOf: SAMPLE.fleetStatus, requestsOf: SAMPLE.listSiteRequests, entities: SAMPLE.listEntities, create: SAMPLE.createEntity } }]
+	fixtures: [{ id: 'sample', label: 'نمونه', props: { statusOf: SAMPLE.fleetStatus, requestsOf: SAMPLE.listSiteRequests, entities: SAMPLE.listEntities, create: SAMPLE.createEntity, modulesOf: SAMPLE.modules } }]
 };

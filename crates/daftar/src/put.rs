@@ -88,6 +88,8 @@ pub async fn put(
     };
     binds.extend(key_binds);
     let keys: Vec<String> = spec.key.iter().map(|k| ident(k)).collect();
+    // Why direct: the operator's raw edit; the table and the columns are whichever they named at
+    // run time, and a kernel call names a declared record or table.
     let sql = format!(
         "UPDATE {} SET {} WHERE ({}) = ({})",
         ident(&spec.name),

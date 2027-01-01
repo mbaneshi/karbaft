@@ -104,17 +104,9 @@ pub struct KeepReport {
     pub(crate) db: Db,
 }
 
-#[async_trait]
-impl Command for KeepReport {
-    const NAME: &'static str = "fleet.report.keep";
-    const DESCRIPTION: &'static str = "System only: keep what a host's agent answered.";
-    const PERMISSION: &'static str = KEEP_PERMISSION;
-    const AUTONOMY: Autonomy = Autonomy::Never;
-    const CALLERS: &'static [Caller] = Caller::JOBS;
-    type Input = KeepInput;
-    type Output = Value;
-
-    async fn execute(&self, _: &Ctx, input: KeepInput) -> Result<Value, CommandError> {
+impl KeepReport {
+    /// One answer, or one kind of failure, in the host's row.
+    pub(crate) async fn keep(db: &Db, input: KeepInput) -> Result<(), CommandError> {
         let KeepInput {
             host,
             at,
@@ -138,11 +130,27 @@ impl Command for KeepReport {
             }
             _ => return Err(anyhow::anyhow!("a report or an error").into()),
         };
-        let tx = self.db.write(Self::NAME).await?;
+        let tx = db.write(Self::NAME).await?;
         put(tx, &host, &values).await?;
         if let Some(report) = report {
-            counted(self.db.write(Self::NAME).await, &host, &at, &report).await;
+            counted(db.write(Self::NAME).await, &host, &at, &report).await;
         }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl Command for KeepReport {
+    const NAME: &'static str = "fleet.report.keep";
+    const DESCRIPTION: &'static str = "System only: keep what a host's agent answered.";
+    const PERMISSION: &'static str = KEEP_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = Caller::JOBS;
+    type Input = KeepInput;
+    type Output = Value;
+
+    async fn execute(&self, _: &Ctx, input: KeepInput) -> Result<Value, CommandError> {
+        Self::keep(&self.db, input).await?;
         Ok(json!({}))
     }
 }
@@ -157,15 +165,13 @@ pub struct HostRow {
     pub last_ok_at: Option<String>,
 }
 
-/// Where the server keeps what hosts answer, and reads it back. Writing is
-/// [`KeepReport`]'s alone: the server implements this by running it.
+/// Where a round of the poller puts what hosts answer. Writing is
+/// [`KeepReport`]'s alone.
 #[async_trait]
 pub trait FleetStore: Send + Sync {
     async fn record_ok(&self, host_id: &str, at: &str, report: &StatusReport)
     -> anyhow::Result<()>;
     async fn record_err(&self, host_id: &str, at: &str, error: &str) -> anyhow::Result<()>;
-    /// Every host's latest row, ordered by host id.
-    async fn latest(&self) -> anyhow::Result<Vec<HostRow>>;
 }
 
 /// Reads of the latest answers.
@@ -223,29 +229,4 @@ pub struct RequestRow {
     pub id: String,
     pub version: i64,
     pub data: crate::SiteRequest,
-}
-
-/// Every request whose host job is in flight (`accepted`, `provisioning`,
-/// `suspending`, `resuming`, `connecting`) or whose domain's certificate is
-/// still awaited, oldest change first. A row that does not
-/// parse (edited by hand into a wrong shape) is skipped, never half-read.
-pub async fn active_requests(pool: &SqlitePool) -> anyhow::Result<Vec<RequestRow>> {
-    let rows: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT id, version, data FROM fleet_fleet_site_request
-         WHERE json_extract(data, '$.state')
-               IN ('accepted', 'provisioning', 'suspending', 'resuming', 'connecting')
-            OR (json_extract(data, '$.state') = 'ready'
-                AND json_extract(data, '$.certificate') = 'waiting')
-         ORDER BY updated_at, id",
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(id, version, data)| {
-            serde_json::from_str(&data)
-                .ok()
-                .map(|data| RequestRow { id, version, data })
-        })
-        .collect())
 }

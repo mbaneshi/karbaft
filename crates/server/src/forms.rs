@@ -76,7 +76,7 @@ pub(crate) async fn render_in_lang(
     };
     match language::for_lang_of(state, lang, language::Subject::Page(Some(&page.slug))).await {
         Some(pl) => {
-            let shown = language::translated_page(state, lang, &page.slug)
+            let shown = karb_site::language::translated_page(&state.pool, lang, &page.slug)
                 .await
                 .unwrap_or_else(|| page.clone());
             render_page_in(state, &shown, form, false, None, None, false, &pl).await
@@ -125,7 +125,7 @@ pub async fn submit(
     let (lang, shown, pl) = match wanted {
         Some(l) => match language::for_lang(&state, l, Some(&page.slug)).await {
             Some(pl) => {
-                let shown = language::translated_page(&state, l, &page.slug)
+                let shown = karb_site::language::translated_page(&state.pool, l, &page.slug)
                     .await
                     .unwrap_or_else(|| page.clone());
                 (Some(l), shown, Some(pl))

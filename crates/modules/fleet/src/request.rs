@@ -2,6 +2,7 @@
 //! in one transaction with its own event; none of them calls a host: the
 //! control room's job follower does that, after the founder's accept.
 
+use crate::follow::{NEXT_STEP, watch};
 use crate::{RequestState, SiteRequest};
 use chrono::{DateTime, Duration};
 use karb_core::sdk::{
@@ -308,6 +309,7 @@ async fn start_job(
     req.failed_reason = None;
     let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
     tx.update(ctx, SiteRequest::TYPE, id, data, version).await?;
+    watch(&mut tx, ctx, id, 1, NEXT_STEP).await?;
     tx.commit().await?;
     Ok(JobOutput {
         id: id.to_owned(),
@@ -631,6 +633,7 @@ impl Command for SetHost {
         let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
         tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
             .await?;
+        watch(&mut tx, ctx, &input.id, 1, NEXT_STEP).await?;
         tx.commit().await?;
         Ok(JobOutput {
             id: input.id,

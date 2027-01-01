@@ -23,7 +23,8 @@
 use crate::direct;
 use crate::outreach::{APPROVE_PERMISSION, other, queued_body};
 use crate::payments::person;
-use crate::said_no::closed;
+use crate::said_no::{UNREADABLE, Unreadable, closed, text as bytes_as_text, unreadable};
+use crate::take_back::{closed_unsent, take_back};
 use crate::{Channel, load_settings};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -32,7 +33,7 @@ use karb_core::sdk::{
     normalize_ir_mobile, sqlx,
 };
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::OnceLock;
@@ -163,12 +164,75 @@ fn text(v: &Value, field: &str) -> String {
     v[field].as_str().unwrap_or_default().trim().to_owned()
 }
 
+/// What stops every notice, when something does: the rows nobody can read, how
+/// many messages wait for them and since when. A page says it, the inbox once.
+#[derive(Debug, Serialize)]
+pub(crate) struct Held {
+    why: &'static str,
+    pub waiting: i64,
+    pub since: Option<String>,
+    pub rows: Vec<Unreadable>,
+}
+
+pub(crate) async fn held(conn: &mut SqliteConnection) -> Result<Option<Held>, CommandError> {
+    let mut rows = unreadable(conn).await?;
+    if rows.is_empty() {
+        rows = unreadable_receivers(conn).await?;
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let (waiting, since) = sqlx::query_as(
+        "SELECT COUNT(*), MIN(n.created_at)
+         FROM crm_notice_to t JOIN crm_notice n ON n.id = t.notice_id
+         WHERE t.state = 'waiting'",
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(other)?;
+    Ok(Some(Held {
+        why: UNREADABLE,
+        waiting,
+        since,
+        rows,
+    }))
+}
+
+/// Of those a message waits for: records the database reads and we don't (half
+/// a letter, a number too large, lists in lists by the hundred). To the kernel
+/// they are no records either. Nobody can say what they would tell us, so they
+/// hold as an [`Unreadable`] does and are shown the same way, in place of an
+/// error at each round that tells nobody.
+async fn unreadable_receivers(
+    conn: &mut SqliteConnection,
+) -> Result<Vec<Unreadable>, CommandError> {
+    let rows: Vec<(bool, String, i64, String, Vec<u8>)> = sqlx::query_as(
+        "WITH w AS (SELECT DISTINCT business_id FROM crm_notice_to WHERE state = 'waiting')
+         SELECT 1, id, version, created_at, CAST(data AS BLOB) FROM crm_crm_business
+         WHERE id IN (SELECT business_id FROM w)
+         UNION ALL
+         SELECT 0, id, version, created_at, CAST(data AS BLOB) FROM crm_crm_contact
+         WHERE json_extract(data, '$.business') IN (SELECT business_id FROM w)
+         ORDER BY 4, 2",
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    Ok(rows
+        .into_iter()
+        .filter(|r| serde_json::from_slice::<Value>(&r.4).is_err())
+        .map(|(business, id, version, created_at, _)| {
+            Unreadable::of(business, id, version, created_at)
+        })
+        .collect())
+}
+
 /// On the connection, one copy for the page and for the write that sends, so
 /// that both name the same people. SQL: by `Records` it took 205 ms for 176 at
 /// 5,000 deals and 500 clients, with 10 clients 112 for 98 (31 December 2026).
 async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>, CommandError> {
-    let mut ids: Vec<String> = sqlx::query_scalar(
-        "SELECT CAST(json_extract(data, '$.business') AS TEXT) FROM crm_crm_opportunity
+    let ids: Vec<Vec<u8>> = sqlx::query_scalar(
+        "SELECT CAST(json_extract(data, '$.business') AS BLOB) FROM crm_crm_opportunity
          WHERE json_extract(data, '$.stage') IN
              ('payment_received', 'onboarding', 'delivered', 'active', 'won')
            AND json_extract(data, '$.business') IS NOT NULL",
@@ -176,6 +240,7 @@ async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>,
     .fetch_all(&mut *conn)
     .await
     .map_err(other)?;
+    let mut ids: Vec<String> = ids.into_iter().map(bytes_as_text).collect();
     if let Some(more) = OTHER_CLIENTS.get() {
         ids.extend(more(conn).await?);
     }
@@ -184,34 +249,44 @@ async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>,
     let closed = closed(conn).await?;
     let mut out = Vec::new();
     for id in ids {
-        let row: Option<String> =
-            sqlx::query_scalar("SELECT data FROM crm_crm_business WHERE id = ?")
+        let row: Option<Vec<u8>> =
+            sqlx::query_scalar("SELECT CAST(data AS BLOB) FROM crm_crm_business WHERE id = ?")
                 .bind(&id)
                 .fetch_optional(&mut *conn)
                 .await
                 .map_err(other)?;
         let Some(row) = row else { continue };
-        let business: Value = serde_json::from_str(&row).map_err(other)?;
-        let contacts: Vec<String> = sqlx::query_scalar(
-            "SELECT data FROM crm_crm_contact WHERE json_extract(data, '$.business') = ?
+        let contacts: Vec<Vec<u8>> = sqlx::query_scalar(
+            "SELECT CAST(data AS BLOB) FROM crm_crm_contact
+             WHERE json_extract(data, '$.business') = ?
              ORDER BY created_at, id",
         )
         .bind(&id)
         .fetch_all(&mut *conn)
         .await
         .map_err(other)?;
-        let contacts = contacts
-            .iter()
-            .map(|c| serde_json::from_str(c).map_err(other))
-            .collect::<Result<Vec<Value>, _>>()?;
+        let business = serde_json::from_slice::<Value>(&row);
+        let contacts: Result<Vec<Value>, _> =
+            contacts.iter().map(|c| serde_json::from_slice(c)).collect();
+        let (Ok(business), Ok(contacts)) = (&business, &contacts) else {
+            // Its row on the list says why; the others stay on it.
+            let known = business.unwrap_or_default();
+            out.push(Client {
+                way: Err(UNREADABLE),
+                name: text(&known, "name"),
+                category: text(&known, "category"),
+                id,
+            });
+            continue;
+        };
         out.push(Client {
             way: if closed.businesses.contains(&id) {
                 Err("do_not_contact")
             } else {
-                way(kind, &business, &contacts, &closed)
+                way(kind, business, contacts, &closed)
             },
-            name: text(&business, "name"),
-            category: text(&business, "category"),
+            name: text(business, "name"),
+            category: text(business, "category"),
             id,
         });
     }
@@ -219,7 +294,7 @@ async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>,
     Ok(out)
 }
 
-/// Bale to the first contact who wrote to the bot, else SMS to the first
+/// Bale to the first contact who wrote to the bot and whose chat isn't closed, else SMS to the first
 /// mobile number: a contact's, then the business's own. An offer looks only
 /// at contacts who agreed to offers.
 fn way(
@@ -239,7 +314,7 @@ fn way(
     if let Some(chat) = contacts
         .iter()
         .map(|c| text(c, "bale_id"))
-        .find(|c| !c.is_empty())
+        .find(|c| !c.is_empty() && !closed.chat(c))
     {
         return Ok(("bale", chat));
     }
@@ -556,6 +631,17 @@ impl Command for Feed {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: FeedInput) -> Result<Value, CommandError> {
+        // First what is on its way to somebody closed: the write that said no may
+        // have found it in the sender's hands.
+        let late = closed_unsent(self.db.read().await?.conn()).await?;
+        if !late.is_empty() {
+            let mut tx = self.db.write(Self::NAME).await?;
+            // None: all of them are in the sender's hands still.
+            if take_back(tx.conn(), ctx).await? > 0 {
+                audit(&mut tx, ctx, "late", "crm.message.taken_back").await?;
+                tx.commit().await?;
+            }
+        }
         let mut tx = self.db.write(Self::NAME).await?;
         let waiting: Vec<(String, String, String, String, String)> = sqlx::query_as(
             "SELECT t.notice_id, t.business_id, t.channel, n.kind, n.body
@@ -568,6 +654,15 @@ impl Command for Feed {
         .map_err(other)?;
         if waiting.is_empty() {
             return Ok(json!({"queued": 0}));
+        }
+        // Everybody waits: whose number that row closed, nobody knows.
+        if let Some(held) = held(tx.conn()).await? {
+            tracing::warn!(
+                rows = held.rows.len(),
+                waiting = held.waiting,
+                "notices wait"
+            );
+            return Ok(json!({"queued": 0, "held": held}));
         }
         let settings = load_settings(tx.conn()).await?;
         let service = clients(tx.conn(), Kind::Service).await?;
@@ -695,14 +790,20 @@ impl Command for Result_ {
             .await
             .map_err(anyhow::Error::from)?,
         };
+        // Gone from the outbox: taken back after a "no" (`take_back`).
         // `failed` with its delivery unknown may have arrived: not said to have failed.
         let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
-            "SELECT t.business_id, COALESCE(json_extract(b.data, '$.name'), ''), t.channel,
+            "SELECT t.business_id, CASE WHEN json_valid(b.data)
+                         THEN COALESCE(json_extract(b.data, '$.name'), '') ELSE '' END, t.channel,
                     CASE WHEN t.state = 'queued' AND o.status = 'failed'
                               AND o.delivery = 'unknown' THEN 'unknown'
+                         WHEN t.state = 'queued' AND o.id IS NULL
+                              AND t.outbox_id IS NOT NULL THEN 'left'
                          WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
                          ELSE t.state END,
-                    t.why
+                    CASE WHEN t.state = 'queued' AND o.id IS NULL
+                              AND t.outbox_id IS NOT NULL THEN 'do_not_contact'
+                         ELSE t.why END
              FROM crm_notice_to t
              LEFT JOIN crm_crm_business b ON b.id = t.business_id
              LEFT JOIN outbox o ON o.id = t.outbox_id
@@ -719,7 +820,8 @@ impl Command for Result_ {
                 json!({"business": business, "name": name, "channel": channel, "state": state, "why": why})
             })
             .collect();
-        Ok(json!({ "key": key, "messages": rows }))
+        let held = held(read.conn()).await?;
+        Ok(json!({ "key": key, "messages": rows, "held": held }))
     }
 }
 

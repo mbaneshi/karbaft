@@ -97,3 +97,20 @@ pub(crate) async fn remove(
             .await?;
     Ok(done.rows_affected())
 }
+
+/// `(id, slug)` of every stored page or post, oldest first; none for settings.
+pub(crate) async fn slugs(
+    conn: &mut SqliteConnection,
+    of: Of,
+) -> sqlx::Result<Vec<(String, String)>> {
+    let sql = match of {
+        Of::Page => {
+            "SELECT id, json_extract(data, '$.slug') FROM site_page ORDER BY created_at, id"
+        }
+        Of::Post => {
+            "SELECT id, json_extract(data, '$.slug') FROM site_post ORDER BY created_at, id"
+        }
+        Of::Settings => return Ok(Vec::new()),
+    };
+    sqlx::query_as(sql).fetch_all(conn).await
+}

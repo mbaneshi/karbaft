@@ -870,7 +870,7 @@ async fn the_missing_template_is_a_valid_import_file() {
     let blocks = json!([{"id": "f1", "type": "faq", "props": {"title": "پرسش‌ها",
         "items": [{"question": "چرا؟", "answer": "چون"}]}}]);
     create_page(&app, &cookie, "faq", "پرسش‌ها", blocks).await;
-    let rows = karb_server::translations_view::missing(&state, karb_core::text::Lang::En)
+    let rows = karb_site::translation_view::missing(&state.pool, karb_core::text::Lang::En)
         .await
         .unwrap();
     let faq = rows
@@ -1278,7 +1278,7 @@ async fn the_sitemap_leaves_out_a_language_that_is_not_ready() {
 async fn missing_and_import_cover_posts() {
     let (app, state, cookie, _d) = persian_site().await;
     blog_in_english(&app, &state, &cookie).await;
-    let rows = karb_server::translations_view::missing(&state, karb_core::text::Lang::En)
+    let rows = karb_site::translation_view::missing(&state.pool, karb_core::text::Lang::En)
         .await
         .unwrap();
     assert!(

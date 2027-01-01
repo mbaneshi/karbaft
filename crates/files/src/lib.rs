@@ -579,7 +579,7 @@ impl Storage {
         Ok(view(&self.row(id, scope).await?))
     }
 
-    /// Joins the parts, then confirms the real size: larger than declared
+    /// Joins the parts, then confirms the real size: any other than declared
     /// (the quota reservation) deletes the object and fails. Charges the
     /// wallet hold for the real size. Media also gets its variants.
     pub async fn complete_upload(
@@ -625,8 +625,14 @@ impl Storage {
             .await?
             .ok_or(StorageError::Blob(BlobError::NotFound))?
             .size;
-        if size > declared as u64 {
-            let why = StorageError::Invalid("the uploaded file is larger than declared".into());
+        if size != declared as u64 {
+            let than = if size > declared as u64 {
+                "larger"
+            } else {
+                "smaller"
+            };
+            let why = format!("the uploaded file is {than} than declared");
+            let why = StorageError::Invalid(why);
             return self.reject(ctx, id, hold_id, why).await;
         }
         if r.2 == "media"
@@ -834,7 +840,7 @@ impl Storage {
                 .fetch_one(&self.pool)
                 .await?;
         let key = BlobKey::parse(key)?;
-        if let Some(u) = upload_id {
+        if let Some(u) = upload_id.filter(|u| !u.is_empty()) {
             self.blob.abort_multipart(&key, &u).await?;
         }
         self.drop_bytes(id, &key).await?; // a small upload has no id, only the object
@@ -1369,7 +1375,8 @@ impl Storage {
     /// Deletes files past `expires_at` (bytes, variants, links), aborts
     /// uploads unfinished after [`UPLOAD_HOURS`], and drops the rows of
     /// files and links gone for [`TOMBSTONE_DAYS`]. Failures on one file are
-    /// logged and retried at the next sweep.
+    /// logged and retried at the next sweep; when of the expired files or of
+    /// the unfinished uploads none went, the rest is done and the sweep fails.
     pub async fn sweep(&self, clock: Arc<dyn Clock>) -> Result<SweepReport, StorageError> {
         let now = clock.now();
         let ctx = Ctx {
@@ -1384,20 +1391,39 @@ impl Storage {
             .bind(to_db(now))
             .fetch_all(&self.pool)
             .await?;
+        let due = expired.len();
         for (id, key) in expired {
             match self.remove_ready(&ctx, &id, &key, "storage.expired").await {
                 Ok(()) => report.expired_files += 1,
                 Err(e) => tracing::warn!("storage sweep: file {id}: {e}"),
             }
         }
-        let stale: Vec<(String, String)> = sqlx::query_as(store::object::STALE)
-            .bind(to_db(now - Duration::hours(UPLOAD_HOURS)))
+        let old = to_db(now - Duration::hours(UPLOAD_HOURS));
+        // A sweep was cut off at these: they are open uploads again.
+        let taken: Vec<String> = sqlx::query_scalar(store::object::TAKEN)
+            .bind(to_db(now - Duration::hours(1)))
             .fetch_all(&self.pool)
             .await?;
+        for id in taken {
+            self.take(&id, false, now, &old).await?;
+        }
+        let stale: Vec<(String, String)> = sqlx::query_as(store::object::STALE)
+            .bind(&old)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut unfinished = stale.len();
         for (id, key) in stale {
+            // Finished since the question was asked: then it stays.
+            if !self.take(&id, true, now, &old).await? {
+                unfinished -= 1;
+                continue;
+            }
             match self.abort_row(&ctx, &id, &key, "storage.abandoned").await {
                 Ok(()) => report.abandoned_uploads += 1,
-                Err(e) => tracing::warn!("storage sweep: upload {id}: {e}"),
+                Err(e) => {
+                    tracing::warn!("storage sweep: upload {id}: {e}");
+                    self.take(&id, false, now, &old).await?;
+                }
             }
         }
         let cutoff = to_db(now - Duration::days(TOMBSTONE_DAYS));
@@ -1414,6 +1440,15 @@ impl Storage {
             .rows_affected();
         tx.commit().await?;
         report.tombstones = shares + objects;
+        for (what, due, went) in [
+            ("expired files", due, report.expired_files),
+            ("unfinished uploads", unfinished, report.abandoned_uploads),
+        ] {
+            if due > 0 && went == 0 {
+                let e = anyhow::anyhow!("not one of {due} {what} could be removed");
+                return Err(StorageError::Other(e));
+            }
+        }
         Ok(report)
     }
 }
@@ -1428,6 +1463,34 @@ pub async fn delete_if_there(
     match storage.delete(ctx, id, scope).await {
         Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
         done => done,
+    }
+}
+
+impl Storage {
+    /// Takes an open upload older than `old` for the sweep, or gives it back.
+    /// One write: whoever finishes the upload comes before it or finds it gone.
+    /// False when it isn't there to take.
+    async fn take(
+        &self,
+        id: &str,
+        take: bool,
+        now: DateTime<Utc>,
+        old: &str,
+    ) -> Result<bool, StorageError> {
+        let (from, to) = if take {
+            ("uploading", "deleted")
+        } else {
+            ("deleted", "uploading")
+        };
+        let done = sqlx::query(store::object::TAKE)
+            .bind(to)
+            .bind(take.then(|| to_db(now)))
+            .bind(id)
+            .bind(from)
+            .bind(old)
+            .execute(&self.pool)
+            .await?;
+        Ok(done.rows_affected() > 0)
     }
 }
 

@@ -68,12 +68,16 @@ pub(crate) async fn write(
     {
         if s.key.is_empty() {
             // An orphan from a previous run: the row has everything.
+            // Why direct (`visit_session`, an orphan): the visit counter is no module; it holds a
+            // pool, and a kernel table is reached only from a module's `Read` and `Tx`.
             sqlx::query("UPDATE visit_session SET closed = 1 WHERE id = ?")
                 .bind(&s.id)
                 .execute(tx.conn())
                 .await?;
             continue;
         }
+        // Why direct (`visit_session`): no module, as above; `paths` are also addresses a visitor
+        // asked for, not a program's text.
         sqlx::query(
             "INSERT INTO visit_session (id, key, day, started_at, last_at, entry_path, \
              exit_path, paths, views, seconds, device, country, province, city, closed) \
@@ -102,6 +106,8 @@ pub(crate) async fn write(
     }
     for (k, d) in aggs.iter().chain(closed.iter()) {
         let q = match k {
+            // Why direct (a day's totals): adds to counters already stored, in one statement; the
+            // kernel sets a column and can't add to it.
             Agg::Daily(day) => sqlx::query(
                 "INSERT INTO visit_daily (day, visitors, sessions, bounces, session_seconds) \
                  VALUES (?, ?, ?, ?, ?) ON CONFLICT(day) DO UPDATE SET \
@@ -114,6 +120,8 @@ pub(crate) async fn write(
             .bind(d.sessions)
             .bind(d.bounces)
             .bind(d.seconds),
+            // Why direct (a page's day): adds to counters already stored, in one statement; the
+            // kernel sets a column and can't add to it.
             Agg::Page(day, path) => sqlx::query(
                 "INSERT INTO visit_daily_page (day, path, views, visitors, seconds, timed, \
                  entries, exits) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
@@ -130,6 +138,8 @@ pub(crate) async fn write(
             .bind(d.timed)
             .bind(d.entries)
             .bind(d.exits),
+            // Why direct (a source's day): adds to counters already stored, in one statement; the
+            // kernel sets a column and can't add to it.
             Agg::Source(day, host, kind) => sqlx::query(
                 "INSERT INTO visit_daily_source (day, host, kind, views, visitors) \
                  VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, host) DO UPDATE SET \
@@ -140,6 +150,8 @@ pub(crate) async fn write(
             .bind(kind_str(kind))
             .bind(d.views)
             .bind(d.visitors),
+            // Why direct (a dimension's day): adds to counters already stored, in one statement;
+            // the kernel sets a column and can't add to it.
             Agg::Dim(day, dim, key) => sqlx::query(
                 "INSERT INTO visit_daily_dim (day, dim, key, views, visitors) \
                  VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, dim, key) DO UPDATE SET \
@@ -150,6 +162,8 @@ pub(crate) async fn write(
             .bind(key)
             .bind(d.views)
             .bind(d.visitors),
+            // Why direct (a place's day): adds to counters already stored, in one statement; the
+            // kernel sets a column and can't add to it.
             Agg::Place(day, country, province, city) => sqlx::query(
                 "INSERT INTO visit_daily_place (day, country, province, city, views, visitors) \
                  VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(day, country, province, city) DO UPDATE \
@@ -161,6 +175,8 @@ pub(crate) async fn write(
             .bind(city)
             .bind(d.views)
             .bind(d.visitors),
+            // Why direct (a click's day): adds to counters already stored, in one statement; the
+            // kernel sets a column and can't add to it.
             Agg::Click(day, path, kind, target) => sqlx::query(
                 "INSERT INTO visit_daily_click (day, path, kind, target, clicks) \
                  VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, path, kind, target) DO UPDATE SET \
@@ -171,6 +187,8 @@ pub(crate) async fn write(
             .bind(kind_str(kind))
             .bind(target)
             .bind(d.clicks),
+            // Why direct (a path's day): adds to counters already stored, in one statement; the
+            // kernel sets a column and can't add to it.
             Agg::Flow(day, steps) => sqlx::query(
                 "INSERT INTO visit_daily_flow (day, steps, sessions) VALUES (?, ?, ?) \
                  ON CONFLICT(day, steps) DO UPDATE SET sessions = sessions + excluded.sessions",
