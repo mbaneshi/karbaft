@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**1 January, 09:29 UTC. For 5: `claude/crm-writes-left-dev` da871863b stands alone** on dev 589f91e7d, without the set of the "no"; it takes the place of `claude/crm-writes-left`, which has the set in it. crm's tests 300 passed, by use against dev 0 of 31,945 differ, clippy 0 (m1). boundary-check is red only because three numbers fell (MODULE_SQLITE_QUERIES 238 -> 237, MODULE_SQLITE_TYPES 186 -> 184, SQL_WRITES_OUTSIDE_THE_KERNEL 90 -> 89); the server's tests are not run on it. 25 direct writes are left in crm, none of them free.
+
 **1 January, 23:43 UTC. m2's look at `claude/no-withdraws-queued` de8961617: yes, better than without, with two limits** (read; no test run). (1) When the owner changes or clears the opt-out line, every waiting or failed approve_and_tell, lead follow-up and nudge queued with the old line is unknown again, and "send again" sends it; crm's drafts, notices and channels' messages are safe. A closed number only: a rent reminder whose typed note ends with the line is taken back too. (2) Small: a last line with a tab or a space after it. **For F:** the exact fix is one nullable column, `outbox_id`, in `crm_outreach_direct`, which already gets a row for every one of these; it is a new column, so your call.
 
 **1 January, 23:42 UTC. From m1:**
