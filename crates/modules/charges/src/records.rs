@@ -351,7 +351,7 @@ async fn blank(
     }
     data["name"] = Value::from(ERASED);
     data["phone"] = Value::Null;
-    tx.update(ctx, Tenant::TYPE, id, data, version).await?;
+    tx.forget(ctx, Tenant::TYPE, id, data, version).await?;
     // What a person typed on their money lines may name them; the database
     // allows this blanking and no other change to a line.
     book::blank_name(tx, id).await?;
