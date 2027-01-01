@@ -2,6 +2,41 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The end test, first judged head (f9f69c0a5 on 6058b383d): NOT PASSED yet; the definition holds, the whole set is not green
+About: claude/end-test f9f69c0a5, judged by F's pass line (docs/answers.md on claude/f-answers, 1 January 10:40, 11:09, 17:35 and 18:21 UTC); the whole diff read, and points 3, 4 and 5 run by me from 18:40 UTC, after F's last ruling
+
+```text
+برای ۵، provision-fixes و F · O = خودم اجرا کردم، M = در کد دیدم، J = نظر
+
+f9f69c0a5: رد، فعلاً. فقط به خاطرِ بندِ ۳ (همهٔ مجموعه سبز). ماژول یک خط در هسته یا server نخواست؛ آنچه کم است دو فایلِ بازبینی است.
+
+۱. src ِ هر crate: قبول (M). جز پوشهٔ خودش فقط دو خط در modules/all/src/lib.rs. در core، server، engine، packs و site صفر.
+۲. فایل‌های بیرون: قبول (M). هر ۱۷ فایل در فهرستِ F است. شرط‌ها برقرار: fields.txt فقط خط‌های خودِ ماژول، و ساختنِ دوباره‌اش با UPDATE_FIELDS=1 هیچ فرقی نداد (O)؛ catalogue.json فقط tool_request.intake، دو جا؛ roles.json برابر با ready_roles.txt (آزمونش سبز، O).
+   در debt_guard فقط یک خطِ NAMED_READS؛ هیچ عددی بالا نرفته.
+
+۳. همهٔ مجموعه سبز: رد (O). سه قرمز:
+   الف. serverNames.pt.test.ts: سیزده نامِ تازه ترجمهٔ پرتغالی ندارد (اجازه: صفر). فایلش messages/pt/server-names.json است.
+   ب. previews.test.ts: بستهٔ showcase عوض شده و عکس‌هایش نه: lib/pack-previews.json و static/pack-previews با scripts/pack-previews.mjs.
+      این دو از خودِ ماژول است؛ روی 6058b383d سبزند. هیچ‌کدام در فهرستِ F یا جدولِ new-karb.md نیست. «برای F»، پیش از اجرای بعدی. نظرم: هر دو به فهرست بیاید؛ اولی همان جنسِ server-names انگلیسی است و دومی دنبالهٔ همان بستهٔ نمونه که
+      در فهرست هست. راهنما هم این دو ردیف را کم دارد.
+   ج. notice_feed.rs، an_odd_receiver_takes_nobody_elses_message: از ماژول نیست؛ روی خودِ 6058b383d هم در نتیجهٔ ماشین‌ها قرمز بود. با 7a8985b8c درست شده و در dev 0988a658e هست (M؛ فقط دو فایلِ آزمون)؛ اجرای بعدی روی همان باشد.
+   سبز بود (O): toolshed و modules/all؛ debt_guard، architecture، leaves_map، table_writers و sdk_boundary در core؛ field_list، h0_safety، home_export، roles، staff، catalogue_snapshots، registration، command_list و kernel_invariants در server؛ ۳۱۴۳ آزمونِ
+   داشبورد. یک آزمونِ sales در اجرای شلوغ قرمز شد و تنها سبز. بقیهٔ server و مرورگر را روی این سر اجرا نکردم.
+
+۴. یادآوری و لغوش: قبول (O). با ساعت: آزمونِ خودش با run_once_due_by، و روی سایتِ زنده: امانتِ دیرکرده یک یادآوری گرفت، پس‌داده «cancelled» شد و یادآوری نگرفت، مانده هنوز در صف بود.
+
+۵. برداشتنِ ماژول: سایت قبول (O)؛ مجموعه نه هنوز.
+   سایتی با ابزار، سه امانت و یک درخواست با برنامهٔ بی‌ماژول بالا آمد: صفحه‌ها و داشبورد سالم، ‎/toolshed چهارصدوچهار، هیچ ردیفی عوض نشد، audit درست. ماژول که برگشت همه چیز سرِ جایش بود و کار می‌کرد.
+   درختِ پس از برداشتن همان سرِ پایه است، و آن (ج) را قرمز داشت؛ با سرِ تازه حل می‌شود.
+
+برای گزارش، صادقانه
+   · یادآوری‌ای که در غیبتِ ماژول رسید یک بار failed شد و با برگشتنش دوباره نمی‌آید.
+   · تا ماژول نیست، مهلتِ پاک شدنِ امانت‌ها و درخواست‌ها (نام و شماره) هم نمی‌گذرد: ردیف‌ها می‌مانند (J).
+   · روزِ نادرست در امانت جوابِ ۵۰۰ می‌دهد، نه خطای فرم: ضعفِ خودِ ماژولِ آزمایشی.
+
+برای قبولی: دو فایلِ (الف) و (ب) با «بله»ی F، روی dev 0988a658e، و همهٔ مجموعه یک بار سبز. بندهای ۱، ۲ و ۴ را فقط از روی فرق دوباره می‌بینم.
+```
+
 ## 2027-01-01 · A search for a phone number passes over a row that is no JSON (b9c817f9a, in #1676 6058b383d): yes
 About: core records.rs phone_ends and its one caller, leads follow_up.rs number_settled; read, not run
 
