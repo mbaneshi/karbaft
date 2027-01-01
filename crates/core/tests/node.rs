@@ -464,6 +464,7 @@ fn no_walker_knows_the_two_levels_by_hand() {
         "../server/src/public/blog.rs",
         "../server/src/public/draw.rs",
         "../server/src/public/frame.rs",
+        "../server/src/public/stored.rs",
         "../public/src/draw.rs",
     ]
     .map(read)
