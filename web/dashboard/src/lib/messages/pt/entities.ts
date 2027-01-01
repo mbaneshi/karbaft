@@ -34,6 +34,8 @@ export const ENTITIES = {
 	saved: 'Guardado.',
 	created: 'Criado.',
 	deleted: 'Eliminado.',
+	notSaved: 'Não foi guardado.',
+	notDeleted: 'Não foi eliminado.',
 	history: 'Histórico',
 	historyIntro: 'Cada gravação cria uma versão. Restaurar coloca essa versão no formulário e nada muda até guardar.',
 	historyEmpty: 'Ainda não foi registada nenhuma outra versão.',

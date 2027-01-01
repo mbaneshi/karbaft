@@ -18,12 +18,12 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
 use karb_server::fleet::{Answer, DemoProbe, HttpProbe, MAX_LINKS, PROBE_BODY_LIMIT, ProbeFailed};
 use karb_server::problem::Problem;
 use karb_server::sample_site;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

@@ -501,6 +501,20 @@ pub async fn charged_for_hold(pool: &SqlitePool, hold: HoldId) -> Result<i64, Wa
     .await?)
 }
 
+/// What was captured from `since` on.
+pub async fn captured_since(
+    pool: &SqlitePool,
+    since: chrono::DateTime<chrono::Utc>,
+) -> Result<i64, WalletError> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount_rial), 0) FROM ledger_entry
+         WHERE kind = 'capture' AND at >= ?",
+    )
+    .bind(to_db(since))
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Returns an open hold's amount to the available balance. Releasing a
 /// hold that is already settled is a no-op.
 pub async fn release(w: &WalletCtx<'_>, hold: HoldId) -> Result<(), WalletError> {

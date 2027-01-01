@@ -4,8 +4,9 @@
 //! SMS (with per-phone, site-wide and wrong-code limits). The done page is
 //! shareable, so it shows no name or mobile.
 
-use karb_core::{config::Config, module::Module, site::SiteModule};
+use karb_core::{config::Config, module::Module};
 use karb_server::{app::build_app_with, pack};
+use karb_site::SiteModule;
 use serde_json::json;
 
 /// A pack may not seed a booking block that this build cannot serve, the
@@ -1361,11 +1362,11 @@ mod switched_off {
             );
 
             assert_eq!(
-                ask("appointments.contact", json!({"booking": id})).await["contact"],
-                json!({"mobile": MOBILE, "local_date": day})
+                ask("appointments.addressee", json!({"id": id})).await["to"],
+                json!({"mobile": MOBILE, "at": day})
             );
             assert_eq!(
-                ask("appointments.contact", json!({"booking": "x"})).await["contact"],
+                ask("appointments.addressee", json!({"id": "x"})).await["to"],
                 serde_json::Value::Null
             );
 

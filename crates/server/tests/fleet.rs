@@ -13,13 +13,13 @@ use karb_core::{
     capability::Capabilities,
     config::{Config, ControlRoomConfig, FleetHost},
     module::Module,
-    site::SiteModule,
 };
 use karb_fleet_proto::{SigningKey, StatusReport};
 use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_app_with};
 use karb_server::fleet::ReportStore;
 use karb_server::fleet::{HttpTransport, Transport, TransportError, poll_once};
+use karb_site::SiteModule;
 use ring::rand::SystemRandom;
 use ring::signature::Ed25519KeyPair;
 use serde_json::{Value, json};

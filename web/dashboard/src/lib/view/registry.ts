@@ -30,6 +30,8 @@ export interface ViewRenderer {
 	container?: boolean;
 	/** A container given no place for children when its node has none: an empty one would be drawn. */
 	slotless?: boolean;
+	/** Holds the head's buttons until it says its own part has arrived (`ScreenState.held`). */
+	holds?: boolean;
 	/** Loaded and drawn instead when the node holds actions (`view-action`). */
 	acting?: Later;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
@@ -63,9 +65,11 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
 	'record-view': { load: () => import('./ViewRecord.svelte'), takes: 'records', adapt: recordView },
 	'shop-orders': { load: () => import('./ShopOrders.svelte'), takes: 'none', adapt: () => ({}) },
+	'files-grid': { load: () => import('./FilesGrid.svelte'), takes: 'none', holds: true, adapt: () => ({}) },
+	'shop-products': { load: () => import('./ShopProducts.svelte'), takes: 'none', holds: true, adapt: plain },
 	'modules-list': { load: () => import('./ModulesList.svelte'), takes: 'none', adapt: () => ({}) },
 	'crm-queue': { load: () => import('./CrmQueue.svelte'), takes: 'none', adapt: () => ({}) },
-	'content-week': { load: () => import('./ContentWeek.svelte'), takes: 'none', adapt: () => ({}) },
+	'content-week': { load: () => import('./ContentWeek.svelte'), takes: 'none', holds: true, adapt: () => ({}) },
 	'appointments-day': { load: () => import('./AppointmentsDay.svelte'), takes: 'none', adapt: () => ({}) },
 	'crm-pipeline': { load: () => import('./CrmPipeline.svelte'), takes: 'none', adapt: () => ({}) },
 	'charges-setup': { load: () => import('./ChargesSetup.svelte'), takes: 'none', adapt: () => ({}) },
@@ -76,7 +80,19 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'outbox-cards': { load: () => import('./OutboxCards.svelte'), takes: 'none', adapt: () => ({}) },
 	'guide-lessons': { load: () => import('./GuideLessons.svelte'), takes: 'none', adapt: () => ({}) },
 	'closing-form': { load: () => import('./ClosingForm.svelte'), takes: 'none', adapt: () => ({}) },
-	'access-key-form': { load: () => import('./AccessKeyForm.svelte'), takes: 'none', adapt: () => ({}) }
+	'wallet-topup': { load: () => import('./WalletTopup.svelte'), takes: 'none', adapt: () => ({}) },
+	'access-key-form': { load: () => import('./AccessKeyForm.svelte'), takes: 'none', adapt: () => ({}) },
+	'language-switches': { load: () => import('./LanguageSwitches.svelte'), takes: 'none', adapt: () => ({}) },
+	'usage-figures': { load: () => import('./UsageFigures.svelte'), takes: 'none', adapt: () => ({}) },
+	'end-users-list': { load: () => import('./EndUsersList.svelte'), takes: 'none', adapt: () => ({}) },
+	'sales-board': { load: () => import('./SalesBoard.svelte'), takes: 'none', adapt: () => ({}) },
+	'colleague-list': { load: () => import('./ColleagueList.svelte'), takes: 'none', adapt: () => ({}) },
+	'booking-switches': { load: () => import('./BookingSwitches.svelte'), takes: 'none', adapt: () => ({}) },
+	'client-notice': { load: () => import('./ClientNotice.svelte'), takes: 'none', adapt: () => ({}) },
+	'site-fleet': { load: () => import('./SiteFleet.svelte'), takes: 'none', adapt: () => ({}) },
+	'site-requests': { load: () => import('./SiteRequests.svelte'), takes: 'none', adapt: () => ({}) },
+	'plans-board': { load: () => import('./PlansBoard.svelte'), takes: 'none', holds: true, adapt: () => ({}) },
+	'studio-list': { load: () => import('./StudioList.svelte'), takes: 'none', holds: true, adapt: () => ({}) }
 };
 
 /** Every view's code at once: for a test that looks right after drawing. A page asks only for what it names. */

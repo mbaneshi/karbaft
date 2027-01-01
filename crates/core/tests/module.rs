@@ -10,7 +10,7 @@ use karb_core::module::{
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{AppMount, JobDecl, PageFuture, PageInput, PublicPage, Read};
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
+use karb_site::SiteModule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

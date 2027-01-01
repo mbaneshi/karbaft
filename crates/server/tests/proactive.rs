@@ -72,7 +72,7 @@ async fn run(site: &T, time: DateTime<Utc>, command: &str, input: Value) -> Valu
 async fn scan(site: &T, time: DateTime<Utc>) -> u64 {
     let ctx = Ctx {
         clock: Arc::new(FixedClock(time)),
-        ..Ctx::system(Actor::job(karb_server::proactive::JOB.perms))
+        ..Ctx::system(Actor::job(karb_engine::proactive::JOB.perms))
     };
     site.state
         .commands
@@ -85,7 +85,7 @@ async fn scan(site: &T, time: DateTime<Utc>) -> u64 {
 
 async fn switch_on(site: &T, patch: Value) {
     let mut value =
-        serde_json::to_value(karb_server::proactive::ProactiveSettings::default()).unwrap();
+        serde_json::to_value(karb_engine::proactive::ProactiveSettings::default()).unwrap();
     for (k, v) in patch.as_object().unwrap() {
         value[k] = v.clone();
     }
@@ -382,6 +382,26 @@ async fn do_not_contact_wins_before_and_after_the_card() {
     assert!(queued_to(&site, OTHER_PHONE).await.is_empty());
 }
 
+/// The site's job and a person can run the scan at the same moment: the
+/// second finds the case already filed and goes on, with no error.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_scans_at_once_both_answer_and_file_one_card_a_case() {
+    let site = clinic().await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    for n in 0..4 {
+        lead(&site, &format!("0912555000{n}")).await;
+    }
+    let due = days_later();
+    let (a, b, c, d) = tokio::join!(
+        scan(&site, due),
+        scan(&site, due),
+        scan(&site, due),
+        scan(&site, due)
+    );
+    assert_eq!(a + b + c + d, 4);
+    assert_eq!(cards(&site).await.len(), 4);
+}
+
 #[tokio::test]
 async fn the_day_has_a_ceiling() {
     let site = clinic().await;
@@ -440,7 +460,7 @@ async fn open(site: &T, path: &str, agent: &str) {
     let app = pages
         .layer(axum::middleware::from_fn_with_state(
             site.state.clone(),
-            karb_server::proactive::offer_seen,
+            karb_server::offer_seen::offer_seen,
         ))
         .with_state(site.state.clone());
     let req = Request::get(path)
@@ -577,7 +597,7 @@ async fn an_expired_offer_makes_no_card() {
 async fn try_scan(site: &T, time: DateTime<Utc>) -> Result<Value, String> {
     let ctx = Ctx {
         clock: Arc::new(FixedClock(time)),
-        ..Ctx::system(Actor::job(karb_server::proactive::JOB.perms))
+        ..Ctx::system(Actor::job(karb_engine::proactive::JOB.perms))
     };
     let answer = site.state.commands.run(&ctx, "proactive.scan", json!({}));
     answer.await.map_err(|e| format!("{e:?}"))
@@ -769,4 +789,228 @@ async fn the_morning_brief_counts_the_waiting_cards() {
         .unwrap();
     let body = queued_to(&site, "09129990000").await.pop().unwrap();
     assert!(body.contains("۱ مورد در صندوق"), "{body}");
+}
+
+/// One waiting card whole: key, input, summary, provenance and how long it
+/// stands. The store stamps both ends with the site's clock, not the scan's.
+async fn whole_card(site: &T) -> (String, Value, String, String, Duration) {
+    let (key, input, summary, provenance, from, ends): (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+    ) = sqlx::query_as(
+        "SELECT key, input, summary, provenance, created_at, expires_at FROM proposal
+         WHERE origin = 'proactive' AND status = 'pending'",
+    )
+    .fetch_one(&site.state.pool)
+    .await
+    .unwrap();
+    let input = serde_json::from_str(&input).unwrap();
+    (key, input, summary, provenance, t(&ends) - t(&from))
+}
+
+/// What the booking's case is today, pinned before it moves to its module:
+/// the card ends when the booking starts.
+#[tokio::test]
+async fn a_booking_card_is_this_whole() {
+    let site = clinic().await;
+    let booking = pending_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 1);
+    let data: String = sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+        .bind(&booking)
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    let body = {
+        let mut read = site
+            .state
+            .modules
+            .read("appointments", &site.state.pool)
+            .await
+            .unwrap();
+        karb_module_appointments::approval_text(&mut read, &data)
+            .await
+            .unwrap()
+    };
+    let (key, input, summary, provenance, stands) = whole_card(&site).await;
+    assert_eq!(key, format!("booking:{booking}"));
+    assert_eq!(input, json!({"booking": booking, "body": body}));
+    assert_eq!(
+        summary,
+        format!(
+            "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
+        )
+    );
+    assert_eq!(provenance, "internal");
+    let start = t(data["start_at"].as_str().unwrap());
+    assert!(
+        (stands - (start - tuesday_evening())).num_seconds().abs() <= 1,
+        "{stands}"
+    );
+}
+
+/// The same for the offer's case: it ends when the offer's last day does, in
+/// the site's time.
+#[tokio::test]
+async fn an_offer_card_is_this_whole() {
+    let site = clinic().await;
+    let (_, id, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true})).await;
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    let later = open_after(7);
+    assert_eq!(scan(&site, later).await, 1);
+    let opened: String = sqlx::query_scalar("SELECT opened_at FROM crm_offer_seen")
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let days = karb_core::jalali::persian_digits(&(later - t(&opened)).num_days().to_string());
+    let text = karb_module_crm::NUDGE_TEXT;
+    let (key, input, summary, provenance, stands) = whole_card(&site).await;
+    assert_eq!(key, format!("offer:{id}"));
+    assert_eq!(input, json!({"id": id, "body": text}));
+    assert_eq!(
+        summary,
+        format!(
+            "صفحهٔ پیشنهاد «آرایشگاه خیالی» باز شده و {days} روز است پاسخی نیامده. متن آماده:\n{text}"
+        )
+    );
+    assert_eq!(provenance, "internal");
+    let until: String = sqlx::query_scalar("SELECT valid_until FROM crm_offer WHERE id = ?")
+        .bind(id)
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let last: chrono::NaiveDate = until.parse().unwrap();
+    // The first moment of the next day in Tehran, three and a half hours
+    // ahead of UTC.
+    let end = last
+        .succ_opt()
+        .unwrap()
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc()
+        - Duration::minutes(210);
+    assert!(
+        (stands - (end - later)).num_seconds().abs() <= 1,
+        "{stands}"
+    );
+}
+
+/// And for the request's case, with the site's name and, where the send's
+/// rules refuse the name, without it. It stands as long as a request is worth
+/// chasing.
+#[tokio::test]
+async fn a_request_card_is_this_whole() {
+    for (name, body) in [
+        (
+            None,
+            "سلام. درخواست شما به سایت من رسیده است. چه زمانی با شما تماس بگیریم؟",
+        ),
+        (
+            Some("کلینیک نمونه"),
+            "سلام. درخواست شما به کلینیک نمونه رسیده است. چه زمانی با شما تماس بگیریم؟",
+        ),
+        (
+            Some("example.ir"),
+            "سلام. درخواست شما رسیده است. چه زمانی با شما تماس بگیریم؟",
+        ),
+    ] {
+        let site = clinic().await;
+        if let Some(name) = name {
+            sqlx::query(
+                r#"INSERT OR REPLACE INTO settings ("group", value, version) VALUES ('site', ?, 1)"#,
+            )
+            .bind(
+                json!({"name": name, "tagline": "", "primary_color": "#000000",
+                       "show_tagline": false})
+                .to_string(),
+            )
+            .execute(&site.state.pool)
+            .await
+            .unwrap();
+        }
+        let id = lead(&site, LEAD_PHONE).await;
+        switch_on(&site, json!({"lead_enabled": true})).await;
+        assert_eq!(scan(&site, days_later()).await, 1);
+        let (key, input, summary, provenance, stands) = whole_card(&site).await;
+        assert_eq!(key, format!("lead:{id}"));
+        assert_eq!(input, json!({"id": id, "body": body}), "{name:?}");
+        assert_eq!(
+            summary,
+            format!("یک درخواست بیش از ۲۴ ساعت بی‌پاسخ مانده است. متن آماده:\n{body}")
+        );
+        assert_eq!(provenance, "internal");
+        assert!(
+            (stands - Duration::days(14)).num_seconds().abs() <= 1,
+            "{stands}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_read_without_its_number_says_so_and_files_nothing() {
+    let site = clinic().await;
+    let reads = site.state.modules.screen_reads();
+    for name in ["leads.unanswered", "crm.offers_unanswered"] {
+        let mut read = karb_core::module_db::Read::begin(&site.state.pool)
+            .await
+            .unwrap();
+        let narrow = json!({"now": days_later().to_rfc3339()});
+        assert!(
+            reads.ask_as_host(&mut read, name, narrow).await.is_err(),
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_cannot_be_read_is_left_out_of_the_read_alone() {
+    let site = clinic().await;
+    let broken = lead(&site, LEAD_PHONE).await;
+    let sound = lead(&site, OTHER_PHONE).await;
+    sqlx::query("UPDATE leads_lead SET data = 'x' WHERE id = ?")
+        .bind(&broken)
+        .execute(&site.state.pool)
+        .await
+        .unwrap();
+    let mut read = karb_core::module_db::Read::begin(&site.state.pool)
+        .await
+        .unwrap();
+    let narrow = json!({"now": days_later().to_rfc3339(), "after": 24});
+    let told = site
+        .state
+        .modules
+        .screen_reads()
+        .ask_as_host(&mut read, "leads.unanswered", narrow)
+        .await
+        .unwrap()
+        .unwrap();
+    let rows = told["waiting"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{}", rows.len());
+    assert_eq!(rows[0]["subject"], sound.as_str());
+}
+
+/// A booking card that could not be sent this evening is not filed.
+#[tokio::test]
+async fn a_booking_in_quiet_hours_or_not_to_be_contacted_gets_no_card() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    run(
+        &site,
+        now(),
+        "crm.outreach.settings_set",
+        json!({"optout_line": "برای لغو ۱۱", "quiet_from_hour": 17, "quiet_to_hour": 7}),
+    )
+    .await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 0);
+    allow_sms(&site).await;
+    do_not_contact(&site, MOBILE).await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 0);
+    assert!(cards(&site).await.is_empty());
 }

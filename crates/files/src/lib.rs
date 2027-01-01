@@ -29,27 +29,26 @@ pub use karb_core::storage::{
 };
 pub use karb_media as media;
 
+mod address;
 mod caller;
 mod shelf;
 mod store;
 mod upload;
 
-pub use caller::{Caller, KeepError, MemberLimits, Sees, SubjectRefused};
+pub use address::{Files, OWN};
+pub use caller::{Caller, KeepError, MEMBER_LIMITS, MemberLimits, Sees, SubjectRefused};
 pub use karb_core::capability::files::FilesRefused;
 pub use shelf::SiteShelf;
 pub use upload::{BodyError, MemberTurn, MemberTurns, UploadTimeouts, read_body};
 
 use chrono::{DateTime, Duration, Utc};
 use karb_core::capability::Picture;
-use karb_core::clock::{Clock, to_db};
-use karb_core::ctx::Ctx;
+use karb_core::clock::Clock;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
-use karb_core::policy::{Decision, Policy, RolePolicy};
+use karb_core::sdk::{Actor, ActorKind, Ctx, Secret, json, to_db};
 use karb_core::wallet::{self, HoldId, PriceList, WalletCtx, WalletError};
-use karb_core::{auth::Actor, auth::ActorKind, sdk::Secret};
 use serde::Serialize;
-use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
@@ -120,11 +119,21 @@ impl From<WalletError> for StorageError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    #[default]
     File,
     Media,
+}
+
+impl std::str::FromStr for Kind {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Kind, ()> {
+        let of = |kind: &Kind| kind.as_str() == s;
+        [Kind::File, Kind::Media].into_iter().find(of).ok_or(())
+    }
 }
 
 impl Kind {
@@ -326,6 +335,13 @@ impl Storage {
         &self.limits
     }
 
+    /// The same store, with `bytes` as the quota of a subject that has none set.
+    pub fn with_quota(&self, bytes: u64) -> Storage {
+        let mut storage = self.clone();
+        storage.limits.default_quota_bytes = bytes;
+        storage
+    }
+
     // ---- quota ----------------------------------------------------------
 
     async fn quota_on(
@@ -365,7 +381,7 @@ impl Storage {
     ) -> Result<(), StorageError> {
         let allowed = match ctx.actor.kind {
             ActorKind::System => true,
-            ActorKind::Human => RolePolicy.check(&ctx.actor, QUOTA_PERMISSION) == Decision::Allow,
+            ActorKind::Human => ctx.actor.can(QUOTA_PERMISSION),
             ActorKind::Agent | ActorKind::Visitor => false,
         };
         if !allowed {
@@ -1162,13 +1178,13 @@ impl Storage {
     /// refuses it, and the download is given back.
     pub async fn redeem_share(
         &self,
+        ctx: &Ctx,
         token: &str,
-        clock: &dyn Clock,
     ) -> Result<(FileView, PresignedRequest), StorageError> {
         if token.is_empty() || token.len() > 100 {
             return Err(StorageError::LinkGone);
         }
-        let now = clock.now();
+        let now = ctx.clock.now();
         let hash = Secret::hash_of(token);
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let spent: Option<(String, String, i64)> = sqlx::query_as(store::share::SPEND)
@@ -1191,8 +1207,8 @@ impl Storage {
         let sys = Ctx {
             lang: None,
             actor: Actor::job(&[]),
-            clock: Arc::new(karb_core::clock::FixedClock(now)),
-            ids: Arc::new(UuidV7),
+            clock: ctx.clock.clone(),
+            ids: ctx.ids.clone(),
             cause: Some(format!("storage.share:{share_id}")),
         };
         let w = WalletCtx::new(&self.pool, &sys);
@@ -1460,16 +1476,14 @@ impl Storage {
         } else {
             ("deleted", "uploading")
         };
-        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let done = sqlx::query(store::object::TAKE)
             .bind(to)
             .bind(take.then(|| to_db(now)))
             .bind(id)
             .bind(from)
             .bind(old)
-            .execute(&mut *tx)
+            .execute(&self.pool)
             .await?;
-        tx.commit().await?;
         Ok(done.rows_affected() > 0)
     }
 }

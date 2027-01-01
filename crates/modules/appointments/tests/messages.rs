@@ -876,3 +876,73 @@ async fn a_booking_without_a_number_does_not_stop_the_pass() {
     let b = s.get("booking", &old).await.unwrap();
     assert_eq!(b["data"]["reminded_at"], Value::Null);
 }
+
+async fn job(s: &Site, key: &str) -> (String, String, Option<String>) {
+    sqlx::query_as("SELECT status, run_at, last_outcome FROM job_once WHERE key = ?")
+        .bind(key)
+        .fetch_one(s.pool())
+        .await
+        .unwrap()
+}
+
+/// A reminder is a run-once job written with the booking: it waits for its
+/// time, runs once there, and runs again never.
+#[tokio::test]
+async fn the_reminder_job_runs_at_its_time_and_once() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    let reminders = |out: &[(String, String, String)]| {
+        to(out, "sms", MOBILE)
+            .into_iter()
+            .filter(|b| b.starts_with("یادآوری"))
+            .count()
+    };
+
+    // Written with the booking, for Tuesday 18:00 Tehran (14:30 UTC).
+    let (status, run_at, _) = job(&s, &key).await;
+    assert_eq!(status, "pending");
+    assert!(run_at.starts_with("2026-12-15T14:30:00"), "{run_at}");
+
+    // Before its time it does not run; at its time it runs, once.
+    assert_eq!(s.run_once_due_by(at(15, "17:59")).await.unwrap(), 0);
+    assert_eq!(reminders(&s.outbox().await), 0);
+    assert_eq!(s.run_once_due_by(at(15, "18:00")).await.unwrap(), 1);
+    assert_eq!(reminders(&s.outbox().await), 1);
+    let (status, _, outcome) = job(&s, &key).await;
+    assert_eq!(status, "done");
+    assert_eq!(outcome.as_deref(), Some("ok"));
+    assert_eq!(s.run_once_due_by(at(16, "09:00")).await.unwrap(), 0);
+    assert_eq!(reminders(&s.outbox().await), 1);
+}
+
+/// A cancelled booking's reminder job is cancelled with it, and does not run
+/// at its time.
+#[tokio::test]
+async fn a_cancelled_booking_s_reminder_does_not_run() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    s.run_at(
+        s.owner(),
+        "appointment.set_status",
+        json!({"booking": id, "status": "cancelled"}),
+        now(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(s.run_once_due_by(at(15, "18:00")).await.unwrap(), 0);
+    let reminders = to(&s.outbox().await, "sms", MOBILE)
+        .into_iter()
+        .filter(|b| b.starts_with("یادآوری"))
+        .count();
+    assert_eq!(reminders, 0);
+    let status: String = sqlx::query_scalar("SELECT status FROM job_once WHERE key = ?")
+        .bind(format!("remind:{id}"))
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(status, "cancelled");
+}

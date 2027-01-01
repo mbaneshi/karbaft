@@ -821,7 +821,7 @@ use karb_core::ctx::Ctx;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::site::{SiteModule, library};
+use karb_site::{SiteModule, library};
 
 /// The library tests replace the process-wide library from their own
 /// database, so they run one at a time.
@@ -1056,9 +1056,9 @@ async fn the_library_loads_at_boot() {
 
 // --- twins: an instance carries a version (UI primitives stage 5d) ----------
 
-use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_with};
 use karb_core::site::composition::{has_template, is_instance};
 use karb_core::site::translatable::{page_fields, untranslatable_blocks};
+use karb_site::change::{ApplyRules, ChangeOp, apply, apply_with};
 
 /// The `hero` twin (version 2): the blocks crate installs it with the
 /// base catalogue (UI primitives stage 5d).

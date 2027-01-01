@@ -5,8 +5,28 @@ pub(crate) struct RecordType<'a> {
     pub(crate) name: &'a str,
     pub(crate) table: &'a str,
     pub(crate) schema: &'a serde_json::Value,
+    pub(crate) changes: &'static [crate::shape_change::Change],
     /// The field that holds the customer a record belongs to.
     pub(crate) owner: Option<&'static str>,
+}
+
+/// Whether a type of this schema has no field `key`. Never true of a schema
+/// that takes keys it does not list: there every key is data.
+pub(crate) fn unknown_key(schema: &serde_json::Value, key: &str) -> bool {
+    let open = !matches!(
+        schema.get("additionalProperties"),
+        None | Some(serde_json::Value::Bool(false))
+    );
+    let props = schema.get("properties").and_then(|p| p.as_object());
+    !open && props.is_some_and(|p| !p.contains_key(key))
+}
+
+/// A stored row as a read gives it: without the keys a save keeps for a newer
+/// version and this one does not know.
+pub(crate) fn known_only(schema: &serde_json::Value, data: &mut serde_json::Value) {
+    if let Some(data) = data.as_object_mut() {
+        data.retain(|key, _| !unknown_key(schema, key));
+    }
 }
 
 /// A [`RecordType`] held: what a hook keeps of its module's types.
@@ -15,6 +35,7 @@ pub(crate) struct Kin {
     name: String,
     table: String,
     schema: serde_json::Value,
+    changes: &'static [crate::shape_change::Change],
     owner: Option<&'static str>,
 }
 
@@ -24,6 +45,7 @@ impl Kin {
             name: t.name.to_owned(),
             table: t.table.to_owned(),
             schema: t.schema.clone(),
+            changes: t.changes,
             owner: t.owner,
         }
     }
@@ -33,6 +55,7 @@ impl Kin {
             name: &self.name,
             table: &self.table,
             schema: &self.schema,
+            changes: self.changes,
             owner: self.owner,
         }
     }

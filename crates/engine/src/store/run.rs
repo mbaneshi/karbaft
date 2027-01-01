@@ -280,15 +280,32 @@ pub(crate) async fn set_status(
     .await
 }
 
+/// A chat run's input once its words are gone: the keys the program reads a
+/// row by, and no other. One not listed here does not outlast the run; one not
+/// on the row is not added (`json_patch` drops a null).
+macro_rules! emptied_chat_input {
+    () => {
+        "json_patch('{}', json_object(
+             'text', '',
+             'conversation_id', json_extract(input, '$.conversation_id'),
+             'history_seq', json_extract(input, '$.history_seq'),
+             'after_document', json_extract(input, '$.after_document'),
+             'document', json_extract(input, '$.document'),
+             'turn_ref', json_extract(input, '$.turn_ref'),
+             'views', json_extract(input, '$.views')))"
+    };
+}
+
 /// Why here: a run's journal, written under a lease that may end at any moment.
 pub(crate) async fn clear_chat_text(
     db: impl SqliteExecutor<'_>,
     id: &str,
 ) -> sqlx::Result<SqliteQueryResult> {
-    sqlx::query(
-        "UPDATE engine_run SET input = json_replace(input, '$.text', '')
-                 WHERE id = ? AND kind = 'chat'",
-    )
+    sqlx::query(concat!(
+        "UPDATE engine_run SET input = ",
+        emptied_chat_input!(),
+        " WHERE id = ? AND kind = 'chat'",
+    ))
     .bind(id)
     .execute(db)
     .await
@@ -303,13 +320,14 @@ pub(crate) async fn cancel_owned(
     origin: &str,
     proposed: bool,
 ) -> sqlx::Result<SqliteQueryResult> {
-    sqlx::query(
+    sqlx::query(concat!(
         "UPDATE engine_run
                  SET status = 'cancelled', wake_at = NULL, parked_on = NULL, updated_at = ?2,
                      lease_worker = NULL, lease_expires_at = NULL,
                      lease_token = lease_token + 1,
-                     input = CASE WHEN kind = 'chat'
-                         THEN json_replace(input, '$.text', '') ELSE input END,
+                     input = CASE WHEN kind = 'chat' THEN ",
+        emptied_chat_input!(),
+        " ELSE input END,
                      start_key = CASE
                          WHEN kind = 'chat'
                           AND NOT EXISTS (SELECT 1 FROM engine_step
@@ -321,7 +339,7 @@ pub(crate) async fn cancel_owned(
                                             AND substr(key, 1, length(?1 || ':')) = ?1 || ':')
                          THEN NULL ELSE start_key END
                  WHERE id = ?1",
-    )
+    ))
     .bind(id)
     .bind(now)
     .bind(origin)

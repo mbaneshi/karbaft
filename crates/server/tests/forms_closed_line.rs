@@ -25,12 +25,12 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     sample_site::{close_forms, closed_forms},
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

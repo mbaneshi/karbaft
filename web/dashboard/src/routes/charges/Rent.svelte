@@ -75,6 +75,8 @@
 	$effect(() => {
 		void building;
 		void month;
+		// "Try again" reads the month again too.
+		void attempt;
 		// Another building or month: no amount of the one before stands under it meanwhile.
 		view = null;
 		void load();

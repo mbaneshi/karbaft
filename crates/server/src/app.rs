@@ -20,7 +20,6 @@ use axum::{
 use karb_core::types::phone::Country;
 use karb_core::{
     auth::{Actor, PasswordGate},
-    changeset::Changesets,
     clock::{Clock, SystemClock},
     command::Commands,
     config::Config,
@@ -37,7 +36,6 @@ use karb_core::{
     policy::{Policy, RolePolicy},
     proposal::Proposals,
     settings::{Registry, SettingsStore},
-    site::SiteModule,
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
@@ -52,6 +50,8 @@ use karb_provider_smsgate::{Limits, SmsGate};
 use karb_provider_stripe::Stripe;
 use karb_provider_zarinpal::Zarinpal;
 use karb_provider_zibal::Zibal;
+use karb_site::SiteModule;
+use karb_site::changeset::Changesets;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -89,7 +89,7 @@ pub struct AppState {
     pub agent: AgentDeps,
     /// The same chat as runs of the engine, used while the site's switch is
     /// on (issue #834).
-    pub assistant: karb_engine::Assistant,
+    pub assistant: crate::held::Held,
     /// Starts the child that reads an attached document
     /// (`karb_docs::sandbox`). Unset until the first one, then this program;
     /// a test, which is not `karb`, sets it first.
@@ -590,7 +590,7 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
         (KERNEL.to_owned(), crate::brief::JOB),
         // The inbox cards of the follow-up rules (`crate::proactive`): each
         // off until switched on.
-        (KERNEL.to_owned(), crate::proactive::JOB),
+        (KERNEL.to_owned(), karb_engine::proactive::JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -987,7 +987,7 @@ pub async fn build_app_with(
         state.pool.clone(),
         state.modules.clone(),
         state.clock.clone(),
-        state.assistant.clone(),
+        state.assistant.assistant.clone(),
         state.maintenance.clone(),
     );
     // Only the server's start writes the job rows; one-shot commands do not.
@@ -1013,7 +1013,6 @@ pub async fn build_app_with(
         .merge(crate::hooks::routes())
         .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
-        .merge(crate::storage_links::routes())
         .merge(crate::end_users::routes())
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
@@ -1027,7 +1026,7 @@ pub async fn build_app_with(
     // Notes a first opening of a sent offer's page (`crate::proactive`).
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
-        crate::proactive::offer_seen,
+        crate::offer_seen::offer_seen,
     ));
     // A link's `?from=` rides the page's own links and forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
@@ -1147,7 +1146,7 @@ async fn build_parts(
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
-    registry.register::<crate::proactive::ProactiveSettings>();
+    registry.register::<karb_engine::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
     let bus = Bus::new();
@@ -1195,13 +1194,18 @@ async fn build_parts(
             ))
         };
     }
-    // A translation of a settings group is checked against the store, which
-    // is built once every group is registered.
-    let words = karb_core::translation::Store::default();
-    let handed = words.clone();
-    let translations = move |m: &mut ModuleBuilder, db: &SqlitePool| {
-        crate::translations_view::register(m, db, &handed)
+    let translations = crate::translations_view::register;
+    // Daftar reads the module list, which is built after the parts.
+    let daftar = karb_daftar::Host {
+        modules: Arc::default(),
+        pool: pool.clone(),
+        data_dir: config.data_dir.clone(),
+        clock: clock.clone(),
+        ids: ids.clone(),
     };
+    // The morning brief is read from what is built after the parts.
+    let brief_reader = karb_engine::brief_today::Reader::default();
+    let desk = karb_engine::desk::Desk::default();
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1211,7 +1215,18 @@ async fn build_parts(
         }),
         Box::new(events),
         Box::new(karb_notices::Notices),
+        Box::new(karb_files::Files {
+            storage: files.storage.clone(),
+            cap: config.storage.site_cap_bytes,
+            links: config.base_url.join("s/")?.to_string(),
+        }),
         Box::new(karb_views::Views),
+        Box::new(karb_daftar::Daftar::new(daftar.clone())),
+        Box::new(karb_assistant::Assistant::new(
+            karb_engine::chat::History::new(pool.clone()),
+            brief_reader.clone(),
+            desk.clone(),
+        )),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
@@ -1246,15 +1261,13 @@ async fn build_parts(
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
-    karb_core::site::library::load(&pool).await?;
+    karb_site::library::load(&pool).await?;
     let registry = Arc::new(registry);
     let settings = Arc::new(SettingsStore::new(
         pool.clone(),
         registry.clone(),
         bus.clone(),
     ));
-    // Set once: nothing else holds the cell.
-    let _ = words.set((*settings).clone());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
     inbound.set_lane(config.lane.into());
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
@@ -1299,6 +1312,18 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
     crate::colleagues::ensure_roles(&pool, &modules).await?;
+    let _ = brief_reader.set(karb_engine::brief_today::Host {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        proposals: proposals.clone(),
+        changesets: changesets.clone(),
+        ids: ids.clone(),
+        base_url: config.base_url.clone(),
+        tz: config.tz(),
+        bale: config.bale.is_some(),
+        sms: !config.sms.is_empty(),
+    });
     // One `register_commands` per area, beside what it registers. A new area
     // adds its call here, sorted by path (tests/registration.rs), so two new
     // areas add lines in two places.
@@ -1313,9 +1338,9 @@ async fn build_parts(
         &modules,
         sources,
     )?;
-    let scan_commands = crate::proactive::register_commands(
+    let scan_commands = karb_engine::proactive::register(
         &mut commands,
-        &config,
+        config.tz(),
         &pool,
         &settings,
         &modules,
@@ -1329,7 +1354,11 @@ async fn build_parts(
     subscriptions.register_commands(&mut commands);
     modules.check_waiting_rights(&commands)?;
     modules.check_customers()?;
-    crate::views::install_module_reads(&modules)?;
+    for r in modules.screen_reads().screens() {
+        let (owner, name, label) = (&r.owner, r.name, r.label);
+        let (filters, fields, right) = (r.filters, r.fields, r.right);
+        crate::views::install_module_read(owner, name, label, filters, fields, right, &r.parts)?;
+    }
     crate::public::asks_are_answered(&modules)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
@@ -1408,6 +1437,16 @@ async fn build_parts(
     let booking_limits = Arc::new(crate::booking::BookingLimits::new(
         config.appointments.codes_per_hour,
     ));
+    let modules = Arc::new(modules);
+    // Held weakly: the list holds the parts, and Daftar is one of them.
+    let _ = daftar.modules.set(Arc::downgrade(&modules));
+    let _ = desk.set(karb_engine::desk::Host {
+        assistant: assistant.clone(),
+        commands: commands.clone(),
+        pool: pool.clone(),
+        clock: clock.clone(),
+        site_prefix: config.bot_site_prefix(),
+    });
     let state = AppState {
         sample_forms: Default::default(),
         files,
@@ -1431,13 +1470,17 @@ async fn build_parts(
         clock,
         ids,
         passwords,
-        modules: Arc::new(modules),
+        modules,
         entities,
         changesets,
         proposals,
         inbox,
         agent,
-        assistant,
+        assistant: crate::held::Held {
+            assistant,
+            desk: desk.clone(),
+            brief: brief_reader.clone(),
+        },
         readers: Arc::default(),
         inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),

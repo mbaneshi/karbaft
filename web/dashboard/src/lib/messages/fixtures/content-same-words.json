@@ -4,7 +4,11 @@
 		"en": {},
 		"pt": {}
 	},
-	"about": {},
+	"about": {
+		"fa": "انتشار دستی نوشته‌ها در کانال‌های خود کسب‌وکار؛ هر نوشته فقط یک بار، وقتی کسی بگوید.",
+		"en": "Publishing by hand: posts go to your own channels, once each, when someone says so.",
+		"pt": "Publicação manual: as publicações seguem para os seus canais, uma vez cada, quando alguém o pedir."
+	},
 	"feature": {
 		"fa": "محتوا",
 		"en": "Content",

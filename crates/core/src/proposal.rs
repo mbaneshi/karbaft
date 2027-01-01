@@ -225,6 +225,42 @@ impl Proposals {
             .unwrap_or(DEFAULT_MAX_PENDING)
     }
 
+    /// What a person did last with a proposal of `origin`, at `since` or
+    /// later: `true` approved it, `false` rejected it.
+    pub async fn last_decided(
+        &self,
+        origin: &str,
+        since: chrono::DateTime<chrono::Utc>,
+    ) -> anyhow::Result<Option<bool>> {
+        let status: Option<String> = sqlx::query_scalar(
+            "SELECT status FROM proposal
+             WHERE origin = ? AND status IN ('approved', 'rejected') AND decided_at >= ?
+             ORDER BY decided_at DESC LIMIT 1",
+        )
+        .bind(origin)
+        .bind(crate::clock::to_db(since))
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(status.map(|s| s == "approved"))
+    }
+
+    /// Whether a proposal of `command` on the record `input_id` was ever
+    /// filed, in any state, by another origin than `not_from`.
+    pub async fn had(&self, command: &str, input_id: &str, not_from: &str) -> anyhow::Result<bool> {
+        let found: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM proposal
+             WHERE command = ?2 AND origin != ?3
+               AND json_extract(input, '$.id') = ?1
+             LIMIT 1",
+        )
+        .bind(input_id)
+        .bind(command)
+        .bind(not_from)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(found.is_some())
+    }
+
     /// How many more proposals of `origin` may wait from `proposer` before
     /// its own cap or the origin's is reached.
     pub async fn room_for(&self, origin: &str, proposer: &str) -> anyhow::Result<u32> {

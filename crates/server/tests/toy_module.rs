@@ -18,9 +18,9 @@ use karb_core::{
     entity::Entity,
     module::Module,
     sdk::ModuleBuilder,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with, build_state};
+use karb_site::SiteModule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

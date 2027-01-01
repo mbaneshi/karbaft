@@ -28,12 +28,12 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     sample_site::{INTAKE_DISCARDED, INTAKE_HEADER},
 };
+use karb_site::SiteModule;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

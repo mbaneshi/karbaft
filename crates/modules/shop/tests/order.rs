@@ -697,6 +697,50 @@ async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
 }
 
 #[tokio::test]
+async fn a_blanked_order_and_claim_keep_no_key_of_a_newer_version() {
+    let st = store().await;
+    let (id, token) = accepted(&st).await;
+    claim(&st, &format!("orders/{token}"), "4321")
+        .await
+        .unwrap();
+    for state in ["packed", "delivered"] {
+        let input = json!({"id": id, "state": state});
+        act(&st, "shop_order.set_state", input).await.unwrap();
+    }
+    for table in ["shop_shop_order", "shop_shop_payment_claim"] {
+        let sql = format!("UPDATE {table} SET data = json_set(data, '$.later', 'mark-1')");
+        let done = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(st.s.pool())
+            .await
+            .unwrap();
+        assert_eq!(done.rows_affected(), 1, "{table}");
+    }
+    let owner = st.s.owner().clone();
+    let input = json!({"older_than_days": 30});
+    let at = days_from_now(31).into();
+    let out = st.s.run_at(&owner, "shop_order.retention", input, at).await;
+    assert_eq!(out.unwrap()["blanked"], 1);
+
+    let columns: Vec<(String, String)> = sqlx::query_as(
+        "SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c
+         WHERE m.type = 'table'",
+    )
+    .fetch_all(st.s.pool())
+    .await
+    .unwrap();
+    for (table, column) in columns {
+        let sql = format!(
+            "SELECT COUNT(*) FROM \"{table}\" WHERE instr(CAST(\"{column}\" AS TEXT), 'mark-1')"
+        );
+        let held: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(st.s.pool())
+            .await
+            .unwrap();
+        assert_eq!(held, 0, "{table}.{column}");
+    }
+}
+
+#[tokio::test]
 async fn erasing_an_order_erases_its_claims() {
     let st = store().await;
     let (id, token) = accepted(&st).await;

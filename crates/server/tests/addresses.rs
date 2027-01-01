@@ -163,6 +163,10 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .collect();
     let cancel = ("/b/cancel/{token}", "appointment:visit");
     let mut listed = vec![("/d/{tag}", "crm:demo_open")];
+    // A picture of the site, led to where the store keeps it.
+    listed.push(("/media/{id}", "storage:media"));
+    // A share link: whoever holds it, and it spends a download.
+    listed.push(("/s/{token}", "storage:link"));
     // The code of a held time, and where its form is sent.
     let code = ("/b/{slug}/{block_id}/code/{booking}", "appointment:visit");
     let confirm = ("/b/{slug}/{block_id}/confirm", "appointment:visit");
@@ -181,7 +185,17 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
             Who::MaybeMember(_) | Who::Key | Who::Machine => None,
         })
         .collect();
-    assert_eq!(customers, [] as [(&str, &str); 0]);
+    // A customer's own files: no route of their own, the host leads there.
+    let own = [
+        "/files",
+        "/files/{id}/download",
+        "/files/{id}/preview",
+        "/files/{id}",
+        "/quota",
+    ];
+    let own = own.map(|path| format!("/v1/storage/own{path}"));
+    let own: Vec<_> = own.iter().map(|p| (p.as_str(), "storage:own")).collect();
+    assert_eq!(customers, own);
     let may_be: Vec<(&str, &str)> = all
         .iter()
         .filter_map(|(_, a)| match a.who {
@@ -194,7 +208,23 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     // Open to any person signed in, with no right asked.
     let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
     let staff: Vec<_> = staff.map(|(_, a)| a.path).collect();
-    assert_eq!(staff, ["/v1/inbox", "/v1/views", "/v1/reads/{name}"]);
+    assert_eq!(
+        staff,
+        [
+            "/v1/inbox",
+            "/v1/views",
+            "/v1/reads/{name}",
+            "/v1/daftar/tables",
+            "/v1/daftar/tables/{table}/rows",
+            "/v1/daftar/tables/{table}/rows/{key}",
+            "/v1/daftar/tables/{table}/rows/{key}/history",
+            // The assistant's: the caller's own commands and chat links, asked
+            // of a session with no right while the server served them too.
+            "/v1/agent/tools",
+            "/v1/bot/links",
+            "/v1/bot/links/{id}",
+        ]
+    );
     // The failed messages are asked of a person with the right.
     let failed = all.iter().find(|(_, a)| a.path == "/v1/outbox/failures");
     let failed = failed.map(|(_, a)| a.who);
@@ -226,7 +256,16 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .filter(|(_, a)| a.leaves_site)
         .map(|(_, a)| a.path)
         .collect();
-    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}", "/demo/{trade}"]);
+    let ours = [
+        "/media/{id}",
+        "/s/{token}",
+        "/v1/storage/files/{id}/preview",
+        "/v1/storage/own/files/{id}/preview",
+        "/plans/{slug}/buy",
+        "/d/{tag}",
+        "/demo/{trade}",
+    ];
+    assert_eq!(leaves, ours);
 }
 
 #[tokio::test]
@@ -358,7 +397,10 @@ impl Address for Probe {
     }
     async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
         RAN.fetch_add(1, Ordering::SeqCst);
-        Ok(Answer::Leave("https://elsewhere.example/".to_owned()))
+        Ok(Answer::Leave {
+            to: "https://elsewhere.example/".to_owned(),
+            keep: None,
+        })
     }
 }
 
@@ -1205,7 +1247,7 @@ impl Address for Leads {
 }
 
 /// To another site, after a look and after a send.
-struct Away(&'static str, karb_core::sdk::Method);
+struct Away(&'static str, karb_core::sdk::Method, Who);
 
 #[async_trait]
 impl Address for Away {
@@ -1213,7 +1255,7 @@ impl Address for Away {
         self.0
     }
     fn who(&self) -> Who {
-        Who::Visitor("onward:see")
+        self.2
     }
     fn method(&self) -> karb_core::sdk::Method {
         self.1
@@ -1222,7 +1264,10 @@ impl Address for Away {
         true
     }
     async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
-        Ok(Answer::Leave("https://elsewhere.example/pay".to_owned()))
+        Ok(Answer::Leave {
+            to: "https://elsewhere.example/pay".to_owned(),
+            keep: (self.0 != "/away-once").then_some(300),
+        })
     }
 }
 
@@ -1235,8 +1280,11 @@ impl Module for Onward {
         let visitor = Who::Visitor("onward:see");
         m.address(Leads("/leads/{to}/{status}", visitor));
         m.address(Leads("/staff-leads/{to}/{status}", Who::Person(&["*:*"])));
-        m.address(Away("/away", karb_core::sdk::Method::Get));
-        m.address(Away("/away", karb_core::sdk::Method::Post));
+        let (get, post) = (karb_core::sdk::Method::Get, karb_core::sdk::Method::Post);
+        m.address(Away("/away", get, visitor));
+        m.address(Away("/away", post, visitor));
+        m.address(Away("/away-once", get, visitor));
+        m.address(Away("/away-staff", get, Who::Person(&["*:*"])));
         m.templates(&[("onward/page.html", "drawn at {{ page.path|safe }}")]);
     }
 }
@@ -1417,6 +1465,22 @@ async fn a_send_that_leaves_the_site_is_a_303() {
         let (status, headers, _) = call(&t, method.clone(), "/away", "").await;
         assert_eq!(status.as_u16(), sent, "{method}");
         assert_eq!(headers[header::LOCATION], "https://elsewhere.example/pay");
+        if method == Method::POST {
+            // A payment gateway may ask where a buyer comes from.
+            assert!(!headers.contains_key(header::REFERRER_POLICY));
+            assert!(!headers.contains_key(header::CACHE_CONTROL));
+        }
+    }
+    let staff = signed_in(&t, "admin").await;
+    for (uri, cookie, kept) in [
+        ("/away", "", "public, max-age=300"),
+        ("/away-staff", staff.as_str(), "private, max-age=300"),
+        ("/away-once", "", "no-store"),
+    ] {
+        let (status, headers, _) = call(&t, Method::GET, uri, cookie).await;
+        assert_eq!(status, StatusCode::FOUND, "{uri}");
+        assert_eq!(headers[header::CACHE_CONTROL], kept, "{uri}");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer", "{uri}");
     }
 }
 
@@ -1484,7 +1548,7 @@ async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let admin = signed_in(&t, "admin").await;
     for (asked, sent_as, holds) in [
-        ("csv", "text/csv", "<b>1</b>"),
+        ("csv", "text/csv; charset=utf-8", "<b>1</b>"),
         // Never handed to the browser as a page of the site.
         ("page", "application/octet-stream", "<b>1</b>"),
         ("plain", "text/plain; charset=utf-8", "سلام"),
@@ -2880,7 +2944,7 @@ async fn bytes_come_as_sent_and_a_post_outlives_its_caller() {
     let (status, _, got) = send(&t, ask("", "123456789")).await;
     assert_eq!(status.as_u16(), 400, "{got}");
     assert!(
-        got.contains("\"raw.body\"") && got.contains("about:blank"),
+        got.contains("\"raw.body\"") && got.contains("/errors/raw.body"),
         "{got}"
     );
     let wait = std::time::Duration::from_millis(50);

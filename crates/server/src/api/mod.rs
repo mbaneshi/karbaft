@@ -11,12 +11,10 @@ pub mod agent;
 pub mod ai_usage;
 pub mod auth;
 pub mod bot;
-pub mod brief;
 pub mod changesets;
 pub mod colleagues;
 pub mod commands;
 pub mod compositions;
-pub mod daftar;
 pub mod end_users;
 pub mod entities;
 pub mod fleet;
@@ -26,8 +24,7 @@ pub mod onboarding;
 pub mod overview;
 pub mod settings;
 pub mod site;
-pub mod storage;
-pub mod storage_small;
+pub(crate) mod storage_small;
 pub mod theme;
 pub mod translations;
 pub mod views;
@@ -49,15 +46,12 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     crate::pay::api_routes,
     site::routes,
     visits::routes,
-    daftar::routes,
     theme::routes,
-    storage::routes,
     storage_small::routes,
     end_users::routes,
     bot::routes,
     ai_usage::routes,
     overview::routes,
-    brief::routes,
     onboarding::routes,
     fleet::routes,
     translations::routes,

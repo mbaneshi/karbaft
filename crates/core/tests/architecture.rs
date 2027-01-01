@@ -302,7 +302,7 @@ fn f22_module_dependencies_are_allow_listed() {
 /// The crates that are neither a module nor a shared program, each with its own
 /// place. A new crate is in one of the two lists, so that the guards which
 /// read the modules read it from its first day.
-const OTHER_CRATES: [&str; 23] = [
+const OTHER_CRATES: [&str; 24] = [
     "crates/languages",
     "crates/agent",
     "crates/base",
@@ -312,7 +312,6 @@ const OTHER_CRATES: [&str; 23] = [
     "crates/daftar",
     "crates/docs",
     "crates/engine",
-    "crates/files",
     "crates/fleet-net",
     "crates/fleet-proto",
     "crates/hub",
@@ -320,9 +319,11 @@ const OTHER_CRATES: [&str; 23] = [
     "crates/media",
     "crates/modules",
     "crates/packs",
+    "crates/plans",
     "crates/providers",
     "crates/server",
     "crates/sheet",
+    "crates/site",
     "crates/tree",
     "crates/views",
     "crates/words",
@@ -523,18 +524,8 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
     ),
     (
         "lib.rs",
-        4,
-        "re-exports of karb-tree (definition, stored shapes, translation text, views): kernel paths stay as they are",
-    ),
-    (
-        "changeset.rs",
-        4,
-        "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
-    ),
-    (
-        "translation.rs",
-        2,
-        "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",
+        3,
+        "re-exports of karb-tree (definition, stored shapes, views): kernel paths stay as they are",
     ),
 ];
 
@@ -626,7 +617,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 10_418;
+const LINES_IN_A_CIRCLE: usize = 9_523;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;
@@ -886,6 +877,8 @@ fn only_karb_views_calls_the_screen_doors() {
             continue;
         }
         let code = std::fs::read_to_string(&file).unwrap();
+        // The registry's list asks for nobody; the host goes over it at start.
+        let code = code.replace("screen_reads().screens()", "screen_reads()");
         let door = code
             .split(".screen(")
             .skip(1)

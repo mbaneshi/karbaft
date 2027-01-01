@@ -23,7 +23,7 @@ Eleven things, each with the one line the entry rule asks for: which guarantee i
 | 7 | Time (clock, jobs, windows) | control of authority later: a job runs with the permissions its module declared, not those of whoever created it | works |
 | 8 | Port (provider adapters, failover, metering) | control of what leaves the site, and of its cost | works |
 | 9 | Catalogue of abilities | control of authority: no list of what can act | works |
-| 10 | Change of shape (versions of stored shapes, the way back) | an update that never costs a customer anything (FD-72) and complete export | missing |
+| 10 | Change of shape (versions of stored shapes, the way back) | an update that never costs a customer anything (FD-72) and complete export | built; no real type yet |
 | 11 | Claim on a resource: hold, capture, release, expiry | the transaction: money cannot be spent twice and a slot cannot be sold twice | exists twice (wallet: a quantity; appointments: one exclusive slot), joined nowhere |
 
 Outside the kernel: shared programs (page builder and look, sign-in and users, notices, files, translation, price list, top-up and statement of the wallet, dashboard shell, inbox), workflow shapes, data (trade packs, language, country, currency, roles), heavy services behind a port, and the consumers of the kernel (agent loop, control room).

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { getSettings, putSettings, schema, themeRevisions } from '$lib/api/settings';
 	import { siteOverview } from '$lib/api/overview';
@@ -40,8 +41,12 @@
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
 
+	/** This page's group, for good: another one gets a page of its own (`OwnPage`, in the root layout). */
+	const name = page.params.group ?? '';
+	/** Left for another page: what became of the save is said by the group's name. */
+	let left = false;
+	onDestroy(() => (left = true));
 	$effect(() => {
-		const name = page.params.group ?? '';
 		void reloadKey;
 		group = null;
 		loading = true;
@@ -91,8 +96,9 @@
 			version = res.version;
 			savedJson = JSON.stringify(v);
 			restored = false;
-			toasts.show(SETTINGS.saved, 'success');
+			toasts.show(left ? `${group.label}: ${SETTINGS.saved}` : SETTINGS.saved, 'success');
 		} catch (e) {
+			if (left) toasts.show(`${group.label}: ${ENTITIES.notSaved} ${e instanceof Problem ? problemMessage(e) : NETWORK_ERROR}`, 'danger', 0);
 			if (!(e instanceof Problem)) failure = NETWORK_ERROR;
 			else {
 				if (e.status === 422) errorCodes = e.error_codes ?? {};

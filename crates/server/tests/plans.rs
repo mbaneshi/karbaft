@@ -24,10 +24,10 @@ use karb_core::{
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
     module::Module,
-    site::SiteModule,
 };
 use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -320,6 +320,8 @@ async fn buy(t: &T, subject: &str) -> String {
     )
     .await;
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // The gateway may ask where the buyer comes from.
+    assert!(!res.headers().contains_key(header::REFERRER_POLICY));
     let to = location(&res);
     let track = to.rsplit('/').next().unwrap().to_owned();
     assert!(to.ends_with(&format!("/start/{track}")), "{to}");
@@ -412,11 +414,11 @@ async fn an_end_user_buys_a_plan_and_replays_grant_once() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
     // What other capabilities read.
-    let held = karb_core::plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
+    let held = karb_plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
         .await
         .unwrap();
     assert_eq!(
-        held.quota(karb_core::plans::quota::STORAGE_BYTES),
+        held.quota(karb_plans::quota::STORAGE_BYTES),
         Some(10_000_000_000)
     );
 }
@@ -646,6 +648,8 @@ async fn member_buy(t: &T, cookie: &str) -> String {
     )
     .await;
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // The gateway may ask where the buyer comes from.
+    assert!(!res.headers().contains_key(header::REFERRER_POLICY));
     let to = location(&res);
     let track = to.rsplit('/').next().unwrap().to_owned();
     // The amount asked of the gateway is the plan's, from the server.

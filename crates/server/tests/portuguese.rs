@@ -17,7 +17,6 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
     text::Lang,
     types::phone::Country,
 };
@@ -26,6 +25,7 @@ use karb_server::{
     pack::{self, PackVars},
     wording::t,
 };
+use karb_site::SiteModule;
 use serde_json::json;
 use std::{
     net::SocketAddr,

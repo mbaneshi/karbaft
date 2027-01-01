@@ -5,12 +5,12 @@
 use karb_core::{
     config::Config,
     module::{Capabilities, Module},
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack,
 };
+use karb_site::SiteModule;
 #[cfg(feature = "leads")]
 use {
     axum::{
@@ -126,9 +126,7 @@ async fn karbaft_pack_applies_by_path() {
         .unwrap();
         assert!(!published, "{slug} must be seeded as a draft");
     }
-    let all = karb_core::plans::list_plans(&state.pool, true)
-        .await
-        .unwrap();
+    let all = karb_plans::list_plans(&state.pool, true).await.unwrap();
     assert_eq!(all.len(), 6);
     assert!(all.iter().all(|p| !p.active), "seeded plans are archived");
     // No draft marker a visitor could ever see (FD row of 2026-12-14); the
@@ -150,7 +148,7 @@ async fn karbaft_pack_applies_by_path() {
         assert!(!published, "{slug} must be seeded as a draft");
     }
     assert!(
-        karb_core::plans::list_plans(&state.pool, false)
+        karb_plans::list_plans(&state.pool, false)
             .await
             .unwrap()
             .is_empty()

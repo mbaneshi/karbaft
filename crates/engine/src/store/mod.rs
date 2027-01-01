@@ -9,6 +9,7 @@ pub(crate) mod chat;
 pub(crate) mod config;
 pub(crate) mod control;
 pub(crate) mod journal;
+pub(crate) mod proactive;
 pub(crate) mod run;
 pub(crate) mod schema;
 pub(crate) mod workflow;

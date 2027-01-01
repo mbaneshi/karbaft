@@ -89,6 +89,13 @@ describe('the shop’s payment settings', () => {
 		expect(screen.queryByRole('button', { name: KIT.retry })).toBeNull();
 	});
 
+	it('with no row yet, the page keeps its own title, not that of a new record', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
+		render(Settings);
+		expect(await screen.findByText('پرداخت در محل')).toBeTruthy();
+		expect(title()).toBe(ORDERS.settings);
+	});
+
 	it('module off: says the shop is off', async () => {
 		refuse(404, 'module.disabled');
 		render(Settings);

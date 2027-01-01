@@ -4,7 +4,11 @@
 		"en": {},
 		"pt": {}
 	},
-	"about": {},
+	"about": {
+		"fa": "ویرایشگر نقشه‌کشی، در نشانی «/cad/» همین سایت.",
+		"en": "The drawing editor, at /cad/ on this site.",
+		"pt": "O editor de desenhos, em /cad/ neste site."
+	},
 	"feature": {
 		"fa": "نقشه‌کشی",
 		"en": "Drawings",
