@@ -2,6 +2,8 @@
 	"secretary": [
 		"lead:read",
 		"lead:write",
+		"loan:read",
+		"loan:write",
 		"shop_request:read",
 		"shop_request:write",
 		"shop_order:read",
@@ -31,7 +33,9 @@
 		"availability_rule:read",
 		"availability_override:read",
 		"resource_pool:read",
-		"resource_unit:read"
+		"resource_unit:read",
+		"tool:read",
+		"tool_request:read"
 	],
 	"orders": [
 		"shop_order:read",
@@ -49,6 +53,8 @@
 		"faq_item:read",
 		"faq_item:write",
 		"storage:read",
-		"storage:write"
+		"storage:write",
+		"tool:read",
+		"tool:write"
 	]
 }

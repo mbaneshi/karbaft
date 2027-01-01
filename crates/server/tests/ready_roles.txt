@@ -2,6 +2,8 @@
 # Each module says its own in its module.toml; a right added there is added here by hand.
 secretary lead:read
 secretary lead:write
+secretary loan:read
+secretary loan:write
 secretary shop_request:read
 secretary shop_request:write
 secretary shop_order:read
@@ -32,6 +34,8 @@ secretary availability_rule:read
 secretary availability_override:read
 secretary resource_pool:read
 secretary resource_unit:read
+secretary tool:read
+secretary tool_request:read
 orders shop_order:read
 orders shop_order:write
 orders shop_order:count
@@ -46,3 +50,5 @@ writer faq_item:read
 writer faq_item:write
 writer storage:read
 writer storage:write
+writer tool:read
+writer tool:write
