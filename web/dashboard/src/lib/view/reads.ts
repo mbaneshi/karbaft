@@ -51,6 +51,8 @@ export interface RecordsSource {
 	searches?: 'names' | 'all';
 	/** The list narrowed by one closed field; `undefined` for a field that is not closed. */
 	narrow?: (field: string) => Narrowing | undefined;
+	/** The gallery's sample records: nothing they do reaches a server. */
+	sample?: boolean;
 	entity: EntityDescription;
 	load: ListLoader;
 	pageSize?: number;

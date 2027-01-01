@@ -11,5 +11,5 @@
   "report-panel": { "read": "bazdid.overview", "facts": { "data": ["trend"] } },
   "data-table": { "read": "daftar.browse" },
   "view-stack": {},
-  "view-grid": {}
+  "view-grid": { "only": { "min": ["card", "wide"], "gap": ["s", "m", "l"] } }
 }

@@ -54,7 +54,7 @@ beforeAll(async () => void (await warmViews()));
 
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
-		expect(VIEW_DEFS.length).toBe(21);
+		expect(VIEW_DEFS.length).toBe(23);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();
