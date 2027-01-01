@@ -16,9 +16,9 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// Files outside the kernel that send this way. The control room's follower is
-/// the one to come (F, 1 January 2027).
-const CALLERS: [&str; 0] = [];
+/// Files outside the kernel that send this way: the control room's follower
+/// alone (F, 1 January 2027).
+const CALLERS: [&str; 1] = ["modules/fleet/src/follow.rs"];
 
 #[derive(Deserialize, JsonSchema)]
 struct SendIn {

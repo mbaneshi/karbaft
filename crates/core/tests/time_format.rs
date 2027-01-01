@@ -23,10 +23,6 @@ const STORED_TODAY: &[(&str, &str)] = &[
     ("modules/leads/src/follow_up.rs", "execute"),
     ("modules/leads/src/follow_up.rs", "execute"),
     ("modules/leads/src/follow_up.rs", "execute"),
-    ("server/src/fleet/jobs.rs", "apply"),
-    ("server/src/fleet/jobs.rs", "apply"),
-    ("server/src/fleet/jobs.rs", "certificate"),
-    ("server/src/fleet/jobs.rs", "certificate"),
     ("visits/src/store/visits.rs", "stored"),
 ];
 

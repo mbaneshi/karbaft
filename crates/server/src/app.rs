@@ -226,6 +226,8 @@ pub fn modules_checked_in_by(
     room.outbound = outbound;
     if let Some(cr) = &config.control_room {
         room.polled = cr.hosts.iter().map(|h| h.id.clone()).collect();
+        room.hosts = cr.hosts.clone();
+        room.transport = transport(cr).ok();
         room.stale_after_secs = cr.stale_after_secs;
         let signer = crate::fleet::FileSigner::new(cr.signing_key_file.clone());
         room.signer = Arc::new(signer);
@@ -237,6 +239,26 @@ pub fn modules_checked_in_by(
 /// lists names and shapes asks for all of them.
 pub fn modules_of_a_room(data_dir: &std::path::Path) -> Vec<Box<dyn Module>> {
     karb_modules::all_with(Some(room(data_dir)))
+}
+
+/// The signed calls to the hosts, by the control room's key.
+fn transport(
+    cr: &karb_core::config::ControlRoomConfig,
+) -> anyhow::Result<Arc<dyn crate::fleet::Transport>> {
+    let key = crate::fleet::load_signing_key(&cr.signing_key_file)?;
+    Ok(Arc::new(crate::fleet::HttpTransport::new(key)?))
+}
+
+/// [`modules_of_a_room`] that polls `hosts` through `transport`.
+pub fn modules_with_transport(
+    data_dir: &std::path::Path,
+    transport: Arc<dyn crate::fleet::Transport>,
+    hosts: Vec<karb_core::config::FleetHost>,
+) -> Vec<Box<dyn Module>> {
+    let mut room = room(data_dir);
+    room.transport = Some(transport);
+    room.hosts = hosts;
+    karb_modules::all_with(Some(room))
 }
 
 /// [`modules_of_a_room`] whose check of the demos asks `probe`.
@@ -261,6 +283,9 @@ fn room(data_dir: &std::path::Path) -> karb_modules::Room {
             lines: &[LINE_FA, LINE_AR, LINE_EN, LINE_PT],
             intake_discarded: INTAKE_DISCARDED,
         },
+        transport: None,
+        hosts: Vec::new(),
+        sender: || crate::brand::current().local_name("fa").to_string(),
         polled: Vec::new(),
         stale_after_secs: 0,
         sms_ready: Default::default(),
@@ -945,26 +970,13 @@ pub async fn build_app_with(
 ) -> anyhow::Result<(Router, AppState)> {
     // The control room's signing key is read once, before anything starts:
     // a missing or bad key refuses to start.
-    let fleet_transport: Option<Arc<dyn crate::fleet::Transport>> = match &config.control_room {
-        Some(cr) => {
-            let key = crate::fleet::load_signing_key(&cr.signing_key_file)?;
-            Some(Arc::new(crate::fleet::HttpTransport::new(key)?))
-        }
-        None => None,
-    };
+    if let Some(cr) = &config.control_room {
+        transport(cr)?;
+    }
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     backfill_documents(&state).await?;
-    if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
-        crate::fleet::spawn_poller(
-            &state,
-            cr,
-            transport,
-            Arc::new(crate::fleet::ReportStore::new(
-                state.pool.clone(),
-                state.commands.clone(),
-            )),
-            caps.sms(),
-        );
+    if let Some(cr) = &state.config.control_room {
+        crate::fleet::spawn_poller(&state, cr.poll_secs);
     }
     spawn_reloader(
         &state.tasks,

@@ -21,7 +21,9 @@ mod check;
 mod checkin;
 mod demo;
 mod door;
+mod follow;
 mod front;
+mod poll;
 mod request;
 mod room;
 mod settings;
@@ -38,6 +40,7 @@ pub use checkin::{
     COMMAND_TTL_SECS, NoSigner, Outbound, QUEUE_CAP, RATE_PER_MINUTE, READ_VERBS, Signer,
 };
 pub use front::{MAX_LINKS, Sample};
+pub use poll::{MISMATCH, STATUS_PATH, poll_once};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
@@ -45,9 +48,7 @@ pub use request::{
 pub use room::Room;
 pub use settings::{ControlRoomSettings, OutboundHost, valid_zone};
 pub use status::{BLOCKER_SMS, BLOCKER_ZONE, provision_blockers};
-pub use store::{
-    FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
-};
+pub use store::{FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore};
 pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of};
 
 use std::time::Duration;
@@ -592,6 +593,17 @@ impl Module for Fleet {
         m.command_with(|db| Resume { db });
         if let Some(room) = &self.room {
             m.settings::<ControlRoomSettings>();
+            let of_poll = room.clone();
+            m.command_with(move |db| poll::Poll {
+                db,
+                room: of_poll.clone(),
+            });
+            let (of_follow, turn) = (room.clone(), std::sync::Arc::default());
+            m.command_with(move |db| follow::Follow {
+                db,
+                room: of_follow.clone(),
+                one_at_a_time: std::sync::Arc::clone(&turn),
+            });
             m.job(JobDecl {
                 name: "fleet.demo_check",
                 command: "fleet.demo.check",

@@ -3,10 +3,8 @@
 //! `[control_room]` in its config runs any of this; the public demo door
 //! is the fleet module's address and answers wherever that module is on.
 
-mod jobs;
 mod poller;
 
-pub use jobs::{DNS_NOT_READY, JOB_CAUSE, NO_HOST, REFUSED, Round, follow, follow_jobs};
 pub use karb_core::config::{ControlRoomConfig, FleetHost};
 pub use karb_fleet_net::{
     Answer, BODY_LIMIT, DemoProbe, PROBE_BODY_LIMIT, ProbeFailed, Transport, TransportError, domain,
@@ -15,8 +13,9 @@ pub use karb_module_fleet::{
     BLOCKER_SMS, BLOCKER_ZONE, CHECK_EVERY_SECS, MAX_LINKS, provision_blockers,
 };
 pub use karb_module_fleet::{ControlRoomSettings, OutboundHost, valid_zone};
+pub use karb_module_fleet::{MISMATCH, STATUS_PATH, poll_once};
 pub use karb_provider_fleet_http::{HttpProbe, HttpTransport, load_signing_key};
-pub use poller::{MISMATCH, POLLER_TASK, ReportStore, STATUS_PATH, poll_once, spawn_poller};
+pub use poller::{POLLER_TASK, ReportStore, spawn_poller};
 
 /// The control room's signing key as the module sees it: a thing that signs.
 /// The file is read at first use; the server has already refused to start on

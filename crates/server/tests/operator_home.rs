@@ -75,9 +75,10 @@ fn host(id: &str) -> FleetHost {
     }
 }
 
-/// The API as a control room serving `h1` would: the same state with a
-/// `[control_room]` section, and no poller writing behind the test's back.
-fn control_room_api(state: &AppState) -> Router {
+/// The API as a control room serving `h1` would: the site's database again,
+/// with the room's modules and a `[control_room]` section, and no poller
+/// writing behind the test's back.
+async fn control_room_api(dir: &std::path::Path) -> Router {
     let config = Config {
         control_room: Some(ControlRoomConfig {
             signing_key_file: PathBuf::from("/unused/fleet.key"),
@@ -85,13 +86,19 @@ fn control_room_api(state: &AppState) -> Router {
             stale_after_secs: 900,
             hosts: vec![host("h1")],
         }),
-        ..(*state.config).clone()
+        ..Config::minimal(dir)
     };
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_server::app::modules(&config));
+    let built = build_app_with(Config::minimal(dir), modules, Capabilities::default());
+    let (_, state) = built.await.unwrap();
     let state = AppState {
         config: Arc::new(config),
-        ..state.clone()
+        ..state
     };
-    karb_server::api::api_router().with_state(state)
+    karb_server::addresses::mount(&state, karb_server::api::api_router())
+        .unwrap()
+        .with_state(state)
 }
 
 /// The inbox and the wallet's read are parts' addresses, which the built site
@@ -145,7 +152,7 @@ async fn setup() -> T {
     // One session store behind both routers: a cookie made on one is good on the other.
     let owner = sign_in(&site, "owner", &owner_pw).await;
     let editor = sign_in(&site, "editor", &editor_pw).await;
-    let control_room = control_room_api(&state);
+    let control_room = control_room_api(dir.path()).await;
     T {
         site,
         control_room,

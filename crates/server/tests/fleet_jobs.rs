@@ -15,7 +15,7 @@ use karb_fleet_proto::{JobAccepted, JobState, ProvisionRequest, SiteJobRequest};
 use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_state};
 use karb_server::fleet::ReportStore;
-use karb_server::fleet::{Transport, TransportError, follow_jobs, spawn_poller};
+use karb_server::fleet::{Transport, TransportError, spawn_poller};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
@@ -188,17 +188,19 @@ impl SmsProvider for Sms {
 
 struct World {
     state: AppState,
-    agent: FakeAgent,
+    agent: Arc<FakeAgent>,
     sms: Arc<Sms>,
-    caps: Capabilities,
-    hosts: Vec<FleetHost>,
     owner: Ctx,
     _dir: tempfile::TempDir,
 }
 
 impl World {
-    async fn follow(&self) {
-        follow_jobs(&self.state, &self.agent, &self.hosts, &self.caps.sms()).await;
+    async fn follow(&self) -> Value {
+        let mut actor = Actor::job(&[]);
+        actor.perms = vec!["fleet_site_request:write".into()];
+        let ctx = Ctx::system(actor);
+        let look = self.state.commands.run(&ctx, "fleet.follow", json!({}));
+        look.await.unwrap()
     }
 
     async fn run(&self, name: &str, input: Value) -> Value {
@@ -248,7 +250,12 @@ async fn world_with_zone(zone: Option<&str>) -> World {
     let sms = Arc::new(Sms::default());
     let caps = Capabilities::default().with_sms(sms.clone());
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_server::app::modules_of_a_room(dir.path()));
+    let agent = Arc::new(FakeAgent::default());
+    modules.extend(karb_server::app::modules_with_transport(
+        dir.path(),
+        agent.clone(),
+        vec![host("h1")],
+    ));
     let config = Config {
         control_room: Some(ControlRoomConfig {
             signing_key_file: dir.path().join("unused.key"),
@@ -283,10 +290,8 @@ async fn world_with_zone(zone: Option<&str>) -> World {
     }
     World {
         state,
-        agent: FakeAgent::default(),
+        agent,
         sms,
-        caps,
-        hosts: vec![host("h1")],
         owner,
         _dir: dir,
     }
@@ -857,7 +862,7 @@ async fn follower_writes_are_audited_with_their_cause() {
 async fn two_rounds_at_once_make_one_job() {
     let w = world().await;
     let (id, job) = w.accepted().await;
-    tokio::join!(w.follow(), w.follow());
+    let _ = tokio::join!(w.follow(), w.follow());
     let posts = w.agent.posts();
     assert!(!posts.is_empty());
     assert!(
@@ -898,17 +903,8 @@ async fn a_stop_right_after_the_send_repeats_the_same_job() {
 #[tokio::test]
 async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
     let w = world().await;
-    let agent = Arc::new(FakeAgent::default());
-    spawn_poller(
-        &w.state,
-        w.state.config.control_room.as_ref().unwrap(),
-        agent.clone(),
-        Arc::new(ReportStore::new(
-            w.state.pool.clone(),
-            w.state.commands.clone(),
-        )),
-        w.caps.sms(),
-    );
+    let agent = w.agent.clone();
+    spawn_poller(&w.state, 300);
     // The poller's first round, over nothing.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let (id, job) = w.accepted().await;
@@ -1451,11 +1447,9 @@ async fn the_redirect_is_asked_even_when_the_name_is_back_behind_a_cdn() {
     assert_eq!(posts[1]["redirect"], true);
 }
 
-async fn followed(state: &AppState) -> Vec<String> {
-    let rows = karb_module_fleet::active_requests(&state.pool)
-        .await
-        .unwrap();
-    rows.into_iter().map(|r| r.id).collect()
+async fn followed(w: &World) -> Vec<String> {
+    let looked = w.follow().await["looked"].take();
+    serde_json::from_value(looked).unwrap()
 }
 
 /// Which requests the follower reads, and in what order: oldest change first,
@@ -1496,17 +1490,14 @@ async fn the_followed_requests_and_their_order() {
         .await
         .unwrap();
     }
-    assert_eq!(followed(&w.state).await, ["j", "c", "e", "a", "b", "d"]);
+    assert_eq!(followed(&w).await, ["j", "c", "e", "a", "b", "d"]);
     // A row that is not JSON at all fails the whole read.
     sqlx::query("UPDATE fleet_fleet_site_request SET data = '{bad' WHERE id = 'h'")
         .execute(&w.state.pool)
         .await
         .unwrap();
-    assert!(
-        karb_module_fleet::active_requests(&w.state.pool)
-            .await
-            .is_err()
-    );
+    let look = w.follow().await;
+    assert_eq!(look, json!({"looked": [], "reached": false}));
 }
 
 /// Rows as a hand could leave them: which of them still hold a site's name.

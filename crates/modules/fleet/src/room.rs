@@ -3,7 +3,7 @@
 //! the room, while the records and commands stand everywhere.
 
 use crate::{Outbound, Sample, Signer};
-use karb_fleet_net::{DemoProbe, Names};
+use karb_fleet_net::{DemoProbe, FleetHost, Names, Transport};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,6 +17,12 @@ pub struct Room {
     pub probe: Arc<dyn DemoProbe>,
     /// What a sample site of this program writes of itself.
     pub sample: Sample<'static>,
+    /// Carries the signed calls to the hosts; none, and nothing is polled.
+    pub transport: Option<Arc<dyn Transport>>,
+    /// The hosts of the config.
+    pub hosts: Vec<FleetHost>,
+    /// The name an SMS to an owner is signed with, in Persian.
+    pub sender: fn() -> String,
     /// The ids of the hosts the room polls: none of them may also check in.
     pub polled: Vec<String>,
     /// A host that has not been heard of for this long is said to be silent.

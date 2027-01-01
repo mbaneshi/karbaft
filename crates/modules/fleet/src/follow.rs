@@ -1,8 +1,9 @@
-//! The job follower: run by `fleet-poller`, and only by it, so one request
-//! is never sent twice at the same moment. It runs after each status round,
-//! at once when a person accepts, suspends or resumes, and every few seconds
-//! while a host is working. For a site request with a host job in flight it
-//! asks the host:
+//! `fleet.follow`: one look at the site requests with a host job. The program
+//! decides when (after each status round, at once when a person accepts,
+//! suspends or resumes, and every few seconds while a host is working); the
+//! lock makes looks go one at a time, so one request is never sent twice at
+//! the same moment. For a site request with a host job in flight it asks the
+//! host:
 //!
 //! - `accepted`: posts `/v1/provision` (the job id makes a repeat the same
 //!   job), then the request is `provisioning`;
@@ -23,27 +24,28 @@
 //! flight, with `waiting` saying why: it keeps its name and is followed until
 //! the host answers, since the host may still build it.
 //!
-//! State changes go through `fleet_site_request.update` as the system actor
-//! with exactly that permission and cause `fleet:job`, so each is in the
-//! audit log. Errors are logged by kind; no body, phone or token is logged.
+//! State changes are updates of the record by the system actor with cause
+//! `fleet:job`, so each is in the audit log. Errors are logged by kind; no
+//! body, phone or token is logged.
 
-use super::ControlRoomSettings;
-use super::{Transport, TransportError, domain};
-use crate::app::AppState;
+use crate::settings::ControlRoomSettings;
+use crate::status::provision_blockers;
+use crate::store::{RequestRow, report_table};
+use crate::{RequestState, Room, SiteRequest};
 use chrono::{DateTime, Duration, Utc};
-use karb_core::auth::Actor;
-use karb_core::capability::SmsSender;
-use karb_core::config::FleetHost;
-use karb_core::ctx::Ctx;
+use karb_core::sdk::{
+    Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, Find, Read, Value, async_trait, json,
+    to_db,
+};
+use karb_fleet_net::{FleetHost, Transport, TransportError, domain};
 use karb_fleet_proto::{
     Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
-    clean_reason, valid_job_id,
+    StatusReport, clean_reason, valid_job_id,
 };
-use karb_module_fleet::{
-    RequestRow, RequestState, SqliteFleetStore, active_requests, provision_blockers,
-};
-use serde_json::json;
+use schemars::JsonSchema;
+use serde::Deserialize;
 use std::net::Ipv4Addr;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// `event_log.cause` of every write the follower makes.
@@ -110,68 +112,133 @@ impl Round<'_> {
     }
 }
 
-/// One round over every request in flight. Errors are logged per request
-/// and never stop the others.
-pub async fn follow_jobs(
-    state: &AppState,
-    t: &dyn Transport,
-    hosts: &[FleetHost],
-    sms: &SmsSender,
-) {
-    follow(state, t, hosts, sms, Round::All).await;
+/// Every request whose host job is in flight or whose domain's certificate is
+/// still awaited, oldest change first. A row that does not parse (edited by
+/// hand into a wrong shape) is skipped, never half-read.
+async fn followed(read: &mut Read) -> Result<Vec<RequestRow>, CommandError> {
+    let in_flight = [
+        "accepted",
+        "provisioning",
+        "suspending",
+        "resuming",
+        "connecting",
+    ];
+    let mut finds = in_flight.map(|s| Find::all().eq("state", s)).to_vec();
+    let awaited = Find::all().eq("state", "ready");
+    finds.push(awaited.eq("certificate", "waiting"));
+    let mut rows = Vec::new();
+    for find in &finds {
+        rows.extend(read.records().find(SiteRequest::TYPE, find).await?);
+    }
+    let key = |r: &Value| {
+        let text = |k: &str| r[k].as_str().unwrap_or_default().to_owned();
+        (text("updated_at"), text("id"))
+    };
+    rows.sort_by_key(key);
+    Ok(rows
+        .into_iter()
+        .filter_map(|mut row| {
+            let (id, version) = (row["id"].as_str()?.to_owned(), row["version"].as_i64()?);
+            let data = serde_json::from_value(row["data"].take()).ok()?;
+            Some(RequestRow { id, version, data })
+        })
+        .collect())
 }
 
-/// [`follow_jobs`] over part of them. False when a host could not be reached.
-pub async fn follow(
-    state: &AppState,
-    t: &dyn Transport,
-    hosts: &[FleetHost],
-    sms: &SmsSender,
-    round: Round<'_>,
-) -> bool {
-    let mut rows = match active_requests(&state.pool).await {
-        Ok(rows) => rows,
-        Err(e) => {
-            tracing::warn!(error = %e, "fleet jobs: requests not read");
-            return false;
-        }
-    };
-    rows.retain(|row| round.takes(row));
-    if rows.is_empty() {
-        return true;
-    }
-    let zone = state
-        .settings
-        .get_typed::<ControlRoomSettings>()
-        .await
-        .ok()
-        .and_then(|s| s.provision_zone);
-    let f = Follower {
-        state,
-        t,
-        sms,
-        zone: zone.as_deref(),
-        unreached: Default::default(),
-    };
-    for row in rows {
-        // In the list for its certificate alone: no job to follow.
-        if !row.data.state.in_flight() {
-            f.certificate(&row).await;
-            continue;
-        }
-        let Some(host) = hosts.iter().find(|h| h.id == row.data.host_id) else {
-            f.fail(&row, NO_HOST).await;
-            continue;
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FollowInput {
+    /// One request a person has just accepted, suspended or resumed.
+    #[serde(default)]
+    pub request: Option<String>,
+    /// Only those a host is working on.
+    #[serde(default)]
+    pub working: bool,
+}
+
+pub struct Follow {
+    pub(crate) db: Db,
+    pub(crate) room: Room,
+    pub(crate) one_at_a_time: Arc<tokio::sync::Mutex<()>>,
+}
+
+#[async_trait]
+impl Command for Follow {
+    const NAME: &'static str = "fleet.follow";
+    const DESCRIPTION: &'static str = "System only: look after the site requests with a host job.";
+    const PERMISSION: &'static str = "fleet_site_request:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = Caller::JOBS;
+    type Input = FollowInput;
+    type Output = Value;
+
+    /// `looked`: the requests this look read as its own, oldest change first.
+    /// `reached` is false when they could not be read or a host could not be
+    /// reached.
+    async fn execute(&self, ctx: &Ctx, input: FollowInput) -> Result<Value, CommandError> {
+        let round = match &input.request {
+            Some(id) => Round::Asked(id),
+            None if input.working => Round::Working,
+            None => Round::All,
         };
-        f.one(&row, host).await;
+        let _turn = self.one_at_a_time.lock().await;
+        let (looked, reached) = self.follow(ctx, round).await;
+        Ok(json!({"looked": looked, "reached": reached}))
     }
-    !f.unreached.load(Ordering::Relaxed)
+}
+
+impl Follow {
+    /// Errors are logged per request and never stop the others. False when a
+    /// host could not be reached.
+    async fn follow(&self, ctx: &Ctx, round: Round<'_>) -> (Vec<String>, bool) {
+        let Some(t) = self.room.transport.as_deref() else {
+            return (Vec::new(), true);
+        };
+        let (mut rows, zone) = match self.to_follow().await {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::warn!(error = %e.code(), "fleet jobs: requests not read");
+                return (Vec::new(), false);
+            }
+        };
+        rows.retain(|row| round.takes(row));
+        let looked = rows.iter().map(|row| row.id.clone()).collect();
+        let f = Follower {
+            db: &self.db,
+            room: &self.room,
+            ctx,
+            t,
+            zone: zone.as_deref(),
+            unreached: Default::default(),
+        };
+        for row in rows {
+            // In the list for its certificate alone: no job to follow.
+            if !row.data.state.in_flight() {
+                f.certificate(&row).await;
+                continue;
+            }
+            let Some(host) = self.room.hosts.iter().find(|h| h.id == row.data.host_id) else {
+                f.fail(&row, NO_HOST).await;
+                continue;
+            };
+            f.one(&row, host).await;
+        }
+        (looked, !f.unreached.load(Ordering::Relaxed))
+    }
+
+    async fn to_follow(&self) -> Result<(Vec<RequestRow>, Option<String>), CommandError> {
+        let mut read = self.db.read().await?;
+        let rows = followed(&mut read).await?;
+        let settings = read.settings::<ControlRoomSettings>().await.ok();
+        Ok((rows, settings.and_then(|s| s.provision_zone)))
+    }
 }
 
 struct Follower<'a> {
-    state: &'a AppState,
+    db: &'a Db,
+    room: &'a Room,
+    ctx: &'a Ctx,
     t: &'a dyn Transport,
-    sms: &'a SmsSender,
     zone: Option<&'a str>,
     unreached: AtomicBool,
 }
@@ -245,7 +312,7 @@ impl Follower<'_> {
             RequestState::Accepted | RequestState::Provisioning => {
                 // No token is minted while the link would have nowhere to
                 // point, or no way to reach the owner.
-                let missing = provision_blockers(self.zone, self.sms.configured());
+                let missing = provision_blockers(self.zone, self.db.has("sms"));
                 if !missing.is_empty() {
                     tracing::warn!(
                         request = %row.id,
@@ -321,7 +388,10 @@ impl Follower<'_> {
     /// The address a domain's records must point to, from the host's last
     /// report.
     async fn public_ipv4(&self, host_id: &str) -> Option<Ipv4Addr> {
-        public_ipv4(&self.state.pool, host_id).await
+        let mut read = self.db.read().await.ok()?;
+        let row = read.row(&report_table(), host_id).await.ok()??;
+        let report: StatusReport = serde_json::from_str(row["report_json"].as_str()?).ok()?;
+        report.public_ipv4?.parse().ok()
     }
 
     /// The certificate of a connected domain, looked at now and then until it
@@ -331,7 +401,7 @@ impl Follower<'_> {
         let Some(domain) = r.domain.as_deref() else {
             return;
         };
-        let now = self.state.clock.now();
+        let now = self.ctx.clock.now();
         let due = r
             .certificate_checked
             .as_deref()
@@ -345,11 +415,11 @@ impl Follower<'_> {
             return;
         };
         let mut next = r.clone();
-        next.certificate_checked = Some(now.to_rfc3339());
+        next.certificate_checked = Some(to_db(now));
         if self.t.https_answers(domain, address).await {
             next.certificate = Some("ok".to_owned());
             // Now the old address can be sent on: the same name once more.
-            let id: String = self.state.ids.new_id().replace('-', "");
+            let id: String = self.ctx.ids.new_id().replace('-', "");
             if valid_job_id(&id) {
                 next.state = RequestState::Connecting;
                 next.job_id = Some(id);
@@ -357,7 +427,7 @@ impl Follower<'_> {
                 next.domain_error = None;
                 next.job_step = None;
                 next.waiting = None;
-                next.since = Some(now.to_rfc3339());
+                next.since = Some(to_db(now));
             }
         } else {
             next.certificate_tries += 1;
@@ -393,7 +463,7 @@ impl Follower<'_> {
             match self.send_link(&next, &token).await {
                 Ok(()) => next.link_sent = true,
                 Err(kind) => {
-                    tracing::warn!(request = %row.id, error = kind, "fleet jobs: setup link not sent");
+                    tracing::warn!(request = %row.id, error = %kind, "fleet jobs: setup link not sent");
                     next.state = RequestState::LinkFailed;
                     next.waiting = None;
                     self.save(row, next).await;
@@ -410,8 +480,8 @@ impl Follower<'_> {
             } else if job.steps.last().map(String::as_str) == Some(done_step(row.data.state)) {
                 domain_done(&mut next);
             } else {
-                let now = self.state.clock.now();
-                next.since.get_or_insert_with(|| now.to_rfc3339());
+                let now = self.ctx.clock.now();
+                next.since.get_or_insert_with(|| to_db(now));
                 next.waiting = overdue(&next, now).map(str::to_owned);
             }
         } else if let Some(step) = job.failed_step {
@@ -437,8 +507,8 @@ impl Follower<'_> {
                 other => other,
             };
         } else if row.data.state == RequestState::Provisioning {
-            let now = self.state.clock.now();
-            next.since.get_or_insert_with(|| now.to_rfc3339());
+            let now = self.ctx.clock.now();
+            next.since.get_or_insert_with(|| to_db(now));
             next.waiting = overdue(&next, now).map(str::to_owned);
         }
         if !matches!(
@@ -453,36 +523,24 @@ impl Follower<'_> {
     }
 
     /// Texts the owner the link. The token lives only in this call.
-    async fn send_link(
-        &self,
-        r: &karb_module_fleet::SiteRequest,
-        token: &str,
-    ) -> Result<(), &'static str> {
+    async fn send_link(&self, r: &SiteRequest, token: &str) -> Result<(), String> {
         let zone = self.zone.ok_or("no zone")?;
         if !token
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b))
         {
-            return Err("token unusable");
+            return Err("token unusable".to_owned());
         }
         let text = format!(
             "{}: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
-            crate::brand::current().local_name("fa"),
+            (self.room.sender)(),
             r.business_name,
             r.site
         );
-        // The error's kind only: a provider message could echo the text.
-        self.sms
-            .send(&r.phone, &text)
-            .await
-            .map(|_| ())
-            .map_err(|e| match e {
-                karb_core::capability::CapabilityError::InvalidRecipient => "invalid recipient",
-                karb_core::capability::CapabilityError::Quota => "quota",
-                karb_core::capability::CapabilityError::Auth => "auth",
-                karb_core::capability::CapabilityError::Unknown(_) => "no answer",
-                _ => "unavailable",
-            })
+        // The door says the kind of failure and nothing that was sent.
+        let sms = self.db.sms().map_err(|e| e.to_string())?;
+        let sent = sms.send_now(&r.phone, &text, None).await;
+        sent.map_err(|e| e.to_string())
     }
 
     /// A build whose host cannot be asked waits like a silent one.
@@ -491,7 +549,7 @@ impl Follower<'_> {
             row.data.state,
             RequestState::Accepted | RequestState::Provisioning | RequestState::Connecting
         );
-        let Some(step) = overdue(&row.data, self.state.clock.now()).filter(|_| waiting) else {
+        let Some(step) = overdue(&row.data, self.ctx.clock.now()).filter(|_| waiting) else {
             return;
         };
         let mut next = row.data.clone();
@@ -527,36 +585,31 @@ impl Follower<'_> {
         self.save(row, next).await;
     }
 
-    /// `fleet_site_request.update` as the system actor, cause `fleet:job`.
-    async fn save(&self, row: &RequestRow, next: karb_module_fleet::SiteRequest) {
-        let mut actor = Actor::job(&[]);
-        actor.perms = vec!["fleet_site_request:write".to_owned()];
-        let ctx = Ctx {
-            lang: None,
-            actor,
-            clock: self.state.clock.clone(),
-            ids: self.state.ids.clone(),
-            cause: Some(JOB_CAUSE.to_owned()),
-        };
-        let data = match serde_json::to_value(&next) {
-            Ok(v) => v,
-            Err(_) => return,
-        };
-        let input = json!({"id": row.id, "data": data, "version": row.version});
-        if let Err(e) = self
-            .state
-            .commands
-            .run(&ctx, "fleet_site_request.update", input)
-            .await
-        {
+    /// The record's update, as the system actor with cause `fleet:job`.
+    async fn save(&self, row: &RequestRow, next: SiteRequest) {
+        if let Err(e) = self.store(row, next).await {
             tracing::warn!(request = %row.id, error = %e.code(), "fleet jobs: state not saved");
         }
+    }
+
+    async fn store(&self, row: &RequestRow, next: SiteRequest) -> Result<(), CommandError> {
+        let Ok(data) = serde_json::to_value(&next) else {
+            return Ok(());
+        };
+        let ctx = Ctx {
+            cause: Some(JOB_CAUSE.to_owned()),
+            ..self.ctx.clone()
+        };
+        let mut tx = self.db.write(Follow::NAME).await?;
+        tx.update(&ctx, SiteRequest::TYPE, &row.id, data, row.version)
+            .await?;
+        tx.commit().await
     }
 }
 
 /// Why a request has waited long enough, if it has. None without `since` (a
 /// request from before it was kept).
-fn overdue(r: &karb_module_fleet::SiteRequest, now: DateTime<Utc>) -> Option<&'static str> {
+fn overdue(r: &SiteRequest, now: DateTime<Utc>) -> Option<&'static str> {
     let since = DateTime::parse_from_rfc3339(r.since.as_deref()?).ok()?;
     let waited = now.signed_duration_since(since);
     match r.job_step.as_deref() {
@@ -567,11 +620,11 @@ fn overdue(r: &karb_module_fleet::SiteRequest, now: DateTime<Utc>) -> Option<&'s
 
 /// The second job of a connect: the name the site already has, asked again so
 /// that the old address is sent to it.
-fn redirect_pass(r: &karb_module_fleet::SiteRequest) -> bool {
+fn redirect_pass(r: &SiteRequest) -> bool {
     r.domain.is_some() && r.wanted_domain == r.domain
 }
 
-fn domain_failed(next: &mut karb_module_fleet::SiteRequest, step: &str) {
+fn domain_failed(next: &mut SiteRequest, step: &str) {
     if redirect_pass(next) {
         // The domain works and both addresses answer: only the redirect is
         // missing, and checking the certificate again asks for it again.
@@ -585,7 +638,7 @@ fn domain_failed(next: &mut karb_module_fleet::SiteRequest, step: &str) {
     next.waiting = None;
 }
 
-fn domain_done(next: &mut karb_module_fleet::SiteRequest) {
+fn domain_done(next: &mut SiteRequest) {
     next.state = RequestState::Ready;
     next.waiting = None;
     if redirect_pass(next) {
@@ -596,13 +649,6 @@ fn domain_done(next: &mut karb_module_fleet::SiteRequest) {
     next.certificate = next.domain.is_some().then(|| "waiting".to_owned());
     next.certificate_tries = 0;
     next.certificate_checked = None;
-}
-
-/// The address the host said its sites' records must point to.
-async fn public_ipv4(pool: &sqlx::SqlitePool, host_id: &str) -> Option<Ipv4Addr> {
-    let rows = SqliteFleetStore::new(pool.clone()).latest().await.ok()?;
-    let row = rows.into_iter().find(|r| r.host_id == host_id)?;
-    row.report?.public_ipv4?.parse().ok()
 }
 
 /// The step the job runner writes last when a job of this kind succeeds.
