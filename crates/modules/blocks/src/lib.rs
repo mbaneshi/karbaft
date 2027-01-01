@@ -322,6 +322,7 @@ pub fn catalogue() -> Catalogue {
                     where_props: &[],
                 }),
                 acts: None,
+                asks: None,
             },
         },
         BlockDef {
@@ -346,6 +347,7 @@ pub fn catalogue() -> Catalogue {
                     posts: &["name", "phone", "message", "consent"],
                     consent_variants: &["compact"],
                 }),
+                asks: None,
             },
         },
         BlockDef {
@@ -362,7 +364,7 @@ pub fn catalogue() -> Catalogue {
             slot: Slot::Page,
             version: 1,
             layout: Layout::LEAF,
-            data: BlockData::NONE,
+            data: BlockData::asking("appointments.block", &["s", "p", "d", "w"], &["service"]),
         },
         // Last of the page blocks, so the frozen every-block page only grows.
         BlockDef {

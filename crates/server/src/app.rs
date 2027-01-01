@@ -100,8 +100,6 @@ pub struct AppState {
     pub intake_limiter: Arc<RateLimiter>,
     /// Refused sends waiting for their redirect to be read ([`Flash`]).
     pub flash: Arc<Flash>,
-    /// Per-IP limit for booking holds and code confirms (separate budget).
-    pub booking_limiter: Arc<RateLimiter>,
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
     /// address (the per-phone limit is `end_users.codes_by_phone`).
     pub booking_limits: Arc<crate::booking::BookingLimits>,
@@ -1301,6 +1299,7 @@ async fn build_parts(
     modules.check_waiting_rights(&commands)?;
     modules.check_customers()?;
     crate::views::install_module_reads(&modules)?;
+    crate::public::asks_are_answered(&modules)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
@@ -1412,7 +1411,6 @@ async fn build_parts(
         inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         flash: Arc::default(),
-        booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         beacon_limiter: Arc::new(RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)),
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),

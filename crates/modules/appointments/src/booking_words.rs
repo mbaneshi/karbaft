@@ -46,7 +46,7 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
             ("bk_link_t", "این پیوند معتبر نیست"),
             (
                 "bk_link_m",
-                "این پیوند معتبر نیست یا پیش‌تر به کار رفته است.",
+                "این پیوند معتبر نیست یا پیش‌تر به کار رفته است. شاید نوبت پیش‌تر لغو شده باشد.",
             ),
             ("bk_any_soonest", "هر کدام (زودترین وقت)"),
             ("bk_any", "هر کدام"),
@@ -161,7 +161,10 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
                 "الرمز غير صحيح؛ يمكنك المحاولة {n} مرات أخرى.",
             ),
             ("bk_link_t", "هذا الرابط غير صالح"),
-            ("bk_link_m", "هذا الرابط غير صالح أو سبق استخدامه."),
+            (
+                "bk_link_m",
+                "هذا الرابط غير صالح أو سبق استخدامه. ربما أُلغي الموعد من قبل.",
+            ),
             ("bk_any_soonest", "أي واحد (أقرب وقت)"),
             ("bk_any", "أي واحد"),
             ("bk_who", "مع من تريد الموعد؟"),
@@ -280,7 +283,7 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
             ("bk_link_t", "This link is not valid"),
             (
                 "bk_link_m",
-                "This link is not valid or has already been used.",
+                "This link is not valid or has already been used. The appointment may have been cancelled already.",
             ),
             ("bk_any_soonest", "Any (earliest time)"),
             ("bk_any", "Any"),
@@ -412,7 +415,7 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
             ("bk_link_t", "Esta ligação não é válida"),
             (
                 "bk_link_m",
-                "Esta ligação não é válida ou já foi utilizada.",
+                "Esta ligação não é válida ou já foi utilizada. A marcação pode já ter sido cancelada.",
             ),
             ("bk_any_soonest", "Qualquer um (hora mais próxima)"),
             ("bk_any", "Qualquer um"),

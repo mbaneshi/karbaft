@@ -3,8 +3,12 @@
 //! was typed waits here for that one reader, in memory only: it is never
 //! written down or logged, and goes after half an hour, on a restart, or when
 //! [`MAX`] newer ones have come. The address holds only a random id.
+//!
+//! What a page's own command gave waits here in the same way: its address may
+//! no longer open the page once the command is done.
 
 use chrono::{DateTime, Duration, Utc};
+use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
 
@@ -21,11 +25,18 @@ pub(crate) struct Refusal {
     pub limited: bool,
 }
 
+/// What waits: a refusal, or what a page's command gave.
+#[derive(Clone)]
+enum Waits {
+    Refused(Refusal),
+    Done(Value),
+}
+
 struct Entry {
     id: String,
     path: String,
     at: DateTime<Utc>,
-    refusal: Refusal,
+    what: Waits,
 }
 
 #[derive(Default)]
@@ -34,6 +45,15 @@ pub struct Flash(Mutex<VecDeque<Entry>>);
 impl Flash {
     /// Keeps `refusal` for the page at `path` and returns its id.
     pub(crate) fn keep(&self, path: &str, refusal: Refusal, now: DateTime<Utc>) -> String {
+        self.put(path, Waits::Refused(refusal), now)
+    }
+
+    /// Keeps what a command gave for the page at `path` and returns its id.
+    pub(crate) fn keep_done(&self, path: &str, gave: Value, now: DateTime<Utc>) -> String {
+        self.put(path, Waits::Done(gave), now)
+    }
+
+    fn put(&self, path: &str, what: Waits, now: DateTime<Utc>) -> String {
         let id: String = rand::random::<[u8; 16]>()
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -46,17 +66,32 @@ impl Flash {
             id: id.clone(),
             path: path.to_owned(),
             at: now,
-            refusal,
+            what,
         });
         id
     }
 
     /// The refusal `id` names, for its own page only.
     pub(crate) fn read(&self, id: &str, path: &str, now: DateTime<Utc>) -> Option<Refusal> {
+        match self.get(id, path, now)? {
+            Waits::Refused(refusal) => Some(refusal),
+            Waits::Done(_) => None,
+        }
+    }
+
+    /// What the command gave that `id` names, for its own page only.
+    pub(crate) fn done(&self, id: &str, path: &str, now: DateTime<Utc>) -> Option<Value> {
+        match self.get(id, path, now)? {
+            Waits::Done(gave) => Some(gave),
+            Waits::Refused(_) => None,
+        }
+    }
+
+    fn get(&self, id: &str, path: &str, now: DateTime<Utc>) -> Option<Waits> {
         let kept = self.0.lock().unwrap_or_else(|p| p.into_inner());
         kept.iter()
             .find(|e| e.id == id && e.path == path && now - e.at < KEPT_FOR)
-            .map(|e| e.refusal.clone())
+            .map(|e| e.what.clone())
     }
 }
 
@@ -77,6 +112,12 @@ mod tests {
         assert!(flash.read(&id, "/a", at(1799)).is_some());
         assert!(flash.read(&id, "/b", at(1)).is_none());
         assert!(flash.read(&id, "/a", at(1800)).is_none());
+        // One kind is never read as the other.
+        assert!(flash.done(&id, "/a", at(1)).is_none());
+        let done = flash.keep_done("/a", Value::from(1), at(0));
+        assert_eq!(flash.done(&done, "/a", at(1)), Some(Value::from(1)));
+        assert!(flash.done(&done, "/b", at(1)).is_none());
+        assert!(flash.read(&done, "/a", at(1)).is_none());
         for _ in 0..MAX {
             flash.keep("/b", empty.clone(), at(1));
         }
