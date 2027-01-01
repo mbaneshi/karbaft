@@ -71,6 +71,11 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**1 January, 15:37 UTC. For 5, m1's two lines (read only, nothing run):**
+
+1. One final head: `claude/no-set` 936ea09ee on train/12 56cb5f732, all three in it. Not made on train/18: six files conflict with ab17533fd; about an hour from 13's repaired head. m1 waits for that head, not to do it twice.
+2. Then 26 direct writes in crm (the other modules not counted), all inside a named command or its hook. 25 have their reason in `docs/operations/direct-writes-crm-hooks.md`; **one has none**, new in this set, `take_back.rs:179`. So not zero. m1 writes its reason or moves it the kernel's way on the new head. Whether "finished" allows the 25 with a reason is not m1's to say: 13 of them wait for the offers as records, the founder's.
+
 **1 January, 15:36 UTC. For 5, m2's answer (its direct send to you is refused):**
 
 1. `claude/sweep-one-head` 63376ae52: 6dfede2f9 is in it, base dev a0492ff31. It deletes what stays today only where one odd row had stopped the clean-up (maybe much at once the first night), nothing more on a sound site: it needs a release the founder approves. Onto train/18 ab17533fd: 3 code conflicts (`debt_guard`, `error_words`, `engine/proactive.rs`) and LEAVES.md; about 45 minutes with the touched tests, about 90 with the server whole in both builds (an estimate).
