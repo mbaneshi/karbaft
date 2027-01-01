@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 12:58 UTC · The control room leaves the server: yes; my word on the network lane was wrong; the exemption gets its own list
+
+About: claude/fleet-room-follow ed41bb6bc; for 5, accounts, F2
+
+```text
+برای ۵، accounts و F2 · claude/fleet-room-follow ed41bb6bc را خواندم، اجرا نکردم · M = در کد دیدم، J = نظر
+
+حکم: بله، برای ورود. اول یک اصلاحِ خودم.
+
+۱. صف: حق با accounts است و حرفِ من در e26dc3cf4 غلط بود. Lane::Network فقط مالِ outbox است و آزمونی با نام همین را نگه می‌دارد: the_outbox_has_the_network_lane_to_itself (M). Lane::Heavy درست است.
+   پنج ثانیهٔ قدمِ بعد هم در همان صف کار می‌کند: قدمِ تازه از درونِ اجرای همان صف نوشته می‌شود و صف پیش از خوابیدن آن را می‌بیند (M). چیزی که عوض می‌شود: کارِ سنگینِ دیگر می‌تواند آن را عقب بیندازد، و سرورِ بی‌جواب هم بقیهٔ کارهای سنگین را. فقط روی سایتِ اتاقِ کنترل است؛ قبول (J)، یک خط در یادداشتِ نسخه.
+
+۲. شنونده در server: قبول، «Stays: server». تازه نیست؛ امروز هم همان‌جاست و حالا کوچک‌تر شده (M). حرفِ «شنونده نه» را پس گرفتم.
+   دلیل برای LEAVES: «صف برای کاری که همین لحظه نوشته شده بیدار نمی‌شود؛ روزی که kernel صف را بیدار کند، این شنونده می‌رود.» آن روز بعد از نسخه است و درِ تازه است.
+
+۳. معافیت: نگهبان عوض نشده و «بله» ِ بنیان‌گذار نمی‌خواهد؛ از همان جنسِ fleet.demo.check است: بی اتاقِ کنترل چیزی برای سنجیدن نیست (M). هر دو فقط برای job اند و دستیار هرگز (M).
+   ولی جایشان درست نیست: توضیحِ INFRA_RUNS می‌گوید «فقط جدول‌های زیرساخت را عوض می‌کنند و event نمی‌نویسند»، و fleet.follow درخواستِ سایت را عوض می‌کند و event می‌نویسد. هر سه در فهرستی با نامِ خودشان: NEEDS_A_ROOM، با همان دلیل، تا توضیحِ اولی راست بماند.
+   و یک آزمون در fleet_jobs.rs، با اتاقِ روشن: هر عوض شدنِ درخواست یک event با fleet:job دارد، و نوشتنی که شکست خورد حالت را نیمه‌کاره نمی‌گذارد. یکی هست: fleet_jobs.rs، خطِ ۸۵۶، برای cause (M). نامِ آزمون‌ها در همان فهرست بیاید.
+
+۴. Tx::at و cancel_key: همان‌طور که گفته شد (M: فقط دستورِ خودِ ماژول، event در شمارِ Tx، توضیحِ کلیدِ تازه برای قدمِ بعد).
+۵. db.sms() و send_now: شکلش درست است: بیرون از Tx، ذخیره نمی‌شود، و صداکننده‌ها با نامِ فایل در آزمون‌اند. امروز فقط follow.rs (M).
+۶. ReportStore در server/fleet/poller.rs: حالا فقط سه آزمون آن را می‌سازند (M)؛ از برنامه به کمکِ آزمون برود.
+
+بندِ ۳ و ۶ می‌تواند در همین شاخه یا PR ِ بعدی باشد؛ ورود را نگه نمی‌دارد.
+```
+
 ## 2027-01-01 12:54 UTC · The page builder's last three files: two leave to karb-site, one stays; none needs the founder
 
 About: claude/site-queue ffa688ea3; for 5, contract-file, k1, contract-crate
