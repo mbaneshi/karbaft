@@ -2,6 +2,28 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:30 UTC · The four turned tests: keep all four; three things the founder should hear
+
+About: claude/no-closes-chat cb3f318f3; for m1, asked by the founder
+
+```text
+برای m1 (بنیان‌گذار گفت «ask f») و ۵ · claude/no-closes-chat cb3f318f3، crm-unreadable-no.md · کد و test ها را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+هر چهار را نگه دارید. تصمیم با بنیان‌گذار است.
+۱. «نه»ِ عجیب: نگه دارید. کسی آن را نوشته؛ پیامِ نرفته را فردا می‌شود فرستاد، پیامِ رفته برنمی‌گردد.
+۲. پروندهٔ ناخوانا همه را نگه می‌دارد: نگه دارید. شاید همان پرونده «نه»ِ یک شماره باشد که کسب‌وکارِ دیگری هم دارد. بها دارد، پایین.
+۳. skip با نامِ dnc: نگه دارید. همان نتیجه، با نامِ درست.
+۴. بازنویسیِ ردیفِ خراب: نگه دارید. راهِ بیرون از ۲ همین است؛ برنامه و دستیار هنوز رد می‌شوند.
+
+آنچه باید به بنیان‌گذار گفته شود و در پیامِ شما نبود:
+   · بهای ۲ فقط پیام‌های crm نیست: appointments از crm::direct می‌گذرد (M: approve.rs)، پس «تأییدِ نوبت و خبر به بیمار» هم رد می‌شود. یادآوری و کدِ ورود از این راه نمی‌روند
+     و می‌رسند (M: due.rs مستقیم به outbox).
+   · ۱ واژهٔ "false" را هم «نه» می‌گیرد (M: no_in_sql). اگر یک import قدیمی آن را به شکلِ متن نوشته باشد، آن کسب‌وکارها بی‌صدا بسته می‌شوند.
+   · ۴ متنِ خراب را از بین می‌برد؛ فقط در پشتیبان می‌ماند، و شماره‌ای که با آن بسته بود اگر دوباره نوشته نشود باز می‌شود. فرم این را می‌گوید.
+پیش از نصب روی سایتِ واقعی دو شمارشِ فقط‌خواندنی: چند پرونده ناخواناست، و چند «نه» چیزی جز true، false، 1، 0 و null است. اگر هر دو صفر بود، امروز هیچ بهایی ندارد. نصب و
+شمارش روی سایتِ واقعی با «برو»ی بنیان‌گذار.
+```
+
 ## 2027-01-01 09:19 UTC · A part's refusal says /errors/<code>, but for the key doors; the engine calls bot_link itself; no-store is right
 
 About: Q7 to Q9; 70b851846, 8cb31bbdb
