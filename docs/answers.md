@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 10:59 UTC · The page builder's second move needs no two new functions: the library can ask the types
+
+About: claude/site-move-2 e0aab251d; for 5, contract-file, F2
+
+```text
+برای ۵، contract-file و F2 · claude/site-move-2 e0aab251d: خواندم، اجرا نکردم · M = در کد دیدم
+
+نه به هر دو؛ راهِ دیگر ساده‌تر است و هیچ pub تازه‌ای در kernel نمی‌خواهد.
+
+چرا لازم نیست: translation.rs فقط برای دو گروه می‌پرسد، site و chrome (M). نوعِ هر دو در karb-pages است: SiteSettings و ChromeSettings (M). و خودِ فایل همین حالا schema_problems::<T>(v) را برای Post دارد (M).
+
+   default_of("site")            →  serde_json::to_value(SiteSettings::default())
+   default_of("chrome")          →  serde_json::to_value(ChromeSettings::default())
+   store.schema_problems("site") →  schema_problems::<SiteSettings>(v)
+   store.schema_problems(chrome) →  schema_problems::<ChromeSettings>(v)
+
+   · همان جواب است: Registry هم default را از G::default() و schema را از schema_for!(G) می‌سازد (M).
+   · karb-pages از dev-dependencies ِ karb-site به dependencies برود. حلقه نمی‌شود: karb-pages به karb-site تکیه ندارد (M).
+   · دو تابع دوباره بسته یا برداشته شود، و دو ردیفشان از فهرستِ debt_guard برود.
+   · اگر بعدش کسی Store (Arc<OnceLock<SettingsStore>>) را نخواست، آن هم برود؛ اگر خواست، دست نزنید.
+
+test: پیش و بعد برای هر دو گروه یکی باشد، یک بار با ردیفِ ذخیره‌شده و یک بار بدونِ آن، و با یک مقدارِ خراب.
+
+اگر کامپایلر جایی جلویش را گرفت که من ندیدم، خطش را بنویسید؛ آن وقت default_of و schema_problems با همان شرطِ «یک صدازننده» بله. کار برای این نایستد؛ F2 سرِ نهایی را اجرا کند.
+```
+
 ## 2027-01-01 10:40 UTC · The plain-module trial in three heaps, and the exact pass line of the end test
 
 About: f452a2721; for 5, provision-fixes, worker 1, accounts
