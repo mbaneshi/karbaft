@@ -558,7 +558,7 @@ impl EntityDef {
     /// Normalizes strings, validates against the schema and returns the
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
-    pub(crate) fn validate(
+    pub fn validate(
         &self,
         data: Value,
         lang: Lang,
@@ -773,11 +773,11 @@ impl EntityStore {
         EntityStore { pool, bus }
     }
 
-    pub(crate) fn pool(&self) -> &SqlitePool {
+    pub fn pool(&self) -> &SqlitePool {
         &self.pool
     }
 
-    pub(crate) fn changed(&self, def: &EntityDef, id: &str, event: &str) {
+    pub fn changed(&self, def: &EntityDef, id: &str, event: &str) {
         self.bus.emit(Event::EntityChanged {
             type_: def.type_.clone(),
             id: id.to_owned(),
@@ -1250,7 +1250,7 @@ fn refuse_language_slug(
 /// The place style keys of a page or a saved piece, while this release only
 /// reads them ([`crate::stored_shapes::WRITES_PLACE_KEYS`]). `before`: the data
 /// whose keys may be carried over.
-pub(crate) fn refuse_place_keys(
+pub fn refuse_place_keys(
     def_type: &str,
     data: &Value,
     before: &[Value],
@@ -1277,7 +1277,7 @@ pub(crate) fn refuse_place_keys(
 
 /// The stored versions of the saved piece `data` names. A new version of a
 /// piece is a new row, so what it may carry over is what those rows hold.
-pub(crate) async fn piece_versions(
+pub async fn piece_versions(
     tx: &mut SqliteConnection,
     def: &EntityDef,
     data: &Value,
@@ -1408,7 +1408,7 @@ async fn check_version(
 
 /// The create on the caller's transaction (which holds the write lock):
 /// validation, reference check, row, event (as `command`), `on_created`.
-pub(crate) async fn create_in(
+pub async fn create_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
@@ -1468,7 +1468,7 @@ pub(crate) async fn create_in(
 /// The update on the caller's transaction; `on_updated` runs last. `ops`
 /// are the change's operations, kept with a versioned entity's version.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn update_in(
+pub async fn update_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,

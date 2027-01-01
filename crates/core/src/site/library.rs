@@ -374,7 +374,7 @@ pub async fn install_batch(
 /// The piece `composition.save` writes: the switch on, `base_version` the
 /// latest stored (or saved earlier in the same changeset: `drafts`), the
 /// version set to the next. The checks run on the write (`Entity::check`).
-pub(crate) async fn prepare(
+pub async fn prepare(
     conn: &mut SqliteConnection,
     i: &SaveInput,
     drafts: &[PieceDef],
@@ -401,7 +401,7 @@ pub(crate) async fn prepare(
 
 /// A piece as the store would write it (its schema, then every piece check),
 /// errors under `/piece`: the changeset's replay of `composition.save`.
-pub(crate) fn validate(data: Value, lang: crate::text::Lang) -> Result<PieceDef, CommandError> {
+pub fn validate(data: Value, lang: crate::text::Lang) -> Result<PieceDef, CommandError> {
     let def = EntityDef::of::<Composition>("site");
     let data = def
         .validate(data, lang, Default::default())

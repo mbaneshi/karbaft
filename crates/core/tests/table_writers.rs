@@ -31,7 +31,7 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "changeset",
-        &["core:changeset", "core:retention"],
+        &["core:retention", "site"],
         "retention deletes decided rows",
     ),
     (

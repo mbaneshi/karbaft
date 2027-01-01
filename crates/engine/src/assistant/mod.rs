@@ -16,10 +16,10 @@ mod views;
 
 use crate::agent::RecordProposals;
 use crate::config::AgentDef;
-use karb_core::changeset::{Changesets, SIMULATED_COMMANDS};
 use karb_core::command::Commands;
 use karb_core::entity::{EntityDef, EntityStore};
 use karb_core::settings::SettingsStore;
+use karb_site::changeset::{Changesets, SIMULATED_COMMANDS};
 use std::sync::Arc;
 
 pub use document::{MAX_DOCUMENT_CHARS, TurnDocument};
