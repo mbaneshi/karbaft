@@ -75,7 +75,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 925 | – | – |
 | Stays: languages, library | `karb-languages`, a library under the server only: the rules of a second language that need no site; they went out of the server | 133 | – | – |
 | Stays: plans | `karb-plans`, selling plans: it went out of the kernel whole, with writes to its three old tables only | 1,175 | – | – |
-| Stays: views | `karb-views`, the shared program of the views; of the kernel it names `core::sdk` only | 5,026 | – | – |
+| Stays: views | `karb-views`, the shared program of the views; of the kernel it names `core::sdk` only | 5,200 | – | – |
 
 ## The fields of `AppState` that one row reads
 

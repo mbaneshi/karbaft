@@ -113,9 +113,9 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is on for the listed screens and no other', () => {
-		expect(NAMES.length).toBe(48);
+		expect(NAMES.length).toBe(53);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(38);
+		expect(SWITCHED.length).toBe(43);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(ON.includes(name));
 			expect(useTree(name), name).toBe(ON.includes(name));

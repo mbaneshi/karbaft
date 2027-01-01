@@ -1,0 +1,37 @@
+{
+  "shape": 1,
+  "screen": "plans",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:PLANS.title",
+          "description": "text:PLANS.intro"
+        },
+        "children": [
+          {
+            "id": "new",
+            "type": "view-action",
+            "props": {
+              "label": "text:PLANS.add",
+              "asks": "new",
+              "may": "plans:write",
+              "icon": "plus"
+            }
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "type": "plans-board",
+        "props": {}
+      }
+    ]
+  }
+}
