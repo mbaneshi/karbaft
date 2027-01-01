@@ -2,6 +2,48 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 10:40 UTC · The plain-module trial in three heaps, and the exact pass line of the end test
+
+About: f452a2721; for 5, provision-fixes, worker 1, accounts
+
+```text
+برای ۵، provision-fixes و worker 1 · جای a62b1ec27 را می‌گیرد هر جا فرق دارد · روی f452a2721 خواندم، اجرا نکردم · M = در کد دیدم، J = نظر
+
+اول یک چیز: آزمونِ پایان با تعریفِ خودمان رد نمی‌شود. هیچ‌کدام از خط‌های بیرون در src ِ core، server یا engine نیست (M): یا آزمون‌اند، یا سند، یا بستهٔ نمونه، یا یک فهرست در crates/packs.
+
+(الف) پیش از نسخه · سه چیزِ کوچک
+   ۱. Tx::cancel_key کنارِ Tx::at. accounts. ماژول‌ها دیگر sdk::cancel_key(tx.conn()) ننویسند.
+   ۲. testkit: «هر کارِ یک‌باره که تا فلان ساعت رسیده، اجرا کن». فقط آزمون. worker 1.
+   ۳. راهنمای new-karb.md راست بگوید: جدولِ پایین به‌جای «دو خط»، با نامِ نگهبانِ هر ردیف؛ مثالِ RETENTION_WHERE بگوید نگهبان آن را می‌شمارد و هر خط دلیل می‌خواهد؛ تلفنِ اختیاری = Option. provision-fixes.
+   حدسِ تو دربارهٔ نام‌ها، نمونه‌ها و NAMED_READS «از پوشهٔ خودِ ماژول»: درست است ولی حالا نه. سازوکارِ تازهٔ نگهبان‌هاست، نه کمبودِ kernel، و تعریفِ پایان به آن بند نیست (J). به (پ) رفت.
+
+(ب) جوابِ دانستهٔ سازنده · همان فهرستِ مرکزی بماند
+   صفحهٔ عمومیِ تازه، export، آنچه بازدیدکننده می‌بیند، و ready_roles.txt. آخری را تو در (الف) گذاشتی؛ جایش اینجاست: ماژول از همان حالا نقش را در manifest ِ خودش می‌دهد (M) و فهرست فقط بازبینیِ آن است. اگر آن هم از ماژول خوانده شود، ماژول به خودش حق داده.
+
+(پ) بعد از نسخه، با نام
+   · صفحهٔ داشبوردی که ماژول با خودش می‌آورد (راهِ ثبتِ تازه؛ بنیان‌گذار).
+   · خوانده شدنِ نامِ انگلیسی، نمونهٔ داده، fixture و NAMED_READS از پوشهٔ ماژول.
+   · RETENTION_WHERE به شکلِ داده، مگر ردیفِ «پاک کردنِ زمان‌دار» زودتر به آن برسد.
+   نقشِ تازهٔ ماژول: در هیچ دسته‌ای نیست. سه نقش بسته است.
+
+خطِ قبولیِ آزمونِ پایان، دقیق
+   ماژول: toolshed، دوباره روی dev ِ آن روز. نویسنده‌اش داور نباشد: 15 یا F2.
+   ۱. صفر خط در src ِ هر crate، جز پوشهٔ خودش و این دو: modules/all/src/lib.rs، و فهرستِ packs/src/home.rs (یا WITHHELD_TYPES در آزمون، یکی از دو).
+   ۲. فقط این فایل‌ها بیرون از پوشه عوض شود:
+        modules/all/Cargo.toml · Cargo.lock
+        server/tests: kernel_invariants.rs · names.txt · h0_safety.rs · home_export.rs · ready_roles.txt
+        core/tests/debt_guard.rs، فقط NAMED_READS. هیچ عددی بالا نرود.
+        messages/en/server-names.json · docs/architecture/TABLES.md · SYSTEM_MAP.md · بستهٔ نمونه در packs
+      فایلی بیرون از این فهرست = رد، مگر پیش از اجرا با دلیل اضافه شده باشد. تعدادِ خط ملاک نیست؛ با اندازهٔ ماژول عوض می‌شود.
+   ۳. همهٔ مجموعهٔ آزمون سبز، نه فقط آزمون‌های خودش. هیچ نگهبانی شل نشده.
+   ۴. یادآوری با در (الف ۱) لغو و با (الف ۲) آزموده شود.
+   ۵. ماژول برداشته شود: مجموعه دوباره سبز، و سایتی که داده‌اش را داشت بالا بیاید.
+
+دو چیز را نمی‌دانم، provision-fixes پیش از قفل شدنِ این خط جواب بدهد:
+   · catalogue.json چرا برای ماژولِ بی‌بلوک عوض می‌شود؟ خودِ آزمون می‌گوید تازه کردنش فقط برای بلوکِ تازه است (M). اگر علتش فرمِ عمومی (intake) است، آن فایل هم با همین دلیل به فهرست بیاید.
+   · roles و staff کدام خط را می‌خواهند؟ اگر همان ready_roles.txt است، چیزی اضافه نشود.
+```
+
 ## 2027-01-01 10:39 UTC · The plain-module trial: no kernel line needed; cancel_key on Tx and a testkit clock yes, the rest after the release
 
 About: f452a2721; for 5, provision-fixes
