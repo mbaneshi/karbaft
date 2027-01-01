@@ -151,11 +151,14 @@ impl SignedHeaders {
     }
 
     pub fn from_headers(h: &HeaderMap) -> Result<Self, ProtoError> {
-        let get = |name: &'static str| -> Result<&str, ProtoError> {
-            h.get(name)
-                .and_then(|v| v.to_str().ok())
-                .ok_or(ProtoError::BadHeader(name))
-        };
+        Self::from_lookup(|name| h.get(name).and_then(|v| v.to_str().ok()))
+    }
+
+    /// The same from any store of headers: `header` answers by lower-case name.
+    pub fn from_lookup<'a>(
+        header: impl Fn(&'static str) -> Option<&'a str>,
+    ) -> Result<Self, ProtoError> {
+        let get = |name: &'static str| header(name).ok_or(ProtoError::BadHeader(name));
         let nonce = get(H_NONCE)?;
         if nonce.len() != 32
             || !nonce

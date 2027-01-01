@@ -1,9 +1,10 @@
 //! The build that leaves booking out answers every question with "nothing",
-//! for every function of `booking_facts`.
+//! for every function of `booking_facts` and every name the program asks.
 #![cfg(not(feature = "appointments"))]
 
 use karb_core::module::ModuleRegistry;
 use karb_server::booking_facts::*;
+use serde_json::json;
 use std::sync::Arc;
 
 #[tokio::test]
@@ -23,16 +24,16 @@ async fn a_build_without_booking_answers_nothing_to_every_question() {
     )
     .await
     .unwrap();
-    let site = (&modules, &pool);
-    assert_eq!(hours_as_seeded(site).await.unwrap(), (false, false, false));
-    assert_eq!(booking_contact(site, Some("x")).await.unwrap(), None);
-    assert_eq!(booking_data(site, "x").await.unwrap(), None);
-    let waiting = pending_approvals(site, "2026-12-27").await.unwrap();
-    assert!(waiting.is_empty());
-    assert!(provider_hours(site).await.unwrap().is_empty());
-    assert!(!has_any_hours(site).await.unwrap());
-    assert_eq!(
-        booking_names(site, "x", None, "y").await.unwrap(),
-        BookingNames::default()
-    );
+    // Where nothing counts, nothing is let through.
+    let sent = one_more_send(&modules, "x", chrono::Utc::now());
+    assert!(matches!(sent, Err(Some(_))), "{sent:?}");
+    for (name, narrow) in [
+        ("appointments.seeded", json!({})),
+        ("appointments.written_hours", json!({})),
+        ("appointments.block", json!({})),
+        ("appointments.contact", json!({"booking": "x"})),
+        ("appointments.to_approve", json!({"day": "2026-12-27"})),
+    ] {
+        assert_eq!(modules.ask(&pool, name, narrow).await.unwrap(), None);
+    }
 }

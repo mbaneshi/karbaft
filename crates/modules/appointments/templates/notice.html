@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block title %}{{ t("bk_closed_t" if data.closes and module_off else "bk_" ~ data.name ~ "_t") }} · {{ site.name }}{% endblock %}
+{% block main %}{% set closed = data.closes and module_off %}{% set code = "booking.closed" if closed else data.code %}{% set name = "closed" if closed else data.name %}{% include "appointments/sentence.html" %}{% endblock %}
