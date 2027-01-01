@@ -69,7 +69,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'shop-products': { load: () => import('./ShopProducts.svelte'), takes: 'none', holds: true, adapt: plain },
 	'modules-list': { load: () => import('./ModulesList.svelte'), takes: 'none', adapt: () => ({}) },
 	'crm-queue': { load: () => import('./CrmQueue.svelte'), takes: 'none', adapt: () => ({}) },
-	'content-week': { load: () => import('./ContentWeek.svelte'), takes: 'none', adapt: () => ({}) },
+	'content-week': { load: () => import('./ContentWeek.svelte'), takes: 'none', holds: true, adapt: () => ({}) },
 	'appointments-day': { load: () => import('./AppointmentsDay.svelte'), takes: 'none', adapt: () => ({}) },
 	'crm-pipeline': { load: () => import('./CrmPipeline.svelte'), takes: 'none', adapt: () => ({}) },
 	'charges-setup': { load: () => import('./ChargesSetup.svelte'), takes: 'none', adapt: () => ({}) },
@@ -89,7 +89,9 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'booking-switches': { load: () => import('./BookingSwitches.svelte'), takes: 'none', adapt: () => ({}) },
 	'client-notice': { load: () => import('./ClientNotice.svelte'), takes: 'none', adapt: () => ({}) },
 	'site-fleet': { load: () => import('./SiteFleet.svelte'), takes: 'none', adapt: () => ({}) },
-	'site-requests': { load: () => import('./SiteRequests.svelte'), takes: 'none', adapt: () => ({}) }
+	'site-requests': { load: () => import('./SiteRequests.svelte'), takes: 'none', adapt: () => ({}) },
+	'plans-board': { load: () => import('./PlansBoard.svelte'), takes: 'none', holds: true, adapt: () => ({}) },
+	'studio-list': { load: () => import('./StudioList.svelte'), takes: 'none', holds: true, adapt: () => ({}) }
 };
 
 /** Every view's code at once: for a test that looks right after drawing. A page asks only for what it names. */

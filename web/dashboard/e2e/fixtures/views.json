@@ -729,7 +729,7 @@
       "version": 1
     },
     {
-      "description": "One week of the content plan, Saturday first, with its own head, the planned posts and the windows that plan, move and publish them. A whole piece: it reads and writes by itself and takes no option.",
+      "description": "One week of the content plan, Saturday first, the planned posts and the windows that plan, move and publish them. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
           "id": "sample",
@@ -2649,6 +2649,42 @@
       "version": 1
     },
     {
+      "description": "The plans end users buy and the purchases with their refunds. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "plans-board"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "طرح‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "plans-board",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "طرح‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One record of the type and key its bind names: the record's form with save and delete, and its version history. What is drawn follows the viewer's rights: without the right to change it the form cannot be saved, and only its text is shown where its module may only be read. Without a key in the bind it creates a new record. keep: a record that must stay, like a site's one settings record, has no delete button. offText: what to say instead when the record type's module is switched off.",
       "fixtures": [
         {
@@ -3927,6 +3963,42 @@
       "version": 1
     },
     {
+      "description": "The carousels of the site, newest first, and the window that starts one. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "studio-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "استودیو",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "studio-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "استودیو"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "The site's pages, posts and names in a second language: the base text beside its translation, saved by language. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -4027,12 +4099,14 @@
         "properties": {
           "asks": {
             "enum": [
-              "upload"
+              "upload",
+              "new"
             ],
             "type": "string",
             "x-label": "خواسته",
             "x-labels": [
-              "بارگذاری فایل"
+              "بارگذاری فایل",
+              "ساختن تازه"
             ]
           },
           "href": {

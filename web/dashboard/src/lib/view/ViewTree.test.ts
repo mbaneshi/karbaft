@@ -41,6 +41,7 @@ vi.mock('$lib/api/aiUsage', (orig) => sampled(orig as () => Promise<object>, 'ai
 vi.mock('$lib/api/endUsers', (orig) => sampled(orig as () => Promise<object>, 'endUsers', 'eraseEndUser'));
 vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities', 'createEntity', 'getEntity', 'updateEntity'));
 vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
+vi.mock('$lib/api/plans', (orig) => sampled(orig as () => Promise<object>, 'plans', 'purchases', 'savePlan', 'refundPurchase'));
 vi.mock('$lib/api/fleet', (orig) => sampled(orig as () => Promise<object>, 'fleetStatus', 'listSiteRequests', 'requestSite', 'siteAction'));
 vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
 vi.mock('$lib/api/mcp', (orig) => sampled(orig as () => Promise<object>, 'mcpTypes'));
@@ -87,7 +88,7 @@ beforeAll(async () => void (await warmViews()));
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(49);
+		expect(VIEW_DEFS.length).toBe(51);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();
