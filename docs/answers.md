@@ -2,6 +2,17 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 00:08 UTC · The crate's name karb-languages: yes
+
+About: ed82343ab
+
+```text
+برای ۵ و r1 · claude/row-languages ed82343ab
+
+نامِ karb-languages بماند: بله. کنارِ karb-words و karb-countries می‌نشیند و همان را می‌گوید که هست: قاعده‌های خالصِ زبان. ماژول نیست و جایی ذخیره نمی‌شود (M).
+شرط: خالص بماند؛ خواندنِ صفحه و نوشته به زبانِ دوم به آن نیاید. سه جوابِ دیگر در 4c0ca7572.
+```
+
 ## 2027-01-01 00:08 UTC · Members: what stays with the host; Languages: step 1 yes, no kernel read, the rest waits for the pages
 
 About: 81f6c72a0, ed82343ab
