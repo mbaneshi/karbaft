@@ -13,7 +13,9 @@
 //! registered for).
 
 use crate::settings::ControlRoomSettings;
+use crate::store::KeepReport;
 use crate::{Room, store};
+use karb_core::sdk::Command as _;
 use karb_core::sdk::{Address, Answer, Method, Refuse, Request, Takes, Who, async_trait, to_db};
 use karb_fleet_proto::{
     CHECKIN_PATH, CLOCK_SKEW_SECS, CheckIn, CheckInReply, Command, MAX_CHECKIN_BODY, MAX_COMMANDS,
@@ -205,17 +207,18 @@ impl Address for Checkin {
             return Err(refuse("shape"));
         }
         // Same row the poller writes: `received_at` and `last_ok_at` are the
-        // host's last-seen time.
+        // host's last-seen time. It is what `fleet.report.keep` does, so the
+        // writes carry that name; no command runs and no event is made.
         let at = to_db(now);
         let stored = async {
             let values = store::seen(&at, &checkin.status)?;
-            let tx = req.write("fleet.checkin").await?;
+            let tx = req.write(KeepReport::NAME).await?;
             store::put(tx, &host_id, &values).await
         };
         if let Err(e) = stored.await {
             return Err(Refuse::Failed(format!("check-in not stored: {e}")));
         }
-        let tx = req.write("fleet.checkin").await;
+        let tx = req.write(KeepReport::NAME).await;
         store::counted(tx, &host_id, &at, &checkin.status).await;
         tracing::debug!(host = %host_id, results = checkin.results.len(), "fleet check-in");
         let mut commands = Vec::new();
