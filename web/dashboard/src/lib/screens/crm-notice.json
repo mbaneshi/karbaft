@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "crm-notice",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:CRM.noticeTitle",
+          "description": "text:CRM.noticeIntro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "client-notice",
+        "props": {}
+      }
+    ]
+  }
+}

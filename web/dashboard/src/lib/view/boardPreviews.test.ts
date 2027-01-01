@@ -19,7 +19,6 @@ describe('a board in the gallery', () => {
 	it.each([
 		['bookings', appointments, APPT.newBooking],
 		['bookings, a move', appointments, APPT.move],
-		['content week', week, WEEK.plan],
 		['content week, a move', week, WEEK.move],
 		['pipeline', pipeline, CRM.logActivity]
 	])('opens no window: %s', async (_, entry, button) => {

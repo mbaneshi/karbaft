@@ -5,6 +5,7 @@ pub(crate) struct RecordType<'a> {
     pub(crate) name: &'a str,
     pub(crate) table: &'a str,
     pub(crate) schema: &'a serde_json::Value,
+    pub(crate) changes: &'static [crate::shape_change::Change],
     /// The field that holds the customer a record belongs to.
     pub(crate) owner: Option<&'static str>,
 }
@@ -34,6 +35,7 @@ pub(crate) struct Kin {
     name: String,
     table: String,
     schema: serde_json::Value,
+    changes: &'static [crate::shape_change::Change],
     owner: Option<&'static str>,
 }
 
@@ -43,6 +45,7 @@ impl Kin {
             name: t.name.to_owned(),
             table: t.table.to_owned(),
             schema: t.schema.clone(),
+            changes: t.changes,
             owner: t.owner,
         }
     }
@@ -52,6 +55,7 @@ impl Kin {
             name: &self.name,
             table: &self.table,
             schema: &self.schema,
+            changes: self.changes,
             owner: self.owner,
         }
     }

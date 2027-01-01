@@ -11,6 +11,7 @@ import { TREE_KEY } from '$lib/screens';
 import { page } from '$lib/testing/page.svelte';
 import { goToGateway, MAX_TOPUP_RIAL, MIN_TOPUP_RIAL, WALLET } from '$lib/wallet';
 import Page from './+page.svelte';
+import Hand from './Hand.svelte';
 
 /**
  * The wallet as today's page shows it, held before it is drawn from a document: what is said, and what happens
@@ -58,7 +59,8 @@ describe.each([
 	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
 	afterEach(() => localStorage.removeItem(TREE_KEY));
 	async function show() {
-		const drawn = render(Page);
+		// The switch is on: by hand is the piece that stands in where the document cannot be drawn.
+		const drawn = render(tree ? Page : Hand);
 		await screen.findByLabelText(WALLET.amount, { exact: false });
 		return drawn;
 	}

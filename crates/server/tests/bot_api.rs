@@ -397,9 +397,16 @@ async fn bot_token_works_only_on_chat() {
     let (token, _) = link(&t, "ext:1").await;
     let mut routes = v1_routes();
     // A module's addresses under `/v1/` are routes of the API too.
+    // A customer's side of the files is none: the host leads a customer there,
+    // and nobody reaches it from outside.
+    let mut inner = Vec::new();
     for (_, at) in t.state.modules.addresses() {
         if let Some(rest) = at.path.strip_prefix("/v1/") {
             let method = format!("{:?}", at.method).to_ascii_uppercase();
+            let routes = match at.path.starts_with(karb_files::OWN) {
+                true => &mut inner,
+                false => &mut routes,
+            };
             let parts = rest.split('/').map(|p| match p.starts_with('{') {
                 true => "x",
                 false => p,
@@ -409,6 +416,18 @@ async fn bot_token_works_only_on_chat() {
         }
     }
     assert!(routes.len() > 60, "{routes:?}");
+    assert_eq!(inner.len(), 5, "{inner:?}");
+    for (method, uri) in &inner {
+        for bearer in [None, Some(token.as_str())] {
+            let call = Call {
+                bearer,
+                ..Call::default()
+            };
+            let (status, body) = send_raw(&t.app, method, uri, call).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}");
+            assert!(body.is_empty(), "{method} {uri}: {body:?}");
+        }
+    }
     assert!(routes.contains(&("POST".into(), "/v1/bot/chat".into())));
     assert!(routes.contains(&("GET".into(), "/v1/ai/invocations".into())));
     let mut public = Vec::new();

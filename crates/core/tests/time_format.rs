@@ -36,6 +36,8 @@ const NOT_STORED: &[(&str, &str)] = &[
     ("agent/src/verbs.rs", "backup_time"),
     ("agent/src/verbs.rs", "build_status"),
     ("core/src/agent_door.rs", "has_room"),
+    // The time a read of whom a card messages is asked at.
+    ("engine/src/brief_today.rs", "receiver"),
     ("modules/appointments/src/browse.rs", "answer"),
     ("modules/appointments/src/browse.rs", "slot_token"),
     ("modules/appointments/src/hours.rs", "outside"),

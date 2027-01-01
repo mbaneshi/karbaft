@@ -32,7 +32,6 @@ type Reason = 'look' | 'readonly' | 'right' | 'window';
 
 const EXCEPTIONS: Record<string, Reason[]> = {
 	'./AppointmentsDay.svelte': ['look', 'window', 'readonly', 'right'],
-	'./ContentWeek.svelte': ['window'],
 	'./CrmPipeline.svelte': ['look', 'readonly', 'right'],
 	'./DaftarQuery.svelte': ['right'],
 	'./DaftarTables.svelte': ['right']
@@ -69,7 +68,7 @@ const BUILT: Record<Reason, () => boolean> = {
 };
 
 describe('a page head belongs to the frame', () => {
-	it('five pieces draw their own, by name, and no sixth', () => {
+	it('four pieces draw their own, by name, and no fifth', () => {
 		const own = Object.entries(PIECES)
 			.filter(([file, code]) => file !== './ViewHead.svelte' && /PageHeader|<h1[\s>]/.test(code))
 			.map(([file]) => file)

@@ -31,7 +31,7 @@ async fn a_build_without_booking_answers_nothing_to_every_question() {
         ("appointments.seeded", json!({})),
         ("appointments.written_hours", json!({})),
         ("appointments.block", json!({})),
-        ("appointments.contact", json!({"booking": "x"})),
+        ("appointments.addressee", json!({"id": "x"})),
         ("appointments.to_approve", json!({"day": "2026-12-27"})),
     ] {
         assert_eq!(modules.ask(&pool, name, narrow).await.unwrap(), None);

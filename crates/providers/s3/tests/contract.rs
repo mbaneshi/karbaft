@@ -364,11 +364,9 @@ async fn a_large_multipart_upload_goes_straight_to_the_bucket() {
         .create_share(&ctx, &f.id, Scope::All, 1, Some(1))
         .await
         .unwrap();
-    st.redeem_share(&token, &FixedClock(Utc::now()))
-        .await
-        .unwrap();
+    st.redeem_share(&ctx, &token).await.unwrap();
     assert!(matches!(
-        st.redeem_share(&token, &FixedClock(Utc::now())).await,
+        st.redeem_share(&ctx, &token).await,
         Err(StorageError::LinkGone)
     ));
     let r = st

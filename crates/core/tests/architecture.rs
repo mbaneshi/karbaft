@@ -302,7 +302,7 @@ fn f22_module_dependencies_are_allow_listed() {
 /// The crates that are neither a module nor a shared program, each with its own
 /// place. A new crate is in one of the two lists, so that the guards which
 /// read the modules read it from its first day.
-const OTHER_CRATES: [&str; 25] = [
+const OTHER_CRATES: [&str; 24] = [
     "crates/languages",
     "crates/agent",
     "crates/base",
@@ -312,7 +312,6 @@ const OTHER_CRATES: [&str; 25] = [
     "crates/daftar",
     "crates/docs",
     "crates/engine",
-    "crates/files",
     "crates/fleet-net",
     "crates/fleet-proto",
     "crates/hub",
@@ -618,7 +617,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 9_257;
+const LINES_IN_A_CIRCLE: usize = 9_523;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

@@ -1,14 +1,13 @@
 //! The shape a record's data is in, kept beside the record. The database drops
 //! a record's stamp on any write of its data, so a program that knows nothing
 //! of stamps cannot leave a wrong one behind. No row means 0: not known.
-//! Nothing writes a stamp yet: a release reads it before one does. Whoever
-//! writes one does it in the transaction of the data write and AFTER it:
-//! written before, the trigger removes it again.
+//! Only a type with [`crate::entity::Entity::CHANGES`] is stamped. A stamp is
+//! written in the transaction of the data write and AFTER it: written before,
+//! the trigger removes it again.
 
-use crate::entity::EntityDef;
-use sqlx::{AssertSqlSafe, SqlitePool};
+use crate::record_type::RecordType;
+use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::collections::HashSet;
-use std::sync::Arc;
 
 /// The database keeps the text it was made with, spaces too: this one and the
 /// triggers' stay byte for byte those of v0.18.52, so all sites are alike.
@@ -34,7 +33,7 @@ const TABLE: &str = "CREATE TABLE IF NOT EXISTS record_shape (
 /// record type's names, asserts both are `^[a-z][a-z0-9_]*$`.
 pub(crate) async fn ensure(
     pool: &SqlitePool,
-    records: impl Iterator<Item = &Arc<EntityDef>>,
+    records: impl Iterator<Item = RecordType<'_>>,
 ) -> anyhow::Result<()> {
     let made: HashSet<String> = sqlx::query_scalar("SELECT name FROM sqlite_master")
         .fetch_all(pool)
@@ -46,7 +45,7 @@ pub(crate) async fn ensure(
         missing.push(TABLE.to_owned());
     }
     for def in records {
-        let (table, kind) = (&def.table, &def.type_);
+        let (table, kind) = (def.table, def.name);
         for (name, after, ids) in [
             ("insert", "INSERT", "NEW.id"),
             ("update", "UPDATE OF data, id", "OLD.id, NEW.id"),
@@ -72,6 +71,21 @@ pub(crate) async fn ensure(
     Ok(())
 }
 
+pub(crate) async fn write(
+    tx: &mut SqliteConnection,
+    kind: &str,
+    id: &str,
+    shape: u32,
+) -> anyhow::Result<()> {
+    sqlx::query("INSERT OR REPLACE INTO record_shape (kind, id, shape) VALUES (?, ?, ?)")
+        .bind(kind)
+        .bind(id)
+        .bind(shape)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 /// The shape of the record, or 0 when it is not known.
 pub async fn shape_of(pool: &SqlitePool, kind: &str, id: &str) -> anyhow::Result<u32> {
     let shape: Option<u32> =
@@ -86,6 +100,8 @@ pub async fn shape_of(pool: &SqlitePool, kind: &str, id: &str) -> anyhow::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity::EntityDef;
+    use std::sync::Arc;
 
     #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     struct Made {}
@@ -102,6 +118,9 @@ mod tests {
             def.table = t.to_owned();
             Arc::new(def)
         })
+    }
+    fn kinds(of: &[Arc<EntityDef>]) -> impl Iterator<Item = RecordType<'_>> {
+        of.iter().map(|d| d.record_type())
     }
     async fn table(pool: &SqlitePool, name: &str) {
         let sql = format!("CREATE TABLE {name} (id TEXT PRIMARY KEY, data TEXT)");
@@ -120,11 +139,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pool = crate::db::open(dir.path()).await.unwrap();
         table(&pool, "m_a").await;
-        assert!(ensure(&pool, records().iter()).await.is_err());
+        assert!(ensure(&pool, kinds(&records())).await.is_err());
         assert_eq!(made(&pool).await, 0);
         table(&pool, "m_b").await;
         for _ in 0..2 {
-            ensure(&pool, records().iter()).await.unwrap();
+            ensure(&pool, kinds(&records())).await.unwrap();
             assert_eq!(
                 made(&pool).await,
                 7,
@@ -162,7 +181,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pool = crate::db::open(dir.path()).await.unwrap();
         table(&pool, "m_a").await;
-        ensure(&pool, records()[..1].iter()).await.unwrap();
+        ensure(&pool, kinds(&records()[..1])).await.unwrap();
         table(&pool, "m_b").await;
         let mut other = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO m_a (id) VALUES ('x')")
@@ -171,10 +190,10 @@ mod tests {
             .unwrap();
 
         let (all, a) = (records(), std::time::Instant::now());
-        ensure(&pool, all[..1].iter()).await.unwrap();
+        ensure(&pool, kinds(&all[..1])).await.unwrap();
         assert!(a.elapsed().as_secs() < 2, "nothing to make, so no lock");
 
-        let waits = ensure(&pool, all.iter());
+        let waits = ensure(&pool, kinds(&all));
         let writes = async {
             tokio::time::sleep(std::time::Duration::from_millis(400)).await;
             other.commit().await.unwrap();

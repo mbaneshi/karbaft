@@ -37,3 +37,30 @@ test `posts_bounded_tests`, to `server/public/stored.rs`; move 2 had changed onl
 `karb_site::SiteModule`). `blog.rs` drops the moved blocks.
 
 **Lists.** `OTHER_CRATES` (`architecture.rs`) and `CRATES` (`leaves_map.rs`) hold both new crates: 25 each.
+
+## The stored reads go too (`claude/site-last`, on `train/17` `cd98c3f58`)
+
+For F2. Rulings: 1 January 2027, 09:45, 11:11 and 12:54 UTC.
+
+**What moved.** `server/public/stored.rs` to `crates/site/src/store/stored.rs` (`karb_site::stored`): the same
+functions and SQL, `pub` instead of `pub(crate)`, no `sdk` name and nothing new opened in the kernel. A stored post
+that does not read is still skipped with a warning; the log line now carries `karb_site` as its origin.
+
+**Its five tests.** `one_post_by_slug_is_the_one_the_whole_list_gave` and
+`the_newest_n_are_the_first_n_of_the_whole_list` are in `crates/site/tests/posts_bounded.rs`. The other three call
+`language::translated_*`, which is still the server's, so they stay in `server/src/public/tests.rs` until it goes.
+Their fixtures and the start of the database are `crates/site/tests/common/mod.rs`, used by these two files and by
+`tests/changeset.rs`. The three now start a database with `SiteModule` and no longer a whole server.
+
+**Guards that read the file by path** follow it: `core/tests/node.rs`, `server/tests/binding_action.rs`.
+
+**Counts.** `theme.rs` (both addresses) and `api/views.rs` are under "Stays: server". "Page builder and look": 1,244 -> 590
+lines, 19 -> 15 doors. "Languages": doors 9 -> 10. The function `public::stored` of `frame.rs` had the name of the removed
+module, so the count had not seen that `language.rs` asks it. Nothing new is asked.
+
+**Not in this head** (`LEAVES.md` has F's sentence): `compositions.rs` (`shipped`, `uses`; `adopt` with the change
+sets), `posts_source.rs`, and `api/changesets.rs`, which is unchanged. For its four addresses besides the preview, the
+ruling of 09:45 names `karb-pages`, written before the change sets went to `karb-site` (09:46); `karb-site` depends on
+`karb-pages`, so `karb-pages` cannot call them. `F` has to say where they go.
+
+**Run.** `cargo test -p karb-site`

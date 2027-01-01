@@ -3,7 +3,7 @@
 
 use crate::{BlobError, Kind, SITE_SUBJECT, Scope, Storage, StorageError};
 use karb_core::capability::files::{FilesRefused, KeptFile, SiteFiles};
-use karb_core::ctx::Ctx;
+use karb_core::sdk::Ctx;
 
 /// Files of the subject `site`, within `cap` bytes for the whole site (0 = no
 /// cap).

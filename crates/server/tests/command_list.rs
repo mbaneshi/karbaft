@@ -222,8 +222,11 @@ fn the_built_in_parts_are_the_ones_named_here() {
         "Box::new(karb_public::Public{notes:crate::brand::note,})",
         "Box::new(events)",
         "Box::new(karb_notices::Notices)",
+        "Box::new(karb_files::Files{storage:files.storage.clone(),\
+         cap:config.storage.site_cap_bytes,links:config.base_url.join(\"s/\")?.to_string(),})",
         "Box::new(karb_views::Views)",
         "Box::new(karb_daftar::Daftar::new(daftar.clone()))",
+        "Box::new(karb_assistant::Assistant::new(karb_engine::chat::History::new(pool.clone()),brief_reader.clone(),desk.clone(),))",
         "part!(\"colleagues\",crate::colleagues::register)",
         "part!(\"hooks\",crate::hooks::register)",
         "part!(\"pay\",pay)",
@@ -245,7 +248,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
 /// Files that still hand `site` in among their modules, as they all did once.
 /// The server takes it once; when none is left, the lines that do go, and a
 /// module named twice stops the start again. Only downwards.
-const HAND_IN_SITE: usize = 110;
+const HAND_IN_SITE: usize = 109;
 
 #[test]
 fn fewer_files_hand_site_in() {

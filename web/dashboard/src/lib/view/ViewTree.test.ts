@@ -32,15 +32,17 @@ vi.mock('$lib/api/site', (orig) => sampled(orig as () => Promise<object>, 'siteI
 vi.mock('../../routes/shop/data', (orig) => sampled(orig as () => Promise<object>, 'listUpTo', 'shopInfo'));
 vi.mock('../../routes/modules/parts', (orig) => sampled(orig as () => Promise<object>, 'listParts'));
 vi.mock('../../routes/shop/waiting.svelte', (orig) => sampled(orig as () => Promise<object>, 'refreshWaiting'));
-vi.mock('$lib/api/crm', (orig) => sampled(orig as () => Promise<object>, 'checkOutreach', 'reconcileOutreach', 'closedBusinesses'));
+vi.mock('$lib/api/crm', (orig) => sampled(orig as () => Promise<object>, 'checkOutreach', 'reconcileOutreach', 'closedBusinesses', 'attachDemo'));
 vi.mock('$lib/api/modules', (orig) => sampled(orig as () => Promise<object>, 'modules'));
 vi.mock('$lib/api/outbox', (orig) => sampled(orig as () => Promise<object>, 'outboxFailures'));
 vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'getSettings', 'putSettings'));
 vi.mock('$lib/api/wallet', (orig) => sampled(orig as () => Promise<object>, 'wallet', 'walletLedger'));
 vi.mock('$lib/api/aiUsage', (orig) => sampled(orig as () => Promise<object>, 'aiInvocations'));
 vi.mock('$lib/api/endUsers', (orig) => sampled(orig as () => Promise<object>, 'endUsers', 'eraseEndUser'));
-vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities'));
+vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities', 'createEntity', 'getEntity', 'updateEntity'));
 vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
+vi.mock('$lib/api/plans', (orig) => sampled(orig as () => Promise<object>, 'plans', 'purchases', 'savePlan', 'refundPurchase'));
+vi.mock('$lib/api/fleet', (orig) => sampled(orig as () => Promise<object>, 'fleetStatus', 'listSiteRequests', 'requestSite', 'siteAction'));
 vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
 vi.mock('$lib/api/mcp', (orig) => sampled(orig as () => Promise<object>, 'mcpTypes'));
 
@@ -86,7 +88,7 @@ beforeAll(async () => void (await warmViews()));
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(47);
+		expect(VIEW_DEFS.length).toBe(52);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();
