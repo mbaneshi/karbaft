@@ -8,7 +8,7 @@ use anyhow::{Context, bail};
 use karb_core::ctx::Ctx;
 use karb_core::settings::languages::Languages;
 use karb_core::text::Lang;
-use karb_core::translation;
+use karb_site::translation;
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -90,7 +90,7 @@ pub async fn run(state: &AppState, ctx: &Ctx, file: &str, dry_run: bool) -> anyh
             ));
             continue;
         }
-        let base = match translation::base_fields(&state.settings, &mut conn, &ty, &id).await {
+        let base = match translation::base_fields(&mut conn, &ty, &id).await {
             Ok(b) => b,
             Err(e) => {
                 bad(e.to_string());

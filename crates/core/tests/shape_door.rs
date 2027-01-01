@@ -1,7 +1,7 @@
 //! One invented record type through the door, as the release before, the first
 //! and the second of its change would run it on one site.
 
-use karb_core::auth::create_user;
+use karb_core::auth::{ActorKind, create_user};
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::entity::EntityDef;
@@ -452,4 +452,35 @@ fn a_copy_takes_the_shape_the_program_writes() {
     let mut row = json!({"title": "t", "body": "a", "parts": ["b"], "later": "x"});
     def.known_only(&mut row);
     assert_eq!(row, json!({"title": "t", "body": "a", "parts": ["b"]}));
+}
+
+#[tokio::test]
+async fn only_a_person_settles_and_only_who_may_read_sees_the_values() {
+    let (_dir, pool, ctx) = site().await;
+    let id = written_over(&pool, &ctx).await;
+    let (_db, commands) = started::<Second>(&pool).await;
+    let as_ = |perms: &[&str]| {
+        let mut actor = ctx.actor.clone();
+        actor.perms = perms.iter().map(|p| p.to_string()).collect();
+        Ctx::system(actor)
+    };
+    let look = json!({"id": id});
+    let writer = as_(&["notice:write"]);
+    let shown = commands
+        .run(&writer, "notice.settle", look.clone())
+        .await
+        .unwrap();
+    assert_eq!(shown, json!({"older": null, "newer": null, "version": 2}));
+    let reader = as_(&["notice:write", "notice:read"]);
+    let shown = commands
+        .run(&reader, "notice.settle", look.clone())
+        .await
+        .unwrap();
+    assert_eq!(shown["older"]["parts"], json!(["older"]));
+    assert_eq!(shown["newer"]["parts"], json!(["newer"]));
+    // The site's own jobs are refused, whatever right they hold.
+    let mut job = ctx.actor.clone();
+    job.kind = ActorKind::System;
+    let job = Ctx::system(job);
+    assert!(commands.run(&job, "notice.settle", look).await.is_err());
 }

@@ -11,10 +11,10 @@ use karb_core::{
     capability::{Capabilities, FakeInbound, SecretSet, SiteLane},
     config::Config,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
 use karb_server::hooks;
+use karb_site::SiteModule;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 

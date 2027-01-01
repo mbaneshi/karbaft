@@ -16,10 +16,12 @@ use axum::{
 mod blog;
 mod draw;
 mod frame;
+mod stored;
 
 pub(crate) use blog::*;
 pub use draw::*;
 pub use frame::*;
+pub(crate) use stored::*;
 
 pub fn public_router() -> Router<AppState> {
     Router::new()

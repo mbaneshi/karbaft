@@ -182,7 +182,8 @@ impl ErasedCommand for CrudCommand {
         // Intake is the anonymous visitor's path (F1 allowlist).
         match self.op {
             Op::Intake => Caller::WITH_VISITORS,
-            Op::Create | Op::Update | Op::Delete | Op::Erase | Op::Settle => Caller::DEFAULT,
+            Op::Create | Op::Update | Op::Delete | Op::Erase => Caller::DEFAULT,
+            Op::Settle => &[Caller::Person],
         }
     }
     fn generated_intake(&self) -> bool {
@@ -260,7 +261,15 @@ impl ErasedCommand for CrudCommand {
                         return Err(CommandError::Invalid(errors));
                     }
                 };
-                self.store.settle(ctx, &self.def, &i.id, keep).await
+                // Looking shows the stored row: only for a caller who may
+                // read this type, as the record API requires.
+                let shown = keep.is_none();
+                let mut out = self.store.settle(ctx, &self.def, &i.id, keep).await?;
+                if shown && !ctx.actor.can(&format!("{}:read", self.def.type_)) {
+                    out["older"] = Value::Null;
+                    out["newer"] = Value::Null;
+                }
+                Ok(out)
             }
         }
     }

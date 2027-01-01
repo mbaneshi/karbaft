@@ -1,10 +1,14 @@
 //! A pack that uses the `steps` block applies like any other.
 
-use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
+use karb_core::{
+    config::Config,
+    module::{Capabilities, Module},
+};
 use karb_server::{
     app::build_app_with,
     pack::{self, PackChange, PackVars},
 };
+use karb_site::SiteModule;
 use std::path::Path;
 
 #[tokio::test]

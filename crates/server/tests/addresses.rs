@@ -194,7 +194,18 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     // Open to any person signed in, with no right asked.
     let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
     let staff: Vec<_> = staff.map(|(_, a)| a.path).collect();
-    assert_eq!(staff, ["/v1/inbox", "/v1/views", "/v1/reads/{name}"]);
+    assert_eq!(
+        staff,
+        [
+            "/v1/inbox",
+            "/v1/views",
+            "/v1/reads/{name}",
+            "/v1/daftar/tables",
+            "/v1/daftar/tables/{table}/rows",
+            "/v1/daftar/tables/{table}/rows/{key}",
+            "/v1/daftar/tables/{table}/rows/{key}/history",
+        ]
+    );
     // The failed messages are asked of a person with the right.
     let failed = all.iter().find(|(_, a)| a.path == "/v1/outbox/failures");
     let failed = failed.map(|(_, a)| a.who);
@@ -1484,7 +1495,7 @@ async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let admin = signed_in(&t, "admin").await;
     for (asked, sent_as, holds) in [
-        ("csv", "text/csv", "<b>1</b>"),
+        ("csv", "text/csv; charset=utf-8", "<b>1</b>"),
         // Never handed to the browser as a page of the site.
         ("page", "application/octet-stream", "<b>1</b>"),
         ("plain", "text/plain; charset=utf-8", "سلام"),
@@ -2880,7 +2891,7 @@ async fn bytes_come_as_sent_and_a_post_outlives_its_caller() {
     let (status, _, got) = send(&t, ask("", "123456789")).await;
     assert_eq!(status.as_u16(), 400, "{got}");
     assert!(
-        got.contains("\"raw.body\"") && got.contains("about:blank"),
+        got.contains("\"raw.body\"") && got.contains("/errors/raw.body"),
         "{got}"
     );
     let wait = std::time::Duration::from_millis(50);

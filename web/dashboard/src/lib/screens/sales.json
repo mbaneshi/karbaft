@@ -1,0 +1,58 @@
+{
+  "shape": 1,
+  "screen": "sales",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:SALES.title",
+          "description": "text:SALES.intro"
+        },
+        "children": [
+          {
+            "id": "numbers",
+            "type": "view-action",
+            "props": {
+              "label": "text:SALES.numbersAction",
+              "href": "/sales/numbers",
+              "icon": "chart",
+              "look": "secondary"
+            }
+          },
+          {
+            "id": "pipeline",
+            "type": "view-action",
+            "props": {
+              "label": "text:SALES.pipelineAction",
+              "href": "/crm",
+              "icon": "columns",
+              "look": "secondary"
+            }
+          },
+          {
+            "id": "import",
+            "type": "view-action",
+            "props": {
+              "label": "text:SALES.importAction",
+              "href": "/crm/import",
+              "may": "crm:manage",
+              "icon": "table",
+              "look": "secondary"
+            }
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "type": "sales-board",
+        "props": {}
+      }
+    ]
+  }
+}

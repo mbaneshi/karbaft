@@ -11,9 +11,9 @@ use karb_core::clock::{FixedClock, to_db};
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
 use karb_core::module::Module;
-use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_state};
 use karb_server::status;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

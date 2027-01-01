@@ -140,8 +140,8 @@ nothing. A save that gives it a value leaves a row that holds both shapes.
 **The rule for such a row: a person settles it.** The program cannot know which value is meant, so it picks none, not
 even when the two agree. Until then the row is unreadable (point 5): a list counts it and gives its id
 (`unreadable_ids`), a read says which it is, and no save goes over it. The way out is `<type>.settle`, a command
-every changed type has, for people and never an agent: with the id it answers what each side holds (`older`, what the
-program before the change wrote; `newer`, what was stored before that) and the row's version; with `keep` and that
+every changed type has, for a person signed in, never an agent or a job: with the id it answers what each side holds (`older`, what the
+program before the change wrote; `newer`, what was stored before that) and the row's version (the two values only for who may also read the type); with `keep` and that
 version it stores that side as any update does. Erasing and `forget` need no settling.
 
 Old copies of record data (versions of a page in `document_version`, changesets) are read back through the same door;

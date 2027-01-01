@@ -19,9 +19,9 @@ use karb_core::{
     config::{AppointmentsConfig, Config, EndUsersConfig},
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_state};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};

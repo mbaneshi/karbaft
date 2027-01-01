@@ -10,8 +10,6 @@ pub mod bot_link;
 mod by_creation;
 pub mod came_from;
 pub mod capability;
-pub mod changeset;
-pub(crate) mod changeset_op;
 pub mod chat_history;
 pub mod clock;
 pub mod command;
@@ -80,8 +78,6 @@ pub mod subscription;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 pub use karb_base::text;
-pub mod translation;
-pub(crate) use karb_tree::translation_text;
 pub mod types;
 pub(crate) mod user_code;
 pub(crate) use karb_base::validate;

@@ -23,6 +23,7 @@
 	import { applyLocale, DIR } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
 	import AppShell from '$lib/components/frame/AppShell.svelte';
+	import OwnPage from '$lib/components/frame/OwnPage.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
@@ -152,7 +153,7 @@ applyLocale();
 			{#if closedHere(session.currency, path)}
 				<p class="read-only" role="status">{MONEY.closed}</p>
 			{:else}
-				{@render children()}
+				<OwnPage>{@render children()}</OwnPage>
 			{/if}
 		</AppShell>
 	{/if}

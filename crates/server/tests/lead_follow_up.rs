@@ -19,7 +19,6 @@ use karb_core::clock::to_db;
 use karb_core::config::{AiConfig, Config};
 use karb_core::ctx::Ctx;
 use karb_core::module::Module;
-use karb_core::site::SiteModule;
 use karb_engine::gateway::Jitter;
 use karb_engine::{
     ApprovalStore, BudgetGuard, ConfigStore, Control, CostModel, EngineConfig, EngineDeps,
@@ -27,6 +26,7 @@ use karb_engine::{
     Scheduler, StepKind, StepStatus, check_against_registry, load_dir, tool_autonomy,
 };
 use karb_server::app::{AppState, build_app_with, build_state};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

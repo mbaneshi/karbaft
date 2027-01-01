@@ -116,7 +116,7 @@ describe('end users page', () => {
 		vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'viewer', perms: ['end_user:read'] } as auth.Me);
 		vi.mocked(api.endUsers).mockResolvedValue(page([row('b')]));
 		render(Page);
-		await fireEvent.input(screen.getByLabelText(END_USERS.search), { target: { value: '09121234567' } });
+		await fireEvent.input(await screen.findByLabelText(END_USERS.search), { target: { value: '09121234567' } });
 		await fireEvent.click(screen.getByRole('button', { name: END_USERS.find }));
 		await waitFor(() => expect(api.endUsers).toHaveBeenCalledTimes(2));
 		await screen.findByText('b');

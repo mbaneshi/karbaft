@@ -8,9 +8,9 @@ use karb_core::{
     capability::Capabilities,
     config::{Config, Lane},
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
+use karb_site::SiteModule;
 use tower::ServiceExt;
 
 #[tokio::test]

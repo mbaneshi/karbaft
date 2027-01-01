@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "languages",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:LANGUAGES.title",
+          "description": "text:LANGUAGES.intro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "language-switches",
+        "props": {}
+      }
+    ]
+  }
+}

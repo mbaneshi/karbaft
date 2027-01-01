@@ -10,6 +10,8 @@ export interface Action {
 	href?: string;
 	/** Instead of an address: a command this row's button runs, after asking. */
 	press?: Press;
+	/** Instead of an address: what a view of this screen answers, in the head only. */
+	asks?: 'upload';
 	may?: string;
 	icon?: string;
 	/** A head's quiet link rather than its button; on a row, the row's own name. */

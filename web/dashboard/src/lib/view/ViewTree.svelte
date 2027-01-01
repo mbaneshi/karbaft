@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { ViewNode as Node } from '$lib/api/views';
 	import { onceRows, type ReadProvider } from './reads';
+	import { VIEWS } from './registry';
 	import { provideScreen } from './screenState.svelte';
 	import ViewNode from './ViewNode.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -26,6 +27,9 @@
 		choices?: Snippet;
 	} = $props();
 	const screen = provideScreen();
+	// Said before anything is drawn: the part that releases the buttons may arrive after the head.
+	// svelte-ignore state_referenced_locally
+	screen.held = !!root.children?.some((c) => VIEWS[c.type]?.holds);
 	$effect.pre(() => {
 		screen.inPlace = refusals === 'in-place';
 	});

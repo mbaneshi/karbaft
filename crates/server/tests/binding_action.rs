@@ -19,9 +19,9 @@ use karb_core::{
         BlockData, BlockDef, BlockRead, Entity, Layout, ModuleBlock, ModuleBuilder, PageError,
         PageFuture, Read, Slot, SourceDecl, SourceQuery, Variant,
     },
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -276,6 +276,7 @@ async fn render_names_no_block_type() {
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/blog.rs")),
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/draw.rs")),
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/frame.rs")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/stored.rs")),
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../public/src/draw.rs"

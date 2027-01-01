@@ -3,7 +3,7 @@
 //! timed job goes on in silence where it must stop. `.context("…")` says the
 //! same and keeps the kind.
 //!
-//! So every place in the modules and the kernel stands in [`KNOWN`], with how
+//! So every place in the modules, the kernel and `karb-site` stands in [`KNOWN`], with how
 //! many there are in a file. The list is closed: one more is red.
 //!
 //! Not seen: an error made into words without its name between the marks, as
@@ -21,18 +21,18 @@ use std::path::{Path, PathBuf};
 /// None of them is called in a loop that asks `row_fault` (31 December 2026).
 const KNOWN: &str = "
 core/src/auth.rs: 1, 0
-core/src/changeset.rs: 3, 0
 core/src/config.rs: 1, 0
 core/src/entity/agent_read.rs: 1, 0
 core/src/entity/mod.rs: 3, 0
 core/src/named_read.rs: 1, 0
 core/src/settings/mod.rs: 3, 0
-core/src/site/change.rs: 1, 0
 core/src/wallet.rs: 4, 2
 modules/charges/src/setup.rs: 1, 1
 modules/crm/src/offer.rs: 1, 1
 modules/redirects/src/lib.rs: 1, 1
 modules/work/src/pass.rs: 1, 1
+site/src/change.rs: 1, 0
+site/src/changeset.rs: 3, 0
 ";
 
 /// The names an error goes by.
@@ -101,6 +101,7 @@ fn no_further_error_is_put_into_words() {
     let mut files = Vec::new();
     sources(&crates().join("modules"), &mut files);
     sources(&crates().join("core/src"), &mut files);
+    sources(&crates().join("site/src"), &mut files);
     let mut found = BTreeMap::new();
     for file in files {
         let code = code_only(&std::fs::read_to_string(&file).unwrap(), true);

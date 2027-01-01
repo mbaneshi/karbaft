@@ -31,7 +31,8 @@
 use crate::pack::{self, Pack, PackChange, PackVars, SeedRow};
 use crate::{Host, Site};
 use anyhow::{Context, anyhow, bail};
-use karb_core::{auth::Actor, ctx::Ctx, site::Post};
+use karb_core::{auth::Actor, ctx::Ctx};
+use karb_site::Post;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
