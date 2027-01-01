@@ -34,6 +34,8 @@ export const ENTITIES = {
 	saved: 'Saved.',
 	created: 'Created.',
 	deleted: 'Deleted.',
+	notSaved: 'Not saved.',
+	notDeleted: 'Not deleted.',
 	history: 'History',
 	historyIntro: 'Every save makes a version. Restoring puts that version in the form, and nothing changes until you save.',
 	historyEmpty: 'No other version has been recorded yet.',

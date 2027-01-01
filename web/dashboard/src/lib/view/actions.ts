@@ -13,7 +13,7 @@ export interface Action {
 	may?: string;
 	icon?: string;
 	/** A head's quiet link rather than its button; on a row, the row's own name. */
-	look?: 'button' | 'link' | 'secondary';
+	look?: 'button' | 'link' | 'secondary' | 'framed';
 }
 
 /**

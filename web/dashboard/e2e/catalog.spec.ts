@@ -91,6 +91,7 @@ const ENTRIES = [
 	'view-stack',
 	'view-tabs',
 	'wallet-figures',
+	'wallet-topup',
 	'world-map',
 ];
 

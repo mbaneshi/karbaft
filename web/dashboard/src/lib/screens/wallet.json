@@ -1,0 +1,35 @@
+{
+  "shape": 1,
+  "screen": "wallet",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:WALLET.title"
+        },
+        "children": [
+          {
+            "id": "lesson",
+            "type": "view-action",
+            "props": {
+              "label": "text:GUIDE.whatIsThis",
+              "href": "/guide/payment",
+              "look": "framed"
+            }
+          }
+        ]
+      },
+      {
+        "id": "topup",
+        "type": "wallet-topup",
+        "props": {}
+      }
+    ]
+  }
+}
