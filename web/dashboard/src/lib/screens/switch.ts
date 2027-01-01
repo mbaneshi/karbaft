@@ -45,7 +45,7 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'charges-leases': false,
 	'appointments-closed': false,
 	'mcp-keys': false,
-	wallet: false,
+	wallet: true,
 	languages: true,
 	usage: true,
 	'end-users': true,

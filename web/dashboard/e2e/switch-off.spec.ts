@@ -8,7 +8,7 @@ import { expect, open, quiet, test } from './fixtures';
  * nothing.
  */
 // Switched on in the code (screens/switch.ts): these load it either way.
-const ON = ['guide', 'outbox', 'daftar', 'translations', 'shop', 'files'];
+const ON = ['guide', 'outbox', 'daftar', 'translations', 'shop', 'files', 'wallet'];
 
 // /daftar/query is not here: a chunk it shares already held the tree before it had a switch.
 for (const tree of [false, true]) {

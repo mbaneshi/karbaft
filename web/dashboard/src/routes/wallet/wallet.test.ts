@@ -38,6 +38,12 @@ beforeEach(() => {
 	sessionStorage.clear();
 });
 
+/** The page is drawn from its document: the form stands a moment later. */
+async function show() {
+	render(Page);
+	await screen.findByLabelText(field(WALLET.amount));
+}
+
 async function pay(amount: string) {
 	await fireEvent.input(screen.getByLabelText(field(WALLET.amount)), { target: { value: amount } });
 	await fireEvent.submit(screen.getByRole('button', { name: WALLET.submit }).closest('form')!);
@@ -50,7 +56,7 @@ describe('wallet page', () => {
 			track_id: '42',
 			redirect_url: 'https://gateway.zibal.ir/start/42'
 		});
-		render(Page);
+		await show();
 		await pay('250000');
 		await waitFor(() => expect(api.topup).toHaveBeenCalledWith(250000));
 		await waitFor(() =>
@@ -59,7 +65,7 @@ describe('wallet page', () => {
 	});
 
 	it('refuses an amount under the minimum without calling the server', async () => {
-		render(Page);
+		await show();
 		await pay('500');
 		expect(api.topup).not.toHaveBeenCalled();
 		expect(screen.getByRole('alert')).toHaveTextContent(WALLET.tooLow);
@@ -69,7 +75,7 @@ describe('wallet page', () => {
 		vi.mocked(api.topup).mockRejectedValue(
 			new Problem({ status: 503, title: 'x', detail: 'x', code: 'payment.unavailable' })
 		);
-		render(Page);
+		await show();
 		await pay('250000');
 		await waitFor(() =>
 			expect(screen.getByRole('alert')).toHaveTextContent('درگاه پرداخت فعلاً در دسترس نیست')
@@ -77,15 +83,15 @@ describe('wallet page', () => {
 		expect(wallet.goToGateway).not.toHaveBeenCalled();
 	});
 
-	it('reports the result after the gateway sends the owner back', () => {
+	it('reports the result after the gateway sends the owner back', async () => {
 		url.current = new URL('http://x/admin/wallet?topup=ok');
-		render(Page);
+		await show();
 		expect(screen.getByRole('status')).toHaveTextContent(WALLET.status.ok);
 	});
 
-	it('reports a failed payment', () => {
+	it('reports a failed payment', async () => {
 		url.current = new URL('http://x/admin/wallet?topup=failed');
-		render(Page);
+		await show();
 		expect(screen.getByRole('status')).toHaveTextContent(WALLET.status.failed);
 	});
 });
@@ -100,16 +106,16 @@ describe('a top-up for a locked feature', () => {
 	it('fills in the amount and keeps the feature while the owner pays', async () => {
 		at('?amount=50000&for=shop');
 		gateway();
-		render(Page);
+		await show();
 		await fireEvent.submit(screen.getByRole('button', { name: WALLET.submit }).closest('form')!);
 		await waitFor(() => expect(wallet.goToGateway).toHaveBeenCalled());
 		expect(api.topup).toHaveBeenCalledWith(50000);
 		expect(sessionStorage.getItem(KEY)).toBe('shop');
 	});
 
-	it.each(['500', '900000000', '-5', '1e6', 'x'])('ignores the amount %s from the address', (bad) => {
+	it.each(['500', '900000000', '-5', '1e6', 'x'])('ignores the amount %s from the address', async (bad) => {
 		at(`?amount=${bad}`);
-		render(Page);
+		await show();
 		expect(screen.getByLabelText(field(WALLET.amount))).toHaveValue('');
 	});
 
@@ -117,7 +123,7 @@ describe('a top-up for a locked feature', () => {
 		sessionStorage.setItem(KEY, 'shop');
 		at('?for=https://evil.example');
 		gateway();
-		render(Page);
+		await show();
 		await pay('250000');
 		await waitFor(() => expect(wallet.goToGateway).toHaveBeenCalled());
 		expect(sessionStorage.getItem(KEY)).toBeNull();
@@ -127,7 +133,7 @@ describe('a top-up for a locked feature', () => {
 		sessionStorage.setItem(KEY, 'shop');
 		at('?topup=ok');
 		known();
-		render(Page);
+		await show();
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/admin/modules?unlock=shop', { replaceState: true }));
 		expect(sessionStorage.getItem(KEY)).toBeNull();
 	});
@@ -136,7 +142,7 @@ describe('a top-up for a locked feature', () => {
 		sessionStorage.setItem(KEY, 'shop');
 		at(`?topup=${status}`);
 		known();
-		render(Page);
+		await show();
 		expect(await screen.findByRole('link', { name: WALLET.backToFeature })).toHaveAttribute('href', '/admin/modules?unlock=shop');
 		expect(screen.getByRole('status')).toHaveTextContent(WALLET.status[status]);
 		expect(goto).not.toHaveBeenCalled();
@@ -146,7 +152,7 @@ describe('a top-up for a locked feature', () => {
 		sessionStorage.setItem(KEY, 'gone');
 		at('?topup=ok');
 		known();
-		render(Page);
+		await show();
 		await waitFor(() => expect(mods.modules).toHaveBeenCalled());
 		expect(goto).not.toHaveBeenCalled();
 		expect(screen.queryByRole('link', { name: WALLET.backToFeature })).toBeNull();
