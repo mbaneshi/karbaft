@@ -334,10 +334,9 @@ impl Commands {
     }
 
     /// The checks [`Commands::run`] makes before it executes: not-found,
-    /// policy, agent/visitor autonomy; not a person's confirmation. For a
-    /// caller that applies a command's effect itself on its own transaction
-    /// (an approved changeset), or runs what a person approved in the inbox,
-    /// where they saw its preview: they are not asked again.
+    /// policy, agent/visitor autonomy; not a person's confirmation. For the
+    /// kernel alone: it runs what a person approved in the inbox, where they
+    /// saw its preview, so they are not asked again.
     pub(crate) fn authorize(
         &self,
         ctx: &Ctx,
@@ -347,8 +346,9 @@ impl Commands {
     }
 
     /// Those checks for a caller outside the kernel that applies the effect
-    /// itself on its own transaction. It is handed no command to run, and one
-    /// that asks a person is refused: here nobody would ask them.
+    /// itself on its own transaction (an approved changeset). It is handed no
+    /// command to run, and one that asks a person is refused: here nobody
+    /// would ask them.
     pub fn may_apply(&self, ctx: &Ctx, name: &str) -> Result<(), CommandError> {
         let cmd = self.authorize(ctx, name)?;
         if cmd.asks() && ctx.caller() == Caller::Person {

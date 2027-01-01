@@ -14,15 +14,18 @@
 
 use crate::auth::{Actor, create_user};
 use crate::capability::Capabilities;
+use crate::clock::FixedClock;
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::events::Bus;
+use crate::ids::UuidV7;
 use crate::inbox_item::InboxSource;
-use crate::jobs::JobDecl;
+use crate::jobs::{JobDecl, Jobs, Lane};
 use crate::module::{Module, ModuleRegistry};
 use crate::policy::RolePolicy;
 use crate::settings::Registry;
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -45,7 +48,7 @@ impl Steps {
 pub struct TestSite {
     _dir: tempfile::TempDir,
     pool: SqlitePool,
-    commands: Commands,
+    commands: Arc<Commands>,
     registry: ModuleRegistry,
     store: EntityStore,
     owner: Actor,
@@ -94,10 +97,29 @@ impl TestSite {
             _dir: dir,
             store: EntityStore::new(pool.clone(), bus),
             pool,
-            commands,
+            commands: Arc::new(commands),
             registry,
             owner,
         })
+    }
+
+    /// Runs every run-once job due by `by`, lane by lane, oldest first, as the
+    /// server's runner does, with the clock at `by`. Returns how many ran.
+    /// Test-only: the sdk has no such pass, so a module's test shows its job
+    /// ran at its time, and not after a cancel, as the server would.
+    pub async fn run_once_due_by(&self, by: DateTime<Utc>) -> anyhow::Result<usize> {
+        let jobs = Jobs::new(
+            self.pool.clone(),
+            Arc::new(FixedClock(by)),
+            Arc::new(UuidV7),
+            self.commands.clone(),
+            self.registry.jobs(),
+        )?;
+        let mut ran = 0;
+        for lane in Lane::ALL {
+            ran += jobs.run_once_due(lane).await?;
+        }
+        Ok(ran)
     }
 
     /// Every job the registered modules declare, as `(module, job)`.

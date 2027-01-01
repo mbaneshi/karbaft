@@ -11,6 +11,7 @@ mod frame;
 mod head;
 mod hidden;
 mod look;
+pub mod notice;
 mod page_head;
 pub mod phone_bar;
 mod post_fields;
@@ -21,6 +22,7 @@ pub mod sample;
 mod sitemap;
 mod static_files;
 mod switcher;
+pub mod visitor;
 mod whats_new;
 mod xml;
 

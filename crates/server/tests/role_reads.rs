@@ -16,7 +16,6 @@ use axum::{
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     capability::Capabilities,
-    changeset::Op,
     config::Config,
     ctx::Ctx,
     module::Module,
@@ -24,6 +23,7 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_server::app::build_app_with;
+use karb_site::changeset::Op;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
