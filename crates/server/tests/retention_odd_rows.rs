@@ -150,5 +150,78 @@ async fn counting_what_would_go_removes_nothing() {
     assert!(told.contains("  2  records past their time"), "{told}");
     let rows = format!("SELECT COUNT(*) FROM {table}");
     assert_eq!(count(pool, rows).await, 2);
-    assert!(!dir.path().join(".retention-count").exists());
+    assert!(count_folders(dir.path()).is_empty());
+}
+
+/// The folders a count has in the data folder.
+fn count_folders(data_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let entries = std::fs::read_dir(data_dir).unwrap();
+    let paths = entries.map(|e| e.unwrap().path());
+    let count =
+        |p: &std::path::PathBuf| p.is_dir() && p.to_string_lossy().contains(".retention-count-");
+    paths.filter(count).collect()
+}
+
+/// Two counts at once each have a folder of their own: neither says 0 because
+/// the other took its copy away.
+#[tokio::test]
+async fn two_counts_at_once_both_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let modules = karb_server::app::modules(&config);
+    let state = karb_server::app::build_state(config, modules, Default::default());
+    let state = state.await.unwrap();
+    let defs = state.modules.retained_entities();
+    let def = defs.iter().find(|d| d.type_ == "lead");
+    let table = def.expect("a type with a rule").table.clone();
+    let old = row(&table, "old", "{}", "2020-01-01");
+    run(&state.pool, old).await.unwrap();
+    let count_due = || karb_server::app::count_due(Config::minimal(dir.path()));
+    let (one, two) = tokio::join!(count_due(), count_due());
+    for told in [one.unwrap(), two.unwrap()] {
+        assert!(told.contains("  1  records past their time"), "{told}");
+    }
+    assert!(count_folders(dir.path()).is_empty());
+}
+
+/// A killed count leaves its copy: the next start of the site removes it, and
+/// leaves the folder of a count that is still running.
+#[tokio::test]
+async fn a_start_removes_the_copy_a_killed_count_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let (held, room) = karb_server::app::count_room(dir.path()).unwrap();
+    std::fs::write(room.join("karb.db"), "people").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&room).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+    let first = build_app(Config::minimal(dir.path())).await.unwrap();
+    assert!(room.join("karb.db").exists(), "a running count's copy");
+    drop(first);
+    // Killed: nobody holds it any more.
+    drop(held);
+    let _second = build_app(Config::minimal(dir.path())).await.unwrap();
+    assert!(count_folders(dir.path()).is_empty());
+}
+
+/// Run as another user it could leave files the site can't open: it refuses.
+/// Only root can give a file away, so elsewhere there is nothing to try.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_count_refuses_another_user_than_the_databases() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let modules = karb_server::app::modules(&config);
+    let state = karb_server::app::build_state(config, modules, Default::default());
+    state.await.unwrap().pool.close().await;
+    let db = dir.path().join(karb_core::db::DB_FILE);
+    if std::os::unix::fs::chown(db, Some(12345), None).is_err() {
+        return;
+    }
+    let told = karb_server::app::count_due(Config::minimal(dir.path())).await;
+    let told = told.unwrap_err().to_string();
+    assert!(told.contains("user id 12345"), "{told}");
+    assert!(count_folders(dir.path()).is_empty());
 }

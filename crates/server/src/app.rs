@@ -201,6 +201,7 @@ impl AppState {
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
+    clear_count_rooms(&config.data_dir);
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config.clone(), modules(&config), caps).await?;
     fleet_only_on_control_room(&state).await?;
@@ -1102,21 +1103,96 @@ pub async fn build_state(
     Ok(state)
 }
 
+/// The folders of `karb retention-count` in the data folder start with this.
+const COUNT_ROOM: &str = ".retention-count";
+/// Every running count holds this file shared, so that a start of the site can
+/// tell a folder in use from one a killed count left.
+const COUNT_LOCK: &str = ".retention-count.lock";
+
+/// A folder of its own for one count, closed to others, and the hold on it
+/// that lasts as long as the returned file.
+pub fn count_room(
+    data_dir: &std::path::Path,
+) -> anyhow::Result<(std::fs::File, std::path::PathBuf)> {
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(data_dir.join(COUNT_LOCK))?;
+    lock.lock_shared()?;
+    let mut new = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut new, 0o700);
+    // It fails on a folder that is there: none is ever shared or taken over.
+    let now = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let run = format!("{}-{now}", std::process::id());
+    let room = data_dir.join(format!("{COUNT_ROOM}-{run}"));
+    new.create(&room)?;
+    Ok((lock, room))
+}
+
+/// Removes the copies of people's data that killed counts left, unless a count
+/// is running: then they wait for the next start.
+fn clear_count_rooms(data_dir: &std::path::Path) {
+    let Ok(lock) = std::fs::File::open(data_dir.join(COUNT_LOCK)) else {
+        return;
+    };
+    if lock.try_lock().is_err() {
+        tracing::warn!("a retention count is running: its folders are left");
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(data_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(COUNT_ROOM)
+            && name != COUNT_LOCK
+            && let Err(e) = std::fs::remove_dir_all(entry.path())
+        {
+            tracing::warn!(folder = %name, error = %e, "a copy left by a retention count stays");
+        }
+    }
+}
+
+#[cfg(unix)]
+fn same_user_as_the_database(data_dir: &std::path::Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    // Who we are, as Linux says it; elsewhere nothing is asked.
+    let (Ok(me), Ok(db)) = (
+        std::fs::metadata("/proc/self"),
+        std::fs::metadata(data_dir.join(karb_core::db::DB_FILE)),
+    ) else {
+        return Ok(());
+    };
+    anyhow::ensure!(
+        me.uid() == db.uid(),
+        "run this as the user that owns the database (user id {}), not as user id {}",
+        db.uid(),
+        me.uid()
+    );
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn same_user_as_the_database(_: &std::path::Path) -> anyhow::Result<()> {
+    Ok(())
+}
+
 /// `karb retention-count`: what the next clean-up of old data would remove.
 /// It is that clean-up, run on a copy of the database which is then thrown
 /// away; the site's database is only read. Files are not looked at.
 pub async fn count_due(config: Config) -> anyhow::Result<String> {
+    // Before anything is opened: even reading may leave a file beside the
+    // database, and one of another user the site could not open.
+    same_user_as_the_database(&config.data_dir)?;
     let live = karb_core::db::open_read_only(&config.data_dir).await?;
-    let room = config.data_dir.join(".retention-count");
-    // One that a cut off run left.
-    let _ = std::fs::remove_dir_all(&room);
+    let (_held, room) = count_room(&config.data_dir)?;
     let told = count_on_a_copy(config, &live, &room).await;
     // The copy holds people's data: saying that it is still there matters more
     // than the numbers.
-    if room.exists() {
-        std::fs::remove_dir_all(&room)
-            .with_context(|| format!("the copy is still in {}: remove it", room.display()))?;
-    }
+    std::fs::remove_dir_all(&room)
+        .with_context(|| format!("the copy is still in {}: remove it", room.display()))?;
     told
 }
 
@@ -1125,8 +1201,12 @@ async fn count_on_a_copy(
     live: &SqlitePool,
     room: &std::path::Path,
 ) -> anyhow::Result<String> {
-    // It can't note the backup's time in a database it may only read.
-    let copy = karb_core::backup::backup_into(live, room, chrono::Utc::now()).await?;
+    // It can't note the backup's time in a database it may only read, and the
+    // warning about that says nothing to whoever counts.
+    use tracing::instrument::WithSubscriber;
+    let copy = karb_core::backup::backup_into(live, room, chrono::Utc::now())
+        .with_subscriber(tracing::subscriber::NoSubscriber::default())
+        .await?;
     std::fs::rename(copy, room.join(karb_core::db::DB_FILE))?;
     config.data_dir = room.to_owned();
     let state = build_state(config.clone(), modules(&config), Capabilities::default()).await?;
@@ -1137,7 +1217,13 @@ async fn count_on_a_copy(
     state.pool.close().await;
     let lines = [
         ("records past their time", r.purged),
-        ("rows that can't be read (they stay)", r.left_out),
+        (
+            "rows that can't be read (they stay)",
+            r.left_out + runs.unreadable,
+        ),
+        ("old versions of pages", r.document_versions),
+        ("provider events", r.inbound.rows),
+        ("provider events' bodies emptied", r.inbound.bodies),
         ("assistant messages", r.agent_messages),
         ("bot turns", r.bot_turns),
         ("AI call records", r.ai_invocations),
