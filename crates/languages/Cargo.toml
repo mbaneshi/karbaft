@@ -1,0 +1,18 @@
+[package]
+name = "karb-languages"
+description = "The rules of a second language that need no site: codes, labels, direction and links."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+karb-core = { path = "../core" }
+karb-tree = { path = "../tree" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[lints.rust]
+unsafe_code = "forbid"

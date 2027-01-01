@@ -4,6 +4,7 @@ label = "نوبت‌دهی"
 kernel = ">=0.0.1"
 requires = []
 provides = ["appointments"]
+asks = ["site.block"]
 
 # What the ready roles may do of this part's rights.
 [roles]

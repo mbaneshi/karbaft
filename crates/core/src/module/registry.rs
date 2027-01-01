@@ -393,12 +393,11 @@ impl ModuleRegistry {
                 let (path, key) = (a.path, (a.method, a.path));
                 ensure!(routes.insert(key), "{path} is declared twice");
                 ensure!(a.who.names_a_right(), "{path} names no right");
-                let page = a
-                    .page
-                    .is_none_or(|p| p.path == path && a.who == Who::Anyone);
+                let stands = a.page_stands();
                 ensure!(
-                    page,
-                    "{path}: a page is for anyone and stands at its address"
+                    stands.is_ok(),
+                    "{path}: {}",
+                    stands.err().unwrap_or_default()
                 );
             }
             for b in &builder.blocks {
@@ -474,10 +473,18 @@ impl ModuleRegistry {
             }
         }
 
-        PUBLIC_PREFIXES
-            .write()
-            .expect("prefix lock")
-            .extend(claimed.into_keys().map(str::to_owned));
+        PUBLIC_PREFIXES.write().expect("prefix lock").extend(
+            claimed
+                .into_keys()
+                .filter(|word| {
+                    let mut all = collected.iter().map(|c| &c.builder);
+                    all.any(|b| {
+                        b.mounts.iter().any(|m| m.prefix == *word)
+                            || b.addresses.iter().any(|a| a.takes(word))
+                    })
+                })
+                .map(str::to_owned),
+        );
         resolve_refs(
             &mut collected
                 .iter_mut()
