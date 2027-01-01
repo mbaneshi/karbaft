@@ -58,11 +58,12 @@ export const SAMPLE = {
 			? { items: [{ id: 's1', version: 1, data: { number: '1001', name: 'مشتری نمونه', state: 'placed', total_rial: 2500000, placed_at: '2026-12-01T08:00:00Z' }, updated_at: '2026-12-01T08:00:00Z' }], refTitles: {}, complete: true, capped: false }
 			: { items: [{ id: 'b1', version: 1, data: { title: 'ساختمان نمونه' }, updated_at: '2026-12-01T00:00:00Z' }], refTitles: {}, complete: true },
 	run: async <T>() => ({ added: 1 }) as T,
-	modules: async () => [],
+	// Only the studio's record: enough for its list to draw, no lesson of a module.
+	modules: async () => [{ id: 'sample', enabled: true, entities: [{ type: 'studio_composition' }] }],
 	outboxFailures: async () => ({ items: [failure], total: 1, waiting: 0, waiting_since: null }),
 	retryOutbox: async () => ({ id: 'a', status: 'pending' }),
 	getSettings: async () => ({ value: { base: 'fa', enabled: [] as string[] }, version: 1 }),
-	listEntities: async () => ({ items: [], next: null }),
+	listEntities: async (type?: string) => ({ items: type === 'studio_composition' ? [{ id: 'c1', data: { title: 'راهنمای تازه' }, updated_at: '2026-12-10T10:00:00Z' }] : [], next: null }),
 	// The closing form asks a day's bookings too; its preview has none.
 	closingDay: async () => ({ date_label: '', provider_label: '', providers: [] }),
 	translationView: async () => ({ published: false, fields: [] }),

@@ -82,7 +82,7 @@
 	async function load() {
 		failure = '';
 		try {
-			const res = await runCommand<{ clients: Client[]; daily_cap: number; sms_part_rial: number | null }>('crm.notice.clients', { kind });
+			const res = await run<{ clients: Client[]; daily_cap: number; sms_part_rial: number | null }>('crm.notice.clients', { kind });
 			clients = res.clients;
 			dailyCap = res.daily_cap;
 			price ??= res.sms_part_rial;
@@ -118,7 +118,7 @@
 		busy = true;
 		try {
 			const asked = input();
-			preview = await runCommand<Preview>('crm.notice.preview', asked);
+			preview = await run<Preview>('crm.notice.preview', asked);
 			previewOf = JSON.stringify(asked);
 		} catch (e) {
 			failure = message(e);
@@ -127,7 +127,7 @@
 		}
 	}
 
-	const result = (which?: string) => runCommand<{ key: string | null; messages: Sent[] }>('crm.notice.result', which ? { key: which } : {});
+	const result = (which?: string) => run<{ key: string | null; messages: Sent[] }>('crm.notice.result', which ? { key: which } : {});
 
 	/**
 	 * Goes to each client once (`$lib/once`): the key stays until a definite answer.
