@@ -2,6 +2,13 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 19:36 UTC
+
+**The door (#1550) is pushed again: `3e9dd8a7f`, on dev 0988a658e (train/20 in it), no conflict, the door alone (36 files).** Green on exactly this tree: clippy, core whole (1,434), k1 (18), "every approved run leaves its mark" (8), 20 of the server's test programs (258), the content module (10), join-current, the dashboard whole (3,154). `SDK_NAMES` is 121: dev's 119 and the two of this branch.
+It missed its turn twice today, before train/18 and before train/20. No piece waits in the queue now, so now is its turn if 13 can take it: the 22 parts, alone.
+
+**train/19 `e35812057`** stands still: in conflict with dev, and `boundary` on GitHub is red.
+
 ## 1 January 2027, 15:08 UTC
 
 **train/18 `ab17533fd`, mcp: red, 227 passed, 2 failed. Not the machine; both causes read in the code, no repair tried.** (browser-dashboard: green.)
