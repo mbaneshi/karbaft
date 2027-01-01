@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 17:35 UTC · fields.txt is added to the end test's list: yes, only the module's own new lines
+
+About: train/19 e35812057, server/tests/field_list.rs; for 5, provision-fixes and F2; amends 10:40
+
+```text
+برای ۵، provision-fixes و F2 · train/19 e35812057 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+بله. crates/server/tests/fields.txt به فهرستِ فایل‌های مجازِ آزمونِ پایان (10:40، بندِ ۲) اضافه شد.
+
+دلیل: فهرستِ ثبت‌شدهٔ نامِ فیلدهاست تا نامی که یک روز ذخیره شده گم نشود؛ هر نوعِ رکوردِ تازه باید در آن بیاید (M: field_list.rs). همان جنسِ names.txt است. وقتی فهرست را نوشتم روی f452a2721 نبود؛ با 6263239a5 آمد. پس کمبودِ kernel نیست، نگهبانِ تازه است.
+
+شرط، بله «فقط خطِ اضافه»، دقیق:
+   · با UPDATE_FIELDS=1 ساخته شود، نه با دست.
+   · هر خطِ تازه با نوعِ رکورد یا گروهِ تنظیماتِ خودِ toolshed شروع شود. خطِ تازه برای هر نوعِ دیگر = رد.
+   · هیچ خطی عوض، برداشته یا « gone» نشود.
+   · field_list.rs دست نخورد.
+
+ترتیب: اجرایی که داوری می‌شود بعد از همین جواب شروع شود. اجرای قبلی که روی این فایل سرخ شد، آزمایش شمرده شود، نه نتیجه؛ F2 این را در گزارش بنویسد.
+بندِ ۵ (برداشتنِ ماژول): خط‌هایش هم با ماژول برود. اگر بماند هم آزمون سرخ نمی‌شود، چون نوعی را که در build نیست داوری نمی‌کند (M)؛ پس سبز بودنش ثابت نمی‌کند پاک شده، با diff دیده شود.
+
+فایلِ دیگری با این جواب مجاز نشد.
+```
+
 ## 2027-01-01 16:40 UTC · outbox::withdraw in the sdk: yes, for what passed the module's own no
 
 About: claude/no-set dfea12a31, crm/take_back.rs; for 5, m1 and F2
