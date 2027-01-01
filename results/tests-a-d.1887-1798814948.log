@@ -1,0 +1,293 @@
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/look)
+   Compiling karb-countries v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/countries)
+   Compiling karb-base v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/base)
+   Compiling karb-media v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/theme)
+   Compiling karb-markdown v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/docs)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/brand)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/sheet)
+   Compiling karb-pages v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/pages)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/blocks)
+   Compiling karb-languages v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/languages)
+   Compiling karb-public v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/public)
+   Compiling karb-site v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/site)
+   Compiling karb-files v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/files)
+   Compiling karb-words v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/words)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/crm)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/shop)
+   Compiling karb-fleet-net v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-net)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/engine)
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/licenses)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/studio)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/knowledge)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/fleet)
+   Compiling karb-module-redirects v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/redirects)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/journeys)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/kavenegar)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/openai_compat)
+   Compiling karb-module-aliases v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/faq)
+   Compiling karb-module-seo v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/seo)
+   Compiling karb-module-work v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/work)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/bale)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/s3)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/smsgate)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/mellipayamak)
+   Compiling karb-plans v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/plans)
+   Compiling karb-assistant v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/assistant)
+   Compiling karb-provider-fleet-http v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/fleet_http)
+   Compiling karb-packs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/packs)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/ifthenpay)
+   Compiling karb-views v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/visits)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zarinpal)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/leads)
+   Compiling karb-provider-disk v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/disk)
+   Compiling karb-notices v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/notices)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 1m 33s
+129 programs in 147 processes, 4 at once
+
+===== bot_api (exit 101)
+
+running 15 tests
+test bot_token_works_only_on_chat ... FAILED
+test bot_flow_link_chat_and_review ... ok
+test chat_allowed_when_require_wallet_false ... ok
+test chat_needs_agent_chat_on_the_linked_user ... ok
+test concurrent_misses_cannot_pass_the_limit ... ok
+test client_ref_shape_and_unknown_conversation ... ok
+test configured_site_prefix_is_used ... ok
+test invocations_endpoint_requires_wallet_read_and_returns_no_content ... ok
+test link_codes_need_agent_chat_and_links_are_per_user ... ok
+test only_the_bot_routes_read_authorization ... ok
+test no_origin_header_passes_same_origin_guard ... ok
+test revoked_link_gets_401_and_no_model_call ... ok
+test redeem_misses_are_rate_limited ... ok
+test wallet_required_when_no_wallet_row ... ok
+test two_sites_isolation ... ok
+
+failures:
+
+---- bot_token_works_only_on_chat stdout ----
+
+thread 'bot_token_works_only_on_chat' (11013) panicked at crates/server/tests/bot_api.rs:432:9:
+GET /v1/storage/own/files is not routed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    bot_token_works_only_on_chat
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.82s
+
+
+
+===== assistant_parity (exit 101)
+
+running 90 tests
+test a_bale_message_the_engine_holds_is_not_run_again_with_the_switch_off ... ok
+test a_site_starts_when_the_assistant_cannot_write ... ok
+test a_turn_a_switch_stopped_reads_as_stopped ... ok
+test a_turn_s_steps_are_its_sender_s_alone ... ok
+test a_turn_s_steps_are_read_while_it_runs_and_hold_no_text ... ok
+test a_turn_stopped_half_way_is_reported_as_unfinished_with_its_charge ... ok
+test a_turn_that_failed_or_lost_its_worker_reads_as_failed ... ok
+test agent_answers::a_bale_reply_is_text_only ... ok
+test agent_answers::a_follow_up_changes_the_view_after_the_engine_switch_is_flipped ... ok
+test agent_answers::a_table_s_document_props_are_closed_to_the_assistant ... ok
+test agent_answers::a_turn_with_a_view_writes_nothing_but_the_conversation ... ok
+test agent_answers::a_view_s_values_reach_neither_the_model_nor_the_reply ... ok
+test agent_answers::a_view_shows_a_person_only_what_the_read_s_route_allows ... ok
+test agent_answers::one_message_can_change_a_page_and_show_a_view ... ok
+test agent_answers::the_assistant_is_never_given_a_record_as_stored ... ok
+test agent_answers::the_chat_reply_and_the_conversation_carry_the_view ... ok
+test agent_answers::the_table_choices_are_the_person_s_readable_entity_tables ... ok
+test agent_api::a_chat_shows_in_its_persons_list_only_with_the_right_to_chat ... ok
+test agent_answers::views_are_offered_only_when_the_caller_asks_and_never_with_a_page_context ... ok
+test agent_api::a_conversation_title_is_the_typed_words_cut_to_sixty_characters ... ok
+test agent_api::a_page_context_is_checked ... ok
+test agent_api::a_page_context_reaches_the_model_and_stays_out_of_history ... ok
+test agent_api::a_picture_goes_as_a_smaller_copy_and_history_keeps_its_id ... ok
+test agent_api::a_picture_is_refused_by_default_and_no_model_is_asked ... ok
+test agent_api::a_picture_goes_with_a_turn_that_can_draw_a_view ... ok
+test agent_api::a_picture_of_one_s_own_chat_is_attached ... ok
+test agent_api::chat_ai_down_is_agent_unavailable ... ok
+test agent_api::chat_on_a_local_only_site_without_a_local_model_says_so ... ok
+test agent_api::chat_on_a_site_with_ai_off_is_refused_and_asks_no_model ... ok
+test agent_api::chat_requires_session ... ok
+test agent_api::chat_roundtrip_returns_reply_and_changeset ... ok
+test agent_api::chat_text_length_is_validated ... ok
+test agent_api::chat_without_ai_is_capability_missing ... ok
+test agent_api::chat_without_agent_chat_permission_is_forbidden ... ok
+test agent_api::only_a_file_of_the_site_can_be_attached ... ok
+test agent_api::conversations_are_private_to_their_owner ... ok
+test agent_api::the_conversation_list_is_the_persons_own_newest_twenty ... ok
+test binding_action::a_bind_written_around_the_check_reads_nothing ... ok
+test binding_action::a_disabled_module_closes_a_declared_action ... ok
+test binding_action::a_disabled_module_reads_nothing ... ok
+test binding_action::a_failing_source_skips_only_its_block ... ok
+test binding_action::a_form_inside_the_tree_is_found_by_its_id ... ok
+test binding_action::a_limit_over_the_source_maximum_is_refused ... ok
+test binding_action::a_narrowed_form_sends_only_its_mapped_fields ... ok
+test binding_action::a_ninth_reading_block_is_refused ... ok
+test binding_action::a_prop_that_looks_like_a_path_is_shown_as_text ... ok
+test binding_action::a_page_cannot_bind_to_personal_data ... ok
+test binding_action::a_renamed_field_shows_its_error_on_the_posted_field ... ok
+test binding_action::a_stored_action_that_is_not_intake_is_never_run ... ok
+test binding_action::an_action_cannot_name_an_owner_command ... ok
+test binding_action::an_action_on_a_block_that_cannot_act_is_never_run ... ok
+test binding_action::a_slow_source_is_skipped ... ok
+test binding_action::an_own_bind_replaces_the_props ... ok
+test binding_action::forms_rs_names_no_block_type ... ok
+test binding_action::bound_text_is_escaped ... ok
+test binding_action::identical_bindings_read_once ... ok
+test binding_action::render_names_no_block_type ... ok
+test binding_action::no_public_source_reads_personal_records ... ok
+test binding_action::the_assistant_can_bind_a_block_and_never_sees_the_data ... ok
+test binding_action::the_assistant_can_set_an_action ... ok
+test binding_action::the_assistant_cannot_set_an_owner_command ... ok
+test binding_action::the_assistant_is_refused_a_personal_source ... ok
+test binding_action::the_visitor_checks_still_apply_to_a_declared_action ... ok
+test bot_api::bot_flow_link_chat_and_review ... ok
+test bot_api::bot_token_works_only_on_chat ... FAILED
+test bot_api::chat_allowed_when_require_wallet_false ... ok
+test bot_api::chat_needs_agent_chat_on_the_linked_user ... ok
+test bot_api::client_ref_shape_and_unknown_conversation ... ok
+test bot_api::concurrent_misses_cannot_pass_the_limit ... ok
+test bot_api::configured_site_prefix_is_used ... ok
+test bot_api::invocations_endpoint_requires_wallet_read_and_returns_no_content ... ok
+test bot_api::link_codes_need_agent_chat_and_links_are_per_user ... ok
+test bot_api::only_the_bot_routes_read_authorization ... ok
+test bot_api::no_origin_header_passes_same_origin_guard ... ok
+test bot_api::revoked_link_gets_401_and_no_model_call ... ok
+test bot_api::redeem_misses_are_rate_limited ... ok
+test bot_api::wallet_required_when_no_wallet_row ... ok
+test bot_api::two_sites_isolation ... ok
+test chat_while_agents_are_paused_is_agent_paused ... ok
+test retention_log_has_counts_only ... ok
+test the_switch_moves_chat_to_the_engine_and_back ... ok
+test wallet_api::a_module_that_asks_for_the_wallet_stops_the_start ... ok
+test wallet_api::chat_without_funds_is_402_insufficient_funds ... ok
+test s2_exit::north_star_agent ... ok
+test wallet_api::owner_cannot_change_prices_and_sees_them_read_only ... ok
+test wallet_api::topup_is_not_a_public_command ... ok
+test wallet_api::wallet_and_ledger_show_topups_and_holds ... ok
+test wallet_api::wallet_is_forbidden_without_permission ... ok
+test wallet_api::wallet_needs_a_session_and_starts_in_free_mode ... ok
+test wallet_api::the_wallet_reads_answer_an_open_hold_and_refuse_the_rest ... ok
+
+failures:
+
+---- bot_api::bot_token_works_only_on_chat stdout ----
+
+thread 'bot_api::bot_token_works_only_on_chat' (18271) panicked at crates/server/tests/bot_api.rs:432:9:
+GET /v1/storage/own/files is not routed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    bot_api::bot_token_works_only_on_chat
+
+test result: FAILED. 89 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.87s
+
+
+
+===== addresses (exit 101)
+
+running 56 tests
+test a_customer_who_may_be_signed_in_is_named_only_when_they_are ... ok
+test a_customers_address_is_shut_where_sign_in_is_off ... ok
+test a_customers_address_knows_who_they_are_and_nobody_else ... ok
+test a_body_from_anyone_or_on_a_get_stops_the_start ... ok
+test a_customers_address_may_not_name_a_visitors_own_right ... ok
+test a_customers_address_that_writes_on_a_get_stops_the_start ... ok
+test a_customers_right_given_to_any_visitor_stops_the_start ... ok
+test a_customers_text_is_never_one_to_keep ... ok
+test a_file_is_a_download_and_a_text_is_of_a_known_type ... ok
+test a_full_page_is_the_modules_own_and_says_how_long ... ok
+test a_keys_address_writes_quiet_notes_only_and_no_module_is_told_a_session ... ok
+test a_key_is_its_persons_agent_and_reaches_only_what_the_door_offers ... ok
+test a_link_with_a_tag_twice_still_opens ... ok
+test a_machine_is_told_nothing_but_its_data ... ok
+test a_machines_address_that_reads_stops_the_start ... ok
+test a_module_that_is_off_refuses_its_data_in_json ... ok
+test a_page_for_a_signed_in_customer_stops_the_start ... ok
+test a_modules_page_is_counted_as_a_visit ... ok
+test a_page_is_told_who_asks ... ok
+test a_page_leads_on_only_within_its_own_site ... ok
+test a_page_says_a_status_a_page_can_have ... ok
+test a_page_that_runs_a_command_is_private_and_names_a_right ... ok
+test a_page_that_finds_nothing_is_not_found ... ok
+test a_pages_form_fills_only_intake_fields_and_leads_only_within_the_site ... ok
+test a_pages_form_is_led_by_what_was_sent ... ok
+test a_pages_own_form_runs_its_command_and_shows_what_it_gave ... ok
+test a_pages_read_cannot_write ... ok
+test a_persons_data_is_given_and_never_kept ... ok
+test a_persons_page_is_never_stored ... ok
+test a_picture_is_kept_by_its_browser_and_asked_for_again ... ok
+test a_post_is_read_within_its_size_after_the_right_is_judged ... ok
+test a_post_is_told_that_the_forms_are_closed ... ok
+test a_private_address_is_counted_by_its_pattern ... ok
+test a_refused_send_counts_once_and_a_full_limit_is_a_429 ... ok
+test a_send_that_leaves_the_site_is_a_303 ... ok
+test a_status_without_a_body_is_answered_alone ... ok
+test a_switched_off_address_answers_by_whom_it_is_for ... ok
+test a_used_up_limit_is_a_429_with_the_wait ... ok
+test after_the_subscription_ends_staff_still_read_and_the_public_link_is_gone ... ok
+test an_address_is_asked_who_may_call_once ... ok
+test an_address_of_the_api_asks_for_the_same_origin ... ok
+test an_address_that_takes_a_route_of_the_server_is_refused_at_start ... ok
+test anothers_record_and_a_missing_one_look_the_same ... ok
+test an_encoded_id_and_tag_are_decoded_and_bad_bytes_refused ... ok
+test no_handler_runs_before_the_checks_and_none_leaves_unasked ... ok
+test only_staff_are_handed_the_inbox_and_a_doubled_query_key_is_refused ... ok
+test bytes_come_as_sent_and_a_post_outlives_its_caller ... ok
+test put_and_delete_are_asked_like_a_post ... ok
+test the_inbox_and_the_failed_messages_have_the_callers_named_here ... ok
+test signed_in_then_module_on_then_right_and_every_answer_private ... ok
+test the_machines_addresses_are_these ... ok
+test the_log_names_the_customer_and_keeps_nothing_else_of_them ... ok
+test the_start_checks_what_is_declared_a_customers_record ... ok
+test two_methods_on_one_path_are_one_modules_own ... ok
+test two_sites_with_one_customer_id_hold_nothing_of_each_other ... ok
+test visitors_writing_on_a_get_and_leaving_the_site_are_listed ... FAILED
+
+failures:
+
+---- visitors_writing_on_a_get_and_leaving_the_site_are_listed stdout ----
+
+thread 'visitors_writing_on_a_get_and_leaving_the_site_are_listed' (18829) panicked at crates/server/tests/addresses.rs:211:5:
+assertion `left == right` failed
+  left: ["/v1/inbox", "/v1/views", "/v1/reads/{name}", "/v1/daftar/tables", "/v1/daftar/tables/{table}/rows", "/v1/daftar/tables/{table}/rows/{key}", "/v1/daftar/tables/{table}/rows/{key}/history", "/v1/agent/tools", "/v1/bot/links", "/v1/bot/links/{id}"]
+ right: ["/v1/inbox", "/v1/views", "/v1/reads/{name}", "/v1/daftar/tables", "/v1/daftar/tables/{table}/rows", "/v1/daftar/tables/{table}/rows/{key}", "/v1/daftar/tables/{table}/rows/{key}/history"]
+
+
+failures:
+    visitors_writing_on_a_get_and_leaving_the_site_are_listed
+
+test result: FAILED. 55 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.41s
+
+
+
+1463 passed, 3 failed, 6 ignored in 130 s; the longest:
+      32 s  cli
+      29 s  booking_flow
+      28 s  addresses
+      28 s  assistant_parity
+      25 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      20 s  assistant
+      19 s  compositions
+      17 s  demo_packs every_direction_of_every_pack_applies
+not passed: bot_api, assistant_parity, addresses
