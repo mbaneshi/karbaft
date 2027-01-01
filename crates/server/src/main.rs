@@ -1546,6 +1546,18 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     if let Err(e) = state.bazdid.flush(&state.pool, state.clock.now()).await {
         tracing::warn!(error = %e, "bazdid flush at shutdown failed");
     }
+    // Closing the last connection folds the wal into the database. Bounded:
+    // a stop does not wait on a connection that is still in use.
+    let close = async {
+        state.read_pool.close().await;
+        state.pool.close().await;
+    };
+    if tokio::time::timeout(std::time::Duration::from_secs(10), close)
+        .await
+        .is_err()
+    {
+        tracing::warn!("the database was not closed in time");
+    }
     Ok(())
 }
 

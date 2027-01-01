@@ -1105,12 +1105,17 @@ sudo karb-ctl restore <site> /var/lib/private/karb-backups/<site>/karb-<time>.db
 ```
 
 It takes a safety backup of the current database, stops the site, moves the
-live `karb.db` (and any `-wal`/`-shm`) aside as `*.before-<time>` (never
-deleted), copies the backup in owned by the site's user, starts the site and
+live `karb.db` (and any `-wal`/`-shm`) aside as `karb.db.before-<time>` (and
+`-wal`, `-shm` beside it, which belong to it; never deleted), copies the backup in owned by the site's user, starts the site and
 waits for `/readyz`. When `karb-<time>.files.tar` is beside the file, the
 current `storage/`, `engine/`, `themes/` and `apps/` are moved aside the same
 way and the archive's are put in their place; without it the command says the
 files were not restored and leaves them.
+
+When the chosen database has a wal beside it (`<file>-wal`, or
+`karb.db-wal.before-<time>` for one set aside by an earlier `karb-ctl`), its
+writes are brought in on a copy. If that fails nothing is changed, and the
+message says what to do.
 
 Before anything is touched the chosen set is checked: the database copy is read
 in full (SQLite's integrity check, through `python3`), the archive must be

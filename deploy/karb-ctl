@@ -456,7 +456,7 @@ aside_stamp() {
 	local s t n=1
 	s=$(date -u +%Y%m%dT%H%M%SZ)
 	t=$s
-	while compgen -G "$1/*.before-$t" >/dev/null; do
+	while compgen -G "$1/*.before-$t" >/dev/null || compgen -G "$1/karb.db.before-$t-wal" >/dev/null; do
 		n=$((n + 1))
 		t=$s-$n
 	done
@@ -466,6 +466,8 @@ aside_stamp() {
 # Moves the live database aside (never deletes it) and puts $2 in its place,
 # owned like the data directory. The new copy is written first, so a full
 # disk leaves the live database where it was. The site must be stopped.
+# The three keep names that belong together (karb.db.before-X, -X-wal, -X-shm),
+# so that SQLite finds the wal of a database set aside.
 put_database() {
 	local site=$1 file=$2 stamp=${3:-} dir f
 	dir=$(data_dir "$site")
@@ -477,11 +479,14 @@ put_database() {
 	# On disk before it takes the live database's name, and the names after.
 	sync || return 1
 	for f in karb.db karb.db-wal karb.db-shm; do
-		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
+		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/karb.db.before-$stamp${f#karb.db}" || return 1; fi
 	done
 	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
 	sync || return 1
 	say "previous database kept as $dir/karb.db.before-$stamp"
+	if [[ -s $dir/karb.db.before-$stamp-wal ]]; then
+		say "karb.db.before-$stamp-wal beside it belongs to it: copy or restore the two together"
+	fi
 }
 
 # Refuses a files archive that holds anything but plain files and directories
@@ -568,6 +573,34 @@ except Exception as e:
 	[[ ${3:-} == --damaged ]] ||
 		die "the integrity check of $2 could not run (see above); nothing was changed. To restore it without that check, add --damaged (which also takes no safety backup)"
 	say "WARNING: this backup was NOT checked (the check could not run on this host); it is restored as it is"
+}
+
+# The wal that belongs to the database $1, when one with anything in it lies
+# beside it: <file>-wal, or for a database set aside by an earlier karb-ctl,
+# karb.db-wal.before-<time>.
+wal_of() {
+	local file=$1 old
+	if [[ -s $file-wal ]]; then
+		echo "$file-wal"
+	elif [[ ${file##*/} == karb.db.before-* ]]; then
+		old=$(dirname -- "$file")/karb.db-wal.before-${file##*karb.db.before-}
+		[[ ! -s $old ]] || echo "$old"
+	fi
+}
+
+# Brings the writes of the wal $2 into the held database copy $1, on copies of
+# both: nothing beside the chosen files is changed. Fails when any of them
+# could not be brought in.
+take_in_wal() {
+	local held=$1 wal=$2 pair=$RESTORE_HOLD/pair
+	mkdir "$pair" && cp "$held" "$pair/karb.db" && cp "$wal" "$pair/karb.db-wal" || return 1
+	"$KARB_PYTHON" -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+busy, frames, done = db.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+db.close()
+sys.exit(0 if not busy and frames > 0 and done == frames else 3)' "$pair/karb.db" >&2 || return 1
+	[[ ! -s $pair/karb.db-wal ]] || return 1
+	mv -f "$pair/karb.db" "$held" && rm -rf "$pair"
 }
 
 # The checksums written beside a backup set.
@@ -1788,7 +1821,7 @@ stop_mid_restore() {
 }
 
 cmd_restore() {
-	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
+	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' wal='' stamp rc=0
 	hp=$(lookup "$site")
 	no_pending_job "$site"
 	port=${hp#* }
@@ -1803,6 +1836,12 @@ cmd_restore() {
 	trap 'rm -rf "$RESTORE_HOLD"' EXIT
 	hold "$file" "$RESTORE_HOLD/karb.db"
 	[[ -z $sums ]] || check_sum "$sums" "$file" "$RESTORE_HOLD/karb.db"
+	wal=$(wal_of "$file")
+	if [[ -n $wal ]]; then
+		take_in_wal "$RESTORE_HOLD/karb.db" "$wal" ||
+			die "the writes in $wal could not be brought into $file, so nothing was changed: restore a backup instead, or to go on without those writes move $wal elsewhere and run this again"
+		say "with the writes in $wal"
+	fi
 	check_database "$RESTORE_HOLD/karb.db" "$file" "$damaged"
 	if [[ -n $files ]]; then
 		hold "$files" "$RESTORE_HOLD/files.tar"
@@ -1846,7 +1885,7 @@ cmd_restore() {
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u karb@$site)"
 	if [[ -n $damaged ]]; then
-		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp: keep them"
+		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp (with -wal and -shm beside it): keep them"
 	fi
 	if [[ -z $files ]]; then
 		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"

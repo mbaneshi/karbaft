@@ -1243,9 +1243,70 @@ check "damaged: an unknown flag is refused" not run restore phi "$set5" --force
 check "damaged: restore with the flag" run restore phi "$set5" --damaged
 check "damaged: the database is the backup's" grep -q 'SQLite format 3' "$D/karb.db"
 check "damaged: the damaged database is kept" grep -qx CORRUPT <(for f in "$D"/karb.db.before-*; do cat "$f"; echo; done)
-check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" = wal -a "$(cat "$D"/karb.db-shm.before-*)" = shm ]
+check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db.before-*-wal)" = wal -a "$(cat "$D"/karb.db.before-*-shm)" = shm ]
 check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
 check "damaged: the site is ready" [ -f "$T/ready/phi" ]
+
+# --- a set-aside database keeps its wal ---------------------------------------
+# A real database whose last 25 rows are only in the wal: the writer ends
+# without closing it, as a stopped site can.
+pair_made() { # pair_made <database>
+	rm -f "$1" "$1-wal" "$1-shm"
+	python3 -I -c 'import os, sqlite3, sys
+db = sqlite3.connect(sys.argv[1]); db.execute("pragma journal_mode=wal"); db.execute("create table page(n)")
+db.execute("pragma wal_checkpoint(truncate)"); db.execute("pragma wal_autocheckpoint=0")
+for n in range(25): db.execute("insert into page values (?)", (n,)); db.commit()
+os._exit(0)' "$1"
+}
+rows() { # rows <database>: on a copy, with the wal beside it
+	local c; c=$(mktemp -d "$T/rows.XXXXXX")
+	cp "$1" "$c/karb.db"
+	if [[ -f $1-wal ]]; then cp "$1-wal" "$c/karb.db-wal"; fi
+	python3 -I -c 'import sqlite3, sys
+print(sqlite3.connect(sys.argv[1]).execute("select count(*) from page").fetchone()[0])' "$c/karb.db" 2>/dev/null || echo none
+}
+set9=$(backup_of)
+rm -f "$D"/karb.db*before-*
+pair_made "$D/karb.db"
+check "pair: the rows are only in the wal" [ "$(python3 -I -c 'import sqlite3, sys
+print(sqlite3.connect("file:" + sys.argv[1] + "?mode=ro&immutable=1", uri=True).execute("select count(*) from page").fetchone()[0])' "$D/karb.db")" = 0 ]
+check "pair: restore over it" run restore phi "$set9" --damaged
+aside=$(find "$D" -maxdepth 1 -name 'karb.db.before-*' ! -name '*-wal' ! -name '*-shm')
+check "pair: the wal is set aside under the database's name" [ -s "$aside-wal" ]
+check "pair: says what belongs together" grep -q "${aside##*/}-wal beside it belongs to it" "$T/out"
+check "pair: the set-aside database holds every row" [ "$(rows "$aside")" = 25 ]
+keep=$(mktemp -d "$T/pair.XXXXXX"); cp "$aside" "$aside-wal" "$keep/"
+check "pair: restoring the set-aside database" run restore phi "$aside" --damaged
+check "pair: every row is there" [ "$(rows "$D/karb.db")" = 25 ]
+check "pair: the chosen files are as they were" cmp -s "$aside-wal" "$keep/${aside##*/}-wal"
+# Set aside by an earlier karb-ctl: karb.db-wal.before-<time>.
+old=$D/karb.db.before-20260101T000000Z oldwal=$D/karb.db-wal.before-20260101T000000Z
+cp "$keep/${aside##*/}" "$old"; cp "$keep/${aside##*/}-wal" "$oldwal"
+check "old names: restoring the set-aside database" run restore phi "$old" --damaged
+check "old names: every row is there" [ "$(rows "$D/karb.db")" = 25 ]
+check "old names: the chosen files are as they were" cmp -s "$oldwal" "$keep/${aside##*/}-wal"
+# A wal that cannot be brought in: refused, with nothing touched.
+printf 'not a wal, but not empty either' >"$oldwal"
+: >"$T/log"
+D_before=$(ls "$D")
+check "bad wal: refused" not run restore phi "$old" --damaged
+check "bad wal: says what to do" grep -q "nothing was changed.*move $oldwal" "$T/out"
+check "bad wal: nothing changed" [ "$(ls "$D")" = "$D_before" ]
+check "bad wal: the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
+rm -f "$D"/karb.db*before-*
+check "pair: back on the backup" run restore phi "$set9" --damaged
+# A lone -wal holds its time: what is set aside in the same second takes another.
+mkdir -p "$T/datebin"
+printf '#!/usr/bin/env bash\n[[ $* != "-u +%%Y%%m%%dT%%H%%M%%SZ" ]] || { echo 20270101T000000Z; exit; }\nexec %q "$@"\n' "$(command -v date)" >"$T/datebin/date"
+chmod +x "$T/datebin/date"
+rm -f "$D"/karb.db*before-*
+lone=$D/karb.db.before-20270101T000000Z
+printf 'lone wal' >"$lone-wal"
+check "lone wal: restore in the same second" env PATH="$T/datebin:$PATH" bash "$ctl" restore phi "$set9" --damaged
+check "lone wal: kept as it was" [ "$(cat "$lone-wal")" = 'lone wal' ]
+check "lone wal: nothing takes its name" [ ! -e "$lone" ]
+check "lone wal: set aside under the next name" [ -f "$lone-2" ]
+rm -f "$D"/karb.db*before-*
 
 # --- maintenance mode: status, and recovery of an interrupted upgrade -------------
 mm=$KARB_STATE/karb/alpha/maintenance
