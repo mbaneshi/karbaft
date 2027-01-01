@@ -44,7 +44,13 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
     // A path is one module's: it alone may answer a second method on it.
     let mut owners = HashMap::new();
     rights_apart(&state.modules.addresses())?;
-    for (module, address) in state.modules.addresses() {
+    let all = state.modules.addresses();
+    for (module, address) in all.iter().copied() {
+        // A customer's side of the files is no route: the host leads there.
+        if address.path.starts_with(karb_files::OWN) {
+            continue;
+        }
+        let own = customers_side(&all, address).map(|(m, a)| Arc::new((m.to_owned(), a.clone())));
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
         if private {
@@ -75,10 +81,13 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         };
         let old = may_be_old(&address);
         let handler = move |State(state): State<AppState>, request: Request| {
-            let (module, address) = (module.clone(), address.clone());
+            let (module, address, own) = (module.clone(), address.clone(), own.clone());
             let uri = request.uri().clone();
             async move {
-                let res = serve(state.clone(), &module, &address, request).await;
+                let res = match address.path.starts_with(STORAGE) {
+                    true => led(state.clone(), (&module, &address), own.as_deref(), request).await,
+                    false => serve(state.clone(), &module, &address, request).await,
+                };
                 match old {
                     true => old_address_or(&state, &uri, res).await,
                     false => res,
@@ -105,6 +114,40 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         app = merged.map_err(refused)?;
     }
     Ok(app)
+}
+
+/// The files' addresses, which a person and a customer ask alike.
+const STORAGE: &str = "/v1/storage/";
+
+/// The same address as a customer has it, when they have one.
+fn customers_side<'a>(
+    all: &[(&'a str, &'a Declared)],
+    at: &Declared,
+) -> Option<(&'a str, &'a Declared)> {
+    let rest = at.path.strip_prefix(STORAGE)?;
+    let theirs = format!("{}/{rest}", karb_files::OWN);
+    let same = |a: &Declared| a.path == theirs && a.method == at.method;
+    all.iter().copied().find(|(_, a)| same(a))
+}
+
+/// A call to the files: a person's goes on, a customer's goes to their own
+/// address, and what has none they may not do.
+async fn led(
+    state: AppState,
+    (module, at): (&str, &Declared),
+    own: Option<&(String, Declared)>,
+    request: Request,
+) -> Response {
+    use crate::api::storage_small::{Asks, who_asks};
+    let (mut parts, body) = request.into_parts();
+    let asks = who_asks(&mut parts, &state).await;
+    let request = Request::from_parts(parts, body);
+    match (asks, own) {
+        (Ok(Asks::Person(_)), _) => serve(state, module, at, request).await,
+        (Ok(Asks::Customer(_)), Some((module, at))) => serve(state, module, at, request).await,
+        (Ok(Asks::Customer(_)), None) => Problem::forbidden().into_response(),
+        (Err(refused), _) => refused.into_response(),
+    }
 }
 
 /// Whether a "not found" of this address asks the owner's list of old addresses

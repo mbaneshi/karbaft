@@ -165,6 +165,8 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     let mut listed = vec![("/d/{tag}", "crm:demo_open")];
     // A picture of the site, led to where the store keeps it.
     listed.push(("/media/{id}", "storage:media"));
+    // A share link: whoever holds it, and it spends a download.
+    listed.push(("/s/{token}", "storage:link"));
     // The code of a held time, and where its form is sent.
     let code = ("/b/{slug}/{block_id}/code/{booking}", "appointment:visit");
     let confirm = ("/b/{slug}/{block_id}/confirm", "appointment:visit");
@@ -183,7 +185,17 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
             Who::MaybeMember(_) | Who::Key | Who::Machine => None,
         })
         .collect();
-    assert_eq!(customers, [] as [(&str, &str); 0]);
+    // A customer's own files: no route of their own, the host leads there.
+    let own = [
+        "/files",
+        "/files/{id}/download",
+        "/files/{id}/preview",
+        "/files/{id}",
+        "/quota",
+    ];
+    let own = own.map(|path| format!("/v1/storage/own{path}"));
+    let own: Vec<_> = own.iter().map(|p| (p.as_str(), "storage:own")).collect();
+    assert_eq!(customers, own);
     let may_be: Vec<(&str, &str)> = all
         .iter()
         .filter_map(|(_, a)| match a.who {
@@ -230,6 +242,9 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .collect();
     let ours = [
         "/media/{id}",
+        "/s/{token}",
+        "/v1/storage/files/{id}/preview",
+        "/v1/storage/own/files/{id}/preview",
         "/plans/{slug}/buy",
         "/d/{tag}",
         "/demo/{trade}",

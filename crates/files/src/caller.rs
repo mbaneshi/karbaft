@@ -18,12 +18,18 @@ pub struct MemberLimits {
     pub uploads_per_hour: usize,
 }
 
+/// What every customer of a site gets.
+pub const MEMBER_LIMITS: MemberLimits = MemberLimits {
+    quota_bytes: 104_857_600,
+    max_files: 1000,
+    uploads_per_hour: 120,
+};
+
 pub struct Caller {
     pub ctx: Ctx,
-    /// `Some` for an end user: every call is scoped to this subject.
-    own: Option<String>,
-    /// `Some` for an end user with a narrowed surface.
-    limits: Option<MemberLimits>,
+    /// `Some` for an end user: every call is scoped to this subject, and
+    /// within these limits. There is no end user without.
+    own: Option<(String, MemberLimits)>,
     sees: Sees,
 }
 
@@ -60,31 +66,26 @@ impl Caller {
         Caller {
             ctx,
             own: None,
-            limits: None,
             sees,
         }
     }
 
-    pub fn end_user(ctx: Ctx, subject: String, limits: Option<MemberLimits>) -> Caller {
+    pub fn end_user(ctx: Ctx, subject: String, limits: MemberLimits) -> Caller {
         Caller {
             ctx,
-            own: Some(subject),
-            limits,
+            own: Some((subject, limits)),
             sees: Sees::default(),
         }
     }
 
-    pub fn is_end_user(&self) -> bool {
-        self.own.is_some()
-    }
-
+    /// The limits of an end user; a person has none here.
     pub fn limits(&self) -> Option<MemberLimits> {
-        self.limits
+        self.own.as_ref().map(|(_, limits)| *limits)
     }
 
     pub fn scope(&self) -> Scope<'_> {
         match &self.own {
-            Some(s) => Scope::Subject(s),
+            Some((s, _)) => Scope::Subject(s),
             None if self.sees.site_only => Scope::Subject(SITE_SUBJECT),
             None => Scope::All,
         }
@@ -93,7 +94,7 @@ impl Caller {
     /// Whether this caller sees the files of `subject`. A chat's files are
     /// its person's, and theirs who may read every chat.
     fn sees(&self, subject: &str) -> bool {
-        if let Some(own) = &self.own {
+        if let Some((own, _)) = &self.own {
             return own == subject;
         }
         match subject.strip_prefix(CHAT_SUBJECT) {
@@ -105,7 +106,7 @@ impl Caller {
     /// The subject to look for file `id` under: its own when this caller
     /// sees it, else the file is not there.
     pub async fn subject_of(&self, storage: &Storage, id: &str) -> Result<String, StorageError> {
-        if let Some(own) = &self.own {
+        if let Some((own, _)) = &self.own {
             return Ok(own.clone());
         }
         let file = storage.get(id, Scope::All).await?;
@@ -120,7 +121,7 @@ impl Caller {
     /// requested one (default `site`). `chat` is the caller's own chat.
     pub fn subject_for(&self, requested: Option<&str>) -> Result<String, SubjectRefused> {
         match (&self.own, requested) {
-            (Some(own), _) => Ok(own.clone()),
+            (Some((own, _)), _) => Ok(own.clone()),
             (None, Some("chat")) => Ok(format!("{CHAT_SUBJECT}{}", self.ctx.actor.sub)),
             (None, Some(s)) if !self.sees(s) => Err(SubjectRefused::NotTheirs),
             (None, Some(s)) if valid_subject(s) => Ok(s.to_owned()),
@@ -139,7 +140,7 @@ impl Caller {
         before: Option<String>,
         limit: Option<u32>,
     ) -> Result<(Vec<FileView>, Option<String>), StorageError> {
-        if self.limits.is_some() {
+        if self.own.is_some() {
             if kind == Some(Kind::Media) {
                 return Err(StorageError::Forbidden);
             }
@@ -184,7 +185,7 @@ impl Caller {
         content_type: &str,
         bytes: Vec<u8>,
     ) -> Result<FileView, KeepError> {
-        if let Some(l) = self.limits {
+        if let Some((_, l)) = &self.own {
             let kept = storage.count_of(subject).await;
             let kept = kept.map_err(|e| KeepError::Failed(e.into()))?;
             if kept >= l.max_files {
@@ -197,7 +198,7 @@ impl Caller {
             .map_err(KeepError::Store)?;
         // A member's account may have been erased while the bytes were in
         // flight: nothing is kept for nobody.
-        if self.limits.is_some() {
+        if self.own.is_some() {
             let account = end_user::get(&storage.pool, subject, self.ctx.clock.now())
                 .await
                 .map_err(KeepError::Failed)?;

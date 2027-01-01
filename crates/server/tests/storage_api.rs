@@ -437,6 +437,12 @@ async fn end_users_only_reach_their_own_files() {
         200
     );
 
+    // Where the host leads a customer is no address from outside.
+    for u in ["files", "quota"] {
+        let r = get(app, &alice, &format!("/v1/storage/own/{u}")).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{u}");
+    }
+
     // No customer shares a file, sends one in parts or sets a quota: not of
     // their own, not of another's, and not with a subject in the body.
     let start =
@@ -1291,12 +1297,12 @@ impl SubjectResolver for Ghost {
     async fn subject(&self, _parts: &Parts) -> Option<String> {
         Some("gone".to_owned())
     }
-    fn limits(&self) -> Option<MemberLimits> {
-        Some(MemberLimits {
+    fn limits(&self) -> MemberLimits {
+        MemberLimits {
             quota_bytes: 10,
             max_files: 10,
             uploads_per_hour: 10,
-        })
+        }
     }
 }
 

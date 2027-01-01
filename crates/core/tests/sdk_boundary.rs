@@ -41,8 +41,13 @@ const PURE_FOR_PAGE_PROGRAMS: [&str; 2] = ["karb_sheet", "karb_tree"];
 
 /// What the files service names of the kernel beside the sdk, lines by name, and
 /// why (F, 31 December, 21:57 UTC). Every number only falls.
-const FILES_NAMES: [(&str, usize, &str); 9] = [
+const FILES_NAMES: [(&str, usize, &str); 10] = [
     ("storage", 1, "the contract of the bytes, which it fulfils"),
+    (
+        "asked",
+        1,
+        "who asks, for its addresses: no command, no door of the sdk",
+    ),
     ("capability::files", 3, "the same: what a module is lent"),
     (
         "capability::Picture",

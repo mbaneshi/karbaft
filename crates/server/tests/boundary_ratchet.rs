@@ -225,7 +225,7 @@ fn named_after_a_keyword(text: &str, theirs: &dyn Fn(&str) -> bool) -> Vec<usize
 ///   `m.follow_ups`, in the assistant's row, which asks for the same two.
 /// - fleet: `api/fleet.rs`. Shop: `home_links.rs`. CRM: `problem.rs`, which knows its payments'
 ///   table by name to word a refused deletion.
-/// - files: `storage.rs`, `api/storage.rs`, `end_users.rs`.
+/// - files: `storage.rs`, `api/storage_small.rs`, `end_users.rs`.
 /// - packs: `api/studio.rs`. The engine: two lines of `proactive.rs`.
 fn l1() -> Found {
     let ids = module_ids();

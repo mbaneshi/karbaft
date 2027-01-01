@@ -1005,7 +1005,6 @@ pub async fn build_app_with(
         .merge(crate::hooks::routes())
         .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
-        .merge(crate::storage_links::routes())
         .merge(crate::end_users::routes())
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
@@ -1205,6 +1204,8 @@ async fn build_parts(
         Box::new(karb_notices::Notices),
         Box::new(karb_files::Files {
             storage: files.storage.clone(),
+            cap: config.storage.site_cap_bytes,
+            links: config.base_url.join("s/")?.to_string(),
         }),
         Box::new(karb_views::Views),
         part!("colleagues", crate::colleagues::register),

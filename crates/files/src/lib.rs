@@ -35,8 +35,8 @@ mod shelf;
 mod store;
 mod upload;
 
-pub use address::Files;
-pub use caller::{Caller, KeepError, MemberLimits, Sees, SubjectRefused};
+pub use address::{Files, OWN};
+pub use caller::{Caller, KeepError, MEMBER_LIMITS, MemberLimits, Sees, SubjectRefused};
 pub use karb_core::capability::files::FilesRefused;
 pub use shelf::SiteShelf;
 pub use upload::{BodyError, MemberTurn, MemberTurns, UploadTimeouts, read_body};
@@ -119,11 +119,21 @@ impl From<WalletError> for StorageError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    #[default]
     File,
     Media,
+}
+
+impl std::str::FromStr for Kind {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Kind, ()> {
+        let of = |kind: &Kind| kind.as_str() == s;
+        [Kind::File, Kind::Media].into_iter().find(of).ok_or(())
+    }
 }
 
 impl Kind {
@@ -323,6 +333,13 @@ impl Storage {
 
     pub fn limits(&self) -> &Limits {
         &self.limits
+    }
+
+    /// The same store, with `bytes` as the quota of a subject that has none set.
+    pub fn with_quota(&self, bytes: u64) -> Storage {
+        let mut storage = self.clone();
+        storage.limits.default_quota_bytes = bytes;
+        storage
     }
 
     // ---- quota ----------------------------------------------------------

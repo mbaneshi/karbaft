@@ -53,13 +53,23 @@ So about 860 lines are to be **counted elsewhere, by name**, and about 700 can g
 - `policy`, `auth`, `ctx` and `clock::to_db` are out of it. What it still names of the kernel stands in `sdk_boundary.rs` (`FILES_NAMES`), nine names, each with its lines and its reason; its SQL, its storage types and the actors it makes in `debt_guard.rs` (`FILES_HOLD`). All only fall. No number of the modules is raised: this crate was in none of them, and is counted apart.
 - `clock::Clock` and `ids::UuidV7` stay for the sweep alone. `sweep-one-head` rewrites that function; after it both can go.
 
-## What stops `/s/{token}` and step 3, for `F`
+## Step 2, second half, and step 3 (1 January 2027): the row is 0 lines, 0 doors
 
-Every other address needs the caller: who it is, and the site's clock and ids, to write under a name (`Ctx`). `Request` does not give it: the sdk has no name for that, and it says "this address writes by commands". I found two ways, tried neither:
+As `F` answered (1 January, 11:50 UTC): `asked::Asked` is the tenth counted name, no new command; a customer always has limits.
 
-1. **Commands**, one for each of the eight writes (a start, a finish, an abort, a deletion, a share, its end, a quota, a spent link). Then each is also reachable at `/v1/commands`, and the guard of every command (`kernel_invariants`) asks that a failure leaves nothing behind. These do not promise that today: the wallet's hold is a transaction of its own. So it needs exceptions there, or a change of how money is held.
-2. **`asked::Asked`**, the kernel's trait by which a `Request` gives its caller, as a tenth name in `FILES_NAMES`. The eight call the service directly, as the server does today. No new command, nothing new that an assistant could reach, no exception in the guard of the commands.
+- Every address of the files but `POST /small` and the disk's own `/blob` is `karb-files`' own: 12 for a person (`address/person.rs`), 5 for a customer (`address/own.rs`), and the two links.
+- **Person or customer** is decided once, in the host (`who_asks`), by the rule of before. A customer's call is led to `/v1/storage/own/...`. That is no route: nobody outside can ask it (404). What a customer has no address for is 403.
+- The right of each address stands in its `Who`, and is asked before the body is read.
 
-**My proposal: 2.** It names one thing more, and it is the smallest change of what can happen.
+**480 answers, before and after:** 9 callers (nobody, two roles, two customers, a dashboard session with a customer's, `X-Karb-As: member`, another origin) ask 49 things each, then the links and the end of each file. The events, their actors and the wallet's are the same. What differs:
 
-A third thing, for step 3: `end_users_only_reach_their_own_files` holds a customer without limits, who may share files and upload in parts. No site has one: `MemberSubjects` always sets limits. With `Who::Member` that caller is gone, and the test with it. May it go, or is such a customer meant for later?
+| What | Before | Now |
+|---|---|---|
+| a 200, 201 or 204 | no `cache-control` | `no-store` |
+| the problem's `type` | `/errors/<code>` | `about:blank`, until `shell-rest` is in |
+| a query or a body that can't be read | plain text | a problem, the same status |
+| the same from who has no right (a writer's quota, a customer's upload) | 422 or 415 | 403: the right is asked first |
+
+**One thing differs from what `F` wrote:** another customer's share links answer 403 today, not 404, because a customer shares nothing. So it stays, and the test says so.
+
+**Not done:** `POST /small` and `/blob` stay with the host, as `F` decided. `clock::Clock` and `ids::UuidV7` go when the sweep's new head is in.
