@@ -23,7 +23,7 @@ export const SAMPLE = {
 		{ id: 'sample-one', label: 'فروشگاه', enabled: true, entities: [] },
 		{ id: 'sample-two', label: 'وبلاگ', enabled: false, entities: [] }
 	],
-	runCommand: async (name?: string) => (name === 'appointment.hours.get' ? { providers: [{ id: 'p1', name: 'دکتر نمونه', days: [{ weekday: 'sat', ranges: [{ start: '09:00', end: '13:00' }] }], dated_rules: 0 }], same: true, extra_openings: 0, inactive_with_hours: 0 } : {}),
+	runCommand: async (name?: string) => (name === 'crm.notice.clients' ? { clients: [{ business: 'b1', name: 'کلینیک نمونه', category: 'dental', channel: 'sms', why: null }], daily_cap: 50, sms_part_rial: 700 } : name === 'crm.notice.result' ? { key: null, messages: [] } : name === 'appointment.hours.get' ? { providers: [{ id: 'p1', name: 'دکتر نمونه', days: [{ weekday: 'sat', ranges: [{ start: '09:00', end: '13:00' }] }], dated_rules: 0 }], same: true, extra_openings: 0, inactive_with_hours: 0 } : {}),
 	// A preview opens none of a piece's windows, so nothing is written from one.
 	noWindow: () => false,
 	listAll: async (type: string) => ({
@@ -59,11 +59,12 @@ export const SAMPLE = {
 			? { items: [{ id: 's1', version: 1, data: { number: '1001', name: 'مشتری نمونه', state: 'placed', total_rial: 2500000, placed_at: '2026-12-01T08:00:00Z' }, updated_at: '2026-12-01T08:00:00Z' }], refTitles: {}, complete: true, capped: false }
 			: { items: [{ id: 'b1', version: 1, data: { title: 'ساختمان نمونه' }, updated_at: '2026-12-01T00:00:00Z' }], refTitles: {}, complete: true },
 	run: async <T>() => ({ added: 1 }) as T,
-	modules: async () => [],
+	// Only the studio's record: enough for its list to draw, no lesson of a module.
+	modules: async () => [{ id: 'sample', enabled: true, entities: [{ type: 'studio_composition' }] }],
 	outboxFailures: async () => ({ items: [failure], total: 1, waiting: 0, waiting_since: null }),
 	retryOutbox: async () => ({ id: 'a', status: 'pending' }),
 	getSettings: async () => ({ value: { base: 'fa', enabled: [] as string[] }, version: 1 }),
-	listEntities: async () => ({ items: [], next: null }),
+	listEntities: async (type?: string) => ({ items: type === 'studio_composition' ? [{ id: 'c1', data: { title: 'راهنمای تازه' }, updated_at: '2026-12-10T10:00:00Z' }] : [], next: null }),
 	// The closing form asks a day's bookings too; its preview has none.
 	closingDay: async () => ({ date_label: '', provider_label: '', providers: [] }),
 	translationView: async () => ({ published: false, fields: [] }),
@@ -80,6 +81,16 @@ export const SAMPLE = {
 	loadSettings: async () => null,
 	saveSettings: async () => ({ id: 'b1', version: 1 }),
 	siteOverview: async () => ({ services: { sms: { configured: true } } }),
+	fleetStatus: async () => ({ hosts: [{ host_id: 'sample-host', ok: false, error: '', received_at: null, last_ok_at: null, report: null }], stale_after_secs: 900 }),
+	listSiteRequests: async () => ({ items: [] }),
+	requestSite: async () => undefined,
+	siteAction: async () => undefined,
+	attachDemo: async () => undefined,
+	getEntity: async () => ({ id: 'l1', version: 1, data: {} }),
+	plans: async () => ({ items: [] }),
+	purchases: async () => ({ items: [] }),
+	savePlan: async () => undefined,
+	refundPurchase: async () => undefined,
 	mcpTypes: async () => ({ items: [{ type: 'page', label: 'صفحه‌ها', read: true, propose: true }] }),
 	apiNames: async () => ({ items: [] }),
 	createKey: async () => ({ id: 'a', key: '…', expires_at: '2027-03-07T10:00:00.000Z' }),

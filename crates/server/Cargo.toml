@@ -62,6 +62,7 @@ karb-languages = { path = "../languages" }
 karb-words = { path = "../words" }
 karb-pages = { path = "../pages" }
 karb-visits = { path = "../visits" }
+karb-assistant = { path = "../assistant" }
 karb-daftar = { path = "../daftar" }
 karb-notices = { path = "../notices" }
 karb-docs = { path = "../docs" }

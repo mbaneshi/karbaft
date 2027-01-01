@@ -320,6 +320,8 @@ async fn buy(t: &T, subject: &str) -> String {
     )
     .await;
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // The gateway may ask where the buyer comes from.
+    assert!(!res.headers().contains_key(header::REFERRER_POLICY));
     let to = location(&res);
     let track = to.rsplit('/').next().unwrap().to_owned();
     assert!(to.ends_with(&format!("/start/{track}")), "{to}");
@@ -646,6 +648,8 @@ async fn member_buy(t: &T, cookie: &str) -> String {
     )
     .await;
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // The gateway may ask where the buyer comes from.
+    assert!(!res.headers().contains_key(header::REFERRER_POLICY));
     let to = location(&res);
     let track = to.rsplit('/').next().unwrap().to_owned();
     // The amount asked of the gateway is the plan's, from the server.

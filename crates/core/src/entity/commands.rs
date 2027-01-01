@@ -22,6 +22,7 @@ enum Op {
     /// Erasure on request (H0-4): only for entities with a retention rule,
     /// i.e. personal data. No version check, no values logged.
     Erase,
+    Settle,
 }
 
 struct CrudCommand {
@@ -31,6 +32,16 @@ struct CrudCommand {
     name: String,
     permission: String,
     description: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettleIn {
+    id: String,
+    #[serde(default)]
+    keep: Option<super::Side>,
+    #[serde(default)]
+    version: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -163,6 +174,8 @@ impl ErasedCommand for CrudCommand {
             Op::Create | Op::Update | Op::Delete => Autonomy::Ask,
             // Erasing a person is irreversible: a person decides, never an agent.
             Op::Erase => Autonomy::Never,
+            // It drops one of two stored values: a person chooses.
+            Op::Settle => Autonomy::Never,
         }
     }
     fn callers(&self) -> &'static [Caller] {
@@ -170,6 +183,7 @@ impl ErasedCommand for CrudCommand {
         match self.op {
             Op::Intake => Caller::WITH_VISITORS,
             Op::Create | Op::Update | Op::Delete | Op::Erase => Caller::DEFAULT,
+            Op::Settle => &[Caller::Person],
         }
     }
     fn generated_intake(&self) -> bool {
@@ -181,6 +195,16 @@ impl ErasedCommand for CrudCommand {
             Op::Update => input_schema(&self.def, true, true, true),
             Op::Delete => input_schema(&self.def, true, true, false),
             Op::Erase => input_schema(&self.def, true, false, false),
+            Op::Settle => json!({
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "keep": {"enum": ["older", "newer"]},
+                    "version": {"type": "integer"},
+                },
+            }),
         }
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
@@ -222,6 +246,31 @@ impl ErasedCommand for CrudCommand {
                 }
                 Ok(json!({}))
             }
+            Op::Settle => {
+                let i: SettleIn = parse(input)?;
+                let keep = match (i.keep, i.version) {
+                    (Some(side), Some(version)) => Some((side, version)),
+                    (None, _) => None,
+                    (Some(_), None) => {
+                        let mut errors = FieldErrors::default();
+                        errors.insert(
+                            "/version".to_owned(),
+                            "required".to_owned(),
+                            "keep needs the version".to_owned(),
+                        );
+                        return Err(CommandError::Invalid(errors));
+                    }
+                };
+                // Looking shows the stored row: only for a caller who may
+                // read this type, as the record API requires.
+                let shown = keep.is_none();
+                let mut out = self.store.settle(ctx, &self.def, &i.id, keep).await?;
+                if shown && !ctx.actor.can(&format!("{}:read", self.def.type_)) {
+                    out["older"] = Value::Null;
+                    out["newer"] = Value::Null;
+                }
+                Ok(out)
+            }
         }
     }
     async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
@@ -244,7 +293,7 @@ impl ErasedCommand for CrudCommand {
                 let before = self.store.dry_delete(&self.def, &i.id, i.version).await?;
                 (before, Value::Null)
             }
-            Op::Intake | Op::Erase => return Ok(None),
+            Op::Intake | Op::Erase | Op::Settle => return Ok(None),
         };
         // `after` is the caller's own input. `before` is the stored row: only
         // for a caller who may read this type, as the record API requires.
@@ -273,6 +322,9 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
     if def.retention_days.is_some() {
         ops.push((Op::Erase, "erase", "Erase"));
     }
+    if !def.changes.is_empty() {
+        ops.push((Op::Settle, "settle", "Settle"));
+    }
     let reads = super::agent_read::agent_read_commands(&def, &store);
     ops.into_iter()
         .map(|(op, verb, text)| {
@@ -297,6 +349,8 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
                         Op::Delete => "optimistic lock by version, needs approval for agents",
                         Op::Intake => "public form submission, only the intake fields are kept",
                         Op::Erase => "erases personal data on request; people only, never agents",
+                        Op::Settle =>
+                            "shows both values of a row stored in two shapes, and keeps one",
                     }
                 ),
             }) as Box<dyn ErasedCommand>

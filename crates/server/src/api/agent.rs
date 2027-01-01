@@ -9,45 +9,17 @@ use crate::{
     api::auth::CurrentUser, app::AppState, problem::Problem, public::load_page_by_id,
     storage::problem as storage_problem,
 };
-use axum::{
-    Json, Router,
-    extract::{Path, State},
-    http::StatusCode,
-    routing::{get, post},
-};
-use karb_core::{auth::Actor, command_tools::command_tools, ctx::Ctx, policy::Decision};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
+use karb_core::{auth::Actor, ctx::Ctx, policy::Decision};
 use karb_docs::{Note, Refusal, sandbox::Sandbox};
 use karb_engine::agent;
 use karb_engine::chat::{self, AttachError};
-use karb_engine::{ChatError, TurnDocument, TurnOutcome, TurnProgress};
+use karb_engine::{ChatError, TurnDocument, TurnOutcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/agent/tools", get(tools))
-        .route("/agent/chat", post(chat))
-        .route("/agent/conversations", get(conversations))
-        .route("/agent/conversations/{id}", get(conversation))
-        .route("/agent/turns/{turn_ref}", get(turn))
-}
-
-/// The actor's permitted commands as OpenAI-style function tools.
-async fn tools(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<Value> {
-    let tools: Vec<Value> = command_tools(&state.commands.list_for(&user))
-        .into_iter()
-        .map(|t| {
-            json!({
-                "type": "function",
-                "function": {
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.parameters,
-                }
-            })
-        })
-        .collect();
-    Json(json!({ "tools": tools }))
+    Router::new().route("/agent/chat", post(chat))
 }
 
 fn require_chat(state: &AppState, user: &Actor) -> Result<(), Problem> {
@@ -360,7 +332,7 @@ async fn engine_turn(
     document: Option<TurnDocument>,
     turn_ref: Option<String>,
 ) -> Result<TurnOutcome, Problem> {
-    let assistant = state.assistant.clone();
+    let assistant = state.assistant.assistant.clone();
     let turn = tokio::spawn(async move {
         let id = conversation_id.as_deref();
         assistant
@@ -378,51 +350,4 @@ async fn engine_turn(
             ))
         }
     }
-}
-
-/// `{conversations: [{id, title, updated_at}]}`: the caller's own newest, by
-/// the last message.
-async fn conversations(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-) -> Result<Json<Value>, Problem> {
-    require_chat(&state, &user)?;
-    let conversations = chat::conversations(&state.pool, &user.sub)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    Ok(Json(json!({ "conversations": conversations })))
-}
-
-/// What the caller's turn marked `turn_ref` is doing: `{state, steps: [{kind,
-/// tool, status}]}`. Only a turn on the engine has steps. 404
-/// `agent.turn_not_found` when the caller has no such turn (yet).
-async fn turn(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-    Path(turn_ref): Path<String>,
-) -> Result<Json<TurnProgress>, Problem> {
-    require_chat(&state, &user)?;
-    state
-        .assistant
-        .turn_progress(&user.sub, &turn_ref)
-        .await
-        .map_err(|e| Problem::internal(&e))?
-        .map(Json)
-        .ok_or_else(Problem::turn_not_found)
-}
-
-/// `{messages: [{role, content, pictures?, view?}]}`, oldest first, without tool
-/// messages; `view` only on a reply that carries one and still passes the
-/// check. 404 `agent.conversation_not_found` unless it is the caller's.
-async fn conversation(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-    Path(id): Path<String>,
-) -> Result<Json<Value>, Problem> {
-    require_chat(&state, &user)?;
-    let messages = chat::messages(&state.pool, &user.sub, &id)
-        .await
-        .map_err(|e| Problem::internal(&e))?
-        .ok_or_else(Problem::conversation_not_found)?;
-    Ok(Json(json!({ "messages": messages })))
 }

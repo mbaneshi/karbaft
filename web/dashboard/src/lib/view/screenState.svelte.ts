@@ -15,7 +15,7 @@ export class ScreenState {
 	/** A part that the head's buttons stand on has not arrived: the head keeps its title and line only. */
 	held = $state(false);
 	/** What a view of this screen answers for a button that asks (`view-action`'s `asks`). */
-	answers = new SvelteMap<string, { run: () => void; readonly busy: boolean }>();
+	answers = new SvelteMap<string, { run: () => void; readonly busy: boolean; readonly off?: boolean }>();
 	/** A refused part keeps its place and says so there; the screen says nothing. */
 	inPlace = false;
 	/** The row as its form last saved or reread it: the head renames with it. */

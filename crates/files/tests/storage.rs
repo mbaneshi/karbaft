@@ -62,6 +62,14 @@ fn human() -> Ctx {
     })
 }
 
+/// A caller at a time of its own.
+fn at(clock: &dyn Clock) -> Ctx {
+    Ctx {
+        clock: Arc::new(FixedClock(clock.now())),
+        ..human()
+    }
+}
+
 fn query(url: &str) -> HashMap<String, String> {
     url::Url::parse(url)
         .unwrap()
@@ -240,13 +248,13 @@ async fn share_links_expire_and_honour_the_download_limit() {
             .unwrap();
     assert_eq!(share.max_downloads, Some(2));
     let clock = FixedClock(Utc::now());
-    let (_, url) = t.s.redeem_share(&token, &clock).await.unwrap();
+    let (_, url) = t.s.redeem_share(&at(&clock), &token).await.unwrap();
     let grant = t.disk.verify_get(&query(&url.url), Utc::now()).unwrap();
     assert_eq!(grant.content_type, "application/pdf");
     assert_eq!(grant.disposition, storage::Disposition::Attachment);
-    t.s.redeem_share(&token, &clock).await.unwrap();
+    t.s.redeem_share(&at(&clock), &token).await.unwrap();
     assert!(matches!(
-        t.s.redeem_share(&token, &clock).await,
+        t.s.redeem_share(&at(&clock), &token).await,
         Err(StorageError::LinkGone)
     ));
     // Time-limited.
@@ -256,7 +264,7 @@ async fn share_links_expire_and_honour_the_download_limit() {
             .unwrap();
     let later = FixedClock(Utc::now() + Duration::hours(2));
     assert!(matches!(
-        t.s.redeem_share(&token2, &later).await,
+        t.s.redeem_share(&at(&later), &token2).await,
         Err(StorageError::LinkGone)
     ));
     // Revoked, unknown and malformed tokens.
@@ -267,7 +275,7 @@ async fn share_links_expire_and_honour_the_download_limit() {
     t.s.revoke_share(&ctx, &s3.id, Scope::All).await.unwrap();
     for bad in [token3.as_str(), "nope", "", &"x".repeat(500)] {
         assert!(matches!(
-            t.s.redeem_share(bad, &clock).await,
+            t.s.redeem_share(&at(&clock), bad).await,
             Err(StorageError::LinkGone)
         ));
     }
@@ -306,7 +314,7 @@ async fn share_links_expire_and_honour_the_download_limit() {
             .unwrap();
     t.s.delete(&ctx, &f.id, Scope::All).await.unwrap();
     assert!(matches!(
-        t.s.redeem_share(&token4, &clock).await,
+        t.s.redeem_share(&at(&clock), &token4).await,
         Err(StorageError::LinkGone)
     ));
 }
@@ -324,9 +332,7 @@ async fn concurrent_redemptions_never_exceed_the_limit() {
     for _ in 0..12 {
         let (s, token) = (t.s.clone(), token.clone());
         tasks.push(tokio::spawn(async move {
-            s.redeem_share(&token, &FixedClock(Utc::now()))
-                .await
-                .is_ok()
+            s.redeem_share(&human(), &token).await.is_ok()
         }));
     }
     let mut ok = 0;
@@ -370,7 +376,7 @@ async fn the_sweep_removes_expired_files_and_abandoned_uploads() {
     ));
     assert!(t.s.get(&keep.id, Scope::All).await.is_ok());
     assert!(matches!(
-        t.s.redeem_share(&token, later.as_ref()).await,
+        t.s.redeem_share(&at(later.as_ref()), &token).await,
         Err(StorageError::LinkGone)
     ));
     let events: i64 = sqlx::query_scalar(
@@ -410,9 +416,7 @@ async fn usage_is_metered_through_the_wallet() {
         t.s.create_share(&ctx, &f.id, Scope::All, 1, None)
             .await
             .unwrap();
-    t.s.redeem_share(&token, &FixedClock(Utc::now()))
-        .await
-        .unwrap();
+    t.s.redeem_share(&human(), &token).await.unwrap();
     let units: Vec<_> = wallet::ledger(&t.pool, None, 20)
         .await
         .unwrap()

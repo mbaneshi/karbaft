@@ -52,6 +52,7 @@ import shopRequest from './shop-request.json';
 import shopCategory from './shop-category.json';
 import shopProduct from './shop-product.json';
 import shopDeliveryMethod from './shop-delivery-method.json';
+import shopSettings from './shop-settings.json';
 import guide from './guide.json';
 import outbox from './outbox.json';
 import { GUIDE } from '$lib/messages/guide';
@@ -67,6 +68,7 @@ import { CRM } from '../../routes/crm/messages';
 import crmPipeline from './crm-pipeline.json';
 import appointmentsDay from './appointments-day.json';
 import contentWeek from './content-week.json';
+import { WEEK } from '../../routes/content/messages';
 import crmQueue from './crm-queue.json';
 import modulesList from './modules-list.json';
 import shopOrders from './shop-orders.json';
@@ -94,7 +96,14 @@ import colleaguesScreen from './colleagues.json';
 import { COLLEAGUES } from '$lib/messages/colleagues';
 import bookingSettingsScreen from './appointments-settings.json';
 import { SWITCHES } from '../../routes/appointments/messages';
-export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys' | 'languages' | 'usage' | 'end-users' | 'sales' | 'colleagues' | 'appointments-settings' | 'shop-products' | 'files' | 'wallet';
+import crmNoticeScreen from './crm-notice.json';
+import fleetSitesScreen from './fleet-sites.json';
+import fleetRequestsScreen from './fleet-requests.json';
+import plansScreen from './plans.json';
+import { PLANS } from '$lib/messages/plans';
+import studioScreen from './studio-list.json';
+import { STUDIO } from '../../routes/studio/messages';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'shop-settings' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys' | 'languages' | 'usage' | 'end-users' | 'sales' | 'colleagues' | 'appointments-settings' | 'shop-products' | 'files' | 'wallet' | 'crm-notice' | 'fleet-sites' | 'fleet-requests' | 'plans' | 'studio-list';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -181,6 +190,11 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'appointments-closed': document(worded(appointmentsClosed, { APPT, CLOSED })),
 	'mcp-keys': document(worded(mcpKeys, { MCP })),
 	wallet: document(worded(walletScreen, { WALLET, GUIDE })),
+	'studio-list': document(worded(studioScreen, { STUDIO })),
+	plans: document(worded(plansScreen, { PLANS })),
+	'fleet-requests': document(worded(fleetRequestsScreen, { REQUESTS })),
+	'fleet-sites': document(worded(fleetSitesScreen, { FLEET })),
+	'crm-notice': document(worded(crmNoticeScreen, { CRM })),
 	'appointments-settings': document(worded(bookingSettingsScreen, { SWITCHES })),
 	colleagues: document(worded(colleaguesScreen, { COLLEAGUES })),
 	sales: document(worded(salesScreen, { SALES })),
@@ -196,10 +210,11 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'charges-setup': document(worded(chargesSetup, { CHARGES })),
 	'shop-category': document(worded(shopCategory, { SHOP, back: SHOP.back(SHOP.categories) })),
 	'shop-delivery-method': document(worded(shopDeliveryMethod, { SHOP, ORDERS, back: SHOP.back(ORDERS.delivery) })),
+	'shop-settings': document(worded(shopSettings, { SHOP, ORDERS, back: SHOP.back(ORDERS.orders) })),
 	'shop-product': document(worded(shopProduct, { SHOP, back: SHOP.back(SHOP.products) })),
 	'crm-pipeline': document(crmPipeline),
 	'appointments-day': document(appointmentsDay),
-	'content-week': document(contentWeek),
+	'content-week': document(worded(contentWeek, { WEEK })),
 	'crm-queue': document(worded(crmQueue, { CRM })),
 	'modules-list': document(worded(modulesList, { MODULES })),
 	'shop-orders': document(worded(shopOrders, { ORDERS, why: guideFor('/shop/orders')?.why })),

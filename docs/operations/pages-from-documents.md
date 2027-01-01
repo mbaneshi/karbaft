@@ -1,19 +1,11 @@
 # The dashboard's pages, drawn from documents: who, what, and where each stands
 
-The order: every page that can be, none left half done. 68 pages: 63 here and 5 that stay by hand (below). Whoever finishes a step on a page changes its line here in the same commit.
+The order: every page that can be, none left half done. 68 pages: 63 here and the ones that stay by hand (below). Whoever finishes a step on a page changes its line here in the same commit.
 Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.md). **Brought up to date 31 December, about 23:00 UTC**, against `dev` 3f7c3438d.
 
 ## Where it stands
 
-| State | Lines | Means |
-|---|---|---|
-| on | 4 | drawn from its document and by nothing else, in `dev` |
-| in dev, off | 8 | the document is in `dev`; people see the page's own drawing |
-| branch, off | 22 | whole page from its document, on a branch, behind its switch |
-| branch, no switch | 6 | from its document alone on a branch: live when the branch reaches `dev` |
-| begun, off | 2 | a part of the page only; the switch must stay off |
-| pinned | 2 | today's behaviour held by a test; no document |
-| – | 18 | nothing yet |
+The State column below says it; the ten of “Stay by hand” have left that table.
 
 ## A page's way
 
@@ -33,14 +25,14 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/bazdid/live` | reports | **on** | dev |  |
 | `/bazdid/sources` | reports | **on** | dev | (later: sums past 200 sources on the server, G) |
 | `/control` | cell-design | **on** | dev |  |
-| `/daftar/t/[table]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/categories` | cell-design | in dev, off | dev | founder’s look; the counting column says a bare number: words `count`/`none` not built (F, G) |
-| `/shop/categories/[id]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/delivery` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/delivery/[id]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/products/[id]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/requests` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/requests/[id]` | cell-design | in dev, off | dev | founder’s look |
+| `/daftar/t/[table]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/categories` | cell-design | in dev, off | dev | stays off: today’s page words the count («۲ ویژگی»), the drawn one says a bare number; no new field-schema key for one sentence |
+| `/shop/categories/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/delivery` | cell-design | in dev, off | dev | stays off: in Portuguese the drawn table says “Desligado” where today’s says “Desativado”; the word is shared and is not changed |
+| `/shop/delivery/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/products/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/requests` | cell-design | in dev, off | dev | stays off: its recorded 360px light picture is 12px shorter drawn |
+| `/shop/requests/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/appointments/all, /past` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/appointments/closed` | cell-design | branch, off | `ui-3-join` | G’s three done in 6c0292f31; join reaches dev; founder’s look |
 | `/appointments` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
@@ -53,44 +45,35 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/charges (+ /expenses, /leases)` | modular | begun, off | `ui-3-join` | not whole: «پرداخت شد», «ماه تازه», «هزینهٔ تازه», «برگشت» wait for `x-once` (F); reminder, new and edit lease; phone rows twice as long |
 | `/charges/unit/[id]` | modular | begun, off | `charges-unit-page` 8e67fa143 | not whole: «افزودن مبلغ», «برگشت» wait for `x-once` (F); put-back mark; phone rows; after the lighter loading |
 | `/charges/setup` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/content/week` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
+| `/content/week` | cell-design | branch, off | `pages-set2` | the founder’s answer: “New” also goes when the module’s time has ended |
 | `/crm` | cell-design | branch, off | `ui-3-join` | G yes (off); toman before the currency is known on a euro site (`crm-currency`, G yes); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
 | `/crm/import` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/crm/queue` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
 | `/modules` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
 | `/shop/orders` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
-| `/guide` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/outbox` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/translations` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/daftar` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/daftar/query` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
+| `/guide` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/outbox` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/translations` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/daftar` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/daftar/query` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/mcp` | cell-design | branch, off | `mcp-screen` 981293a15 | Persian names for types and program calls (the read gives ids); G; join; founder saw the pictures: fine |
-| `/studio` | cell-spec | pinned | `screens-from-documents` | the document |
-| `/shop/settings` | cell-spec | pinned | `screens-from-documents` | the document |
-| `/account` | cell-design | – |  |  |
-| `/agent` | cell-design | – |  |  |
-| `/channels` | cell-spec | – |  |  |
-| `/colleagues` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/crm/notice` | cell-design | – |  |  |
-| `/e/[type]` | cell-spec | – |  |  |
-| `/e/[type]/[id]` | cell-design | – |  |  |
-| `/end-users` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/files` | cell-spec | – |  |  |
-| `/fleet` | cell-design | – |  |  |
-| `/fleet/requests` | cell-design | – |  |  |
-| `/guide/[id]` | cell-design | – |  |  |
-| `/inbox` | cell-design | – |  |  |
-| `/languages` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/studio` | cell-design | branch, off | `pages-set2` | the founder’s answer: “New” also goes when the studio’s time has ended |
+| `/shop/settings` | cell-spec | branch, off | `shop-settings-document` | G; founder’s look: buyers’ details line stands above the form |
+| `/colleagues` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/crm/notice` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; G: the same |
+| `/end-users` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/files` | cell-spec | branch, off | `files-document` | G; join reaches dev; founder’s look; without `storage:write` the upload button is not drawn |
+| `/fleet` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; G: the same |
+| `/fleet/requests` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; G: the same |
+| `/languages` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/ (site) and /overview` | cell-design | – |  |  |
-| `/plans` | cell-spec | – |  |  |
-| `/sales` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/plans` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; the founder: a person who may only read no longer sees “New” |
+| `/sales` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/settings/[group]` | cell-spec | – |  |  |
-| `/shop` | cell-spec | – |  |  |
-| `/shop/orders/[id]` | cell-design | – |  |  |
-| `/studio/[id]` | cell-design | – |  |  |
-| `/usage` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/appointments/settings` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/wallet` | modular | branch, off | `page-of-its-own-ui3` | G; join; the gallery's four pictures of `wallet-topup`, drawn on the pictures' own machine |
+| `/shop` | cell-spec | branch, off | `shop-document` | G; join reaches dev; founder’s look |
+| `/usage` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/appointments/settings` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/wallet` | modular | branch, on | `wallet-on` | join reaches dev (G: the same, 69 of 69, 1 January 2027, `docs/answers-g.md`) |
 
 - `/` and `/overview` are one screen, so one line: the table has 62 lines for 63 pages. `/` also draws the operator's home (a document already) and a small page for staff.
 - `/shop`: an old trial stands on `claude/ui-count-06-shop-list` (28 December), on another base; counted as nothing yet.
@@ -150,8 +133,22 @@ Shared ones first: proposal and board each free the hardest part of three pages.
 
 ## Stay by hand
 
+The test `web/dashboard/src/lib/screens/handPages.test.ts` keeps this list, with the pages still waiting for their document: a page with neither a document nor a line there turns it red.
+
+Ten pages by F’s ruling (docs/answers.md 036b5e084), with G’s reasons (docs/answers-g.md 139097c4e). The list is closed: an eleventh only by asking.
+
 | Page | Why |
 |---|---|
+| `/account` | password, phone code, devices, chat code: as `/login`, no place for a document to put together |
+| `/agent` | a conversation, with proposals beside it |
+| `/channels` | a list of talks and one open beside it. **Until** receiving messages arrives |
+| `/e/[type]` | one frame for every record type; title, line and guide come from the type, and a new type needs no new page |
+| `/e/[type]/[id]` | the same frame; for a page it is also the editor, with talk and preview |
+| `/guide/[id]` | thirty lines around one lesson, and the lesson is data already |
+| `/inbox` | the title holds a number no document can say; each card is a decision with its own preview |
+| `/shop/orders/[id]` | which button stands there follows from the order’s state and its money: the shop’s rules, not words |
+| `/studio/[id]` | a page editor |
+| `/` | the site’s name as its title needs no new word now; **until** the home can be arranged by a person (`/overview`’s body is a document already) |
 | `/dev-kit`, `/dev-kit/catalog`, `/dev-kit/catalog/[id]` | They show the pieces themselves, to developers |
 | `/login`, `/setup` | Before sign-in: no read and no right to ask by |
 - A counting column says a bare number where today's page says words (`/shop/categories`: «۱ ویژگی», «بدون ویژگی»). Proposed, not built, for F and G: on a data-table column, `{field, label, count: "text:…", none: "text:…"}`, where `count` holds `{n}` and `none` stands for zero; the words are the page's own, in its three languages. Until then that page's switch stays off.

@@ -1,0 +1,32 @@
+{
+  "type": "site-fleet",
+  "label": "سایت‌ها و سرورها",
+  "hint": "",
+  "description": "The operator's hosts and their sites. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "سایت‌ها و سرورها",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "site-fleet",
+        "props": {}
+      }
+    }
+  ]
+}

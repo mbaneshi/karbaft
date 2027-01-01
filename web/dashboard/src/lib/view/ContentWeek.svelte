@@ -1,15 +1,18 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { siteInfo } from '$lib/api/site';
 	import Door from '$lib/door/Door.svelte';
 	import type { Shown } from '$lib/door/press';
-	import { Badge, Button, Checkbox, DatePicker, Dialog, ErrorPanel, Link, PageHeader, Select, Skeleton } from '$lib/components';
+	import { Badge, Button, Checkbox, DatePicker, Dialog, ErrorPanel, Link, Select, Skeleton } from '$lib/components';
 	import { DATE_TAG } from '$lib/i18n';
 	import { jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { WEEK } from '../../routes/content/messages';
 	import { SITE, cancel, choices, due, loadWeek, look, move, plan, publishNow, sendCall, shift, tone, type Look, type Planned, type Week } from '../../routes/content/week/logic';
+
+	import { useScreen } from './screenState.svelte';
 
 	/** One week of the plan, Saturday first, one column so a phone shows it whole. */
 	let {
@@ -20,8 +23,9 @@
 		shiftTo = move,
 		remove = cancel,
 		send = publishNow,
-		mayOpen = () => true
-	}: { weekOf?: typeof loadWeek; siteOf?: typeof siteInfo; lookAt?: typeof look; add?: typeof plan; shiftTo?: typeof move; remove?: typeof cancel; send?: typeof publishNow; mayOpen?: () => boolean } = $props();
+		mayOpen = () => true,
+		closed = $bindable(true)
+	}: { weekOf?: typeof loadWeek; siteOf?: typeof siteInfo; lookAt?: typeof look; add?: typeof plan; shiftTo?: typeof move; remove?: typeof cancel; send?: typeof publishNow; mayOpen?: () => boolean; closed?: boolean } = $props();
 	let week = $state<Week | null>(null);
 	/** Whether the site has a Bale bot to send with. */
 	let bot = $state(false);
@@ -166,13 +170,28 @@
 		e.preventDefault();
 		if (moving && day) void change(() => shiftTo(moving!.id, day!), () => (moveOpen = false));
 	}
-</script>
 
-<PageHeader title={WEEK.title} description={WEEK.intro}>
-	{#snippet actions()}
-		<Button variant="primary" icon="plus" disabled={!week} onclick={() => openPlan(week!.today)}>{WEEK.plan}</Button>
-	{/snippet}
-</PageHeader>
+	/** Opens the window that plans a post: the head's button (a document's `asks: "new"`, the hand page's own). */
+	export const startNew = () => openPlan(week!.today);
+
+	const screen = useScreen();
+	const answer = {
+		run: startNew,
+		busy: false,
+		get off() {
+			return !week;
+		}
+	};
+	$effect(() => {
+		closed = !week;
+	});
+	screen.answers.set('new', answer);
+	// The head's button stood back until there was something to answer it.
+	screen.held = false;
+	onDestroy(() => {
+		if (screen.answers.get('new') === answer) screen.answers.delete('new');
+	});
+</script>
 
 {#snippet card(item: Planned, dated: boolean)}
 	<li class="item">

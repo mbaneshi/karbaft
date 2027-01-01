@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "fleet-sites",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:FLEET.title",
+          "description": "text:FLEET.intro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "site-fleet",
+        "props": {}
+      }
+    ]
+  }
+}

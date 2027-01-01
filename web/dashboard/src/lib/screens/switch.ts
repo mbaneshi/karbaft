@@ -38,6 +38,7 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'shop-product': true,
 	'shop-products': true,
 	files: true,
+	'shop-settings': false,
 	'appointments-all': false,
 	'appointments-past': false,
 	'charges-overview': false,
@@ -45,13 +46,18 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'charges-leases': false,
 	'appointments-closed': false,
 	'mcp-keys': false,
-	wallet: false,
+	wallet: true,
 	languages: true,
 	usage: true,
 	'end-users': true,
 	sales: true,
 	colleagues: true,
-	'appointments-settings': true
+	'appointments-settings': true,
+	'crm-notice': true,
+	'fleet-sites': true,
+	'fleet-requests': true,
+	plans: true,
+	'studio-list': false
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */
@@ -78,6 +84,7 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'shop-requests': /\/shop\/requests$/,
 	'shop-request': /\/shop\/requests\/[^/]+$/,
 	'shop-product': /\/shop\/products\/[^/]+$/,
+	'shop-settings': /\/shop\/settings$/,
 	'shop-orders': /\/shop\/orders$/,
 	'shop-products': /\/shop$/,
 	files: /\/files$/,
@@ -106,7 +113,12 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'end-users': /\/end-users$/,
 	sales: /\/sales$/,
 	colleagues: /\/colleagues$/,
-	'appointments-settings': /\/appointments\/settings$/
+	'appointments-settings': /\/appointments\/settings$/,
+	'crm-notice': /\/crm\/notice$/,
+	'fleet-sites': /\/fleet$/,
+	'fleet-requests': /\/fleet\/requests$/,
+	plans: /\/plans$/,
+	'studio-list': /\/studio$/
 };
 
 /** Does the page at this address draw from its document? */

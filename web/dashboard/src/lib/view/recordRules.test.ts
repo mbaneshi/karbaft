@@ -14,6 +14,6 @@ const users = (mark: RegExp) =>
 describe('record rules', () => {
 	it('are set by one component, drawn by these pages alone', () => {
 		expect(users(/setRecordRules\(/)).toEqual(['shop/DrawnRecord.svelte']);
-		expect(users(/<DrawnRecord\b/)).toEqual(['shop/categories/[id]/+page.svelte', 'shop/delivery/[id]/+page.svelte', 'shop/products/[id]/+page.svelte']);
+		expect(users(/<DrawnRecord\b/)).toEqual(['shop/categories/[id]/+page.svelte', 'shop/delivery/[id]/+page.svelte', 'shop/products/[id]/+page.svelte', 'shop/settings/+page.svelte']);
 	});
 });

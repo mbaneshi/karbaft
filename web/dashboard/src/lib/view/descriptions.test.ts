@@ -239,6 +239,36 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		overview: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
+	'client-notice': {
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-fleet': {
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		requestsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-requests': {
+		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		attach: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		readEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		saveEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		command: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'plans-board': {
+		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		boughtOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		save: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		refundOf: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'studio-list': {
+		modulesOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		insert: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		closed: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
 	'modules-list': {
 		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',
@@ -265,7 +295,8 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		shiftTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		remove: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
-		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one',
+		closed: 'told to the hand page, whose head button stands grey until there is a week'
 	},
 	'appointments-day': {
 		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',

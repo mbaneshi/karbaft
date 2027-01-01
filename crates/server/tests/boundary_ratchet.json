@@ -1,7 +1,5 @@
 {
   "L1": {
-    "crates/server/src/api/brief.rs": 1,
-    "crates/server/src/proactive.rs": 3,
     "crates/server/src/problem.rs": 1
   },
   "L2": {
@@ -76,16 +74,13 @@
     "crates/server/src/app.rs": 3,
     "crates/server/src/booking.rs": 1,
     "crates/packs/src/pack.rs": 1,
-    "crates/server/src/proactive.rs": 4,
     "crates/server/src/status.rs": 1
   },
   "L5": {
-    "crates/server/src/proactive.rs": 2
   },
   "_notes": {
     "crates/packs/src/home_links.rs": "L1, kept on purpose: this read stays with the packs, from the tables themselves, so a build without the shop still knows which product addresses another build left unpublished. A module function cannot answer it, the module is not linked in that build.",
     "crates/core/src/module_db.rs": "L6, a read: `Read::begin` is the read snapshot of a module's `db.read()`; it never commits, so it is not a write beside the queue.",
-    "crates/server/src/proactive.rs": "L5, kept on purpose: `proactive_case` is the proactive agent's own mark of one card per case (rule, subject, hash of the number, day); its table is created in this file and no module and no command owns it. Bookkeeping by design. This file is not freed from the count: the next write of an agent would appear here.",
     "crates/core/src/eventlog.rs": "L6, a read: `verify_in_pages` reads the whole chain in one snapshot and ends with a rollback; it never commits a write."
   },
   "L6": {

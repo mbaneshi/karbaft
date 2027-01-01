@@ -27,7 +27,7 @@ use crate::app::AppState;
 use crate::limiter::{ClientKey, RateLimiter};
 use crate::problem::Problem;
 use crate::public::{base_ctx, server_error};
-use crate::storage::{MemberLimits, SubjectResolver};
+use crate::storage::SubjectResolver;
 use crate::wording::t;
 use axum::{
     Form, Json, Router,
@@ -157,14 +157,6 @@ impl MemberSubjects {
 impl SubjectResolver for MemberSubjects {
     async fn subject(&self, parts: &Parts) -> Option<String> {
         self.signed_in(&parts.headers).await
-    }
-
-    fn limits(&self) -> Option<MemberLimits> {
-        Some(MemberLimits {
-            quota_bytes: 104_857_600,
-            max_files: 1000,
-            uploads_per_hour: 120,
-        })
     }
 }
 
