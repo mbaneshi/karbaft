@@ -266,6 +266,7 @@ fn every_screen_document_passes_check_view() {
             "shop-products",
             "shop-request",
             "shop-requests",
+            "shop-settings",
             "translations",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
