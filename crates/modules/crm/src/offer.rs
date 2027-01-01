@@ -91,7 +91,7 @@ pub struct Page {
 /// arrives with the address it was pressed on; the row keeps the offer's
 /// number instead.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(extend("x-menu" = false, "x-icon" = "chat-text", "x-section" = "audience"))]
+#[schemars(extend("x-menu" = false, "x-icon" = "chat-text", "x-section" = "audience", "x-description" = "علاقهٔ بازدیدکننده‌ها به هر پیشنهاد؛ یک ردیف برای هر پیشنهاد، با شمارهٔ آن."))]
 pub struct OfferReply {
     #[serde(default)]
     #[schemars(length(max = 200), extend("x-label" = "نشانی", "x-hidden" = true))]

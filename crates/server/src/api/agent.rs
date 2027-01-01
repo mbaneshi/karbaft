@@ -253,7 +253,9 @@ async fn chat(
         ..Default::default()
     };
     if input.views && input.context.is_none() {
-        let tables = super::daftar::readable_tables(&state, &user).await?;
+        let tables = karb_daftar::tables_of(&state.modules, &state.pool, &user)
+            .await
+            .map_err(|e| Problem::internal(&anyhow::anyhow!(e)))?;
         let withheld = state.modules.withheld_tables();
         let choices = tables
             .into_iter()

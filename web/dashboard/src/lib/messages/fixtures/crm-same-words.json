@@ -340,7 +340,8 @@
 			"کامل‌کردن شماره": "Complete the number",
 			"کسب‌وکارهایی که می‌خواهیم مشتری‌مان شوند، با منبع و شناسهٔ هر کدام.": "Businesses we want as customers, with the source and IDs of each.",
 			"کشف (جست‌وجوی خودمان)": "Discovery (our own search)",
-			"گفته که می‌شود با او تماس گرفت؟ کی و چطور؟": "Did they say they may be contacted? When and how?"
+			"گفته که می‌شود با او تماس گرفت؟ کی و چطور؟": "Did they say they may be contacted? When and how?",
+			"علاقهٔ بازدیدکننده‌ها به هر پیشنهاد؛ یک ردیف برای هر پیشنهاد، با شمارهٔ آن.": "Visitors' interest in each offer; one row per offer, with its number."
 		},
 		"pt": {
 			"ارزش تخمینی": "Valor estimado",
@@ -479,7 +480,8 @@
 			"کامل‌کردن شماره": "Complete o número",
 			"کسب‌وکارهایی که می‌خواهیم مشتری‌مان شوند، با منبع و شناسهٔ هر کدام.": "Negócios que queremos como clientes, com a origem e os IDs de cada um.",
 			"کشف (جست‌وجوی خودمان)": "Descoberta (pesquisa própria)",
-			"گفته که می‌شود با او تماس گرفت؟ کی و چطور؟": "Disse que pode ser contactado? Quando e como?"
+			"گفته که می‌شود با او تماس گرفت؟ کی و چطور؟": "Disse que pode ser contactado? Quando e como?",
+			"علاقهٔ بازدیدکننده‌ها به هر پیشنهاد؛ یک ردیف برای هر پیشنهاد، با شمارهٔ آن.": "O interesse dos visitantes em cada oferta; uma linha por oferta, com o seu número."
 		}
 	}
 }

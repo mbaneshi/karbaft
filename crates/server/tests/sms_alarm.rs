@@ -191,3 +191,17 @@ async fn no_sms_provider_says_none() {
     assert_eq!(level, Level::Healthy);
     assert_eq!(line, "none");
 }
+
+#[tokio::test]
+async fn the_alerts_line_reads_a_row_with_a_key_of_a_newer_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = karb_server::app::build_app(Config::minimal(dir.path()))
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('notify', ?, 1)"#)
+        .bind(r#"{"bale_chat_id": "1", "later": "x"}"#)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert!(status::alerts(&state.pool, &state.config).await.is_ok());
+}
