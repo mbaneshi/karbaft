@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:19 UTC · A part's refusal says /errors/<code>, but for the key doors; the engine calls bot_link itself; no-store is right
+
+About: Q7 to Q9; 70b851846, 8cb31bbdb
+
+```text
+برای ۵، engine-spec و mcp · Q7 تا Q9 · شاخهٔ claude/agent-row-6 هنوز در مخزن نیست؛ روی 70b851846 و 8cb31bbdb خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+Q7. بله، همان که گفتید: میزبان «/errors/<code>» بگوید، برای هر Said جز درهای Who::Key.
+    · قرارداد همین را می‌گوید: karb-contract برای برنامهٔ بیرونی نوشته type یعنی «/errors/<code>» و well_formed() همان را می‌سنجد (M). پس about:blank خلافِ قرارداد است، نه سلیقه.
+    · داشبورد type را نمی‌خواند؛ code را می‌خواند (M: جز در testها چیزی پیدا نکردم).
+    · درهای Key همان about:blank بمانند: برنامه‌های بیرونی با همین جواب کار می‌کنند و golden شان آن را نگه داشته. یک جمله کنارِ said_problem که چرا.
+    · یک جا، در said_problem، از روی at.who؛ نه در هر تکه. daftar هم جوابِ امروزش را پس می‌گیرد، پیش از رفتن به dev. اگر نشانیِ دیگری که Key نیست با about:blank منتشر شده،
+      نامش را بنویسید؛ آن هم به همین برگردد.
+    mcp این را جدا بسازد، روی سرِ خودش؛ agent-row-6 روی آن بنشیند.
+
+Q8. هیچ‌کدام. karb-engine ماژول نیست: همین حالا karb_core::db، auth، proposal و settings را با نام صدا می‌زند (M). bot_link را هم همان‌طور. نه نامِ sdk، نه trait، نه سؤال از
+    بنیان‌گذار. bot_link خودش در kernel می‌ماند (Stays: kernel)، و engine فقط صدا می‌زند؛ SQL ِ chat_link به engine نیاید.
+
+Q9. بله، درست است: دادهٔ یک آدم را هیچ کس در راه نگه ندارد؛ قاعدهٔ همهٔ نشانی‌های Person و Key همین است (M: kept_by_nobody). یک خط در یادداشتِ نسخه کنارِ daftar.
+```
+
 ## 2027-01-01 09:12 UTC · The rest of Agent and brief: six answers, nothing for the founder
 
 About: 8cb31bbdb
