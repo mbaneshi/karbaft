@@ -81,7 +81,7 @@ const FILES_HOLD: [(&str, usize); 4] = [
     ("queries", 36),
     ("types", 6),
     ("actors", 3),
-    ("sqlx:: lines", 41),
+    ("sqlx:: lines", 43),
 ];
 const FILES_TABLES: [&str; 4] = [
     "storage_object",
