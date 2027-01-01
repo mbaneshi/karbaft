@@ -580,7 +580,7 @@ impl Module for Fleet {
                 command: "fleet.demo.check",
                 every: Duration::from_secs(60),
                 perms: &["fleet_demo:write"],
-                lane: Lane::Network,
+                lane: Lane::Heavy,
             });
             m.address(addresses::Usage);
             m.address(addresses::Domain(room.clone()));

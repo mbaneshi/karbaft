@@ -1045,7 +1045,7 @@ async fn the_modules_job_runs_the_check() {
     .unwrap();
     w.state
         .jobs
-        .run_due_in(karb_core::jobs::Lane::Network)
+        .run_due_in(karb_core::jobs::Lane::Heavy)
         .await
         .unwrap();
     let outcome: Option<String> =
