@@ -1,0 +1,24 @@
+[package]
+name = "karb-plans"
+description = "What a site sells to its customers: plans, checkout, receipts and what a paid purchase grants."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+async-trait = "0.1.92"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+karb-core = { path = "../core" }
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite"] }
+
+[dev-dependencies]
+karb-core = { path = "../core", features = ["contract", "testkit"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
