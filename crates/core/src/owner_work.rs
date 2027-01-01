@@ -142,6 +142,9 @@ pub struct OwnerStep {
     pub state: StepState,
     pub href: &'static str,
     pub skippable: bool,
+    /// Its place in the checklist, lowest first. The host's own steps stand at
+    /// 10 to 80 and, last, at 1000; a step that does not say stands at 120.
+    pub order: u16,
 }
 
 #[derive(Clone, Copy)]
@@ -167,7 +170,12 @@ impl OwnerStep {
             state,
             href,
             skippable: false,
+            order: 120,
         }
+    }
+    pub fn at(mut self, order: u16) -> Self {
+        self.order = order;
+        self
     }
     pub fn skippable(mut self) -> Self {
         self.skippable = true;

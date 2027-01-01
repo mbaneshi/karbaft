@@ -806,6 +806,24 @@ async fn a_shop_is_asked_for_a_delivery_method_and_a_way_to_pay() {
     .await;
     let (_, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(step(&body, "delivery")["done"], true, "{body}");
+    let keys: Vec<&str> = body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "name",
+            "contact",
+            "logo",
+            "privacy",
+            "first_product",
+            "delivery",
+            "first_post",
+        ]
+    );
 }
 
 /// #192: where the site can send SMS, the owner is asked to add a phone
