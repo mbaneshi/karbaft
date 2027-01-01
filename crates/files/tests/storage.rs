@@ -237,6 +237,62 @@ async fn a_file_larger_than_declared_is_rejected_on_completion() {
     assert_eq!(t.s.quota("s", Utc::now()).await.unwrap().used_bytes, 0);
 }
 
+/// A file is ready only when it is as large as was declared: with a part left
+/// out, or one that came out shorter, nothing stands. The last part of a whole
+/// file is rightly shorter than the others.
+#[tokio::test]
+async fn only_an_upload_of_the_declared_size_is_ready() {
+    let limits = Limits {
+        part_size_bytes: 5 * MIB,
+        ..Limits::default()
+    };
+    let t = setup_with(limits, None).await;
+    let ctx = human();
+    let whole: Vec<u8> = (0..(11 * MIB + 7)).map(|i| (i % 251) as u8).collect();
+    for (what, keep, last, ready) in [
+        ("whole", &[0, 1, 2][..], 0, true),
+        ("no last part", &[0, 1], 0, false),
+        ("no second part", &[0, 2], 0, false),
+        ("a last part one byte short", &[0, 1, 2], 1, false),
+    ] {
+        let size = whole.len() as u64;
+        let plan = t.s.start_upload(&ctx, start("s", size)).await.unwrap();
+        assert_eq!(plan.parts.len(), 3);
+        let mut parts = Vec::new();
+        for (i, chunk) in whole.chunks(plan.part_size as usize).enumerate() {
+            let url = query(&plan.parts[i].url);
+            let (k, u, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+            let chunk = &chunk[..chunk.len() - if i == 2 { last } else { 0 }];
+            let etag = t.disk.write_part(&k, &u, n, chunk).await.unwrap();
+            if keep.contains(&i) {
+                parts.push(CompletedPart {
+                    part_number: n,
+                    etag,
+                });
+            }
+        }
+        let id = &plan.file.id;
+        let done = t.s.complete_upload(&ctx, id, Scope::All, &parts).await;
+        let used = t.s.quota("s", Utc::now()).await.unwrap();
+        if ready {
+            assert_eq!(done.unwrap().size_bytes, Some(size), "{what}");
+            assert_eq!(used.used_bytes, size);
+            t.s.delete(&ctx, id, Scope::All).await.unwrap();
+            continue;
+        }
+        let e = done.unwrap_err();
+        assert!(matches!(e, StorageError::Invalid(_)), "{what}: {e:?}");
+        let gone = t.s.get(id, Scope::All).await;
+        assert!(matches!(gone, Err(StorageError::NotFound)), "{what}");
+        assert_eq!((used.used_bytes, used.reserved_bytes), (0, 0), "{what}");
+        assert_eq!(objects(&t), 0, "{what}");
+    }
+    // What was refused is held against nobody's wallet.
+    let open = "SELECT COUNT(*) FROM wallet_hold WHERE state = 'open'";
+    let open: i64 = sqlx::query_scalar(open).fetch_one(&t.pool).await.unwrap();
+    assert_eq!(open, 0);
+}
+
 #[tokio::test]
 async fn share_links_expire_and_honour_the_download_limit() {
     let t = setup().await;

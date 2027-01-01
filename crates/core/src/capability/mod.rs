@@ -30,7 +30,9 @@ pub use payments::{
     Settlement, Verified,
 };
 pub use redact::Redactor;
-pub use sms::{Accepted, CapabilityError, Delivery, FakeSms, Report, SmsProvider, SmsSender};
+pub use sms::{
+    Accepted, CapabilityError, Delivery, FakeSms, Report, SmsNow, SmsProvider, SmsSender,
+};
 
 #[derive(Clone, Default)]
 pub struct Capabilities {

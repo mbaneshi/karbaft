@@ -16,6 +16,7 @@
 
 use crate::asked::Asked;
 use crate::auth::ActorKind;
+use crate::capability::SmsNow;
 use crate::capability::{Capabilities, files::Files};
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
@@ -27,6 +28,7 @@ use crate::entity::{
 };
 use crate::eventlog::{self, NewEvent};
 use crate::inbox_item::{InboxView, Waits};
+use crate::jobs::Once;
 use crate::record_hook::RecordHook;
 use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
@@ -117,6 +119,19 @@ impl Db {
     pub fn files(&self) -> Result<Files, CommandError> {
         let files = self.inner.caps.files().filter(|_| !self.quiet);
         files.ok_or_else(|| CommandError::CapabilityMissing("files".into()))
+    }
+
+    /// An SMS that goes out at once and is kept nowhere: for a text that holds
+    /// a token or a code, which the outbox would store. It does not ask the
+    /// recipient's "no", so it is never for news or advertising. Who calls it
+    /// is listed by file in `tests/sms_now.rs`.
+    ///
+    /// Call it outside a `Tx`, with what the send means already written: a
+    /// rollback takes no message back.
+    pub fn sms(&self) -> Result<SmsNow, CommandError> {
+        let sms = Some(self.inner.caps.sms()).filter(|s| s.configured() && !self.quiet);
+        sms.map(SmsNow::new)
+            .ok_or_else(|| CommandError::CapabilityMissing("sms".into()))
     }
 
     /// The same for an address, which is handed only their reading half.
@@ -554,6 +569,33 @@ impl Tx {
         if t.quiet(&self.db.inner.own.1) {
             self.unlogged += i64::try_from(rows).unwrap_or_default();
         }
+    }
+
+    /// [`crate::jobs::at`] for a job of this module, with this write, as
+    /// `RecordHook::at`: the command must be this module's. Returns the
+    /// job's id; while a job of the key is pending or running, that one's,
+    /// and nothing is written, so a step that asks for the next from inside
+    /// its own run needs another key.
+    pub async fn at(&mut self, ctx: &Ctx, once: Once<'_>) -> anyhow::Result<String> {
+        let mine = self.db.inner.own.2.get();
+        let mine = mine.is_some_and(|(_, names)| names.iter().any(|n| n == once.command));
+        anyhow::ensure!(mine, "{}: not a command of this module", once.command);
+        let before = total_changes(&mut self.tx).await?;
+        let id = crate::jobs::at(&mut self.tx, ctx, &self.db.inner.module, once).await?;
+        if total_changes(&mut self.tx).await? != before {
+            self.events += 1;
+        }
+        Ok(id)
+    }
+
+    /// [`crate::jobs::cancel_key`] for this module's pending job under `key`.
+    pub async fn cancel_key(&mut self, ctx: &Ctx, key: &str) -> anyhow::Result<bool> {
+        let module = &self.db.inner.module;
+        let found = crate::jobs::cancel_key(&mut self.tx, ctx, module, key).await?;
+        if found {
+            self.events += 1;
+        }
+        Ok(found)
     }
 
     /// Logs one event (hash-chained, with this transaction's command and

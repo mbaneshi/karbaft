@@ -579,7 +579,7 @@ impl Storage {
         Ok(view(&self.row(id, scope).await?))
     }
 
-    /// Joins the parts, then confirms the real size: larger than declared
+    /// Joins the parts, then confirms the real size: any other than declared
     /// (the quota reservation) deletes the object and fails. Charges the
     /// wallet hold for the real size. Media also gets its variants.
     pub async fn complete_upload(
@@ -625,8 +625,14 @@ impl Storage {
             .await?
             .ok_or(StorageError::Blob(BlobError::NotFound))?
             .size;
-        if size > declared as u64 {
-            let why = StorageError::Invalid("the uploaded file is larger than declared".into());
+        if size != declared as u64 {
+            let than = if size > declared as u64 {
+                "larger"
+            } else {
+                "smaller"
+            };
+            let why = format!("the uploaded file is {than} than declared");
+            let why = StorageError::Invalid(why);
             return self.reject(ctx, id, hold_id, why).await;
         }
         if r.2 == "media"

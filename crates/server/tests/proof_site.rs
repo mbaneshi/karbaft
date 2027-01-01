@@ -775,7 +775,7 @@ async fn every_fact_on_a_proof_page_comes_from_a_source() {
         facts.push((d["name"].as_str().unwrap().to_owned(), "/catalogue"));
         let rial = d["price_rial"].as_i64().unwrap();
         if rial > 0 {
-            let toman = karb_server::plans::toman(rial);
+            let toman = karb_plans::pages::toman(rial);
             facts.push((toman, "/catalogue"));
         }
     }
