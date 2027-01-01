@@ -79,6 +79,12 @@ const FILES_TABLES: [&str; 4] = [
 /// Who else asks those tables, lines by file; all of them only read. The
 /// kernel's own stays: the sweep of empty accounts must know who has files.
 const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs", 2)];
+/// The same, of selling plans (`crates/plans`), which left the kernel on
+/// 1 January with its three old tables: seven writes that moved with it, in
+/// `src/store/` only (F, 1 January 2027). The payment intent is the kernel's
+/// and is only read.
+const PLANS_WRITES_IN_STORE: usize = 7;
+const PLANS_TABLES: [&str; 3] = ["plan", "plan_purchase", "entitlement"];
 /// The same, of `crates/site`, which left the kernel on 1 January: the change
 /// sets and the translations, each with its one old table and two writes that
 /// moved with it, in `src/store/` only. A page, post or piece is only read by
@@ -459,6 +465,7 @@ fn sql_writes_outside_the_kernel() -> usize {
         "crates/files/src/store",
         "crates/engine/src/store",
         "crates/site/src/store",
+        "crates/plans/src/store",
     ]
     .map(|d| root().join(d));
     for dir in crates_outside_the_kernel() {
@@ -1347,6 +1354,64 @@ fn what_the_kernel_opened_for_the_site_library_has_no_other_caller() {
                 !says(code, call),
                 "{}: `{call}` is open for karb-site only",
                 path.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn selling_plans_writes_its_own_tables_from_one_folder() {
+    let (mut writing, mut unexplained) = (0, Vec::new());
+    for file in src_files(&root().join("crates/plans")) {
+        let text = read(&file);
+        let inside = file.components().any(|part| part.as_os_str() == "store");
+        assert!(
+            inside || written_or_read(&lex(&text, true)).is_empty(),
+            "{}: its SQL stands in crates/plans/src/store",
+            file.display()
+        );
+        for item in text.split("\n\n").filter(|_| inside) {
+            let code = lex(item, true);
+            let lines = lines_with(&code, writes);
+            writing += lines;
+            if lines > 0 && !item.contains("/// Why here: ") {
+                unexplained.push(item.to_owned());
+            }
+            for name in written_or_read(&code) {
+                let own = PLANS_TABLES.contains(&name);
+                assert!(own || name == "payment_intent", "not its own table: {name}");
+            }
+            let theirs = |l: &str| writes(l) && written_or_read(l).contains(&"payment_intent");
+            assert_eq!(
+                lines_with(&code, theirs),
+                0,
+                "the kernel writes its intents"
+            );
+        }
+    }
+    assert!(unexplained.is_empty(), "no `Why here:` {unexplained:?}");
+    hold(
+        "lines in crates/plans/src/store whose SQL writes",
+        writing,
+        PLANS_WRITES_IN_STORE,
+        "a new write goes through the kernel: a record, or a side table",
+    );
+}
+
+#[test]
+fn nothing_else_asks_the_plans_tables() {
+    let kernel = root().join("crates/core");
+    let own = root().join("crates/plans");
+    let others = crates_outside_the_kernel();
+    for dir in others.iter().chain([&kernel]).filter(|d| **d != own) {
+        for file in src_files(dir) {
+            let code = lex(&read(&file), true);
+            let asks = |l: &str| written_or_read(l).iter().any(|n| PLANS_TABLES.contains(n));
+            assert_eq!(
+                lines_with(&code, asks),
+                0,
+                "{}: ask karb-plans instead",
+                file.display()
             );
         }
     }

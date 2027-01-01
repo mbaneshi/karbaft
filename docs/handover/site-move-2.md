@@ -26,3 +26,14 @@ asks `SiteSettings` and `ChromeSettings` themselves for their default and schema
 `crates/site/src/library.rs`, and the repair it waits for (`composition.immutable` answers 500) is open.
 
 **Run.** `cargo test -p karb-site -p karb-core && scripts/boundary-check`
+
+## The head for the queue (`claude/site-queue`)
+
+Move 2 with `claude/pages-count` d670d50bc and dev 15a343399 (`karb-plans`).
+
+**One conflict in code, `server/src/public/blog.rs`.** `pages-count` moved the reads of a stored page or post, and their
+test `posts_bounded_tests`, to `server/public/stored.rs`; move 2 had changed only import paths in those lines. Resolved:
+`stored.rs` stays as `pages-count` put it, with move 2's paths (`karb_site::Post`, `karb_site::newest_first`,
+`karb_site::SiteModule`). `blog.rs` drops the moved blocks.
+
+**Lists.** `OTHER_CRATES` (`architecture.rs`) and `CRATES` (`leaves_map.rs`) hold both new crates: 25 each.

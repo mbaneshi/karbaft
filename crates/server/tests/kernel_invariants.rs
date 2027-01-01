@@ -2273,7 +2273,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .await
                 .unwrap();
             let ctx = Ctx::system(Actor::visitor(vec![]));
-            let start = karb_core::plans::checkout(
+            let start = karb_plans::checkout(
                 &w.state.payments,
                 &w.state.pool,
                 &ctx,

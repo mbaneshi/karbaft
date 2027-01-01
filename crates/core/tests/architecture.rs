@@ -302,7 +302,7 @@ fn f22_module_dependencies_are_allow_listed() {
 /// The crates that are neither a module nor a shared program, each with its own
 /// place. A new crate is in one of the two lists, so that the guards which
 /// read the modules read it from its first day.
-const OTHER_CRATES: [&str; 24] = [
+const OTHER_CRATES: [&str; 25] = [
     "crates/languages",
     "crates/agent",
     "crates/base",
@@ -320,6 +320,7 @@ const OTHER_CRATES: [&str; 24] = [
     "crates/media",
     "crates/modules",
     "crates/packs",
+    "crates/plans",
     "crates/providers",
     "crates/server",
     "crates/sheet",
