@@ -2,6 +2,22 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · karb-site's first move (016e6799e), contract-file's four questions: nothing to change
+About: 016e6799e beside its parent 35f1038d1 (changeset_op.rs, the page reads, the opened-functions list, the engine's two reads); read. What was run at this commit stands in the entry below (4decb8bcd)
+
+```text
+برای ۵ و contract-file · M = در کد دیدم، J = نظر
+
+بله همان می‌ماند؛ چیزی عوض نشود.
+
+۱. changeset_op: چیزِ تازه‌ای به آن نمی‌رسد (M). تنها چیزِ درونش Op است (نامِ فرمان و ورودی‌اش)، که از پیش هم با karb_core::changeset::Op برای همه باز بود. امروز فقط library.rs ِ هسته و karb-site نامش را
+   می‌برند. با حرکتِ ۲ به karb-site برود.
+۲. site_page در سه خواندن: درست است (M). همان جدول است و پس از حرکتِ ۲ مالِ خودِ karb-site می‌شود. آزمون نوشتن در آن را تا آن روز قرمز می‌کند.
+۳. از فهرست می‌شود گذشت؟ نه از آنچه مهم است (M). create_in و update_in، که می‌نویسند، با نامِ خودشان جسته می‌شوند؛ نامِ دیگری هم در use بگیرند، همان واژه در متن هست. pool، changed و validate با نامِ متغیرِ دیگر از آن
+   می‌گذرند، ولی هیچ‌کدام چیزی نمی‌نویسد. ماژول‌ها به هیچ‌کدام نمی‌رسند. کافی است.
+۴. دو خواندنِ engine از پیش بودند (M): در والدِ همین commit هم همان دو جمله در assistant/turn.rs و retention.rs هست. فقط حالا نام برده شده‌اند؛ بهتر است.
+```
+
 ## 2027-01-01 · The change sets leave the kernel for karb-site, move 1 (016e6799e): yes, as it is; its tests run here
 About: 35f1038d1..016e6799e (core changeset.rs beside crates/site, entity/mod.rs, site/library.rs, debt_guard.rs). Every function and every SQL text compared by a small script of mine. RUN, in my own container, at 016e6799e: `cargo test -p karb-site` (21 passed) and karb-core's debt_guard, table_writers, architecture and leaves_map (71 passed). No other test was run
 
