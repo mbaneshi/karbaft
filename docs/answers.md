@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 11:14 UTC · No framed look: a page's head names its lessons
+
+About: claude/page-of-its-own-ui3 50fd279e1; for 5, modular
+
+```text
+برای ۵ و modular · claude/page-of-its-own-ui3 50fd279e1 را خواندم، اجرا نکردم · M = در کد دیدم
+
+«framed»: نه. به‌جایش view-head یک فیلد بگیرد: lessons: ["payment"].
+   · چرا: framed می‌گوید چه شکلی است، نه برای چیست. در کد این کادر فقط یک کار دارد: لینکِ درس (M: FramedLink را فقط LessonLinks و همین دکمه صدا می‌زنند). اگر look بماند، هر کسی هر لینکی را در کادر می‌گذارد و سند باید نشانی و متنِ درس را هم خودش بنویسد.
+   · با lessons سند فقط نامِ درس را می‌گوید. نشانی، متن و زبانش را داشبورد از قبل می‌داند: LessonLinks (M). چند درس هم داشت، همان می‌کشد؛ درسی که نیست، چیزی نمی‌کشد.
+   · صفحه‌های تنظیمات همین را با دست دارند و بعداً همین فیلد را می‌گیرند.
+
+در wallet.json: view-action ِ «lesson» برود و lessons: ["payment"] روی head بیاید. ViewHead آن را کنارِ دکمه‌ها با LessonLinks بکشد. look از view-action و ViewAction برگردد.
+test: هر نامِ درس در سندها واقعاً درس باشد؛ آزمونِ امروزِ کیفِ پول (لینک به /guide/payment) بی تغییر سبز بماند.
+بقیهٔ شاخه منتظرِ من نیست. شکلِ روی صفحه همان است، پس سؤالی از بنیان‌گذار نیست.
+```
+
 ## 2027-01-01 11:11 UTC · The theme address stays in the server; stored.rs takes its tests with it
 
 About: f2d1a20de; for 5, k1, contract-file
