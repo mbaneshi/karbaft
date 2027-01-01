@@ -49,7 +49,7 @@ So about 860 lines are to be **counted elsewhere, by name**, and about 700 can g
 
 ## Step 2, first half (1 January 2027): `karb-files` is a shared program
 
-- It registers as one (`module.toml`, id `files`) and answers `/media/{id}` itself: 302 as before, kept for five minutes by anyone, `no-referrer`; the same refusals, as a problem. The same test is green on the program before and after. Only the problem's `type` says `about:blank` now, as the studio's does.
+- It registers as one (`module.toml`, id `files_service`: `files` is a name the dashboard uses for other things) and answers `/media/{id}` itself: 302 as before, kept for five minutes by anyone, `no-referrer`; the same refusals, as a problem. The same test is green on the program before and after. Only the problem's `type` says `about:blank` now, as the studio's does.
 - `policy`, `auth`, `ctx` and `clock::to_db` are out of it. What it still names of the kernel stands in `sdk_boundary.rs` (`FILES_NAMES`), nine names, each with its lines and its reason; its SQL, its storage types and the actors it makes in `debt_guard.rs` (`FILES_HOLD`). All only fall. No number of the modules is raised: this crate was in none of them, and is counted apart.
 - `clock::Clock` and `ids::UuidV7` stay for the sweep alone. `sweep-one-head` rewrites that function; after it both can go.
 
