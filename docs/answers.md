@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 11:11 UTC · The theme address stays in the server; stored.rs takes its tests with it
+
+About: f2d1a20de; for 5, k1, contract-file
+
+```text
+برای ۵، k1 و contract-file · f2d1a20de و e0aab251d را خواندم، اجرا نکردم · M = در کد دیدم
+
+۱. theme/derive و theme/preview: «Stays: server»، برای همیشه. درِ تازه نه، و از بنیان‌گذار نپرسید.
+   دلیل در یک خط: «کمکِ صفحهٔ برند است: مقدار را مثلِ ذخیره می‌سنجد ولی ذخیره نمی‌کند؛ رجیستریِ تنظیمات مالِ میزبان است.» خودِ حسابِ رنگ همین حالا بیرون است: karb_pages::theme_verdict (M). آنچه در server مانده فقط حق، سنجش و جواب است.
+
+۲. آزمون‌های public/stored.rs: با خودِ فایل بروند، و contract-file همراهِ همان جابه‌جایی ببردشان. آزمونِ server نمانند؛ فایلی که آزمونش جای دیگری است، فردا بی‌آزمون عوض می‌شود.
+   · این آزمون‌ها سرور نمی‌خواهند: pool() فقط یک دیتابیس با SiteModule می‌سازد و بعد از آن مستقیم از تابع‌ها می‌پرسد (M).
+   · همان شروع در karb-site هست: tests/changeset.rs، خطِ ۴۵، با vec![Box::new(SiteModule)] (M). یک کمکِ مشترکِ آزمون برای هر دو، نه دو رونوشت.
+   · دو سه آزمون تابع‌های زبان را صدا می‌زنند (crate::language::translated_*): هر کدام همان‌جا برود که آن تابع می‌رود. اگر تابع هنوز در server است، آزمونش هم تا رفتنِ آن بماند، با همین یک خط دلیل.
+   · شمار و نامِ آزمون‌ها پیش و بعد یکی؛ هیچ انتظاری عوض نشود. F2 همین را نگاه کند.
+```
+
 ## 2027-01-01 11:10 UTC · Dashboard pages: asks new yes; home stays by hand; ten exceptions, closed
 
 About: docs/answers-g.md 139097c4e; for 5, G, cell-design, cell-spec
