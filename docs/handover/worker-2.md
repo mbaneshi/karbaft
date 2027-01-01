@@ -2,6 +2,14 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 06:50 UTC
+
+**train/12 `61ee4b748`, release: red, 1,450 passed, 1 failed. Not the machine: a real fault of the code.** `the_outbox_has_the_network_lane_to_itself` (`crates/server/tests/jobs.rs:700`): `crates/modules/fleet/src/lib.rs:583` puts the new job `fleet.demo_check` in `Lane::Network`. That lane belongs to the outbox alone, so that a slow answer never holds up messages; the check of the demos asks other sites and can be slow. It came with `6ae3681c3` (the check of the demos is the module's job); on dev it was a task of the server, outside the lanes. Not train/ui-2's.
+Repair, not tried here: `Lane::Heavy` in that line (where the delivery question stands, for the same reason), and the same lane in `the_modules_job_runs_the_check` (`crates/server/tests/fleet_demos.rs:1048`), which runs the network lane. The test in `jobs.rs` stays as it is. The part that runs `jobs` in the main build will be red for the same line.
+Result: `check-results/e88a44971be5d47fb9729a99a5a0b397366aa61d/steward-worker-2/22185-1798785326`.
+
+**train/ui-2 `17e9cb4f4` needs no new head any more** if train/12 goes in: it is inside it.
+
 ## 1 January 2027, 01:04 UTC
 
 **The door (#1550): `0aa9391d3`, on dev 69f90376b (train/11 in it), pushed, no conflict.** Green on it: clippy, join-current, core whole (1,398), 17 of the server's test programs (228), k1 whole (18), "every approved run leaves its mark" (8), the dashboard whole (2,458). In `kernel_invariants.rs` both sides had changed the same two lines; dev's stand, and the person confirms. Every train touches the counted table, so the door falls behind with each: **it wants its turn soon after one of them, and I bring dev in again when 13 is ready to take it.**
