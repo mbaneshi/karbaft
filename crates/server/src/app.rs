@@ -1187,6 +1187,7 @@ async fn build_parts(
             ))
         };
     }
+    let translations = crate::translations_view::register;
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1202,7 +1203,7 @@ async fn build_parts(
         part!("pay", pay),
         part!("plans", plan_part),
         part!("jobs", crate::supervise::register),
-        part!("translations", crate::translations_view::register),
+        part!("translations", translations),
     ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
     let mut modules = modules;
