@@ -33,14 +33,14 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/bazdid/live` | reports | **on** | dev |  |
 | `/bazdid/sources` | reports | **on** | dev | (later: sums past 200 sources on the server, G) |
 | `/control` | cell-design | **on** | dev |  |
-| `/daftar/t/[table]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/categories` | cell-design | in dev, off | dev | founder’s look; the counting column says a bare number: words `count`/`none` not built (F, G) |
-| `/shop/categories/[id]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/delivery` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/delivery/[id]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/products/[id]` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/requests` | cell-design | in dev, off | dev | founder’s look |
-| `/shop/requests/[id]` | cell-design | in dev, off | dev | founder’s look |
+| `/daftar/t/[table]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/categories` | cell-design | in dev, off | dev | stays off: today’s page words the count («۲ ویژگی»), the drawn one says a bare number; no new field-schema key for one sentence |
+| `/shop/categories/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/delivery` | cell-design | in dev, off | dev | stays off: in Portuguese the drawn table says “Desligado” where today’s says “Desativado”; the word is shared and is not changed |
+| `/shop/delivery/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/products/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/shop/requests` | cell-design | in dev, off | dev | stays off: its recorded 360px light picture is 12px shorter drawn |
+| `/shop/requests/[id]` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/appointments/all, /past` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/appointments/closed` | cell-design | branch, off | `ui-3-join` | G’s three done in 6c0292f31; join reaches dev; founder’s look |
 | `/appointments` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
@@ -59,37 +59,37 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/crm/queue` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
 | `/modules` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
 | `/shop/orders` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
-| `/guide` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/outbox` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/translations` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/daftar` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/daftar/query` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
+| `/guide` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/outbox` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/translations` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/daftar` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/daftar/query` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/mcp` | cell-design | branch, off | `mcp-screen` 981293a15 | Persian names for types and program calls (the read gives ids); G; join; founder saw the pictures: fine |
 | `/studio` | cell-spec | pinned | `screens-from-documents` | the document |
 | `/shop/settings` | cell-spec | pinned | `screens-from-documents` | the document |
 | `/account` | cell-design | – |  |  |
 | `/agent` | cell-design | – |  |  |
 | `/channels` | cell-spec | – |  |  |
-| `/colleagues` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/colleagues` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/crm/notice` | cell-design | – |  |  |
 | `/e/[type]` | cell-spec | – |  |  |
 | `/e/[type]/[id]` | cell-design | – |  |  |
-| `/end-users` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/end-users` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/files` | cell-spec | – |  |  |
 | `/fleet` | cell-design | – |  |  |
 | `/fleet/requests` | cell-design | – |  |  |
 | `/guide/[id]` | cell-design | – |  |  |
 | `/inbox` | cell-design | – |  |  |
-| `/languages` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/languages` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/ (site) and /overview` | cell-design | – |  |  |
 | `/plans` | cell-spec | – |  |  |
-| `/sales` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/sales` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/settings/[group]` | cell-spec | – |  |  |
 | `/shop` | cell-spec | – |  |  |
 | `/shop/orders/[id]` | cell-design | – |  |  |
 | `/studio/[id]` | cell-design | – |  |  |
-| `/usage` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/appointments/settings` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/usage` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
+| `/appointments/settings` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/wallet` | modular | – |  |  |
 
 - `/` and `/overview` are one screen, so one line: the table has 62 lines for 63 pages. `/` also draws the operator's home (a document already) and a small page for staff.
