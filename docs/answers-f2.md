@@ -2,6 +2,19 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · A search for a phone number passes over a row that is no JSON (b9c817f9a, in #1676 6058b383d): yes
+About: core records.rs phone_ends and its one caller, leads follow_up.rs number_settled; read, not run
+
+```text
+برای ۵ و m2 · M = در کد دیدم، J = نظر
+
+b9c817f9a: بله، بی تغییر. به «نه» و به پاک کردن نمی‌رسد.
+· تنها صداکننده number_settled است (M)، که فقط می‌پرسد «به درخواستِ دیگری از همین شماره جواب داده شده یا پیگیری رفته؟».
+· «نه» را خودِ فرستادن جدا می‌پرسد، از راهِ crm::direct (M)، و پاک کردن با شناسه است، نه با شماره (M).
+· بدترین حالت (J): درخواستِ خراب همان شماره را داشته و جوابش داده شده بود؛ آن آدم یک پیامِ پیگیریِ اضافه می‌گیرد، آن هم پس از تأییدِ یک آدم.
+برای بعد: phone_ends در sdk است؛ هر که روزی با آن دنبالِ «نه» یا پاک کردن بگردد ردیفِ خراب را نمی‌بیند. شرحِ خودِ تابع این را می‌گوید (M).
+```
+
 ## 2027-01-01 · One sweep head on train/18 (1d2fd71be): the clean-up yes; `karb retention-count` yes after two small repairs
 About: what is new over f3b2e3d2f: server/app.rs count_due, the join c7e33cbf4 (engine proactive.rs, crm and leads reads.rs, work pass.rs) and files TAKE; the count run by me on a made-up site (invented people), the rest read
 
