@@ -292,6 +292,12 @@ lead.name
 lead.page
 lead.phone
 lead.status
+loan.from
+loan.phone
+loan.returned_on
+loan.tool
+loan.until
+loan.who
 location.address
 location.name
 location.phone
@@ -505,6 +511,11 @@ shop_settings.key
 shop_settings.on_delivery
 studio_composition.document
 studio_composition.title
+tool.note
+tool.title
+tool_request.name
+tool_request.phone
+tool_request.what
 work_task.about
 work_task.about_id
 work_task.assignee
