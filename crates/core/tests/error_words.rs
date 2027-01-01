@@ -30,7 +30,6 @@ core/src/wallet.rs: 4, 2
 modules/charges/src/setup.rs: 1, 1
 modules/crm/src/offer.rs: 1, 1
 modules/redirects/src/lib.rs: 1, 1
-modules/work/src/pass.rs: 1, 1
 site/src/change.rs: 1, 0
 site/src/changeset.rs: 3, 0
 ";

@@ -39,8 +39,8 @@ const MODULE_RAW_QUERIES: usize = 230;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 54;
-const ENGINE_QUERIES_BESIDE_STORE: usize = 31;
+const ENGINE_QUERIES_IN_STORE: usize = 55;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 30;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
 const VISITS_QUERIES_IN_STORE: usize = 29;
@@ -117,7 +117,7 @@ const SITE_ONLY_READS: [&str; 7] = [
 const ASKS_THE_CHANGESET_TABLE: [(&str, usize); 3] = [
     ("crates/core/src/retention.rs", 1),
     ("crates/engine/src/assistant/turn.rs", 1),
-    ("crates/engine/src/retention.rs", 1),
+    ("crates/engine/src/store/run.rs", 1),
 ];
 /// Kernel functions that are `pub` only for `crates/site` (F, 1 January 2027):
 /// no `sdk` name, so no module reaches them. The list only gets shorter.
@@ -2138,7 +2138,7 @@ kernel.wallet_features features: capability unit rial_per_unit
 kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
 kernel.wallet_ledger page: next
 leads.addressee to: mobile at
-leads.new_since requests: id drafted
+leads.new_since requests: id drafted unreadable
 leads.one request: is_new
 leads.unanswered waiting: subject person input summary until
 licenses.catalogue catalogue: filled

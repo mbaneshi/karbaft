@@ -105,8 +105,19 @@ async fn offers_unanswered(read: &mut Read, asked: Value) -> Result<Value, Comma
         if waited < after {
             continue;
         }
-        let Ok(target) = nudge_target(read, id, now).await? else {
-            continue;
+        let target = match nudge_target(read, id, now).await {
+            Ok(Ok(target)) => target,
+            Ok(Err(_)) => continue,
+            // One that can't be read is said so, with no input; the asker
+            // leaves it out and counts it, and has the others.
+            Err(e) if e.row_fault().is_some() => {
+                waiting.push(json!({
+                    "subject": id.to_string(), "person": "", "input": "",
+                    "summary": "", "until": "",
+                }));
+                continue;
+            }
+            Err(e) => return Err(e),
         };
         let Some(until) = NaiveDate::parse_from_str(&target.valid_until, "%Y-%m-%d")
             .ok()

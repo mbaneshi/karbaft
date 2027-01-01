@@ -77,6 +77,18 @@ pub const EXPIRED: &str = "SELECT id, blob_key FROM storage_object
 pub const STALE: &str =
     "SELECT id, blob_key FROM storage_object WHERE state = 'uploading' AND created_at <= ?";
 
+/// Why here: the sweep takes an old upload for itself before it touches the
+/// bytes, and gives it back when it can't remove them. Marked `deleted` with an
+/// `upload_id`, which nothing else leaves: so one the sweep was cut off at is
+/// known. No event: the end of it has one.
+pub const TAKE: &str = "UPDATE storage_object SET state = ?1, deleted_at = ?2,
+                    upload_id = COALESCE(upload_id, '')
+             WHERE id = ?3 AND state = ?4 AND created_at <= ?5";
+
+/// Uploads a sweep took and was cut off at: it doesn't hold one for so long.
+pub const TAKEN: &str = "SELECT id FROM storage_object
+             WHERE state = 'deleted' AND upload_id IS NOT NULL AND deleted_at <= ?";
+
 /// Why here: marks of deleted files that no link names any more; the sweep
 /// says how many. No event: the deletion had one.
 pub const SWEEP: &str = "DELETE FROM storage_object WHERE state = 'deleted' AND deleted_at <= ?

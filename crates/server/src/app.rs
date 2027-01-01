@@ -784,24 +784,30 @@ fn spawn_retention_sweep(
                 sweep_engine_records(&assistant).await;
                 let defs = modules.retained_entities();
                 match karb_core::retention::sweep(&pool, &defs, clock.clone()).await {
-                    Ok(r) => tracing::info!(
-                        purged = r.purged,
-                        agent_messages = r.agent_messages,
-                        changesets = r.changesets,
-                        outbox_bodies = r.outbox_bodies,
-                        outbox_recipients = r.outbox_recipients,
-                        visit_sessions = r.visit_sessions,
-                        end_user_accounts = r.end_users.accounts,
-                        end_user_sessions = r.end_users.sessions,
-                        end_user_codes = r.end_users.codes,
-                        customer_records = r.customer_records,
-                        customer_records_unowned = r.customer_unowned,
-                        chat_link_codes = r.chat_links.codes,
-                        chat_links = r.chat_links.links,
-                        user_codes = r.user_codes,
-                        run_once_jobs = r.run_once_jobs,
-                        "retention sweep"
-                    ),
+                    Ok(r) => {
+                        if !r.failed.is_empty() {
+                            tracing::warn!(types = ?r.failed, "retention sweep: nothing of these went");
+                        }
+                        tracing::info!(
+                            purged = r.purged,
+                            left_out = r.left_out,
+                            agent_messages = r.agent_messages,
+                            changesets = r.changesets,
+                            outbox_bodies = r.outbox_bodies,
+                            outbox_recipients = r.outbox_recipients,
+                            visit_sessions = r.visit_sessions,
+                            end_user_accounts = r.end_users.accounts,
+                            end_user_sessions = r.end_users.sessions,
+                            end_user_codes = r.end_users.codes,
+                            customer_records = r.customer_records,
+                            customer_records_unowned = r.customer_unowned,
+                            chat_link_codes = r.chat_links.codes,
+                            chat_links = r.chat_links.links,
+                            user_codes = r.user_codes,
+                            run_once_jobs = r.run_once_jobs,
+                            "retention sweep"
+                        )
+                    }
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
                 }
             }
@@ -819,6 +825,8 @@ pub async fn sweep_engine_records(assistant: &karb_engine::Assistant) {
             approvals = s.approvals,
             chats_finished = s.chats_finished,
             chats_failed = s.chats_failed,
+            unreadable = s.unreadable,
+            failed = s.failed(),
             "engine retention sweep"
         ),
         Err(e) => tracing::warn!(error = %e, "engine retention sweep failed; will retry"),
@@ -1092,6 +1100,69 @@ pub async fn build_state(
     // this version: the starting versions come first.
     backfill_documents(&state).await?;
     Ok(state)
+}
+
+/// `karb retention-count`: what the next clean-up of old data would remove.
+/// It is that clean-up, run on a copy of the database which is then thrown
+/// away; the site's database is only read. Files are not looked at.
+pub async fn count_due(config: Config) -> anyhow::Result<String> {
+    let live = karb_core::db::open_read_only(&config.data_dir).await?;
+    let room = config.data_dir.join(".retention-count");
+    // One that a cut off run left.
+    let _ = std::fs::remove_dir_all(&room);
+    let told = count_on_a_copy(config, &live, &room).await;
+    // The copy holds people's data: saying that it is still there matters more
+    // than the numbers.
+    if room.exists() {
+        std::fs::remove_dir_all(&room)
+            .with_context(|| format!("the copy is still in {}: remove it", room.display()))?;
+    }
+    told
+}
+
+async fn count_on_a_copy(
+    mut config: Config,
+    live: &SqlitePool,
+    room: &std::path::Path,
+) -> anyhow::Result<String> {
+    // It can't note the backup's time in a database it may only read.
+    let copy = karb_core::backup::backup_into(live, room, chrono::Utc::now()).await?;
+    std::fs::rename(copy, room.join(karb_core::db::DB_FILE))?;
+    config.data_dir = room.to_owned();
+    let state = build_state(config.clone(), modules(&config), Capabilities::default()).await?;
+    let now = state.clock.now();
+    let runs = karb_engine::retention::sweep_records(&state.pool, now).await?;
+    let defs = state.modules.retained_entities();
+    let r = karb_core::retention::sweep(&state.pool, &defs, state.clock.clone()).await?;
+    state.pool.close().await;
+    let lines = [
+        ("records past their time", r.purged),
+        ("rows that can't be read (they stay)", r.left_out),
+        ("assistant messages", r.agent_messages),
+        ("bot turns", r.bot_turns),
+        ("AI call records", r.ai_invocations),
+        ("changesets", r.changesets),
+        ("sent message texts emptied", r.outbox_bodies),
+        ("sent message numbers emptied", r.outbox_recipients),
+        ("visit sessions", r.visit_sessions),
+        ("records of erased accounts", r.customer_records),
+        ("unused visitor accounts", r.end_users.accounts),
+        ("visitor sessions", r.end_users.sessions),
+        ("visitor codes", r.end_users.codes),
+        ("chat link codes", r.chat_links.codes),
+        ("ended chat links", r.chat_links.links),
+        ("sign-in codes", r.user_codes),
+        ("finished one-time jobs", r.run_once_jobs),
+        ("finished assistant runs", runs.runs),
+    ];
+    let mut told = String::from("What the next clean-up would remove (nothing was removed):\n");
+    for (what, n) in lines {
+        told += &format!("{n:>9}  {what}\n");
+    }
+    if !r.failed.is_empty() {
+        told += &format!("Nothing of these could go: {}\n", r.failed.join(", "));
+    }
+    Ok(told)
 }
 
 /// Says loudly when the config and the stored currency disagree; the site

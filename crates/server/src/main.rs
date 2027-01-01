@@ -33,6 +33,12 @@ enum Command {
         #[arg(long)]
         config: PathBuf,
     },
+    /// Count what the next clean-up of old data would remove, on a copy of
+    /// the database. Removes nothing of the site's.
+    RetentionCount {
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Inspect the event log.
     Audit {
         #[command(subcommand)]
@@ -561,6 +567,11 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             let pool = db::open(&config.data_dir).await?;
             follow_country(&pool, &config).await?;
             eprintln!("migrations applied in {}", config.data_dir.display());
+            Ok(())
+        }
+        Command::RetentionCount { config } => {
+            let config = load_site(&config)?;
+            print!("{}", karb_server::app::count_due(config).await?);
             Ok(())
         }
         Command::Audit {
