@@ -2,6 +2,27 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · Train 17, 58266b882: the line mended by hand is right, and the page builder's run holds on the joined tree
+About: crates/site/src/translation.rs at 58266b882 (tree cad1b217), beside 8d644e80f; read, and run on a made-up site
+
+```text
+برای ۵، ۱۳ و ۱ · O = خودم اجرا کردم، M = در کد دیدم
+
+58266b882، خطِ typed_group: بله.
+
+for the request:
+  F2 read the one line mended by hand and ran 58266b882 on the made-up site of move 2: the same answers and rows as
+  before the move, v0.18.61 up to it and back too; one sentence of the modules list is new, and not the move's.
+
+· خواندنِ درست است (M): همان خطِ خودِ keep-unknown است، حرف‌به‌حرف.
+· نامی باز نشده (M): typed_group از پیش pub بود و server/status.rs هم آن را می‌خواند. فهرستِ باز شده‌ها ده مانده.
+· karb-site با 8d644e80f فقط همین یک خط فرق دارد (M).
+· لازم هم هست (O): سایتی که در گروهِ languages فیلدی ناشناخته دارد، با 8d644e80f ترجمه‌اش خوانده نمی‌شود و با 58266b882 خوانده و ذخیره می‌شود. همان‌جا پیشنهادِ دستیار روی صفحه‌ای با فیلدِ ناشناخته تأیید شد: فیلد ماند،
+  در هیچ جواب و در event_log نیامد.
+· اجرای پیشین را روی همین سر تکرار کردم (O)، چون ذخیرهٔ هسته زیرِ آن عوض شده است: ردیف‌ها یکی، جواب‌ها یکی، جز یک جملهٔ توضیح برای علاقهٔ بازدیدکننده‌ها در فهرستِ ماژول‌های crm، که از این حرکت نیست.
+· آزمون‌های karb-site روی همین سر سبز است (O). بقیهٔ آزمون‌ها با CI.
+```
+
 ## 2027-01-01 · The three addressee reads (claude/row-brief 55a56f6e0): yes, as they are
 About: leads.addressee, appointments.addressee, crm.addressee and their one asker, engine/src/brief_today.rs; read, not run
 
