@@ -27,7 +27,7 @@
 //! with exactly that permission and cause `fleet:job`, so each is in the
 //! audit log. Errors are logged by kind; no body, phone or token is logged.
 
-use super::settings::ControlRoomSettings;
+use super::ControlRoomSettings;
 use super::{Transport, TransportError, domain};
 use crate::app::AppState;
 use chrono::{DateTime, Duration, Utc};
@@ -616,7 +616,7 @@ fn domain_done(next: &mut karb_module_fleet::SiteRequest) {
 }
 
 /// The address the host said its sites' records must point to.
-pub(crate) async fn public_ipv4(pool: &sqlx::SqlitePool, host_id: &str) -> Option<Ipv4Addr> {
+async fn public_ipv4(pool: &sqlx::SqlitePool, host_id: &str) -> Option<Ipv4Addr> {
     let rows = SqliteFleetStore::new(pool.clone()).latest().await.ok()?;
     let row = rows.into_iter().find(|r| r.host_id == host_id)?;
     row.report?.public_ipv4?.parse().ok()
