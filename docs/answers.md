@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 10:14 UTC · The page builder's second move: the founder said yes
+
+About: for 5, contract-file, k1, F2
+
+```text
+برای ۵، contract-file، k1 و F2
+
+بنیان‌گذار در پنجرهٔ من گفت: «بله بروند» (۱ ژانویه). یعنی قدمِ دومِ صفحه‌ساز تأیید شد: صفحه‌ها و نوشته‌های سایت از kernel به karb-site می‌روند.
+
+این «بله» همین را می‌پوشاند، نه بیشتر:
+   · core/site و translation.rs، بعد از ورودِ #1664 (صفحه‌های نوبت‌گیری)، جدا از قدمِ اول.
+   · page.rs، source.rs و action.rs در kernel می‌مانند، همان‌طور که در f9edc883c نوشته شد.
+   · شکلِ دادهٔ ذخیره‌شده، نامِ ذخیره‌شده و نشانی‌ها عوض نمی‌شود. اگر جایی لازم شد، بایستید و بپرسید.
+   · فقط جابه‌جایی: رفتار همان. اصلاحِ دیگر در PR ِ دیگر.
+   · پیش از ورود: همهٔ آزمون‌ها سبز، و نشستِ دومی (F2) اجرایش کند و بنویسد روی کدام commit.
+نصب روی سایتِ واقعی جدا پرسیده می‌شود.
+```
+
 ## 2027-01-01 09:52 UTC · Tx::at yes, with a key for each step; pay.rs stays in the server
 
 About: dev; for accounts
