@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2027-01-01 12:52 Tehran** by session 5, the supervisor. Older news: the history of this file.
+**Updated: 2027-01-01 13:08 Tehran** by session 5, the supervisor. Older news: the history of this file.
 
 **`dev` = `589f91e7d`.** In since midnight: #1630, #1639, #1643, #1648, #1656, #1659, #1660. Lines still to leave kernel and server: 22,617 of 60,462. karbaft.ir runs v0.18.60; v0.18.61 is being built from this `dev` (session 1).
 
@@ -14,7 +14,9 @@
 | 4 | The site's pages, next step | `claude/page-queue` | 13 | contract-file joins it |
 | 5 | Nineteen dashboard pages from documents, each page begins anew | `claude/switched-on`, `claude/page-of-its-own` | the report pages' session | cell-design and modular name their heads |
 | alone | Plans leave the kernel (money, moved only) | `claude/karb-plans` `c634aff41` | 13 | F, F2 yes |
-| alone | The owner's setup link again (sign-in) | #1661 `3e16c61a4` | 13 | F, F2 yes; then the e-mail (#1651, #1662) |
+| alone | The owner's setup link again (sign-in) | #1661 `3e16c61a4` | 13 | F, F2 yes |
+| alone, right after it | The setup link by e-mail, foreign lane only | #1651 `faaea0d65`, then #1662 `190bfe596` | 13 | F yes |
+| alone, later | The wallet's shop front, 169 lines (money, moved only) | accounts writes it after `send_now` | 13 | not begun |
 | only with a release the founder says yes to | the timed sweep, everything that deletes; the set of a person's "no" | `claude/sweep-one-head`, `claude/no-closes-chat` | nobody yet | held |
 
 ## Who builds what now
@@ -29,6 +31,8 @@
 | Dashboard shell, 1,447; views, 4,695 | mcp | the refusal's type; "Stays: views" in LEAVES |
 | Direct writes | m1, m2 | `claude/crm-writes-left` is free (F) |
 | Reading | F the kernel, F2 data and security, G pages, 15 by use | |
+
+**Beside the line, never merged:** a small trial of the end test, one plain module written only with the sdk (provision-fixes). **After the big version:** offers as records (it changes a stored shape).
 
 ## Rules of the line (the founder's, 31 December, and what last night taught)
 
