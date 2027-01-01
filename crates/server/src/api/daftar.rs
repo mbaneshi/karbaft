@@ -34,8 +34,15 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use karb_core::{auth::Actor, ctx::Ctx, entity::EntityDef, policy::Decision};
-use karb_daftar::{self as daftar, DaftarError, TableSpec, browse, catalogue, history, query};
+use karb_core::{
+    auth::Actor, command::Command, ctx::Ctx, entitlement::Purchase, entity::EntityDef,
+    policy::Decision,
+};
+use karb_daftar::{
+    self as daftar, DaftarError, TableSpec, browse, history,
+    open::{self, Asker},
+    query,
+};
 use std::sync::Arc;
 
 pub use karb_daftar::types::*;
@@ -70,6 +77,7 @@ impl From<DaftarError> for Problem {
                 code,
                 message,
             } => Problem::invalid_field(&pointer, &code, &message),
+            DaftarError::NoRight => Problem::forbidden(),
             DaftarError::Forbidden(why) => {
                 Problem::new(StatusCode::FORBIDDEN, "data.forbidden", why)
             }
@@ -111,43 +119,20 @@ fn allowed(state: &AppState, user: &Actor, perm: &str) -> bool {
     matches!(state.policy.check(user, perm), Decision::Allow)
 }
 
-/// Opens the tables that belong to no record type.
-const PERM_TABLES: &str = "data:read";
-
-/// Who may open a table. The price list is for someone who may see the wallet
-/// and pay from it, the ledger for someone who may see the wallet; a record
-/// type's table follows the type (checked beside this); every other table asks
-/// for `data:read`. The query box (`data:query`) has its own permission.
-fn may_open(state: &AppState, user: &Actor, table: &str, of_a_record_type: bool) -> bool {
-    match table {
-        "wallet_price_list" => {
-            allowed(state, user, "wallet:read") && super::wallet::may_spend(state, user)
-        }
-        "ledger_entry" => allowed(state, user, "wallet:read"),
-        _ => of_a_record_type || allowed(state, user, PERM_TABLES),
+/// Who asks, for [`karb_daftar::open`]'s rules.
+fn asker<'a>(state: &AppState, may: &'a (dyn Fn(&str) -> bool + Send + Sync)) -> Asker<'a> {
+    Asker {
+        may,
+        buys: <Purchase as Command>::PERMISSION,
+        records: entities(state),
     }
 }
 
-/// The table, or 404; an entity table also needs `<type>:read`.
 async fn spec_for(state: &AppState, user: &Actor, table: &str) -> Result<TableSpec, Problem> {
-    let spec = catalogue::table(&state.pool, &entities(state), table)
-        .await
-        .map_err(|e| Problem::internal(&e))?
-        .ok_or(DaftarError::TableNotFound)?;
-    if let Some(def) = &spec.entity
-        && !allowed(state, user, &format!("{}:read", def.type_))
-    {
-        return Err(Problem::forbidden());
-    }
-    if !may_open(state, user, &spec.name, spec.entity.is_some()) {
-        return Err(Problem::forbidden());
-    }
+    let may = |right: &str| allowed(state, user, right);
     let withheld = state.modules.withheld_tables();
-    if withheld.iter().any(|p| spec.name.starts_with(p)) {
-        let why = "این بخش هنوز برای این سایت فعال نشده است.";
-        return Err(DaftarError::Forbidden(why.into()).into());
-    }
-    Ok(spec)
+    let asker = asker(state, &may);
+    Ok(open::spec_for(&state.pool, &asker, &withheld, table).await?)
 }
 
 /// Ruling 2: agents are refused first, whatever they hold; then the
@@ -172,26 +157,10 @@ fn ctx(state: &AppState, user: Actor) -> Ctx {
 
 /// The tables `user` may open, as `GET /v1/daftar/tables` lists them.
 pub(crate) async fn readable_tables(state: &AppState, user: &Actor) -> Result<Vec<Table>, Problem> {
-    let specs = daftar::catalogue(&state.pool, &entities(state))
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    let tables = specs
-        .iter()
-        .filter(|s| {
-            may_open(state, user, &s.name, s.entity.is_some())
-                && s.entity
-                    .as_ref()
-                    .is_none_or(|d| allowed(state, user, &format!("{}:read", d.type_)))
-        })
-        .map(|s| {
-            let editable = s.entity.as_ref().is_some_and(|d| {
-                state.modules.is_enabled(&d.module)
-                    && allowed(state, user, &format!("{}:write", d.type_))
-            });
-            s.to_table(editable)
-        })
-        .collect();
-    Ok(tables)
+    let may = |right: &str| allowed(state, user, right);
+    let on = |module: &str| state.modules.is_enabled(module);
+    let asker = asker(state, &may);
+    Ok(open::readable_tables(&state.pool, &asker, &on).await?)
 }
 
 async fn tables(

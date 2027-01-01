@@ -579,8 +579,9 @@ impl Request {
     }
 
     /// One read, `wheres` narrowing it. Asked in this order: the name, the
-    /// module on or still open to read, the person's right, that a read for
-    /// people is asked by one, then that each filter is the read's. `None` for a name with no such read.
+    /// module on or still open to read, the person's right, that each filter
+    /// is the read's; the read itself refuses who is no person where it is for
+    /// people. `None` for a name with no such read.
     pub async fn screen(
         &self,
         name: &str,
@@ -598,10 +599,6 @@ impl Request {
         }
         if !house.commands.may(&ctx.actor, screen.right) {
             let reason = format!("{name} needs {}", screen.right);
-            return Err(CommandError::Forbidden { reason }.into());
-        }
-        if reads.people_only(name) && ctx.actor.kind != ActorKind::Human {
-            let reason = format!("{name} is for people only");
             return Err(CommandError::Forbidden { reason }.into());
         }
         let declared = |k: &&String| screen.filters.contains(&k.as_str());

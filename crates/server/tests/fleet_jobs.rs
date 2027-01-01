@@ -248,7 +248,7 @@ async fn world_with_zone(zone: Option<&str>) -> World {
     let sms = Arc::new(Sms::default());
     let caps = Capabilities::default().with_sms(sms.clone());
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_modules::all());
+    modules.extend(karb_server::app::modules_of_a_room(dir.path()));
     let config = Config {
         control_room: Some(ControlRoomConfig {
             signing_key_file: dir.path().join("unused.key"),

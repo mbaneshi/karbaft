@@ -269,6 +269,13 @@ async fn caller(
     let staff_reads =
         only_reads(who, &parts.method, at.writes_on_get()) && state.modules.open_to_read(module);
     if !state.modules.is_enabled(module) && !staff_reads {
+        // The demo door of a switched-off module still asks the owner's old
+        // addresses, as the server's route did. Goes when every public 404
+        // asks them.
+        if parts.uri.path().starts_with("/demo/") {
+            let (method, uri) = (parts.method.clone(), parts.uri.clone());
+            return Err(crate::public::fallback(State(state.clone()), method, uri).await);
+        }
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
