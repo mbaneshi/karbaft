@@ -11,6 +11,7 @@ mod frame;
 mod head;
 mod hidden;
 mod look;
+pub mod notice;
 mod page_head;
 pub mod phone_bar;
 mod post_fields;

@@ -191,3 +191,20 @@ Stopped, not decided by anyone:
 - A second language's pages and posts go with `language.rs`.
 - The routes stay in the server: no door answers `/`, `/{slug}`, `/blog/{slug}` or `/static/…`. The counted visit, old
   addresses, aliases and the trailing-slash redirect stay the host's.
+
+## Step 4 of `page-rest.md`, the notice pages (`claude/page-next`, on `claude/page-queue` `ada380469`)
+
+`6a3eed038` (change, nothing different for a person): the words of the closed form and of too many tries, the drawing
+of `notice.html` and the thank-you address are plain functions over values. `96e9f14f7` (moves only): they are
+`karb_public::notice`. F, 31 December, 19:39 UTC. The redraw of a form stays in the server: it reads the translated
+page. No kernel name and no door. The row's lines 5,623 to 5,575.
+
+Served bytes against `ada380469`: a temporary test, not committed, sends forms to a Persian and a Portuguese site (one
+page also in English) and writes down status, headers and body of 32 answers: **0 differ**. Planted: the thank-you
+address changed, 13 differ; the closed form's Persian sentence changed, 2 differ. SHA-256 of both dumps:
+`d35608235d813f353db1f3616ff5b2dcdb20aef9602e20b8584948e9ee8efa59`.
+
+Checked at `96e9f14f7`: fmt, `scripts/boundary-check`, `scripts/boundary-rises` against `dev`, clippy with `-D warnings`
+(default, server without default features, `mcp`), the leads build, the tests of `karb-core`, `karb-public`,
+`karb-pages`, `karb-sheet`, `karb-brand` (1,440 passed, 0 failed, 6 ignored), and of the server's library and its form,
+page, public and language files (310 passed, 0 failed). Not run: the rest of the server's tests, CI.

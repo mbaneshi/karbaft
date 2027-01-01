@@ -414,11 +414,11 @@ async fn an_end_user_buys_a_plan_and_replays_grant_once() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
     // What other capabilities read.
-    let held = karb_core::plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
+    let held = karb_plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
         .await
         .unwrap();
     assert_eq!(
-        held.quota(karb_core::plans::quota::STORAGE_BYTES),
+        held.quota(karb_plans::quota::STORAGE_BYTES),
         Some(10_000_000_000)
     );
 }
