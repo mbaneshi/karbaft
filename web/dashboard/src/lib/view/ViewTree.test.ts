@@ -26,7 +26,7 @@ vi.mock('../../routes/crm/data', (orig) => sampled(orig as () => Promise<object>
 vi.mock('../../routes/appointments/data', (orig) => sampled(orig as () => Promise<object>, 'apptInfo', 'loadDay', 'loadUpcoming'));
 vi.mock('../../routes/content/week/logic', (orig) => sampled(orig as () => Promise<object>, 'loadWeek'));
 vi.mock('$lib/api/site', (orig) => sampled(orig as () => Promise<object>, 'siteInfo'));
-vi.mock('../../routes/shop/data', (orig) => sampled(orig as () => Promise<object>, 'listUpTo'));
+vi.mock('../../routes/shop/data', (orig) => sampled(orig as () => Promise<object>, 'listUpTo', 'shopInfo'));
 vi.mock('../../routes/modules/parts', (orig) => sampled(orig as () => Promise<object>, 'listParts'));
 vi.mock('../../routes/shop/waiting.svelte', (orig) => sampled(orig as () => Promise<object>, 'refreshWaiting'));
 vi.mock('$lib/api/crm', (orig) => sampled(orig as () => Promise<object>, 'checkOutreach', 'reconcileOutreach', 'closedBusinesses'));
@@ -80,7 +80,7 @@ beforeAll(async () => void (await warmViews()));
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(38);
+		expect(VIEW_DEFS.length).toBe(40);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

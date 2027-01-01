@@ -1343,6 +1343,45 @@
       "version": 1
     },
     {
+      "description": "The site's files as tiles, with preview, download, share link and delete, and the upload itself. It answers a head button that asks \"upload\". A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "files-grid"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "شبکهٔ فایل‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+        "x-answers": [
+          "upload"
+        ]
+      },
+      "slots": [],
+      "type": "files-grid",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "files",
+          "label": "شبکهٔ فایل‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
       "accepts": "views",
       "description": "The head of a screen that follows its read: following or paused, the time of the last answer, and what it holds.",
       "fixtures": [
@@ -3371,6 +3410,42 @@
       "version": 1
     },
     {
+      "description": "The shop's products as cards, with a search and a category filter. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "shop-products"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کارت‌های کالا",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "shop-products",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "products",
+          "label": "کارت‌های کالا"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One headline number with its change against the previous period, in words and an arrow; optional trend strip.",
       "fixtures": [
         {
@@ -3603,7 +3678,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nIn a head, `asks` stands instead of `href`: the button asks the view of the screen that answers it (\"upload\" opens the file chooser). Exactly one view of the screen must answer, and `may` names the right.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -3629,6 +3704,16 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "asks": {
+            "enum": [
+              "upload"
+            ],
+            "type": "string",
+            "x-label": "خواسته",
+            "x-labels": [
+              "بارگذاری فایل"
+            ]
+          },
           "href": {
             "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$",
             "type": "string",
@@ -3685,6 +3770,7 @@
         "x-order": [
           "label",
           "href",
+          "asks",
           "may",
           "icon",
           "look"

@@ -55,7 +55,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Dashboard shell | a shared program | 1,452 | 31 | 3 |
 | Stays: server | the program that starts, listens and hands out | 14,674 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 31,949 | – | – |
-| Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,316 | – | – |
+| Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,349 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
@@ -75,7 +75,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 925 | – | – |
 | Stays: languages, library | `karb-languages`, a library under the server only: the rules of a second language that need no site; they went out of the server | 133 | – | – |
 | Stays: plans | `karb-plans`, selling plans: it went out of the kernel whole, with writes to its three old tables only | 1,175 | – | – |
-| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 4,695 | 10 | 0 |
+| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 4,775 | 10 | 0 |
 
 ## The fields of `AppState` that one row reads
 
