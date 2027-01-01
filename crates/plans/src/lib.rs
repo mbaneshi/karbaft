@@ -8,7 +8,7 @@
 //!
 //! **One transaction.** Checkout writes the purchase, its payment intent
 //! and their events together. When the gateway confirms the payment,
-//! [`crate::payment::Payments`] marks the intent verified and calls
+//! [`karb_core::payment::Payments`] marks the intent verified and calls
 //! [`grant_tx`] in the same transaction: the purchase gets its receipt
 //! number and the subject its entitlement, or nothing happens. Replayed
 //! callbacks and double verifies grant once: the intent leaves its open
@@ -30,14 +30,14 @@
 //! **Money** is integer rials (K11); prices are whole toman (a multiple of
 //! 10 rials) and shown as toman.
 
-use crate::capability::Verified;
-use crate::command::{Autonomy, Command, CommandError, FieldErrors};
-use crate::ctx::Ctx;
-use crate::eventlog::{self, NewEvent};
-use crate::payment::{NewIntent, Payments, PurchaseSink, Purpose};
-use crate::{clock::to_db, module_db::Read};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use karb_core::capability::Verified;
+use karb_core::command::{Autonomy, Command, CommandError, FieldErrors};
+use karb_core::ctx::Ctx;
+use karb_core::eventlog::{self, NewEvent};
+use karb_core::payment::{NewIntent, Payments, PurchaseSink, Purpose};
+use karb_core::{clock::to_db, sdk::Read};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -45,9 +45,9 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
 
 /// The cheapest plan: 1,000 toman.
-pub const MIN_PRICE_RIAL: i64 = crate::payment::MIN_TOPUP_RIAL;
+pub const MIN_PRICE_RIAL: i64 = karb_core::payment::MIN_TOPUP_RIAL;
 /// The dearest plan: one gateway payment's usual ceiling.
-pub const MAX_PRICE_RIAL: i64 = crate::payment::MAX_TOPUP_RIAL;
+pub const MAX_PRICE_RIAL: i64 = karb_core::payment::MAX_TOPUP_RIAL;
 /// The longest plan: about ten years.
 pub const MAX_DURATION_DAYS: i64 = 3660;
 /// At most this many quota keys per plan.
@@ -487,7 +487,7 @@ pub async fn checkout(
     let intent_id = ctx.ids.new_id();
     let reference = format!("purchase:{id}");
     let at = to_db(ctx.clock.now());
-    let mut tx = crate::db::begin_write_in(pool).await.map_err(db)?;
+    let mut tx = karb_core::db::begin_write_in(pool).await.map_err(db)?;
     payments
         .open_tx(
             &mut tx,
@@ -827,7 +827,9 @@ impl Command for SavePlan {
     async fn execute(&self, ctx: &Ctx, input: SavePlanInput) -> Result<Plan, CommandError> {
         input.validate()?;
         let now = to_db(ctx.clock.now());
-        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool)
+            .await
+            .map_err(db)?;
         let taken: Option<String> =
             sqlx::query_scalar("SELECT id FROM plan WHERE slug = ? AND id IS NOT ?")
                 .bind(&input.slug)
@@ -999,7 +1001,9 @@ impl Command for RefundPurchase {
             return Err(CommandError::Invalid(e));
         }
         let now = to_db(ctx.clock.now());
-        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool)
+            .await
+            .map_err(db)?;
         let row: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT amount_rial, paid_at, refunded_at FROM plan_purchase WHERE id = ?",
         )
