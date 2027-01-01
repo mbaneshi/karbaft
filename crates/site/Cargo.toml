@@ -15,6 +15,7 @@ karb-base = { path = "../base" }
 karb-core = { path = "../core" }
 karb-languages = { path = "../languages" }
 karb-pages = { path = "../pages" }
+karb-public = { path = "../public" }
 karb-tree = { path = "../tree" }
 jsonschema = { version = "0.66.1", default-features = false }
 schemars = "1"

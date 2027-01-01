@@ -1147,7 +1147,7 @@ async fn build_parts(
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
     // The kernel's own public source; checked with the modules' at boot.
-    karb_core::site::source::register("site", crate::posts_source::decl())?;
+    karb_core::site::source::register("site", karb_site::posts_source::decl(crate::render::HOST))?;
     // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
     let inbound = Arc::new(crate::hooks::Inbound::new());
     // The server's own parts: always on, with no switch and no price. A caller

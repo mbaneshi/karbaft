@@ -16,6 +16,7 @@ mod changeset_op;
 pub mod language;
 pub mod library;
 pub mod post;
+pub mod posts_source;
 mod reads;
 mod store;
 pub mod translation;

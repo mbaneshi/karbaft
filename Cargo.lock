@@ -2748,6 +2748,7 @@ dependencies = [
  "karb-languages",
  "karb-module-blocks",
  "karb-pages",
+ "karb-public",
  "karb-tree",
  "schemars",
  "serde",
