@@ -74,4 +74,12 @@ async fn a_save_keeps_the_stored_key_and_the_type_still_reads() {
     .await
     .unwrap();
     assert_eq!(held, 0);
+
+    // No field this type has: not a newer version's row, so not read as the
+    // defaults.
+    sqlx::query(r#"UPDATE settings SET value = '{"x":1}' WHERE "group" = 'made_up_strict'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(store.get_typed::<Strict>().await.is_err());
 }

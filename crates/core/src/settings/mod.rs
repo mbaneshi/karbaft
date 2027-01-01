@@ -188,7 +188,14 @@ pub(crate) fn typed_group<G: SettingsGroup>(value: Value) -> anyhow::Result<G> {
     let mut value = G::upgrade(value);
     if let Some(row) = value.as_object_mut() {
         let schema = schema_of::<G>()?;
-        row.retain(|key, _| schema["properties"].get(key).is_some());
+        let known = |key: &str| schema["properties"].get(key).is_some();
+        // A newer version's row still holds fields this one has. A value with
+        // none of them is something else: it is read as it stands, so a group
+        // that refuses unknown keys says it cannot read it instead of taking
+        // its defaults for the site's choice.
+        if row.keys().any(|key| known(key)) {
+            row.retain(|key, _| known(key));
+        }
     }
     Ok(serde_json::from_value(value)?)
 }
