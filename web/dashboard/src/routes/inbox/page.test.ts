@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$app/paths', () => ({ base: '' }));
+// The base the dashboard is served under: a link without it leaves the dashboard.
+vi.mock('$app/paths', () => ({ base: '/admin' }));
 vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
@@ -123,7 +124,7 @@ describe('the inbox page', () => {
 		const card = await screen.findByTestId('inbox-item');
 		await waitFor(() => expect(card.querySelector('[role="alert"]')).toHaveTextContent(INBOX.notDoneHere));
 		const alert = card.querySelector('[role="alert"]') as HTMLElement;
-		expect(alert.querySelector('a')).toHaveAttribute('href', '/crm/queue');
+		expect(alert.querySelector('a')).toHaveAttribute('href', '/admin/crm/queue');
 	});
 
 	it('a_proposal_card_shows_its_command_and_input_and_offers_approve', async () => {
@@ -178,7 +179,7 @@ describe('the inbox page', () => {
 		const card = await screen.findByTestId('inbox-item');
 		await waitFor(() => expect(card).toHaveTextContent(refusalMessage('quiet_hours')));
 		expect(screen.queryByRole('button', { name: label(INBOX.approve, draft) })).toBeNull();
-		expect(screen.getByRole('link', { name: label(INBOX.review, draft) })).toHaveAttribute('href', '/crm/queue');
+		expect(screen.getByRole('link', { name: label(INBOX.review, draft) })).toHaveAttribute('href', '/admin/crm/queue');
 		expect(screen.getByRole('button', { name: label(INBOX.reject, draft) })).toBeInTheDocument();
 	});
 
@@ -205,7 +206,7 @@ describe('the inbox page', () => {
 		await screen.findByTestId('inbox-item');
 		await waitFor(() => expect(checkOutreach).toHaveBeenCalled());
 		expect(screen.queryByRole('button', { name: label(INBOX.approve, draft) })).toBeNull();
-		expect(screen.getByRole('link', { name: label(INBOX.review, draft) })).toHaveAttribute('href', '/crm/queue');
+		expect(screen.getByRole('link', { name: label(INBOX.review, draft) })).toHaveAttribute('href', '/admin/crm/queue');
 		expect(screen.getByText(draft.summary)).toBeInTheDocument();
 	});
 
@@ -243,7 +244,7 @@ describe('the inbox page', () => {
 		await screen.findByTestId('inbox-item');
 		await waitFor(() => expect(changesetView).toHaveBeenCalled());
 		expect(screen.queryByRole('button', { name: AGENT.approve })).toBeNull();
-		expect(screen.getByRole('link', { name: label(INBOX.review, changeset) })).toHaveAttribute('href', '/agent');
+		expect(screen.getByRole('link', { name: label(INBOX.review, changeset) })).toHaveAttribute('href', '/admin/agent');
 		expect(screen.getByText('home')).toBeInTheDocument();
 	});
 
@@ -252,7 +253,7 @@ describe('the inbox page', () => {
 		render(Page);
 		await screen.findByTestId('inbox-item');
 		expect(changesetView).not.toHaveBeenCalled();
-		expect(screen.getByRole('link', { name: label(INBOX.review, changeset) })).toHaveAttribute('href', '/agent');
+		expect(screen.getByRole('link', { name: label(INBOX.review, changeset) })).toHaveAttribute('href', '/admin/agent');
 	});
 
 	it('a_full_page_says_there_may_be_more', async () => {
