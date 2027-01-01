@@ -210,7 +210,9 @@ fn declared() -> Vec<String> {
     // The studio's export is no read, and has its row in no table here.
     let studio = include_str!("../../modules/studio/src/addresses.rs").lines();
     let studio = studio.filter(|l| !l.contains("/export\""));
+    let assistant = include_str!("../../assistant/src/lib.rs").lines();
     let own = notices
+        .chain(assistant)
         .chain(studio)
         .filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
     out.extend(own.map(str::to_owned));

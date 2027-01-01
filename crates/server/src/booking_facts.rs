@@ -14,6 +14,15 @@ use karb_core::module::ModuleRegistry;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
+/// The weekly hours, as the follow-up scan asks them.
+pub fn scan_hours(modules: &ModuleRegistry, pool: &SqlitePool) -> karb_engine::proactive::Hours {
+    let (modules, pool) = (modules.clone(), pool.clone());
+    std::sync::Arc::new(move || {
+        let (modules, pool) = (modules.clone(), pool.clone());
+        Box::pin(async move { Ok(provider_hours((&modules, &pool)).await?) })
+    })
+}
+
 /// Where a question is asked: the site's modules and the pool to read on.
 pub type Asked<'a> = (&'a ModuleRegistry, &'a SqlitePool);
 /// A booking's mobile number and local date (`YYYY-MM-DD`).

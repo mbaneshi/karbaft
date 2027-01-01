@@ -13,7 +13,6 @@ use crate::{
     api::auth::CurrentUser,
     app::AppState,
     brief::{self, BriefSettings, SendBrief},
-    proactive,
     problem::Problem,
 };
 use axum::{
@@ -34,6 +33,7 @@ use karb_core::{
     notify::NotifySettings,
     policy::Decision,
 };
+use karb_engine::proactive;
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;

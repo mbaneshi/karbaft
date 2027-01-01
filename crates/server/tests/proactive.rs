@@ -72,7 +72,7 @@ async fn run(site: &T, time: DateTime<Utc>, command: &str, input: Value) -> Valu
 async fn scan(site: &T, time: DateTime<Utc>) -> u64 {
     let ctx = Ctx {
         clock: Arc::new(FixedClock(time)),
-        ..Ctx::system(Actor::job(karb_server::proactive::JOB.perms))
+        ..Ctx::system(Actor::job(karb_engine::proactive::JOB.perms))
     };
     site.state
         .commands
@@ -85,7 +85,7 @@ async fn scan(site: &T, time: DateTime<Utc>) -> u64 {
 
 async fn switch_on(site: &T, patch: Value) {
     let mut value =
-        serde_json::to_value(karb_server::proactive::ProactiveSettings::default()).unwrap();
+        serde_json::to_value(karb_engine::proactive::ProactiveSettings::default()).unwrap();
     for (k, v) in patch.as_object().unwrap() {
         value[k] = v.clone();
     }
@@ -460,7 +460,7 @@ async fn open(site: &T, path: &str, agent: &str) {
     let app = pages
         .layer(axum::middleware::from_fn_with_state(
             site.state.clone(),
-            karb_server::proactive::offer_seen,
+            karb_server::offer_seen::offer_seen,
         ))
         .with_state(site.state.clone());
     let req = Request::get(path)

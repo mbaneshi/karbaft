@@ -39,7 +39,7 @@ const MODULE_RAW_QUERIES: usize = 232;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 48;
+const ENGINE_QUERIES_IN_STORE: usize = 54;
 const ENGINE_QUERIES_BESIDE_STORE: usize = 31;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
@@ -59,11 +59,11 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 60;
 /// Lines in `crates/engine/src/store` whose SQL writes: the engine's own
 /// tables, a run's journal and what stands around it (F, 31 December 2026).
 /// Each function says `Why here:`; the engine writes nowhere else.
-const ENGINE_WRITES_IN_STORE: usize = 38;
+const ENGINE_WRITES_IN_STORE: usize = 40;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 87;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 85;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -120,7 +120,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 39;
+const SERVER_TO_MODULE_LINES: usize = 35;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -1891,7 +1891,7 @@ const PERSONAL_FIELDS_GIVEN: [&str; 21] = [
     // The patient's mobile, to the program that files the follow-up card:
     // only its hash is kept.
     "appointments.unapproved waiting: subject person input summary until",
-        "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
+    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
     "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
