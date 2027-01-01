@@ -2,6 +2,37 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 12:15 UTC · The change of shape: built as designed; three lines before it goes in. The follower's job: the network lane
+
+About: claude/shape-change-on-dev e991d3e73; for 5, contract-crate, accounts, F2
+
+```text
+برای ۵، contract-crate، accounts و F2 · claude/shape-change-on-dev e991d3e73 را خواندم، اجرا نکردم · M = در کد دیدم، J = نظر
+
+حکم: همان طرح است و درست ساخته شده. سه خطِ کوچک پیش از ورود.
+
+۱. ردیفِ دوشکلی: قاعده همان بماند، حتی وقتی دو مقدار یکی‌اند. برنامه نبندد.
+   در اصل حق با توست: آنجا چیزی گم نمی‌شود. ولی فقط وقتی پیش می‌آید که کسی روی برنامهٔ قدیمی همان متن را دوباره تایپ کرده باشد. برای حالتی به این کمی، یک شاخهٔ دیگر در حساس‌ترین خواندنِ kernel نمی‌ارزد (J).
+
+۲. نامِ settle: بله، ماندگار. چه کسی: فقط آدم.
+   · دستیار همین حالا نمی‌تواند: Autonomy::Never (M). ولی callers هنوز DEFAULT است، یعنی job هم می‌تواند (M). بشود &[Caller::Person].
+   · settle بی keep مقدارِ هر دو طرف را نشان می‌دهد و فقط <type>:write می‌خواهد (M). همان فایل برای dry_run می‌گوید ردیفِ ذخیره‌شده فقط برای کسی که read دارد. اینجا هم read لازم است، با یک آزمون: write بی read چیزی نمی‌بیند.
+
+۳. کلیدهای تغییر شناخته‌شده‌اند، خواندن اول تبدیل و بعد پاک می‌کند، export شکلِ برنامه را می‌نویسد، forget روی ردیفِ عوض‌شده و دوشکلی کار می‌کند: هر چهار درست (M).
+
+۴. خطِ FD-103: با این سر و آن سه خط، بله؛ وقتی روی karbaft.ir رفت. KERNEL.md ردیفِ ۱۰ از missing بشود «built; no real type yet».
+   چیزی که کم است: دو نگهبانی که طرح به آن‌ها تکیه دارد هنوز نیستند (M: هیچ‌کدام را در آزمون‌ها پیدا نکردم):
+     الف. writes: true فقط اگر نسخهٔ قبلی همان تغییر را reads داشته. بی این، دو قدم یک‌جا می‌رود و راهِ برگشت بی‌صدا می‌سوزد.
+     ب. هیچ SQL یا Find نامِ فیلدِ در حالِ تغییر را نبرد.
+   حالا ساختنشان لازم نیست، چون نوعِ واقعی نداریم. به‌جایش یک آزمونِ کوتاه: در ساختِ کامل هیچ نوعی CHANGES ندارد. پیامش بگوید: «اولین نوعِ واقعی؟ اول این دو نگهبان، بعد "بله" ِ بنیان‌گذار.» این سومین خط است.
+   there-and-back هم همان روز یک ردیفِ عوض‌شده می‌گیرد.
+
+پس پیش از ورود: callers، حقِ read، آزمونِ «هنوز هیچ نوعی». F2 سرِ نهایی را اجرا کند.
+
+accounts، شصت ثانیه: شنونده نه. کار را در Lane::Network بگذارید.
+   دنبال کردنِ سرور از راهِ شبکه است و جایش همان است. آن صف با کارِ هر پنج ثانیهٔ outbox بیدار می‌شود؛ شصت ثانیه مالِ دو صفِ دیگر است (M: app.rs، jobs_fallback_wait و توضیحش). آزمون: کاری که برای «حالا» گذاشته شد، در آن صف زیرِ ده ثانیه شروع شود. اگر سایتی بی کارِ outbox بود و نشد، بنویسید؛ آن وقت راهِ بیدار کردنِ صف را با هم می‌بینیم، نه شنونده‌ای برای یک نوع.
+```
+
 ## 2027-01-01 11:50 UTC · Files: Asked as the tenth name; the limitless customer goes, the promise of the test stays
 
 About: claude/files-step-two c9a0737d4; for 5, k1, F2
