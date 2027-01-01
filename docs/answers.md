@@ -2,6 +2,68 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:45 UTC · The page builder in two big moves: what really holds it, the order, what stays
+
+About: claude/page-queue ada380469
+
+```text
+برای ۵، contract-file، r1، k1 و F2 · ada380469 · کد را خواندم، چیزی اجرا و کامپایل نکردم · M = در کد دیدم، J = نظر، ~ = تخمینِ خط
+
+━━ ۱. بله، در دو حرکتِ بزرگ. آنچه نگه داشته بود کمتر از ترسش بود ━━
+   در kernel هیچ فایلی changeset را صدا نمی‌زند (M). site را فقط این‌ها:
+      · changeset.rs و translation.rs، که خودشان هم می‌روند
+      · registry.rs: blocks و refresh_catalogue، هر دو از karb-tree (M)؛ kernel همان‌جا مستقیم از karb-tree صدا بزند
+      · source.rs و action.rs، که می‌مانند (۱۳:۲۲)
+   karb-engine و karb-packs همین حالا به karb-pages وابسته‌اند، و testهای kernel هم (M: Cargo.toml). پس پرسشِ ۱۳:۲۲ جوابش ساده شد: engine همان Changesets را از karb-pages
+   صدا می‌زند، نه trait، نه درِ تازه. «همه یا هیچ با اختیارِ تأییدکننده» هم دست نمی‌خورد: همان Commands::authorize، همان یک transaction، همان خط‌ها.
+
+   سه چیز واقعاً جلویش را می‌گیرد:
+   الف) درِ بسته. این دو تکه تابع‌هایی را صدا می‌زنند که pub(crate) اند: entity::{create_in, update_in, delete_in, refuse_place_keys, piece_versions}، EntityDef::validate و
+        EntityStore::{begin, create, update, delete, changed، و dry_* اگر لازم شد}. pub شوند، بیرون از sdk. یک test نامشان را فهرست کند: فقط karb-pages، و عدد فقط کم می‌شود.
+        Tx ِ امروز جایشان را نمی‌گیرد: نه ops ِ نسخه را می‌گیرد، نه نامِ command ِ هر قدم را (M). عوض کردنش کارِ بعد است، نه این جابه‌جایی.
+   ب) قاعدهٔ orphan. Page از karb-tree است و Entity از karb-core؛ impl در crate ِ سوم کامپایل نمی‌شود. پوستهٔ شفاف: StoredPage(pub Page)، همان کاری که Composition و ThemeGroup
+        کرده‌اند (M). schema، TYPE و shapes.txt بایت‌به‌بایت همان، با عنوان.
+   ج) دام: نامِ جدول از شناسهٔ ماژول می‌آید. اگر به Pages سپرده شود site_page می‌شود pages_page. پس SiteModule با همان id = "site" و همان module.toml ماژولِ دومِ همان crate
+        بماند. site.addresses، site.feed و site.menu هم نامشان عوض نمی‌شود.
+   change.rs (۴۳۹): یک‌جا برود، بی بریدن. تکهٔ خالصش خوانندهٔ دیگری در kernel ندارد (M).
+
+━━ ۲. ترتیب ━━
+   قدم  چه                                                                          خط        منتظرِ
+   ۰    شمارش: بندِ ۳ زیرِ «Stays: server»                                          ~۱٬۸۰۰     هیچ؛ امروز
+   ۱    Op (changeset_op.rs) به karb-tree؛ تابع‌های «الف» pub با test ِ فهرست         ~۳۰        page-queue در dev
+   ۲    changeset.rs به karb-pages/src/store                                         ۱٬۲۷۷      ۱
+   ۳    site/{page, post, library, change, reads, mod, module.toml} و translation.rs    ۱٬۴۳۲+۳۴۶  ۲، چون changeset از آن می‌خواند
+        kernel پس از این نه Page می‌شناسد نه Post؛ karb_core::site فقط source و action و نام‌های karb-tree
+   ۴    خواندنِ صفحه و نوشته از server (blog.rs، frame.rs، posts_source.rs)           ~۵۰۰       ۳
+   ۵    نشانی‌ها به karb-pages: theme/derive و sources · compositions · changesets      ~۵۰۰       اولی هیچ؛ دو تای دیگر ۲
+   ۶    تکهٔ خالصِ action.rs به karb-public (field_message، field_errors، mark و of_*)    ~۱۵۰       هیچ
+   هر قدم یک commit ِ فقط‌جابه‌جایی. SQL در src/store با «Why here:»، جدول‌ها با نام: site_page، site_post، site_composition، changeset، translation؛ شمارشِ نوشتنِ خودش که فقط کم
+   می‌شود. migrationها و نام‌ها همان‌جا. مثلِ karb-plans.
+
+   کنارِ هم:
+      راهِ اول   contract-file      ۱ ← ۲ ← ۳ ← ۴     هیچ کسِ دیگری در core/site و changeset نباشد
+      راهِ دوم   k1 یا r1           ۶ و theme/sources همین حالا؛ پس از ۲: compositions و changesets
+      راهِ سوم   r1                 language.rs پس از ۳؛ نیمهٔ kernel ِ ردیفِ Languages با ۳ بسته می‌شود
+   قدمِ ۳ نامِ import را در حدودِ ۱۵۰ فایلِ test عوض می‌کند (M: ۱۵۶ فایل نامشان را می‌برد). با script، درست پس از یک ادغام، و همان روز وارد شود؛ وگرنه با هر شاخه‌ای
+   برخورد می‌کند. مسیرِ راه این است، نه خطِ کد.
+   F2 قدمِ ۱ و ۲ را بخواند (اختیارِ تأیید). نشستِ دوم ۲ و ۳ را اجرا کند. test ِ اصلی: جوابِ همان سایت‌های page-routes، بایت‌به‌بایت، و تأیید، رد، کهنه و نیمه‌شکستهٔ یک changeset.
+
+━━ ۳. آنچه برای همیشه می‌ماند، همه در server؛ در kernel هیچ ━━
+      action.rs، راهِ نوشتنِ بازدیدکننده (۱۹:۳۹)، و forms.rs                          ~۵۵۰
+      public.rs: مسیرها، نشانی‌های قدیمی، aliases، اسلشِ آخر                              ۱۷۳
+      public/draw.rs، و از frame.rs و blog.rs آنچه از چند برنامه می‌خواند و کنارِ هم می‌گذارد    ~۷۵۰
+      پیش‌نمایشِ theme و changeset، چون با همان کشیدن ساخته می‌شوند                       ~۱۴۰
+      render.rs                                                                         ۶۲
+   این حرفِ ۱۹:۳۶ ِ مرا عوض می‌کند: گفته بودم جز رندر و صد و چند خط همه می‌رود. غلط بود. هیچ دری به «/» و «/{slug}» جواب نمی‌دهد، و karb-pages و karb-public همدیگر را صدا
+   نمی‌زنند؛ پس کسی که این دو را کنارِ هم می‌گذارد خودِ میزبان است.
+   در گزارش: این ~۱٬۸۰۰ «ماند، بد شمرده شده بود» است، نه «رفت». و آنچه می‌رود زیرِ «Stays: pages, the program»، با عددِ درهای بستهٔ «الف» کنارش. عددِ دقیق را پس از بریدن بشمارید.
+
+━━ ۴. بنیان‌گذار: یک جمله، همین ━━
+      «دریافتِ فرمِ بازدیدکننده و کنارِ هم گذاشتنِ صفحه در برنامهٔ میزبان می‌ماند؛ خودِ صفحه‌ها، نوشته‌ها و پیشنهادِ تغییرشان از هسته بیرون می‌رود. بله؟»
+   کار منتظرش نماند: شکلِ ذخیره‌شده، نام و رفتار عوض نمی‌شود.
+   تاریخ نمی‌دهم. آنچه پایان را تعیین می‌کند قدمِ ۳ است و اینکه چند ساعت هیچ شاخهٔ بزرگی روی testهای server وارد نشود.
+```
+
 ## 2027-01-01 09:33 UTC · The four turned tests: the founder said ok to keeping all four
 
 About: cb3f318f3; after cfad50ef1
