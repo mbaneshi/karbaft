@@ -27,6 +27,7 @@ tracing = "0.1.44"
 
 [dev-dependencies]
 karb-module-blocks = { path = "../modules/blocks" }
+karb-theme = { path = "../theme" }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
 

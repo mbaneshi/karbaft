@@ -42,10 +42,11 @@ use karb_core::{
     clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, languages::Languages},
-    site::{Page, theme::ThemeSettings},
+    site::Page,
 };
 use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings, theme::ThemeGroup};
 use karb_site::Post;
+use karb_theme::settings::ThemeSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};

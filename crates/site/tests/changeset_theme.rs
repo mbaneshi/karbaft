@@ -12,10 +12,10 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::{Registry, SettingsStore};
-use karb_core::site::theme::ThemeSettings;
 use karb_pages::settings::theme::ThemeGroup;
 use karb_site::SiteModule;
 use karb_site::changeset::{Changesets, Op};
+use karb_theme::settings::ThemeSettings;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -110,7 +110,7 @@ async fn a_theme_draft_is_simulated_previewed_and_applied() {
     assert!(!view.stale);
     // Live is unchanged until approval.
     let live = t.store.get_typed::<ThemeGroup>().await.unwrap().0;
-    assert_eq!(live.preset, karb_core::site::theme::BrandPreset::Orosi);
+    assert_eq!(live.preset, karb_theme::settings::BrandPreset::Orosi);
 
     let out = t
         .commands
@@ -263,7 +263,7 @@ async fn a_failing_second_op_leaves_nothing_applied() {
         "سلام"
     );
     let live = t.store.get_typed::<ThemeGroup>().await.unwrap().0;
-    assert_eq!(live.preset, karb_core::site::theme::BrandPreset::Orosi);
+    assert_eq!(live.preset, karb_theme::settings::BrandPreset::Orosi);
     // Still proposed, so a person with both permissions can approve it.
     let status: String = sqlx::query_scalar("SELECT status FROM changeset WHERE id = ?")
         .bind(&id)

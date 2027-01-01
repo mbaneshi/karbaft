@@ -3,7 +3,7 @@
 //! `PAIRS` check must pass in both modes and every band scheme, with no
 //! refusal (spec 2026-12-09-brand-identity-v1-design §2a.1).
 
-use karb_core::site::theme::{BrandPreset, ThemeSettings};
+use karb_theme::settings::{BrandPreset, ThemeSettings};
 use karb_theme::{Mode, Rgb};
 use serde_json::Value;
 

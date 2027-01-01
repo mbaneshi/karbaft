@@ -173,7 +173,7 @@ async fn the_fixture_database_survives_every_later_migration() {
                "motion": "subtle", "derivation_version": 1})
     );
     assert_eq!(theme_version, 3);
-    let typed: karb_core::site::theme::ThemeSettings = serde_json::from_value(theme).unwrap();
+    let typed: karb_theme::settings::ThemeSettings = serde_json::from_value(theme).unwrap();
     assert!(typed.derive().unwrap().all_pass());
     let balance: i64 = sqlx::query_scalar("SELECT balance_rial FROM wallet")
         .fetch_one(&pool)

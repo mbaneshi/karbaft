@@ -9,8 +9,8 @@ use karb_core::command::FieldErrors;
 use karb_core::entity::EntityDef;
 use karb_core::settings::SettingsGroup;
 use karb_core::site::Page;
-use karb_core::site::theme::{BrandPreset, ThemeSettings};
 use karb_pages::settings::theme::ThemeGroup;
+use karb_theme::settings::{BrandPreset, ThemeSettings};
 use karb_theme::{Density, Motion, Roundness, TypePair};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -453,7 +453,7 @@ fn a_theme_from_a_later_binary_reads_without_its_new_keys() {
     v["scales"] = json!({"space": {"m": 1.125}});
     v["heading_face"] = json!("lalezar");
     v["body_face"] = json!("estedad");
-    assert!(karb_core::site::theme::LATER_KEYS.is_empty());
+    assert!(karb_theme::settings::LATER_KEYS.is_empty());
     assert_eq!(ThemeSettings::upgrade_value(v.clone()), v);
     let t: ThemeSettings = serde_json::from_value(ThemeSettings::upgrade_value(v)).unwrap();
     assert_ne!(t, ThemeSettings::default());

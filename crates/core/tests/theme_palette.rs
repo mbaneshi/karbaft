@@ -3,10 +3,10 @@
 //! passes the same pairs.
 
 use karb_core::settings::SettingsGroup;
-use karb_core::site::theme::{BrandPreset, ThemeSettings};
 use karb_pages::settings::theme::ThemeGroup;
 use karb_theme::palette::{self, Palette, Stops, Surface};
 use karb_theme::scale::{Blend, Stop, Tone};
+use karb_theme::settings::{BrandPreset, ThemeSettings};
 use karb_theme::{Input, Mode, Oklch, PAIRS, Rgb, contrast};
 use serde_json::{Value, json};
 
