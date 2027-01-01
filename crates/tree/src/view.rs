@@ -115,6 +115,9 @@ pub enum Shape {
     Scalar,
     /// Rows, consumed whole by the view.
     Records,
+    /// One item and one list of rows: a path names the item's fields, and a
+    /// view of rows takes the list.
+    Listed,
 }
 
 /// A dashboard read: a name for a route that exists, read by the dashboard
@@ -469,6 +472,26 @@ struct Place<'a> {
     node: &'a Node,
 }
 
+/// `{"press": {"command": …, "input": {…}}}` and nothing else. The input names
+/// the row's id and, where the command takes it, its version: no constant.
+fn is_press(on: &serde_json::Value) -> bool {
+    let only = |v: &serde_json::Value, keys: &[&str]| {
+        v.as_object()
+            .filter(|o| o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)))
+            .is_some()
+    };
+    let press = &on["press"];
+    only(on, &["press"])
+        && only(press, &["command", "input"])
+        && press["command"].as_str().is_some_and(|c| !c.is_empty())
+        && press["input"].as_object().is_some_and(|i| {
+            i.get("id").is_some_and(|v| v == "{{item.id}}")
+                && i.iter().all(|(k, v)| {
+                    matches!(k.as_str(), "id" | "version") && *v == format!("{{{{item.{k}}}}}")
+                })
+        })
+}
+
 fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, String)> {
     let at = |p: &str, c: &str| vec![(p.to_owned(), c.to_owned())];
     let empty = root.props.as_object().is_some_and(|o| o.is_empty());
@@ -530,6 +553,8 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         // A row stands only under what holds buttons, the head apart.
         let no_row = p.parent == "view-head"
             || !lookup(&p.parent).is_some_and(|x| x.decl.accepts == ViewAccepts::Actions);
+        // A button that runs a command: never the assistant's, never with an address.
+        let press = !strict && n.type_ == ACTION && n.on.as_ref().is_some_and(is_press);
         let structural = if !crate::change::id_ok(&n.id) {
             Some(("/id", "node.id"))
         } else if !fresh {
@@ -544,7 +569,17 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
             Some(("/style", "style.not_allowed"))
         } else if n.version.is_some() {
             Some(("/version", "composition.version"))
-        } else if n.on.is_some() {
+        } else if press && href.is_some() {
+            Some(("/on", "node.on"))
+        } else if press && no_row {
+            Some(("/on", "view.path"))
+        } else if n.type_ == ACTION
+            && n.on.is_none()
+            && href.is_none()
+            && !d.schema["properties"]["href"].is_null()
+        {
+            Some(("/props/href", "required"))
+        } else if n.on.is_some() && !press {
             Some(("/on", if strict { "view.on" } else { "node.on" }))
         } else if n
             .variant
@@ -625,7 +660,8 @@ fn bind_check(
         return one("/bind", "bind.shape");
     };
     let own = || l.offer.as_ref().filter(|_| strict)?.read.as_ref();
-    let of = |s: Shape| move |n: &&String| read(n).is_some_and(|r| r.shape == s);
+    let fits = |r: &ReadDecl, s: Shape| r.shape == s || r.shape == Shape::Listed;
+    let of = |s: Shape| move |n: &&String| read(n).is_some_and(|r| fits(r, s));
     let named = d.reads.as_ref().and_then(|r| match whichever(r) {
         Some(s) => own().or(Some(&bind.from).filter(of(s))),
         None => Some(r),
@@ -648,7 +684,9 @@ fn bind_check(
         out.push(("/bind/limit".to_owned(), "bind.limit".to_owned()));
     }
     if !layout {
-        let scalar = read(&bind.from).is_some_and(|r| r.shape == Shape::Scalar);
+        // A view of rows names no field of the item beside them.
+        let rows = d.reads.as_deref() == Some(RECORDS);
+        let scalar = !rows && read(&bind.from).is_some_and(|r| fits(r, Shape::Scalar));
         return (out, scalar.then_some(fields), None);
     }
     if n.children.len() != 1 {

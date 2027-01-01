@@ -55,7 +55,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Dashboard shell | a shared program | 1,478 | 32 | 3 |
 | Stays: server | the program that starts, listens and hands out | 12,246 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 31,790 | – | – |
-| Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,240 | – | – |
+| Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,278 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
@@ -73,7 +73,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 3,001 | – | – |
 | Stays: fleet net | `karb-fleet-net`, what the control room asks of the network; it went out of the server | 347 | – | – |
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 900 | – | – |
-| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 4,144 | 10 | 0 |
+| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 4,695 | 10 | 0 |
 
 ## The fields of `AppState` that one row reads
 

@@ -1,0 +1,134 @@
+{
+  "shape": 1,
+  "screen": "appointments-all",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:APPT.allBookings",
+          "description": "text:APPT.allIntro"
+        },
+        "children": [
+          {
+            "id": "day",
+            "type": "view-action",
+            "props": {
+              "label": "text:APPT.title",
+              "href": "/appointments",
+              "icon": "calendar",
+              "look": "secondary"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tabs",
+        "type": "view-tabs",
+        "props": {
+          "label": "text:APPT.allBookings",
+          "links": [
+            {
+              "label": "text:APPT.ahead",
+              "to": "appointments-all"
+            },
+            {
+              "label": "text:APPT.past",
+              "to": "appointments-past"
+            }
+          ],
+          "current": "appointments-all",
+          "look": "buttons"
+        }
+      },
+      {
+        "id": "list",
+        "type": "view-stack",
+        "props": {
+          "gap": "m"
+        },
+        "children": [
+          {
+            "id": "rows",
+            "type": "data-table",
+            "props": {
+              "label": "text:APPT.allBookings",
+              "pageSize": 200,
+              "tools": false,
+              "columns": [
+                {
+                  "field": "date",
+                  "label": "text:APPT.col.day"
+                },
+                {
+                  "field": "start_label",
+                  "label": "text:APPT.col.time"
+                },
+                {
+                  "field": "name",
+                  "label": "text:APPT.col.name"
+                },
+                {
+                  "field": "service",
+                  "label": "text:APPT.col.service"
+                },
+                {
+                  "field": "provider",
+                  "label": "text:APPT.col.provider"
+                },
+                {
+                  "field": "status",
+                  "label": "text:APPT.col.status"
+                },
+                {
+                  "field": "tracking_code",
+                  "label": "text:APPT.col.code"
+                },
+                {
+                  "field": "updated_at",
+                  "label": "text:APPT.col.updated"
+                }
+              ],
+              "emptyTitle": "text:APPT.noneAhead",
+              "emptyIcon": "calendar",
+              "offText": "text:APPT.off",
+              "look": "plain"
+            },
+            "bind": {
+              "from": "appointments.upcoming",
+              "where": {
+                "past": false,
+                "limit": 200
+              }
+            },
+            "children": [
+              {
+                "id": "open",
+                "type": "view-action",
+                "props": {
+                  "label": "text:APPT.col.name",
+                  "href": "/e/booking/{{item.id}}",
+                  "look": "link"
+                }
+              }
+            ]
+          },
+          {
+            "id": "search",
+            "type": "view-action",
+            "props": {
+              "label": "text:APPT.search",
+              "href": "/e/booking",
+              "look": "link"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

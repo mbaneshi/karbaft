@@ -5,18 +5,24 @@ import { expect, open, quiet, test } from './fixtures';
 
 /**
  * How much program a first visit loads, measured on the built program: every
- * script the page asked for, packed. A limit stands just above what each page
- * loads today. `weight.loads.json` keeps what each page's scripts held then, so
- * that a passed limit names what is new: load that part where it is drawn, and
- * raise a limit only with the reason in the commit. After a change that loads
- * something new on purpose, write the list again: `UPDATE_WEIGHT=1`, with
- * `--workers=1`. A limit is for a Persian page unless its row names a language.
- * Loaded on 2026-12-31, in the order below: 247, 269, 288, 308, 243, 283, 282,
+ * script the page asked for, packed. Each size is printed beside the mark it is
+ * read against, with what is new since `weight.loads.json` was written, and a
+ * passed mark says OVER. It turns nothing red: the founder's word to session 5,
+ * 1 January 2027, 01:22 Tehran, was that page weight must not hold work back
+ * ("there are a thousand ways to optimise it later"). What a page must not load
+ * at all still fails. To write the list again: `UPDATE_WEIGHT=1`, with
+ * `--workers=1`. A mark is for a Persian page unless its row names a language.
+ * Written on 2026-12-31, in the order below: 247, 269, 288, 308, 243, 283, 282,
  * 255, 342 and 390 KB.
  */
-const LIMITS: { name: string; path: string; tree: boolean; kb: number; lang?: 'en' | 'pt' }[] = [
+/** Pieces a page without a figure or a record's history has no use for. */
+const CHARTS = ['LineChart.svelte', 'BarChart.svelte', 'DonutChart.svelte', 'StackedBarChart.svelte', 'HistoryDiff.svelte', 'JsonView.svelte'];
+
+const LIMITS: { name: string; path: string; tree: boolean; kb: number; lang?: 'en' | 'pt'; never?: string[] }[] = [
 	{ name: "the shop's list", path: '/shop/categories', tree: false, kb: 260 },
 	{ name: "the shop's list, from its document", path: '/shop/categories', tree: true, kb: 282 },
+	// A switched-on page is to weigh what it weighs today; until then, the mark it is read against.
+	{ name: 'the modules, from their document', path: '/modules', tree: true, kb: 270, never: CHARTS },
 	{ name: 'a daftar table', path: '/daftar/t/note', tree: false, kb: 300 },
 	{ name: 'a daftar table, from its document', path: '/daftar/t/note', tree: true, kb: 322 },
 	{ name: 'an ordinary page', path: '/end-users', tree: false, kb: 255 },
@@ -39,10 +45,10 @@ const named = (m: string) => {
 /** Heavy data that only the page drawing it may load. */
 const ONLY_WHERE_DRAWN = ['worldCountries.ts', 'iranProvinces.ts'];
 
-for (const { name, path, tree, kb, lang } of LIMITS)
+for (const { name, path, tree, kb, lang, never } of LIMITS)
 	test.describe(name, () => {
 		test.use({ tree });
-		test(`a first visit of ${name} stays under its size`, async ({ page, external }, info) => {
+		test(`a first visit of ${name} says its size`, async ({ page, external }, info) => {
 			test.skip(info.project.name !== 'chromium', 'one size for every project');
 			void external;
 			if (lang) await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
@@ -62,7 +68,39 @@ for (const { name, path, tree, kb, lang } of LIMITS)
 			const added = now.filter((m) => !before.has(m));
 			const found = sizes.flatMap((s) => (holds[s.file] ?? []).filter((m) => ONLY_WHERE_DRAWN.some((h) => m.endsWith(h))));
 			expect(found, `${path} loads data it does not draw`).toEqual([]);
+			expect((never ?? []).filter((piece) => now.some((m) => m.endsWith(`/${piece}`))), `${path} loads pieces it does not draw`).toEqual([]);
 			expect(sizes.length, 'no script was seen').toBeGreaterThan(5);
-			expect(total, `${path} loads ${total.toFixed(0)} KB, the limit is ${kb}. New against ${LIST}:\n${added.join('\n') || '(nothing new: what was there grew)'}`).toBeLessThanOrEqual(kb);
+			console.log(`weight: ${name} (${path}) ${total.toFixed(0)} KB, mark ${kb}${total > kb ? `: OVER. New against ${LIST}:\n${added.join('\n') || '(nothing new: what was there grew)'}` : ''}`);
 		});
+	});
+
+/**
+ * A switched-on page is to weigh what it weighs today. Until it does, the mark
+ * for what its first visit adds to the same page switched off. Printed only,
+ * by the founder's word above.
+ */
+const LEFT_KB = 35;
+
+for (const path of ['/modules', '/daftar/t/note', '/shop/categories'])
+	test(`switched on, ${path} says what it adds to the same page switched off`, async ({ page, external }, info) => {
+		test.skip(info.project.name !== 'chromium', 'one size for every project');
+		void external;
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+		let scripts = new Map<string, Promise<number>>();
+		page.on('response', (r) => {
+			const file = new URL(r.url()).pathname;
+			if (file.endsWith('.js')) scripts.set(file, r.body().then((b) => gzipSync(b).length / 1024));
+		});
+		const visit = async () => {
+			scripts = new Map();
+			await open(page, path, 'light');
+			await quiet(page);
+			return (await Promise.all(scripts.values())).reduce((a, b) => a + b, 0);
+		};
+		const off = await visit();
+		await page.addInitScript(() => localStorage.setItem('karb.screens.tree', '1'));
+		const on = await visit();
+		expect(on, 'the switch changed nothing: not measured').toBeGreaterThan(off);
+		console.log(`weight: ${path} ${off.toFixed(0)} KB off, ${on.toFixed(0)} KB on, adds ${(on - off).toFixed(0)}, mark ${LEFT_KB}${on - off > LEFT_KB ? ': OVER' : ''}`);
 	});

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Earlier, NotKnown, tellEarlier } from '$lib/once';
-	import { Button, DatePicker, Dialog, EmptyState, Select, TextField, toasts } from '$lib/components';
+	import { Button, DatePicker, Dialog, EmptyState, Select, Skeleton, TextField, toasts } from '$lib/components';
 	import { CHARGES } from './messages';
 	import { siteToday } from '$lib/siteDay';
 	import { day, message, money, rials, run } from './logic';
@@ -19,7 +19,8 @@
 
 	let { building }: { building: string } = $props();
 
-	let list = $state<Expense[]>([]);
+	/** Null until this building has answered: neither another's amounts nor "none" stand here meanwhile. */
+	let list = $state<Expense[] | null>(null);
 	let total = $state(0);
 	let error = $state('');
 	let open = $state(false);
@@ -42,18 +43,23 @@
 	];
 	const kind = (value: string) => kinds.find((k) => k.value === value)?.label ?? value;
 
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
 	/** `quiet`: it is only read again, and what stands stays if that fails. */
 	async function load(quiet = false) {
+		const mine = ++latest;
 		try {
 			const got = await run<{ total_rial: number; expenses: Expense[] }>('charges.expense.list', { building });
+			if (mine !== latest) return;
 			list = got.expenses;
 			total = got.total_rial;
 		} catch (e) {
-			if (!quiet) error = message(e);
+			if (mine === latest && !quiet) error = message(e);
 		}
 	}
 	$effect(() => {
 		void building;
+		list = null;
 		void load();
 	});
 
@@ -110,10 +116,12 @@
 </script>
 
 <div class="head">
-	<p>{CHARGES.total}: <strong>{money(total)}</strong></p>
+	<p>{CHARGES.total}: <strong>{list ? money(total) : '…'}</strong></p>
 	<Button variant="primary" onclick={add}>{CHARGES.addExpense}</Button>
 </div>
-{#if list.length === 0}
+{#if list === null}
+	{#if !error}<Skeleton lines={3} />{/if}
+{:else if list.length === 0}
 	<EmptyState title={CHARGES.noExpenses} icon="empty" />
 {:else}
 	<ul>

@@ -1,0 +1,32 @@
+{
+  "type": "outbox-cards",
+  "label": "پیام‌های نرسیده",
+  "hint": "",
+  "description": "The messages that failed or did not arrive, one card each, with sending again while the text is kept. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "cards",
+      "label": "پیام‌های نرسیده",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "outbox-cards",
+        "props": {}
+      }
+    }
+  ]
+}

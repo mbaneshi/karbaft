@@ -346,6 +346,7 @@ describe('apiReads and the operator home', () => {
 		for (const from of ['fleet.customers', 'wallet.ledger', 'constructor', '__proto__', 'toString']) {
 			await expect(Promise.resolve(reads.item({ from })), from).rejects.toThrow(`no read ${from}`);
 		}
-		expect(urls).toEqual([]);
+		// Only the list of declared reads is asked for, never a read.
+		expect(urls).toEqual(['/v1/views']);
 	});
 });
