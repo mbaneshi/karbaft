@@ -1,0 +1,19 @@
+id = "toolshed"
+version = "0.1.0"
+label = "امانت ابزار"
+kernel = ">=0.0.1"
+requires = []
+provides = ["toolshed"]
+
+# What the ready roles may do of this part's rights.
+[roles]
+secretary = [
+    "loan:read",
+    "loan:write",
+    "tool:read",
+    "tool_request:read",
+]
+writer = [
+    "tool:read",
+    "tool:write",
+]

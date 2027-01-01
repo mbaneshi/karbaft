@@ -21,8 +21,9 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 | `work` | کارها | 0.1.0 |  | tasks |
+| `toolshed` | امانت ابزار | 0.1.0 |  | toolshed |
 
-## Commands (234)
+## Commands (248)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -174,6 +175,12 @@
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
 | `licenses.derive` | `licenses:manage` | never | Recompute the base kit (checks most licences ask for) and the licence families (licences with the same requirements) from the stored catalogue. Run it after an import. |
 | `licenses.import` | `licenses:manage` | never | Import a batch of licence types with their conditions, documents, inquiries and costs, replacing any already stored by id. |
+| `loan.create` | `loan:write` | ask | Create a loan (امانت); returns its id and version. |
+| `loan.delete` | `loan:write` | ask | Delete a loan (امانت); optimistic lock by version, needs approval for agents. |
+| `loan.erase` | `loan:erase` | never | Erase a loan (امانت); erases personal data on request; people only, never agents. |
+| `loan.give_back` | `loan:write` | ask | Mark a lent tool as given back today. |
+| `loan.remind` | `loan:system` | never | System only: notes in the log that a lent tool is due. |
+| `loan.update` | `loan:write` | ask | Update a loan (امانت); optimistic lock by version. |
 | `location.create` | `location:write` | ask | Create a location (شعبه); returns its id and version. |
 | `location.delete` | `location:write` | ask | Delete a location (شعبه); optimistic lock by version, needs approval for agents. |
 | `location.update` | `location:write` | ask | Update a location (شعبه); optimistic lock by version. |
@@ -253,6 +260,14 @@
 | `studio_composition.export` | `studio_composition:write` | never | Store every page of a composition (a carousel) as a PNG file of the site. Either every page is stored or none. |
 | `studio_composition.update` | `studio_composition:write` | ask | Update a studio_composition (کاروسل); optimistic lock by version. |
 | `subscription.scan` | `subscription:system` | never | System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them. |
+| `tool.create` | `tool:write` | ask | Create a tool (ابزار); returns its id and version. |
+| `tool.delete` | `tool:write` | ask | Delete a tool (ابزار); optimistic lock by version, needs approval for agents. |
+| `tool.update` | `tool:write` | ask | Update a tool (ابزار); optimistic lock by version. |
+| `tool_request.create` | `tool_request:write` | ask | Create a tool_request (درخواست); returns its id and version. |
+| `tool_request.delete` | `tool_request:write` | ask | Delete a tool_request (درخواست); optimistic lock by version, needs approval for agents. |
+| `tool_request.erase` | `tool_request:erase` | never | Erase a tool_request (درخواست); erases personal data on request; people only, never agents. |
+| `tool_request.intake` | `tool_request:intake` | auto | Submit a tool_request (درخواست); public form submission, only the intake fields are kept. |
+| `tool_request.update` | `tool_request:write` | ask | Update a tool_request (درخواست); optimistic lock by version. |
 | `work.close` | `work:system` | never | Close the task a rule kept for one thing |
 | `work.ensure` | `work:system` | never | Make or refresh the task a rule keeps for one thing |
 | `work.rules` | `work:system` | never | Makes and closes the tasks of the rules the owner has switched on. |

@@ -23,6 +23,12 @@ use std::sync::Arc;
 /// test below fails until someone decides.
 const WITHHELD_TYPES: &[(&str, &str)] = &[
     (
+        "tool",
+        "no visitor reads it: it is the business's own stock",
+    ),
+    ("loan", "who has a tool, and their phone"),
+    ("tool_request", "a visitor's name and phone"),
+    (
         "availability_override",
         "a staff member's absences and a free note",
     ),

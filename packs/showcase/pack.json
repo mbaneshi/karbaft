@@ -14,7 +14,8 @@
     "aliases",
     "faq",
     "crm",
-    "knowledge"
+    "knowledge",
+    "toolshed"
   ],
   "theme": {
     "preset": "custom",

@@ -777,3 +777,17 @@ variant testimonials cards
 variant testimonials quote
 variant text default
 variant text lead
+command loan.create loan:write ask
+command loan.delete loan:write ask
+command loan.erase loan:erase never
+command loan.give_back loan:write ask
+command loan.remind loan:system never
+command loan.update loan:write ask
+command tool.create tool:write ask
+command tool.delete tool:write ask
+command tool.update tool:write ask
+command tool_request.create tool_request:write ask
+command tool_request.delete tool_request:write ask
+command tool_request.erase tool_request:erase never
+command tool_request.intake tool_request:intake auto
+command tool_request.update tool_request:write ask

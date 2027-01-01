@@ -30,11 +30,12 @@ karb-module-work = { path = "../work", optional = true }
 karb-module-seo = { path = "../seo", optional = true }
 karb-module-studio = { path = "../studio", optional = true }
 karb-module-mcp = { path = "../mcp", optional = true }
+karb-module-toolshed = { path = "../toolshed", optional = true }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no
 # lead surface (issue #22).
-default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio", "work"]
+default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio", "work", "toolshed"]
 leads = ["dep:karb-module-leads"]
 appointments = ["dep:karb-module-appointments"]
 # `shop` takes purchase requests (personal data) from visitors and adds its
@@ -64,6 +65,8 @@ mcp = ["dep:karb-module-mcp"]
 cad = ["dep:karb-module-cad"]
 # `content` sends a published post to the business's own channel when a person says so (#388). Not default.
 content = ["dep:karb-module-content"]
+# `toolshed` lends tools to neighbours.
+toolshed = ["dep:karb-module-toolshed"]
 
 [dev-dependencies]
 karb-core = { path = "../../core", features = ["testkit"] }

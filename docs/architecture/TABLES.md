@@ -168,6 +168,9 @@ this file: a table with no line is red, and in the build with all features a lin
 | `storage_variant` | kernel | yes | no | the owner's deleting, then retention of the mark; at expiry |
 | `studio_studio_composition` | studio | no | no | its record's deleting |
 | `subscription_bookmark` | kernel | no | no | never: one row per declared job or subscription |
+| `toolshed_loan` | toolshed | yes | no | its record's deleting or erasing; retention 365 days |
+| `toolshed_tool` | toolshed | no | no | its record's deleting |
+| `toolshed_tool_request` | toolshed | yes | no | its record's deleting or erasing; retention 90 days |
 | `translation` | kernel | no | part: of what is exported | with its record |
 | `user_code` | kernel | yes | no | retention: at expiry; access ended |
 | `user_roles` | kernel | points | no | cascade from users, roles; a colleague's removal |

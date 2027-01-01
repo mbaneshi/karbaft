@@ -12,7 +12,7 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio", "work"]
+default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio", "work", "toolshed"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface. Production ships every default feature since
 # 2026-12-22 (the founder's decision); before that, `leads` only.
@@ -43,6 +43,8 @@ work = ["karb-modules/work"]
 seo = ["karb-modules/seo"]
 # The MCP door: outside agents reach the site at `/v1/mcp` with an access key (#459). Off unless a build asks for it.
 mcp = ["karb-modules/mcp"]
+# Tools lent to neighbours.
+toolshed = ["karb-modules/toolshed"]
 
 [dependencies]
 anyhow = "1.0.105"

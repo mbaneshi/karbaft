@@ -64,6 +64,8 @@ pub fn all_with(room: Option<karb_module_fleet::Room>) -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_work::Work));
     #[cfg(feature = "mcp")]
     modules.push(Box::new(karb_module_mcp::Mcp));
+    #[cfg(feature = "toolshed")]
+    modules.push(Box::new(karb_module_toolshed::Toolshed));
     modules
 }
 

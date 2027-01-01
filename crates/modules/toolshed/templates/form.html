@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}امانت ابزار · {{ site.name }}{% endblock %}
+{% block content %}
+<article class="block">
+<h1>امانت ابزار</h1>
+{% if sent %}<p class="notice" role="status">درخواست شما رسید.</p>{% endif %}
+<form class="lead" method="post">
+<label>نام<input name="name" value="{{ values.name }}" maxlength="120" required></label>
+<label>شمارهٔ همراه<input name="phone" type="tel" value="{{ values.phone }}" required></label>
+<label>چه ابزاری؟<textarea name="what" maxlength="300" required>{{ values.what }}</textarea></label>
+<input name="website" tabindex="-1" autocomplete="off" hidden>
+<button type="submit">فرستادن</button>
+</form>
+</article>
+{% endblock %}

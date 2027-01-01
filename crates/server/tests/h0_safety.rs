@@ -419,6 +419,7 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("fleet_site_request", Visitors::None),
     ("kb_source", Visitors::None),
     ("lead", Visitors::None),
+    ("loan", Visitors::None),
     ("location", Visitors::None),
     ("page", Visitors::None),
     ("post", Visitors::Flag("published")),
@@ -441,6 +442,8 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("shop_settings", Visitors::None),
     ("studio_composition", Visitors::None),
     ("work_task", Visitors::None),
+    ("tool", Visitors::None),
+    ("tool_request", Visitors::None),
 ];
 
 #[tokio::test]
@@ -809,6 +812,13 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
     // The staged roadmap of one licence; answers live in the query string only,
     // nothing a visitor can write; the page is noindex.
     ("journeys", "/roadmap", None, cfg!(feature = "journeys")),
+    // The form to ask for a tool: it reads nothing; it posts a name, a phone and the tool.
+    (
+        "toolshed",
+        "/toolshed",
+        Some("tool_request"),
+        cfg!(feature = "toolshed"),
+    ),
 ];
 
 #[tokio::test]

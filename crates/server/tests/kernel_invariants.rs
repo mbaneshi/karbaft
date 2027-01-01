@@ -669,6 +669,12 @@ fn sample(type_: &str, n: u32) -> Value {
             "body": "متن", "published": false, "published_at": null}),
         "faq_item" => json!({"question": format!("پرسش {n}"), "answer": "پاسخ",
             "position": n, "published": true}),
+        // `k1-tool` is made by `tool_parents` (x-ref target).
+        "tool" => json!({"title": format!("نردبان {n}")}),
+        "loan" => json!({"tool": "k1-tool", "who": format!("همسایه {n}"),
+            "from": "2026-12-10", "until": "2026-12-12"}),
+        "tool_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
+            "what": "نردبان"}),
         "lead" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home"}),
         // `k1-biz` and `k1-opp` are made by `crm_parents` (x-ref targets).
@@ -871,6 +877,21 @@ async fn shop_parents(w: &World) {
         .await
         .unwrap();
     }
+}
+
+/// The tool the loan samples point at, written directly (setup only). Nothing in a build
+/// without the module.
+async fn tool_parents(w: &World) {
+    if !cfg!(feature = "toolshed") {
+        return;
+    }
+    sqlx::query(
+        "INSERT OR IGNORE INTO toolshed_tool (id, data, version, search_key, created_at, updated_at)
+         VALUES ('k1-tool', '{\"title\":\"k1\",\"note\":\"\"}', 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
 }
 
 /// The rows the rent samples point at, written directly (setup only): a
@@ -1231,6 +1252,7 @@ async fn assert_refused(name: &str) {
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
     shop_parents(w).await;
+    tool_parents(w).await;
     charges_parents(w).await;
     order_parents(w, type_).await;
     if type_ == "crm_outreach_settings" {
@@ -1484,6 +1506,16 @@ async fn offer_draft(w: &World) -> Value {
 
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
+        "toolshed.out" => {
+            create(w, "loan").await;
+            json!({})
+        }
+        "loan.give_back" | "loan.remind" => json!({"id": create(w, "loan").await}),
+        "loan.create" | "loan.update" => {
+            tool_parents(w).await;
+            let verb = name.rsplit('.').next().unwrap();
+            generic_input(w, "loan", verb).await
+        }
         // Colleagues: the acting owner and one more user have to exist.
         "users.list" => {
             staff_rows(w).await;
@@ -3300,6 +3332,9 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // Only notes in the log that a lent tool is due: it changes no record.
+    #[cfg(feature = "toolshed")]
+    "loan.remind",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
