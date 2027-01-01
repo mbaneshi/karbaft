@@ -100,19 +100,19 @@ impl Entity for Composition {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        if !crate::settings::layout_on_in(tx).await? {
-            return Err(one("", "layout.off").into());
-        }
+        anyhow::ensure!(
+            crate::settings::layout_on_in(tx).await?,
+            "layout.off: the page builder is off"
+        );
         let t = data["type"].as_str().unwrap_or("");
         let v = data["version"].as_u64().unwrap_or(0);
         let others = stored_versions(tx, t, Some(id)).await?;
-        if others.contains(&v) {
-            return Err(one("/data/version", "composition.taken").into());
-        }
+        anyhow::ensure!(!others.contains(&v), "composition.taken: {t}@{v} exists");
         let next = others.iter().max().map_or(1, |m| m + 1);
-        if v != next {
-            return Err(one("/data/version", "composition.next").into());
-        }
+        anyhow::ensure!(
+            v == next,
+            "composition.version: the next version of {t} is {next}"
+        );
         Ok(())
     }
 
@@ -132,9 +132,10 @@ impl Entity for Composition {
         .await?;
         let read = |t: Option<String>| t.and_then(|t| serde_json::from_str::<Value>(&t).ok());
         let same = read(before).is_some_and(|b| Some(b) == read(after));
-        if !same {
-            return Err(one("", "composition.immutable").into());
-        }
+        anyhow::ensure!(
+            same,
+            "composition.immutable: a piece version is never edited"
+        );
         Ok(())
     }
 
@@ -149,9 +150,12 @@ impl Entity for Composition {
         .flatten();
         let p = before.and_then(|b| read_stored(&b).ok());
         let Some(p) = p else { return Ok(()) };
-        if pinned(tx, &p.type_, p.version).await? {
-            return Err(one("", "composition.used").into());
-        }
+        anyhow::ensure!(
+            !pinned(tx, &p.type_, p.version).await?,
+            "composition.used: {}@{} is still placed",
+            p.type_,
+            p.version
+        );
         Ok(())
     }
 }
