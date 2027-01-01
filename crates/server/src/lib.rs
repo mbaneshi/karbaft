@@ -30,7 +30,6 @@ pub mod origin;
 pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;
-pub mod plans;
 mod posts_source;
 pub mod problem;
 pub mod public;

@@ -1667,6 +1667,24 @@ fn the_server_names_modules_no_more_than_before() {
     );
 }
 
+/// Taking a time stayed in the server (F, 1 January 2027), and with it the one
+/// place that calls into a module's code and counts at its address. A second
+/// would go unseen without this. Asking by a public name is no reaching in.
+#[test]
+fn only_the_booking_flow_reaches_into_a_module() {
+    let src = root().join("crates/server/src");
+    let mut files: Vec<String> = src_files(&root().join("crates/server"))
+        .into_iter()
+        .filter(|file| {
+            let source = read(file);
+            source.contains("booking_token_service") || source.contains(".find(|(m, _)| *m ==")
+        })
+        .map(|file| file.strip_prefix(&src).unwrap().display().to_string())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["booking.rs", "booking_facts.rs"]);
+}
+
 #[test]
 fn sqlite_only_sql_in_modules_may_only_fall() {
     hold(

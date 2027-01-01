@@ -34,6 +34,7 @@
 //! its own (`plan`, `plan_purchase`, `entitlement`), whose migrations stay
 //! where they were.
 
+pub mod pages;
 mod store;
 
 use karb_core::command::{CommandError, FieldErrors};
