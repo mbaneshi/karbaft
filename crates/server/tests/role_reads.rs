@@ -212,7 +212,9 @@ fn declared() -> Vec<String> {
     let studio = studio.filter(|l| !l.contains("/export\""));
     let assistant = include_str!("../../assistant/src/lib.rs").lines();
     let brief = include_str!("../../assistant/src/brief.rs").lines();
+    let links = include_str!("../../assistant/src/links.rs").lines();
     let own = notices
+        .chain(links.filter(|l| !l.contains("link-codes") && !l.contains("{id}")))
         .chain(assistant)
         .chain(brief)
         .chain(studio)

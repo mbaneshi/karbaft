@@ -154,6 +154,16 @@ async fn a_code_and_a_link_are_answered_as_they_were() {
     assert_eq!(said.cache, "no-store");
     let keys: Vec<&String> = said.body.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["code", "expires_at"]);
+    // Whatever is sent with the ask is not read.
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/bot/link-codes")
+        .header(header::COOKIE, &t.admin)
+        .header(header::CONTENT_TYPE, "text/plain")
+        .body(Body::from("anything"))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status().as_u16(), 200);
 
     let (_, link_id) = link(&t, "ext:7").await;
     let said = ask(&t, "GET", "/v1/bot/links", admin).await;

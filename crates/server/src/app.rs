@@ -1439,6 +1439,9 @@ async fn build_parts(
     let _ = desk.set(karb_engine::desk::Host {
         assistant: assistant.clone(),
         commands: commands.clone(),
+        pool: pool.clone(),
+        clock: clock.clone(),
+        site_prefix: config.bot_site_prefix(),
     });
     let state = AppState {
         sample_forms: Default::default(),

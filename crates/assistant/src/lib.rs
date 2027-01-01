@@ -10,6 +10,7 @@ use karb_engine::chat::History;
 use karb_engine::desk::{Desk, Host};
 
 mod brief;
+mod links;
 
 pub struct Assistant {
     history: History,
@@ -41,6 +42,9 @@ impl Module for Assistant {
         m.address(Messages(self.history.clone()));
         m.address(Turn(self.desk.clone()));
         m.address(Tools(self.desk.clone()));
+        m.address(links::Code(self.desk.clone()));
+        m.address(links::List(self.desk.clone()));
+        m.address(links::Remove(self.desk.clone()));
     }
 }
 
