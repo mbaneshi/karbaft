@@ -143,7 +143,11 @@ fn free(app: &Router<AppState>, path: &str) -> std::thread::Result<()> {
 fn said(at: &Declared) -> Result<(), &'static str> {
     use karb_core::address::Method;
     let (reads, bare) = (at.method == Method::Get, at.takes == Takes::Nothing);
-    if at.page.is_some() && !(reads && bare) {
+    // A form of one page may lead to another, which draws what came of it.
+    let sent = at.method == Method::Post
+        && matches!((at.takes, at.who), (Takes::Form(_), Who::Visitor(_)));
+    let bare_page = at.page.is_none_or(|p| p.intake.is_none()) && at.runs.is_none();
+    if at.page.is_some() && !(reads && bare) && !(sent && bare_page) {
         return Err("is a page, which says neither method nor body");
     }
     if reads && !bare {

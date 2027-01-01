@@ -3,7 +3,6 @@
 
 use crate::{
     app::AppState,
-    booking::BookingQuery,
     language::{self, PageLang},
 };
 use axum::{
@@ -34,25 +33,19 @@ pub struct FormState {
     pub block_id: Option<String>,
     pub errors: BTreeMap<String, String>,
     pub values: BTreeMap<String, String>,
-    /// The booking blocks' step choices (`?s=&p=&d=`).
-    pub booking: BookingQuery,
+    /// The words of the page's address; a block is told those it names.
+    pub chosen: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
-pub(super) struct PageQuery {
-    sent: Option<String>,
-    s: Option<String>,
-    p: Option<String>,
-    d: Option<String>,
-    w: Option<String>,
-}
+#[serde(transparent)]
+pub(super) struct PageQuery(BTreeMap<String, String>);
 
 impl PageQuery {
     pub(super) fn form_state(&self) -> FormState {
         FormState {
-            sent: self.sent.as_deref() == Some("1"),
-            booking: BookingQuery::new(self.s.as_deref(), self.p.as_deref(), self.d.as_deref())
-                .with_page(self.w.as_deref()),
+            sent: self.0.get("sent").is_some_and(|v| v == "1"),
+            chosen: self.0.clone(),
             ..Default::default()
         }
     }
