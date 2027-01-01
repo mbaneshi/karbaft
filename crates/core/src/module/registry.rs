@@ -666,7 +666,7 @@ impl ModuleRegistry {
 
         owner.share_readiness(infos.iter().map(|m| (&m.manifest.id, &m.manifest.reads)))?;
         let records = infos.iter().flat_map(|m| m.entities.iter());
-        crate::shape_stamp::ensure(&pool, records.clone()).await?;
+        crate::shape_stamp::ensure(&pool, records.clone().map(|d| d.record_type())).await?;
         // Every table exists now: a retention condition must compile against them.
         for def in records.filter(|d| d.retention_where.is_some()) {
             if def.retention_days.is_none() {

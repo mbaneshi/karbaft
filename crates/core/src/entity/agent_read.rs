@@ -226,7 +226,7 @@ impl ReadCommand {
                     .fetch_optional(&self.store.pool)
                     .await
                     .map_err(anyhow::Error::from)?
-                    .map(|data| stored(&data))
+                    .map(|data| stored(&data).and_then(|d| self.def.opened(d)))
                     .transpose()?
             }
         }
@@ -306,7 +306,9 @@ impl ReadCommand {
             None
         };
         for (id, data) in rows {
-            let data = stored(&data)?;
+            let Ok(data) = self.def.opened(stored(&data)?) else {
+                continue;
+            };
             let mut shown = self.project(&data, &fields);
             if let Some(site) = &site {
                 self.stamp(&mut shown, &data, site.as_deref());

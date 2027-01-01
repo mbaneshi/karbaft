@@ -64,6 +64,7 @@ pub mod reserved;
 pub mod retention;
 pub mod sdk;
 pub mod settings;
+pub mod shape_change;
 pub mod shape_stamp;
 mod side_declaration;
 mod side_rows;
