@@ -10,6 +10,17 @@ use karb_core::sdk::{
 };
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // Whom a reminder card would message: its owner is about to approve the
+    // send, and is shown the number there today. `null` where it may not be
+    // sent ([`nudge_target`]).
+    m.named_read(
+        NamedRead::new("crm.addressee")
+            .value("to")
+            .gives(&["mobile", "at"])
+            .narrow_by(&["id", "now"])
+            .for_the_program()
+            .load(|read, asked| Box::pin(addressee(read, asked))),
+    );
     // For the program that files the follow-up cards; no module asks it.
     m.named_read(
         NamedRead::new("crm.offers_unanswered")
@@ -43,6 +54,18 @@ async fn contact(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
         other => json!(other.to_string()),
     };
     Ok(json!({"contact": {"contact_name": name}}))
+}
+
+/// The mobile a reminder of offer `id` would go to at `now`.
+async fn addressee(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let now = asked["now"].as_str().unwrap_or_default();
+    let now = DateTime::parse_from_rfc3339(now).map_err(|e| CommandError::Other(e.into()))?;
+    let target = match asked["id"].as_i64() {
+        Some(id) => nudge_target(read, id, now.with_timezone(&Utc)).await?.ok(),
+        None => None,
+    };
+    let to = target.map(|t| json!({"mobile": t.phone, "at": null}));
+    Ok(json!({ "to": to }))
 }
 
 /// The offers opened `after` days or more before `now` that may still be

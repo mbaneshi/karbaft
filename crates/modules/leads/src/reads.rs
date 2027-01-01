@@ -19,6 +19,16 @@ const MARGIN: Duration = Duration::minutes(15);
 const UNNAMED: &str = "سایت من";
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // Whom a follow-up card would message: the card's owner is about to
+    // approve the send, and is shown the number there today.
+    m.named_read(
+        NamedRead::new("leads.addressee")
+            .value("to")
+            .gives(&["mobile", "at"])
+            .narrow_by(&["id"])
+            .for_the_program()
+            .load(|read, asked| Box::pin(addressee(read, asked))),
+    );
     m.named_read(
         NamedRead::new("leads.new_since")
             .rows("requests")
@@ -65,6 +75,14 @@ async fn new_since(read: &mut Read, asked: Value) -> Result<Value, CommandError>
         }
     }
     Ok(json!({ "requests": requests }))
+}
+
+/// The number of one request and when it came; `null` when it is gone.
+async fn addressee(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let row = read.records().get("lead", id).await?;
+    let to = row.map(|r| json!({"mobile": r["data"]["phone"], "at": r["created_at"]}));
+    Ok(json!({ "to": to }))
 }
 
 /// One request; `null` when it is gone.

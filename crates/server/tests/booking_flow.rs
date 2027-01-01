@@ -1361,11 +1361,11 @@ mod switched_off {
             );
 
             assert_eq!(
-                ask("appointments.contact", json!({"booking": id})).await["contact"],
-                json!({"mobile": MOBILE, "local_date": day})
+                ask("appointments.addressee", json!({"id": id})).await["to"],
+                json!({"mobile": MOBILE, "at": day})
             );
             assert_eq!(
-                ask("appointments.contact", json!({"booking": "x"})).await["contact"],
+                ask("appointments.addressee", json!({"id": "x"})).await["to"],
                 serde_json::Value::Null
             );
 

@@ -1202,6 +1202,8 @@ async fn build_parts(
         clock: clock.clone(),
         ids: ids.clone(),
     };
+    // The morning brief is read from what is built after the parts.
+    let brief_reader = karb_engine::brief_today::Reader::default();
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1215,6 +1217,7 @@ async fn build_parts(
         Box::new(karb_daftar::Daftar::new(daftar.clone())),
         Box::new(karb_assistant::Assistant::new(
             karb_engine::chat::History::new(pool.clone()),
+            brief_reader.clone(),
         )),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
@@ -1303,6 +1306,18 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
     crate::colleagues::ensure_roles(&pool, &modules).await?;
+    let _ = brief_reader.set(karb_engine::brief_today::Host {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        proposals: proposals.clone(),
+        changesets: changesets.clone(),
+        ids: ids.clone(),
+        base_url: config.base_url.clone(),
+        tz: config.tz(),
+        bale: config.bale.is_some(),
+        sms: !config.sms.is_empty(),
+    });
     // One `register_commands` per area, beside what it registers. A new area
     // adds its call here, sorted by path (tests/registration.rs), so two new
     // areas add lines in two places.

@@ -120,7 +120,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 23;
+const SERVER_TO_MODULE_LINES: usize = 21;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -1773,6 +1773,7 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
 appointments asks site.block
+appointments.addressee to: mobile at
 appointments.block days: date label free
 appointments.block providers: id name title
 appointments.block questions: label required
@@ -1780,7 +1781,6 @@ appointments.block services: id name
 appointments.block slots: token label
 appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later
 appointments.closures closures: id version from until scope calendar kind note
-appointments.contact contact: mobile local_date
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
 appointments.day moves: booking status
@@ -1808,6 +1808,7 @@ charges.month owing: lease unit unit_label tenant_name has_phone owed_rial remin
 charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
 charges.units units: id label
+crm.addressee to: mobile at
 crm.contact contact: contact_name
 crm.offers_unanswered waiting: subject person input summary until
 crm.sales_activity activity: demos_presented contacts replies reply_rate
@@ -1833,6 +1834,7 @@ kernel.wallet wallet: mode balance_rial held_rial available_rial prices_source a
 kernel.wallet_features features: capability unit rial_per_unit
 kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
 kernel.wallet_ledger page: next
+leads.addressee to: mobile at
 leads.new_since requests: id drafted
 leads.one request: is_new
 leads.unanswered waiting: subject person input summary until
@@ -1891,12 +1893,18 @@ work asks leads.one
 ///   2026-12-31).
 /// - `kernel.wallet_ledger`: the free note of a money entry, to whoever may
 ///   read the wallet. `kernel.members` gives no name and no number.
-const PERSONAL_FIELDS_GIVEN: [&str; 25] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 27] = [
+    // `*.addressee`: whom a follow-up card would message, shown to the person
+    // who approves it; the program alone asks, one row by its id.
+    // The client's mobile, to the same program, kept as a hash.
+    // The visitor's mobile, to the same program, kept as a hash.
+    // public: on every page (the number only while the bar is on).
+    // public: on every page.
+    "appointments.addressee to: mobile at",
     "appointments.block providers: id name title",
     "appointments.block services: id name",
     "appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later",
     "appointments.closures closures: id version from until scope calendar kind note",
-    "appointments.contact contact: mobile local_date",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
@@ -1907,17 +1915,15 @@ const PERSONAL_FIELDS_GIVEN: [&str; 25] = [
     "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
+    "crm.addressee to: mobile at",
     "crm.contact contact: contact_name",
-    // The client's mobile, to the same program, kept as a hash.
     "crm.offers_unanswered waiting: subject person input summary until",
     "kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref",
-    // The visitor's mobile, to the same program, kept as a hash.
+    "leads.addressee to: mobile at",
     "leads.unanswered waiting: subject person input summary until",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
-    // public: on every page (the number only while the bar is on).
     "pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label",
-    // public: on every page.
     "pages.frame site: name tagline show_tagline logo_file favicon_file primary_color",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
     "seo.head tags: name content",

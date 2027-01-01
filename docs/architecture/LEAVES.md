@@ -41,8 +41,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Keys and MCP | the `mcp` module | 0 | 0 | 0 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 999 | 12 | 7 |
-| Agent and brief | a consumer of the kernel: the agent loop | 2,643 | 30 | 12 |
-| Page builder and look | a shared program | 5,897 | 56 | 101 |
+| Agent and brief | a consumer of the kernel: the agent loop | 2,379 | 27 | 13 |
+| Page builder and look | a shared program | 5,897 | 56 | 102 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 2,584 | 46 | 10 |
 | Sign-in and staff | closed (the founder's yes, 31 December 2026, 23:48 Tehran, to session 5: the sign-in of staff and customers stays in the kernel; before it `F`, 19:55 UTC): sign-in stays, a door that opens a session is given to no module; its files are counted in Stays: server and Stays: kernel, not gone. Left beside it: `EndTurns` (to be taken out after the big version), the server's short list of ready-role rights (until those two parts have a manifest), and later, for the founder, one kernel function for the order of signing in with a code | 0 | 0 | 0 |
@@ -53,8 +53,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, not gone: 48 in `karb-public`, 164 under Stays: server | 0 | 0 | 0 |
 | Public side | closed (`F`, 31 December): of 212 lines 48 went to `karb-public`, 164 stayed; the gate before all addresses is given to no module, because its owner could shut or change everybody else's answers. Counted under Stays: server | 0 | 0 | 0 |
 | Dashboard shell | closed (`F`, 1 January 2027, 00:27 UTC): what is left stays in the server or goes with the pages, said below; counted in Stays: server, not gone | 0 | 0 | 0 |
-| Stays: server | the program that starts, listens and hands out | 14,098 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 32,025 | – | – |
+| Stays: server | the program that starts, listens and hands out | 14,111 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 32,044 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,316 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
@@ -70,7 +70,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: public side | `karb-public`, the shared program of the public side; it went out of the server | 2,776 | – | – |
 | Stays: visits | `karb-visits`, the visitor numbers as a shared program; it went out of the server | 3,143 | – | – |
 | Stays: notices | `karb-notices`, the addresses of what waits and what did not go out; they went out of the server | 76 | – | – |
-| Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 3,017 | – | – |
+| Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 3,306 | – | – |
 | Stays: fleet net | `karb-fleet-net`, what the control room asks of the network; it went out of the server | 354 | – | – |
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 925 | – | – |
 | Stays: views | `karb-views`, the shared program of the views; of the kernel it names `core::sdk` only | 4,695 | – | – |
@@ -137,7 +137,7 @@ Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link
 - **Keys and MCP** no file left in the server
 - **Search engines** no file left in the server
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
-- **Agent and brief** `assistant/`, `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/engine.rs`, `engine/proactive.rs`, `engine/store/proactive.rs`, `core/bot_link.rs`
+- **Agent and brief** `assistant/`, `server/api/agent.rs`, `server/api/bot.rs`, `server/engine.rs`, `engine/proactive.rs`, `engine/store/proactive.rs`, `core/bot_link.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/views.rs`, `server/api/theme.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/posts_source.rs`, `server/public.rs`, `server/public/`, `server/render.rs`, `core/site/change.rs`, `core/site/library.rs`, `core/site/mod.rs`, `core/site/module.toml`, `core/site/page.rs`, `core/site/post.rs`, `core/site/reads.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
 - **Visitor numbers** no file left in the server
 - **Members and plans** `server/api/end_users.rs`, `server/end_users.rs`, `server/plans.rs`, `core/plans.rs`
@@ -167,6 +167,6 @@ Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link
 - **Stays: public side** `public/`
 - **Stays: visits** `visits/`
 - **Stays: notices** `notices/`
-- **Stays: engine** `engine/agent/`, `engine/owner_alerts.rs`, `engine/chat.rs`, `engine/brief.rs`, `engine/store/brief.rs`
+- **Stays: engine** `engine/agent/`, `engine/owner_alerts.rs`, `engine/chat.rs`, `engine/brief.rs`, `engine/brief_today.rs`, `engine/store/brief.rs`
 - **Stays: fleet net** `fleet-net/`
 - **Stays: providers** `providers/disk/`, `providers/fleet_http/`
