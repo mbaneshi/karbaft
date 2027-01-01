@@ -4,11 +4,12 @@
 //! the event log or the audit table.
 
 use karb_core::auth::{
-    AuthError, PasswordGate, ReissueError, create_user, issue_setup_link, login, redeem_setup_link,
-    reissue_setup_link, session_user, set_password,
+    AuthError, PasswordGate, create_user, issue_setup_link, login, redeem_setup_link, session_user,
+    set_password,
 };
 use karb_core::db;
 use karb_core::phone_signin::set_phone;
+use karb_core::staff::{ReissueError, reissue_setup_link};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::time::Duration;
@@ -89,7 +90,7 @@ async fn expired_link_is_refused() {
 async fn a_reissued_link_replaces_the_unused_one() {
     let (_d, pool, sub) = site().await;
     let old = issue_setup_link(&pool, &sub, TTL).await.unwrap();
-    let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
+    let new = reissue_setup_link(&pool, "owner").await.unwrap();
     assert_ne!(old, new);
 
     let r = redeem_setup_link(&pool, &old, &PASS).await;
@@ -101,7 +102,7 @@ async fn a_reissued_link_replaces_the_unused_one() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(rows, 1, "one link per owner");
+    assert_eq!(rows, 0, "a redeemed link is removed");
     let events: Vec<String> =
         sqlx::query_scalar("SELECT event FROM event_log WHERE event = 'user.setup_link_reissued'")
             .fetch_all(&pool)
@@ -121,7 +122,7 @@ async fn an_expired_unused_link_can_be_reissued() {
     let old = issue_setup_link(&pool, &sub, Duration::ZERO).await.unwrap();
     let r = redeem_setup_link(&pool, &old, &PASS).await;
     assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
-    let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
+    let new = reissue_setup_link(&pool, "owner").await.unwrap();
     redeem_setup_link(&pool, &new, &PASS).await.unwrap();
 }
 
@@ -131,10 +132,10 @@ async fn an_owner_who_signed_in_gets_no_new_link() {
     let (_d, pool, sub) = site().await;
     let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
     redeem_setup_link(&pool, &token, &PASS).await.unwrap();
-    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    let r = reissue_setup_link(&pool, "owner").await;
     assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
     login(&pool, "owner", &PASS).await.unwrap();
-    let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link WHERE redeemed_at IS NULL")
+    let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -143,7 +144,7 @@ async fn an_owner_who_signed_in_gets_no_new_link() {
 
 /// The link's own row is left as it was: nothing was issued.
 async fn assert_no_new_link(pool: &SqlitePool) {
-    let r = reissue_setup_link(pool, "owner", TTL).await;
+    let r = reissue_setup_link(pool, "owner").await;
     assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
     let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
         .fetch_one(pool)
@@ -183,9 +184,9 @@ async fn a_phone_that_takes_a_code_means_no_new_link() {
 #[tokio::test]
 async fn a_user_without_a_link_or_an_unknown_one_gets_none() {
     let (_d, pool, _sub) = site().await;
-    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    let r = reissue_setup_link(&pool, "owner").await;
     assert!(matches!(r, Err(ReissueError::NoLink)), "{r:?}");
-    let r = reissue_setup_link(&pool, "nobody", TTL).await;
+    let r = reissue_setup_link(&pool, "nobody").await;
     assert!(matches!(r, Err(ReissueError::NoUser)), "{r:?}");
 }
 
@@ -199,7 +200,7 @@ async fn a_switched_off_account_gets_no_new_link() {
         .execute(&pool)
         .await
         .unwrap();
-    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    let r = reissue_setup_link(&pool, "owner").await;
     assert!(matches!(r, Err(ReissueError::SwitchedOff)), "{r:?}");
     // Nothing was replaced: switched on again, the old link still works.
     sqlx::query("UPDATE users SET active = 1 WHERE id = ?")

@@ -687,10 +687,10 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::User {
             command: UserCommand::SetupLink { username, config },
         } => {
-            use karb_core::auth::ReissueError;
+            use karb_core::staff::{ReissueError, reissue_setup_link};
             let config = Config::load(&config)?;
             let pool = db::open(&config.data_dir).await?;
-            match auth::reissue_setup_link(&pool, &username, SETUP_LINK_TTL).await {
+            match reissue_setup_link(&pool, &username).await {
                 Ok(token) => {
                     eprintln!("new setup link issued (72 hours); the old one no longer works");
                     println!("{token}");
