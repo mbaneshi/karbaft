@@ -1,3 +1,4 @@
+use crate::command::CommandError;
 use crate::types::phone::{normalize_international, normalize_ir_mobile};
 use async_trait::async_trait;
 use std::sync::Arc;
@@ -232,6 +233,40 @@ impl SmsProvider for FakeSms {
             "fake-{}",
             self.n.fetch_add(1, Ordering::Relaxed) + 1
         ))
+    }
+}
+
+/// [`Db::sms`](crate::module_db::Db::sms)'s handle.
+pub struct SmsNow(SmsSender);
+
+impl SmsNow {
+    pub(crate) fn new(sender: SmsSender) -> SmsNow {
+        SmsNow(sender)
+    }
+
+    /// With `code`, by each provider's one-time code route. The error says
+    /// only what kind of failure it was: no number, text or code.
+    pub async fn send_now(
+        &self,
+        to: &str,
+        text: &str,
+        code: Option<&str>,
+    ) -> Result<(), CommandError> {
+        let sent = match code {
+            Some(code) => self.0.send_code(to, code, text).await,
+            None => self.0.send(to, text).await,
+        };
+        sent.map(drop).map_err(|e| {
+            let kind = match e {
+                CapabilityError::InvalidRecipient => "invalid recipient",
+                CapabilityError::Unavailable(_) => "unavailable",
+                CapabilityError::Unknown(_) => "no answer",
+                CapabilityError::Quota => "quota",
+                CapabilityError::Auth => "auth",
+                CapabilityError::Other(_) => "failed",
+            };
+            CommandError::Other(anyhow::anyhow!("sms: {kind}"))
+        })
     }
 }
 

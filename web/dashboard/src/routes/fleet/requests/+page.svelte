@@ -103,10 +103,26 @@
 	let saving = $state(false);
 	let busy = $state('');
 
+	/**
+	 * With the control room switched off the list says the module is off and the status says only
+	 * "not found"; whichever came first used to be shown. Asks the status again and names it.
+	 */
+	async function switchedOff(): Promise<Problem | null> {
+		const why = await fleetStatus().then(
+			() => null,
+			(e) => e
+		);
+		return why instanceof Problem && why.code === 'not_found'
+			? new Problem({ status: 404, title: why.title, detail: why.detail, code: 'module.disabled' })
+			: null;
+	}
+
 	async function load() {
 		loadError = '';
 		try {
-			const [list, status] = await Promise.all([listSiteRequests(), fleetStatus()]);
+			const [list, status] = await Promise.all([listSiteRequests(), fleetStatus()]).catch(async (first) => {
+				throw (await switchedOff()) ?? first;
+			});
 			rows = list.items;
 			zone = status.zone ?? null;
 			blockers = status.provision_blockers ?? [];

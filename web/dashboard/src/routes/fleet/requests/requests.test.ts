@@ -50,6 +50,25 @@ beforeEach(() => {
 	});
 });
 
+describe('the control room switched off', () => {
+	const off = new Problem({ status: 404, title: '', detail: '', code: 'module.disabled' });
+	const gone = new Problem({ status: 404, title: '', detail: '', code: 'not_found' });
+	const later = (e: Problem) => new Promise<never>((_, reject) => setTimeout(() => reject(e), 5));
+
+	for (const [what, list, status] of [
+		['the list answers first', () => Promise.reject(off), () => later(gone)],
+		['the status answers first', () => later(off), () => Promise.reject(gone)],
+		['only the status refuses', () => Promise.resolve({ items: [], next: null }), () => Promise.reject(gone)]
+	] as const) {
+		it(`says it is not enabled when ${what}`, async () => {
+			vi.mocked(api.listSiteRequests).mockImplementation(list);
+			vi.mocked(api.fleetStatus).mockImplementation(status);
+			render(Page);
+			await waitFor(() => expect(screen.getByText('این بخش فعال نیست.')).toBeTruthy());
+		});
+	}
+});
+
 describe('make a demo', () => {
 	it('lists requests with the action each state allows', async () => {
 		setRows([

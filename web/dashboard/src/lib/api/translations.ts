@@ -28,3 +28,6 @@ export const setTranslation = (input: {
 	fields: Record<string, string>;
 	published?: boolean;
 }) => runCommand('translation.set', input);
+
+/** The two texts of the whole site that are translated, beside its pages and posts: its settings groups. */
+export const SITE_TEXTS = { siteName: { type: 'settings', id: 'site' }, chrome: { type: 'settings', id: 'chrome' } } as const;

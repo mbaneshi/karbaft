@@ -22,6 +22,7 @@ import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, 
 import { menu } from './menu';
 import { SALES } from './messages';
 import { MONEY } from '$lib/messages/money';
+import { showAmount } from '$lib/money';
 import Sales from './+page.svelte';
 import opportunitySchema from './opportunity.schema.json';
 import { todayList, type Deal } from './logic';
@@ -349,6 +350,23 @@ describe('sales desk screen', () => {
 		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
 		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledTimes(1));
 		expect(vi.mocked(entities.updateEntity).mock.calls[0][2]).toMatchObject({ owner: 'mehdi', next_action: 'تماس برای جلسه', stage: 'contacted' });
+	});
+
+	// A deal's value is minor units of the site's currency. This desk wrote toman whatever the site: 1.5 million
+	// cents, 15,000.00 euro, read «۱۵۰٬۰۰۰ تومان».
+	it.each(['EUR', 'IRR'])("writes a deal's value in the site's currency (%s), and as unknown until it is known", async (currency) => {
+		setup();
+		session.currency = '';
+		render(Sales);
+		const list = await screen.findByTestId('deals');
+		const valued = OPPS.map((o) => (o.data as { estimated_value_rial?: number }).estimated_value_rial).filter((v): v is number => typeof v === 'number');
+		expect(valued.length).toBeGreaterThan(0);
+		expect(list.textContent).toContain(MONEY.unknown);
+		expect(list.textContent).not.toMatch(/تومان|ریال/);
+		session.currency = currency;
+		await waitFor(() => expect(list.textContent).not.toContain(MONEY.unknown));
+		expect(valued.some((v) => list.textContent!.includes(showAmount(v, currency)))).toBe(true);
+		expect(/تومان/.test(list.textContent!)).toBe(currency === 'IRR');
 	});
 
 	it('offers neither an offer nor a payment on a site that is not rial, and says why', async () => {

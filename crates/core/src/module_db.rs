@@ -16,6 +16,7 @@
 
 use crate::asked::Asked;
 use crate::auth::ActorKind;
+use crate::capability::SmsNow;
 use crate::capability::{Capabilities, files::Files};
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
@@ -115,6 +116,19 @@ impl Db {
     pub fn files(&self) -> Result<Files, CommandError> {
         let files = self.inner.caps.files().filter(|_| !self.quiet);
         files.ok_or_else(|| CommandError::CapabilityMissing("files".into()))
+    }
+
+    /// An SMS that goes out at once and is kept nowhere: for a text that holds
+    /// a token or a code, which the outbox would store. It does not ask the
+    /// recipient's "no", so it is never for news or advertising. Who calls it
+    /// is listed by file in `tests/sms_now.rs`.
+    ///
+    /// Call it outside a `Tx`, with what the send means already written: a
+    /// rollback takes no message back.
+    pub fn sms(&self) -> Result<SmsNow, CommandError> {
+        let sms = Some(self.inner.caps.sms()).filter(|s| s.configured() && !self.quiet);
+        sms.map(SmsNow::new)
+            .ok_or_else(|| CommandError::CapabilityMissing("sms".into()))
     }
 
     /// The same for an address, which is handed only their reading half.

@@ -20,12 +20,11 @@ pub struct Filled<'a> {
     pub values: &'a BTreeMap<String, String>,
 }
 
-/// Per-block data, by block id, at any depth: form state, booking views,
+/// Per-block data, by block id, at any depth: form state,
 /// bound data, and the site the block templates read, and the renderer.
 pub struct RenderCx<'a> {
     pub renderer: &'a Renderer,
     pub form: Filled<'a>,
-    pub bookings: &'a BTreeMap<String, Value>,
     pub bound: &'a BTreeMap<String, serde_json::Value>,
     pub site: &'a Value,
 }
@@ -219,11 +218,7 @@ fn render_container<'a>(
 /// Renders one block; any problem skips the block (never a 500).
 fn render_block(page: &Page, block: &Block, cx: &RenderCx) -> Option<String> {
     let RenderCx {
-        form,
-        bookings,
-        bound,
-        site,
-        ..
+        form, bound, site, ..
     } = cx;
     let module = module_block(&block.type_).map(|m| m.0);
     let def = builtin_blocks()
@@ -278,7 +273,6 @@ fn render_block(page: &Page, block: &Block, cx: &RenderCx) -> Option<String> {
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => (*site).clone(),
-        booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
         qv => questions_mark(&block.props),
         errors => if mine { form.errors } else { &empty },

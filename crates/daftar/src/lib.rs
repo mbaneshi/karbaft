@@ -19,6 +19,7 @@
 pub mod browse;
 pub mod catalogue;
 pub mod history;
+pub mod open;
 pub mod put;
 pub mod query;
 pub mod types;
@@ -52,6 +53,9 @@ pub enum DaftarError {
     /// Refused whatever the permissions (agents, hidden columns).
     #[error("forbidden: {0}")]
     Forbidden(String),
+    /// The asker does not hold the right the table needs.
+    #[error("no right to this table")]
+    NoRight,
     /// The query box accepts one `SELECT`, `WITH` or `EXPLAIN` statement.
     #[error("query rejected: {0}")]
     QueryRejected(String),

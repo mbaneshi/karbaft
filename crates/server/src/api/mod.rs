@@ -31,7 +31,6 @@ pub mod theme;
 pub mod translations;
 pub mod views;
 pub mod visits;
-pub mod wallet;
 
 use crate::app::AppState;
 use axum::{Router, middleware};

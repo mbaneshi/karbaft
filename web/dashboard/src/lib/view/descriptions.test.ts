@@ -177,7 +177,8 @@ const FILLED: Record<string, string[]> = {
 	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'filters', 'actions'],
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
 	// `columns` is described too: a document names fields, and the adapter turns them into the component's columns.
-	'data-table': ['load', 'reveal'],
+	// `wraps`: the read says whether the page it stands in for breaks its lines; no document chooses.
+	'data-table': ['load', 'reveal', 'wraps'],
 	'view-head': ['pending', 'record'],
 	'record-view': ['type', 'info', 'row', 'locked']
 };
@@ -188,7 +189,95 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'shop-orders': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		waiting: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shut: 'the page head’s: the piece says when it was refused'
+	},
+	'modules-list': {
+		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-queue': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		check: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		reconcile: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		gone: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		accept: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mark: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		refuse: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		store: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'content-week': {
+		weekOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		siteOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		lookAt: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		add: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shiftTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		remove: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'appointments-day': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		dayOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ahead: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'crm-pipeline': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		rows: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		update: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'charges-setup': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-import': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		businesses: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-query': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-tables': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'translation-editor': {
+		settings: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'access-key-form': {
+		typesOf: 'a function: the piece reads by itself; the gallery hands it a sample',
+		namesOf: 'a function: the piece reads by itself; the gallery hands it a sample',
+		make: 'a function: the piece writes by itself; the gallery hands it one that writes nothing',
+		makeForProgram: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
+	'closing-form': {
+		list: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing',
+		dayOf: 'a function: the piece reads by itself; the gallery hands it a sample'
+	},
+	'guide-lessons': { load: 'a function: the piece reads by itself; the gallery hands it a sample' },
+	'outbox-cards': {
+		load: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
 	'report-panel': {
+		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
+	},
+	'view-map': {
 		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
 	},
 	'list-detail': {
@@ -216,6 +305,8 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		reload: 'a counter the screen raises to read again after its own change',
 		asked: 'the text of the screen’s own search field, so that a new one starts at page one',
 		empty: 'drawn content for the empty table, given by the screen',
+		link: 'a function: where a row\u2019s name leads, made by ViewTable from the view-action it holds',
+		named: 'the column a row is called by, said by a read whose rows are no records',
 		rowActionLabel: 'the header of the action column, which only a screen that draws row actions has',
 		onrowopen: 'a function: what the screen does when a row is opened'
 	}
