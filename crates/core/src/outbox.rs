@@ -86,6 +86,10 @@ pub async fn enqueue(
 /// sender was killed between sending and noting may have gone already.
 /// Returns how many were changed. Which ids are out of date is the caller's
 /// to say. The caller's `tx` holds the write lock already.
+///
+/// It does **not** ask whose an id is: a caller that names another's message
+/// takes that one back. The list of its callers is the only guard
+/// (`tests/outbox_withdraw.rs`).
 pub async fn withdraw(tx: &mut SqliteConnection, ctx: &Ctx, ids: &[String]) -> anyhow::Result<u64> {
     let ids = serde_json::to_string(ids)?;
     let now = ctx.clock.now();

@@ -191,8 +191,8 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// address that takes data says of itself, to 113 by `NamedRead`.
 /// `Change`, what a record type says of a change of its shape.
 /// To 119 by `outbox::withdraw`: a message that waits for somebody who said no is
-/// taken back. F, 31 December 12:57: "not in sdk until a module wants it, and
-/// then only for its own messages"; the CRM wants it, for its own
+/// taken back. F, 31 December 12:57: "not in sdk until a module wants it"; F's
+/// yes, 1 January 16:40 UTC: the CRM wants it, for what passed its own "no"
 /// (`outbox_withdraw.rs` lists who calls it).
 const SDK_NAMES: usize = 119;
 /// Module crates that depend on another module's crate for `karb-module-crm`.

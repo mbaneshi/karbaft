@@ -85,10 +85,17 @@ async fn a_row_left_claimed_goes_once_its_lease_is_over() {
 /// Who takes a message back, each only its own. A page says "left out" of a
 /// message that is gone from the outbox, which is true only while nobody else
 /// removes one: so a new caller is asked for here first.
+///
+/// `withdraw` doesn't ask whose an id is, so this list is its only guard. A
+/// second module is not added by itself: its reason is read first, and that it
+/// names only messages that passed that module's own "no" (F, 1 January 2027). That the CRM leaves a
+/// booking's reminder in the queue, to a number that said no, is held by
+/// `what_is_not_ours_stays` in `modules/crm/tests/take_back.rs`.
 const CALLERS: [&str; 2] = [
     // The morning brief: one that is out of date.
     "engine/src/store/brief.rs",
-    // The CRM: what waits for somebody who said no.
+    // The CRM: what asked about the "no" when it was queued, and waits for
+    // somebody who has said it since.
     "modules/crm/src/take_back.rs",
 ];
 
