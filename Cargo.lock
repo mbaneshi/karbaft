@@ -2048,6 +2048,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-languages"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "karb-tree",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "karb-look"
 version = "0.1.0"
 
@@ -2614,6 +2624,7 @@ dependencies = [
  "karb-files",
  "karb-fleet-net",
  "karb-fleet-proto",
+ "karb-languages",
  "karb-look",
  "karb-markdown",
  "karb-module-appointments",

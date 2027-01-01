@@ -4,7 +4,6 @@
 
 use crate::app::AppState;
 use karb_core::settings::languages::Languages;
-use karb_core::site::node::for_each_block_mut;
 use karb_core::site::translatable::{
     apply_chrome, apply_page, apply_post, apply_site, chrome_fields, page_fields, post_fields,
     site_fields,
@@ -13,10 +12,20 @@ use karb_core::site::{Page, Post};
 use karb_core::text::Lang;
 use karb_core::translation::{self, Translation, merge};
 use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
-use serde::Deserialize;
-use serde::de::value::{Error as NotALanguage, StrDeserializer};
 use serde_json::Value;
 use sqlx::SqliteConnection;
+
+use karb_languages::{dir, label};
+pub use karb_languages::{parse, plain_slug};
+
+/// [`karb_languages::localize`] with the words this build's modules take.
+pub fn localize(prefix: &str, href: &str) -> String {
+    karb_languages::localize(prefix, href, &karb_core::module::is_public_prefix)
+}
+
+fn localize_markdown(prefix: &str, md: &str) -> String {
+    karb_languages::localize_markdown(prefix, md, &karb_core::module::is_public_prefix)
+}
 
 pub struct Alt {
     pub lang: &'static str,
@@ -55,113 +64,8 @@ impl PageLang {
     }
 }
 
-fn label(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Fa => "فارسی",
-        Lang::Ar => "العربية",
-        Lang::En => "English",
-        Lang::Pt => "Português",
-    }
-}
-
-fn dir(lang: Lang) -> &'static str {
-    if matches!(lang, Lang::En | Lang::Pt) {
-        "ltr"
-    } else {
-        "rtl"
-    }
-}
-
-pub fn parse(code: &str) -> Option<Lang> {
-    // The kernel's own spelling of each language (`Lang::as_str`), so a new
-    // language needs no line here. Persian is a second language on a site
-    // whose base is another one.
-    Lang::deserialize(StrDeserializer::<NotALanguage>::new(code)).ok()
-}
-
 async fn languages(state: &AppState) -> Languages {
     state.settings.get_typed().await.unwrap_or_default()
-}
-
-/// A link inside the site keeps the language: `/about` becomes `/en/about`.
-/// Addresses the language layer does not own (files, forms, booking, payment,
-/// module pages, the blog) and outside links stay as they are.
-pub fn localize(prefix: &str, href: &str) -> String {
-    let own = href.starts_with('/') && !href.starts_with("//") && !href.contains('\\');
-    let first = href
-        .trim_start_matches('/')
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("");
-    let kept = [
-        "static",
-        "media",
-        "blob",
-        "f",
-        "v1",
-        "admin",
-        "blog",
-        "plans",
-        "privacy",
-        "whats-new",
-        "robots.txt",
-        "sitemap.xml",
-        "rss.xml",
-        "healthz",
-        "readyz",
-        "b",
-        "s",
-        "u",
-        "pay",
-        "bazdid",
-        "ar",
-        "en",
-        "fa",
-        "pt",
-    ];
-    if prefix.is_empty()
-        || !own
-        || kept.contains(&first)
-        || karb_core::module::is_public_prefix(first)
-    {
-        return href.to_owned();
-    }
-    if href == "/" {
-        prefix.to_owned()
-    } else {
-        format!("{prefix}{href}")
-    }
-}
-
-fn localize_markdown(prefix: &str, md: &str) -> String {
-    let (mut out, mut rest) = (String::new(), md);
-    while let Some(i) = rest.find("](/") {
-        out.push_str(&rest[..i + 2]);
-        let after = &rest[i + 2..];
-        let end = after.find([')', ' ']).unwrap_or(after.len());
-        out.push_str(&localize(prefix, &after[..end]));
-        rest = &after[end..];
-    }
-    out + rest
-}
-
-/// Site links in a page's blocks at any depth: a hero's `cta_href`, a
-/// layout button's `href` (stage 5b) and links inside Markdown.
-fn localize_page(page: &mut Value, prefix: &str) {
-    let Some(doc) = page.get_mut("doc") else {
-        return;
-    };
-    for_each_block_mut(doc, &mut |b| {
-        for k in ["cta_href", "href", "markdown"] {
-            if let Some(v) = b["props"][k].as_str() {
-                b["props"][k] = if k == "markdown" {
-                    localize_markdown(prefix, v).into()
-                } else {
-                    localize(prefix, v).into()
-                };
-            }
-        }
-    });
 }
 
 async fn published(
@@ -378,12 +282,6 @@ pub async fn available(state: &AppState) -> (Lang, Vec<Lang>) {
     (l.base, out)
 }
 
-pub fn plain_slug(s: &str) -> bool {
-    (1..=60).contains(&s.len())
-        && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
 /// The switcher's links and the head's `hreflang` set for `slug`, seen from
 /// `current`. `slug` is `None` for anything that is not an owner page (the
 /// blog, a 404): the switcher then goes to each language's home page and the
@@ -598,22 +496,7 @@ pub async fn translated_page(state: &AppState, lang: Lang, slug: &str) -> Option
     let tr = published(&mut conn, "page", &id, lang).await?;
     let m = merge(&page_fields(&page), &tr);
     apply_page(&mut page, &m.values);
-    localize_page(&mut page, &format!("/{}", lang.as_str()));
+    let prefix = format!("/{}", lang.as_str());
+    karb_languages::localize_page(&mut page, &prefix, &karb_core::module::is_public_prefix);
     Page::lenient(&page)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::parse;
-    use karb_core::text::Lang;
-
-    #[test]
-    fn a_code_in_an_address_is_exactly_the_kernels_own() {
-        for lang in [Lang::Fa, Lang::Ar, Lang::En, Lang::Pt] {
-            assert_eq!(parse(lang.as_str()), Some(lang));
-        }
-        for other in ["", "FA", "Pt", "fa ", "fr", "farsi", "0"] {
-            assert_eq!(parse(other), None, "{other:?}");
-        }
-    }
 }
