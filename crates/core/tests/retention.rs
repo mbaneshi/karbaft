@@ -710,3 +710,205 @@ async fn one_sweep_empties_many_rows_in_pages() {
         .unwrap();
     assert_eq!(again.outbox_recipients, 0);
 }
+
+/// A record that goes by a day in its own data; one is held by its module.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Talk {
+    title: String,
+    until: String,
+}
+
+impl Entity for Talk {
+    const TYPE: &'static str = "talk";
+    const LABEL: &'static str = "گفتگو";
+    const LABEL_PLURAL: &'static str = "گفتگوها";
+    const TITLE_FIELD: &'static str = "title";
+    const RETENTION_DAYS: Option<u32> = Some(30);
+    const RETENTION_WHERE: Option<&'static str> = Some("json_extract(t.data, '$.until') < ?1");
+
+    async fn on_deleted(_: &mut sqlx::SqliteConnection, _: &Ctx, id: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(id != "held", "talk.held");
+        Ok(())
+    }
+}
+
+/// The types in the sweep's order: `talk` first, then `person`.
+async fn talks(t: &T) -> Vec<Arc<EntityDef>> {
+    let def = Arc::new(EntityDef::of::<Talk>("test"));
+    let store = EntityStore::new(t.pool.clone(), Bus::new());
+    store.ensure_table(&def).await.unwrap();
+    [vec![def], t.defs.clone()].concat()
+}
+
+/// A stored row, whatever it holds; `day` counts from [`t0`].
+async fn stored(t: &T, table: &str, id: &str, data: &str, day: i64) {
+    let sql = format!(
+        "INSERT INTO {table} (id, data, version, search_key, created_at, updated_at)
+         VALUES (?1, ?2, 1, '', ?3, ?3)"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .bind(data)
+        .bind(to_db(t0() + Duration::days(day)))
+        .execute(&t.pool)
+        .await
+        .unwrap();
+}
+
+async fn left(t: &T, table: &str) -> Vec<String> {
+    let sql = format!("SELECT id FROM {table} ORDER BY id");
+    let ids = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
+    ids.fetch_all(&t.pool).await.unwrap()
+}
+
+fn until(day: i64) -> String {
+    json!({"title": "x", "until": to_db(t0() + Duration::days(day))}).to_string()
+}
+
+/// One row that is no JSON: it stays, and so does every row whose time has not
+/// come, by its age or by its rule. All that is due goes, of the later types too.
+#[tokio::test]
+async fn an_unreadable_row_keeps_only_itself() {
+    let t = setup().await;
+    let defs = talks(&t).await;
+    stored(&t, "test_talk", "odd", "{cut off", 0).await;
+    stored(&t, "test_talk", "odd-young", "{cut off", 35).await;
+    stored(&t, "test_talk", "due", &until(1), 0).await;
+    stored(&t, "test_talk", "goes-on", &until(39), 0).await;
+    stored(&t, "test_talk", "no-day", "{}", 0).await;
+    stored(&t, "test_talk", "young", &until(1), 35).await;
+    stored(&t, "test_person", "due", "{}", 0).await;
+    stored(&t, "test_person", "young", "{}", 35).await;
+    let kept = ["goes-on", "no-day", "odd", "odd-young", "young"];
+    // The first time; then nothing of `talk` is due but the odd one.
+    for (purged, failed) in [(2, vec![]), (0, vec!["talk".to_owned()])] {
+        let swept = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+        let swept = swept.unwrap();
+        assert_eq!((swept.purged, swept.left_out), (purged, 1));
+        assert_eq!(swept.failed, failed);
+        assert_eq!(left(&t, "test_talk").await, kept);
+        assert_eq!(left(&t, "test_person").await, ["young"]);
+    }
+}
+
+/// A row its module won't let go stays whole; the others go.
+#[tokio::test]
+async fn a_row_its_module_holds_keeps_only_itself() {
+    let t = setup().await;
+    let defs = talks(&t).await;
+    stored(&t, "test_talk", "held", &until(0), 0).await;
+    stored(&t, "test_talk", "later", &until(1), 1).await;
+    stored(&t, "test_person", "due", "{}", 0).await;
+    let swept = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+    let swept = swept.unwrap();
+    assert_eq!((swept.purged, swept.left_out), (2, 1));
+    assert!(swept.failed.is_empty());
+    assert_eq!(left(&t, "test_talk").await, ["held"]);
+    assert_eq!(left(&t, "test_person").await, Vec::<String>::new());
+}
+
+/// A rule that fails whatever the row holds takes nothing of its own type and
+/// nothing from the others.
+#[tokio::test]
+async fn a_rule_that_always_fails_keeps_only_its_type() {
+    let t = setup().await;
+    let mut defs = talks(&t).await;
+    let mut talk = EntityDef::of::<Talk>("test");
+    talk.retention_where = Some("json_extract('{', '$.x') = 1".to_owned());
+    defs[0] = Arc::new(talk);
+    stored(&t, "test_talk", "due", &until(1), 0).await;
+    stored(&t, "test_person", "due", "{}", 0).await;
+    let swept = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+    let swept = swept.unwrap();
+    assert_eq!((swept.purged, swept.failed), (1, vec!["talk".to_owned()]));
+    assert_eq!(left(&t, "test_talk").await, ["due"]);
+}
+
+/// The database's own error is no odd row: the sweep ends there.
+#[tokio::test]
+async fn the_databases_error_ends_the_sweep() {
+    let t = setup().await;
+    let defs = talks(&t).await;
+    stored(&t, "test_talk", "a", &until(1), 0).await;
+    stored(&t, "test_talk", "b", &until(1), 1).await;
+    sqlx::query(
+        "CREATE TRIGGER full BEFORE DELETE ON test_talk WHEN OLD.id = 'a'
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let failed = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+    let failed = format!("{:#}", failed.unwrap_err());
+    assert!(failed.contains("disk full"), "{failed}");
+    assert_eq!(left(&t, "test_talk").await, ["a", "b"]);
+}
+
+/// A row somebody writes while the sweep is at work: the rule is asked again
+/// in the write that would delete it. The trigger stands for that person, who
+/// comes between the sweep's question and its second row.
+#[tokio::test]
+async fn a_row_written_while_the_sweep_is_at_work_stays() {
+    let live = until(60);
+    for (what, sql) in [
+        (
+            "its day moved",
+            format!("UPDATE test_talk SET data = '{live}' WHERE id = 'b'"),
+        ),
+        (
+            "written anew",
+            format!(
+                "UPDATE test_talk SET created_at = '{}' WHERE id = 'b'",
+                to_db(t0() + Duration::days(39))
+            ),
+        ),
+    ] {
+        for odd in [false, true] {
+            let t = setup().await;
+            let defs = talks(&t).await;
+            for (id, day) in [("a", 0), ("b", 1), ("c", 2)] {
+                stored(&t, "test_talk", id, &until(2), day).await;
+            }
+            if odd {
+                // Then the sweep asks the second way, and so must the delete.
+                stored(&t, "test_talk", "odd", "{cut off", 0).await;
+            }
+            let trigger = format!(
+                "CREATE TRIGGER person AFTER DELETE ON test_talk WHEN OLD.id = 'a' BEGIN {sql}; END"
+            );
+            let trigger = sqlx::query(sqlx::AssertSqlSafe(trigger));
+            trigger.execute(&t.pool).await.unwrap();
+            let swept = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+            assert_eq!(swept.unwrap().purged, 2, "{what}, odd {odd}");
+            let kept = if odd { vec!["b", "odd"] } else { vec!["b"] };
+            assert_eq!(left(&t, "test_talk").await, kept, "{what}, odd {odd}");
+            let events = "SELECT COUNT(*) FROM event_log WHERE event = 'talk.purged'";
+            assert_eq!(count(&t.pool, events).await, 2, "{what}");
+        }
+    }
+}
+
+/// A row that can't be read any more when its turn comes, though it could when
+/// the sweep asked: it alone is left out, and named; the others go.
+#[tokio::test]
+async fn a_row_broken_while_the_sweep_is_at_work_keeps_only_itself() {
+    let t = setup().await;
+    let defs = talks(&t).await;
+    for (id, day) in [("a", 0), ("b", 1), ("c", 2)] {
+        stored(&t, "test_talk", id, &until(2), day).await;
+    }
+    stored(&t, "test_person", "due", "{}", 0).await;
+    sqlx::query(
+        "CREATE TRIGGER hand AFTER DELETE ON test_talk WHEN OLD.id = 'a'
+         BEGIN UPDATE test_talk SET data = '{cut off' WHERE id = 'b'; END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let swept = retention::sweep(&t.pool, &defs, clock(t0() + Duration::days(40))).await;
+    let swept = swept.unwrap();
+    assert_eq!((swept.purged, swept.left_out), (3, 1));
+    assert!(swept.failed.is_empty());
+    assert_eq!(left(&t, "test_talk").await, ["b"]);
+    assert_eq!(left(&t, "test_person").await, Vec::<String>::new());
+}
