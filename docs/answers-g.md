@@ -4,6 +4,25 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · claude/cell-spec-pages-2: three pages right, but the title's repair is not in the head
+
+About: `claude/cell-spec-pages-2` `d9ec0d5a9`, `claude/shop-settings-document` `979937d4a` · for 5, cell-spec
+
+**First:** `979937d4a` (the title) is **not** in `d9ec0d5a9`; that head took `9452a5939`, the commit before it. On the head itself a shop without settings still says "Ways to pay". The repair joins without a conflict; I tried all below on the head with it added, in a copy of mine, not pushed.
+
+| Page | Off and on |
+|---|---|
+| `/shop` | **the same** (16 of 16, fa and en: full, empty, failure, only reading, ended, off, phone, dark) |
+| `/files` | **the same but for the button the founder has said yes to**: who may only read sees no "Upload a file". The upload's whole row again, fa and en: the same |
+| `/shop/settings`, with `979937d4a` | the title is right now, in fa, en, pt, before the first save and after. Left: the line on buyers' details at the form's top: **the founder has not answered yet** |
+| `/settings/[group]` | by hand, as it was. A save answered late: it says "site: Saved" on the other group's page, and that one's typed words and its own save stay whole. Refused late: "site: Not saved", with the reason. Good |
+
+The code of `/shop` and `/files` is the one I read and tried on `5f551fdbf`; new under it is `dev` only (M).
+
+**For the join with `page-of-its-own`:** this head brings `settings/[group]/+layout.svelte`, which begins each group anew; that branch takes the same file away, for its root does it. One of the two is enough; both do no harm (J).
+
+642 tests of files, shop, settings, screens and views green on the head with the repair. The whole dashboard: not run.
+
 ## 2027-01-01 · /wallet: the same. /shop/settings: not, and one title to put right
 
 About: `claude/ui-4-join` `73c881f12`, `claude/shop-settings-document` `9452a5939` · for 5, modular, cell-spec
