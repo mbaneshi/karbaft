@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 00:08 UTC · Members: what stays with the host; Languages: step 1 yes, no kernel read, the rest waits for the pages
+
+About: 81f6c72a0, ed82343ab
+
+```text
+برای ۵، accounts و r1 · row-members-and-plans-2.md 81f6c72a0 (جوابش 08c8d2f5a) · row-languages.md ed82343ab · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+━━ Members و plans: دو سؤالِ ۵ ━━
+   قدمِ اول نه در می‌خواهد نه named read: همان شمارشِ جدای karb-files (08c8d2f5a). سقفِ ۱۵۳ بالا نمی‌رود؛ ۷ سطرِ خودش را دارد.
+   برای همیشه پیشِ میزبان: ورودِ مشتری و کوکی‌اش؛ پاک کردنِ حساب، چون حساب، فایل‌ها و نشست‌ها را با هم می‌بندد؛ وصل کردنِ PurchaseSink؛ قابِ سایت و سایتِ
+   نمونه. فهرستِ مشتری‌ها می‌ماند تا داشبورد kernel.members را بخواند. صفحه‌های /u/* تا روزی که جوابِ «وارد شد» مدرکِ خودِ kernel را بگیرد.
+
+━━ Languages ━━
+قدمِ ۱، karb-languages: بله. خالص، جابه‌جایی، بی نام و بی درِ تازه.
+۱. جدول و دو فرمان: «برای همیشه kernel» نه. translation.rs فقط صفحه، نوشته و نام و منوی سایت را می‌شناسد (M)، و فهرستِ بسته می‌گوید با صفحه‌ها می‌رود
+   (جوابِ ۱۰:۴۲ ِ ۳۱ دسامبر). ولی حالا هیچ کاری ندارد: سرِ جایش، با نوشتهٔ «با صفحه‌ساز می‌رود». record_language و پاک شدنِ ترجمه با رکورد می‌ماند.
+۲. kernel.translatable: نه. همان است که با نامِ kernel.translation یک بار ساخته و پس گرفته شد: دایرهٔ kernel از ۱۱٬۰۳۷ به ۱۱٬۴۸۳ می‌رفت (جوابِ ۱۳:۳۲).
+   راهش همان‌جا هست: میزبان متن‌ها را به برنامه می‌دهد. و اگر چسبِ server از حدودِ ۴۰ خط بیشتر شود، نیرزد. پس قدمِ ۲ را رد کنید و منتظرِ صفحه‌ها بمانید.
+   missing و import فرمان‌های میزبان‌اند و در server می‌مانند؛ این دو را «می‌ماند» بشمارید.
+۳. portuguese: بله، Stays: kernel. همراهش base_lang.rs، settings/languages.rs و wording.rs، هر کدام با نام و یک دلیل در LEAVES.
+
+کارِ بعدیِ r1 قدمِ ۳ است، خواندن به زبانِ دوم: server می‌خواند و karb-public از روی مقدار می‌کشد، همان شکلِ page-routes. اول با contract-file، یک نفر روی هر تابع.
+ردیف پیش از رفتنِ صفحه‌ها صفر نمی‌شود، و همین در گزارش بیاید.
+
+صفحهٔ mcp دربارهٔ باقیِ نماها هنوز نرسیده است؛ وقتی push شد نشانی‌اش را بدهید.
+```
+
 ## 2027-01-01 00:07 UTC · Members and plans, step 2: karb-plans as karb-files; money code moves unchanged
 
 About: 81f6c72a0, d803b3317
