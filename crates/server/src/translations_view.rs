@@ -4,6 +4,7 @@
 //! `karb translations missing`; writing stays with `translation.set`.
 
 use karb_core::command::CommandError;
+use karb_core::settings::SettingsStore;
 use karb_core::text::Lang;
 use karb_core::translation;
 use serde::Serialize;
@@ -27,12 +28,13 @@ pub struct View {
 }
 
 pub async fn view(
+    store: &SettingsStore,
     conn: &mut SqliteConnection,
     target_type: &str,
     target_id: &str,
     lang: Lang,
 ) -> Result<View, CommandError> {
-    let base = translation::base_fields(conn, target_type, target_id).await?;
+    let base = translation::base_fields(store, conn, target_type, target_id).await?;
     let tr = translation::get(conn, target_type, target_id, lang)
         .await
         .map_err(CommandError::Other)?
@@ -97,7 +99,7 @@ pub async fn missing(
     }
     let mut out = vec![];
     for (ty, id, name) in targets {
-        let v = view(&mut conn, ty, &id, lang).await?;
+        let v = view(&state.settings, &mut conn, ty, &id, lang).await?;
         let fields: serde_json::Map<String, serde_json::Value> = v
             .fields
             .iter()
@@ -112,7 +114,14 @@ pub async fn missing(
 }
 
 /// Writing and removing a translation.
-pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
-    m.command(translation::SetTranslation::new(pool.clone()));
+pub(crate) fn register(
+    m: &mut karb_core::module::ModuleBuilder,
+    pool: &sqlx::SqlitePool,
+    store: &translation::Store,
+) {
+    m.command(translation::SetTranslation::new(
+        pool.clone(),
+        store.clone(),
+    ));
     m.command(translation::DeleteTranslation::new(pool.clone()));
 }

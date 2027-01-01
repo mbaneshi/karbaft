@@ -315,7 +315,8 @@ impl Command for SendOutbox {
 
     async fn execute(&self, ctx: &Ctx, input: SendDueInput) -> Result<Value, CommandError> {
         let today = ctx.clock.now().with_timezone(&self.tz).date_naive();
-        store::brief::drop_stale(&self.pool, &today.format("%Y-%m-%d").to_string()).await?;
+        let today = today.format("%Y-%m-%d").to_string();
+        store::brief::drop_stale(&self.pool, ctx, &today).await?;
         self.deliver.execute(ctx, input).await
     }
 }

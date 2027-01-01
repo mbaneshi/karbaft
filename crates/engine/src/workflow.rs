@@ -345,22 +345,9 @@ impl WorkflowStore {
         let now = to_db(self.clock.now());
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         if on {
-            sqlx::query(
-                "INSERT INTO engine_workflow (name, enabled, owner_sub, set_at) VALUES (?, 1, ?, ?)
-                 ON CONFLICT (name) DO UPDATE SET enabled = 1, owner_sub = excluded.owner_sub,
-                                                  set_at = excluded.set_at",
-            )
-            .bind(name)
-            .bind(&ctx.actor.sub)
-            .bind(&now)
-            .execute(&mut *tx)
-            .await?;
+            crate::store::workflow::switch_on(&mut *tx, name, &ctx.actor.sub, &now).await?;
         } else {
-            sqlx::query("UPDATE engine_workflow SET enabled = 0, set_at = ? WHERE name = ?")
-                .bind(&now)
-                .bind(name)
-                .execute(&mut *tx)
-                .await?;
+            crate::store::workflow::switch_off(&mut *tx, &now, name).await?;
         }
         eventlog::append(
             &mut tx,

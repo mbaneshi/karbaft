@@ -4,18 +4,14 @@ use crate::{Brand, Composition, DrawError, RenderError, draw};
 use std::future::Future;
 use std::sync::Arc;
 
-/// Where an export's pictures go: the site's own files, behind the host.
-pub trait Shelf: Sync {
-    type Error: Send;
-
-    fn keep(
-        &self,
-        name: &str,
-        png: Vec<u8>,
-    ) -> impl Future<Output = Result<Kept, Self::Error>> + Send;
-
-    /// Takes back a file this export kept; false when it is still there.
-    fn take_back(&self, id: &str) -> impl Future<Output = bool> + Send;
+/// Where an export's pictures go: the site's own files, behind the host. Two
+/// functions, so that nobody has to name what holds the files.
+pub struct Shelf<K, T> {
+    /// Keeps a picture under a file name.
+    pub keep: K,
+    /// Takes back a file this export kept, by its id; false when it is still
+    /// there.
+    pub take_back: T,
 }
 
 /// A stored picture.
@@ -52,13 +48,19 @@ fn filename(id: &str, version: i64, page: u32) -> String {
 /// Draws and stores page after page, so one picture is in memory at a time.
 /// Each page takes its own turn and keeps it until the page is stored. All or
 /// nothing: when a page fails, those already stored are taken back.
-pub async fn export<S: Shelf>(
-    shelf: &S,
+pub async fn export<K, T, F, G, E>(
+    shelf: &Shelf<K, T>,
     id: &str,
     version: i64,
     composition: Arc<Composition>,
     brand: Arc<Brand>,
-) -> Result<Vec<Kept>, ExportError<S::Error>> {
+) -> Result<Vec<Kept>, ExportError<E>>
+where
+    K: Fn(String, Vec<u8>) -> F,
+    F: Future<Output = Result<Kept, E>>,
+    T: Fn(String) -> G,
+    G: Future<Output = bool>,
+{
     let drawn = |e| ExportError::Draw(e);
     let pages = composition.pages_to_draw();
     let pages = pages.map_err(|e| drawn(DrawError::Page(e)))?;
@@ -70,7 +72,7 @@ pub async fn export<S: Shelf>(
             let picture = draw(composition.clone(), page, brand.clone()).await;
             let (png, _turn) = picture.map_err(drawn)?;
             let name = filename(id, version, page);
-            shelf.keep(&name, png).await.map_err(ExportError::Keep)
+            (shelf.keep)(name, png).await.map_err(ExportError::Keep)
         };
         match one.await {
             Ok(kept) => files.push(kept),
@@ -83,7 +85,7 @@ pub async fn export<S: Shelf>(
     let Some(e) = failed else { return Ok(files) };
     let mut left = Vec::new();
     for file in files {
-        if !shelf.take_back(&file.id).await {
+        if !(shelf.take_back)(file.id.clone()).await {
             left.push(file.id);
         }
     }
@@ -112,38 +114,8 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// Keeps `room` pictures, then refuses; `stuck` cannot be taken back.
-    struct Made {
-        room: usize,
-        stuck: Option<&'static str>,
-        held: Mutex<Vec<String>>,
-    }
-
-    impl Shelf for Made {
-        type Error = &'static str;
-
-        async fn keep(&self, name: &str, png: Vec<u8>) -> Result<Kept, &'static str> {
-            let mut held = self.held.lock().unwrap();
-            if held.len() == self.room {
-                return Err("full");
-            }
-            held.push(name.to_owned());
-            Ok(Kept {
-                id: name.to_owned(),
-                filename: name.to_owned(),
-                size_bytes: Some(png.len() as u64),
-            })
-        }
-
-        async fn take_back(&self, id: &str) -> bool {
-            if self.stuck.is_some_and(|end| id.ends_with(end)) {
-                return false;
-            }
-            self.held.lock().unwrap().retain(|name| name != id);
-            true
-        }
-    }
-
+    /// A shelf that keeps `room` pictures, then refuses; the one ending in
+    /// `stuck` cannot be taken back.
     async fn run(
         room: usize,
         stuck: Option<&'static str>,
@@ -153,13 +125,34 @@ mod tests {
             height: 1350,
         };
         let tip = Arc::new(crate::starter_tip("neutral", canvas));
-        let shelf = Made {
-            room,
-            stuck,
-            held: Mutex::default(),
+        let held = Mutex::new(Vec::<String>::new());
+        let shelf = Shelf {
+            keep: |name: String, png: Vec<u8>| {
+                let held = &held;
+                async move {
+                    let mut held = held.lock().unwrap();
+                    if held.len() == room {
+                        return Err("full");
+                    }
+                    held.push(name.clone());
+                    Ok(Kept {
+                        id: name.clone(),
+                        filename: name,
+                        size_bytes: Some(png.len() as u64),
+                    })
+                }
+            },
+            take_back: |id: String| {
+                let held = &held;
+                async move {
+                    let goes = !stuck.is_some_and(|end| id.ends_with(end));
+                    held.lock().unwrap().retain(|name| !goes || *name != id);
+                    goes
+                }
+            },
         };
         let done = export(&shelf, "a-1234-5678-9", 3, tip, Arc::default()).await;
-        (done, shelf.held.into_inner().unwrap())
+        (done, held.into_inner().unwrap())
     }
 
     #[tokio::test]

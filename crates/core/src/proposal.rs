@@ -430,6 +430,39 @@ impl Proposals {
         )
     }
 
+    /// The oldest proposal of `origin` filed under `key`, in any status.
+    pub async fn filed(&self, origin: &str, key: &str) -> anyhow::Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM proposal WHERE origin = ? AND key = ?
+             ORDER BY created_at, id LIMIT 1",
+        )
+        .bind(origin)
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Removes the decided proposals of `origin` whose key begins with one
+    /// of `prefixes`, each ending at its key's first `:`, and says how many.
+    /// A pending one is never removed. No event: the rows are swept with the
+    /// records they came from.
+    pub async fn forget_decided(
+        conn: &mut SqliteConnection,
+        origin: &str,
+        prefixes: &[String],
+    ) -> anyhow::Result<u64> {
+        let done = sqlx::query(
+            "DELETE FROM proposal
+             WHERE origin = ? AND status != 'pending'
+               AND substr(key, 1, instr(key, ':')) IN (SELECT value FROM json_each(?))",
+        )
+        .bind(origin)
+        .bind(serde_json::to_string(prefixes)?)
+        .execute(conn)
+        .await?;
+        Ok(done.rows_affected())
+    }
+
     /// The proposals of `origin` whose key starts with `prefix`, in any
     /// status, in the order of the number that ends each key. A proposer
     /// that keys its requests `<its own id>:<n>` finds them again with it.
