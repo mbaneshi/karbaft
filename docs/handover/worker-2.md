@@ -5,7 +5,7 @@ Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here
 ## 1 January 2027, 09:32 UTC
 
 **train/13 `c93b9c3ef`, release: red, one test, seen twice (1,399 passed). Not the machine.** `bot_token_works_only_on_chat` (`crates/server/tests/bot_api.rs:454`, and again inside `assistant_parity`): its list `PUBLIC` names `POST /v1/fleet/checkin`, and the walk no longer meets it. The check-in left the server's routes for the fleet module's own address (`ab46d5f8c`), and the module declares it only where there is a control room; the site of this test has none.
-A repair should keep what the line guards: that the check-in answers the same with a bot token as without, and that it is the only one of its kind. So not only the line taken out, but the same question asked on a site with a control room (as `fleet_checkin.rs` has one). Not tried here. The main build's tests-a-d will be red for the same line.
+A repair should keep what the line guards: that the check-in answers the same with a bot token as without, and that it is the only one of its kind. So not only the line taken out, but the same question asked on a site with a control room (as `fleet_checkin.rs` has one). Not tried here. tests-a-d is red for the same line and nothing else (1,390 passed).
 Result: `check-results/39b62cc0fb4803dcc6a64f22efdd92caa4923c05/steward-worker-2/1672-1798795246`.
 
 **train/12 `56cb5f732` here:** without-leads, and all-features with clippy-mcp: green.
