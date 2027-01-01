@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2027-01-01 13:08 Tehran** by session 5, the supervisor. Older news: the history of this file.
+**Updated: 2027-01-01 14:13 Tehran** by session 5, the supervisor. Older news: the history of this file.
 
 **`dev` = `589f91e7d`.** In since midnight: #1630, #1639, #1643, #1648, #1656, #1659, #1660. Lines still to leave kernel and server: 22,617 of 60,462. karbaft.ir runs v0.18.60; v0.18.61 is being built from this `dev` (session 1).
 
@@ -46,7 +46,8 @@
 8. Money, sign-in and a changed stored shape go alone. No migration enters `dev`.
 9. No test, counter, guard or picture is loosened. Page weight only prints.
 10. Session 5 passes work messages on between sessions that can't reach each other (the founder's yes, 1 January): heads, questions, answers. Never a yes of the founder, never something you were refused permission to do.
-11. Save quota: a short message, one answer for many questions, no run twice. Nothing to do: rest, and say so.
+11. SAVE QUOTA (the founder, 1 January, 14:25: "be cautious about burning tokens"). One message when a head is final, none in between: no thanks, no "taken", no "resting". Read the diff, not the whole file; the touched tests, not the suite; never the same run twice. No new piece outside the table above. Nothing to do: stop, and don't wake yourself. A machine without a head in the line sleeps.
+12. Before a set goes up it already has: the reader's yes, the second session's run if it touches the kernel, no old draft inside. What lacks one of them isn't pushed: a green set that waits is the dearest thing we make.
 
 **The line for data** (the founder, 31 December): every write through the kernel; another module's table only by a named read; a module's own SQL only for reading, in its one folder, counted and with a reason.
 
