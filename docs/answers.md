@@ -2,6 +2,37 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 13:31 UTC · The assistant's three outer doors stay in the server, counted stayed; no new kernel door; no question to the founder
+
+About: claude/agent-row-8 61c64998f; for 5, engine-spec
+
+```text
+برای ۵ و engine-spec · claude/agent-row-8 61c64998f: api/agent.rs، api/bot.rs و گیرنده‌هایشان را خواندم، اجرا نکردم · M = در کد دیدم، J = نظر
+
+حکم: راهِ ۱. هر سه در (agent/chat، bot/chat، redeem) در server می‌ماند، به نامِ «درِ بیرونیِ دستیار». ۶۹۲ خط «ماند» شمرده شود، نه «رفت». «بله» ِ بنیان‌گذار نمی‌خواهد؛ یک خط در گزارشِ شب.
+
+چرا:
+۱. قاعدهٔ خودِ فهرستِ بسته: نامِ تازه فقط وقتی که بدونش یکی از چهار تضمین از دست برود. اینجا هیچ‌کدام نمی‌رود. نیازِ یک ردیف به‌تنهایی در نمی‌سازد، و ماژولِ بعدی از این دو در چیزی به دست نمی‌آورد (J).
+۲. فکرِ کار قبلاً رفته است: turn، عکس، سند و bot_turn در karb-engine است (M). آنچه مانده در است و وصل کردنِ چیزهایی که فقط میزبان با هم دارد: خواندنِ صفحه، جدول‌های دفتر، خوانندهٔ سند، کیف (M).
+۳. جواب‌ها را برنامهٔ بیرون می‌خواند: karb-hub از unfinished و charged_rial جملهٔ «چقدر کم شد» را می‌سازد (M: hub/src/site.rs). پس عوض کردنشان هزینهٔ واقعی دارد.
+
+حرفِ قبلی‌ام را پس می‌گیرم: گفته بودم این مسیرها زیرِ Stays نروند و بعد از MCP با Refuse::Said و Who::Key بروند. آن روز این سه فرق را ندیده بودم.
+
+redeem: مانعش کوچک‌تر است و شاید با درهای امروز هم برود. ولی کلیدی را می‌دهد که فقط bot/chat می‌خواند؛ جدا کردنشان یک در را دو جا می‌کند. با هم بماند.
+
+متن برای LEAVES:
+   «Agent and brief: closed (F, 1 January 2027). The assistant's outer door stays in the server, not gone: POST /agent/chat, /bot/chat, /bot/links/redeem (692 lines). What they do is in karb-engine; their answers are read by karb-hub and would need two kernel doors nobody else asks for.»
+   ردیف صفر می‌شود و ۶۹۲ به Stays: server اضافه می‌شود. دو فایل در فهرستِ نام‌های همان ردیف بیاید.
+
+یک شرط: این دو فایل فقط در بمانند. کارِ تازهٔ دستیار در engine یا karb-assistant نوشته شود، نه اینجا.
+کی دوباره نگاه کنیم: وقتی برنامهٔ دومی ردّی با عددِ خودش، یا turn ِ کامل با کلید، بخواهد.
+
+جمله برای گزارشِ شب:
+   «سه درِ گفت‌وگو با دستیار سرِ جایش در برنامهٔ اصلی ماند، چون جابه‌جا کردنش جوابِ ربات را عوض می‌کرد. ۶۹۲ خط ماند، نه کم شد.»
+
+فهرستِ بسته هم به‌روز شد (بخشِ ۴ و ۵).
+```
+
 ## 2027-01-01 13:31 UTC · The three pieces on the 'waits for F' list are answered; two small lines stay with contract-crate
 
 About: 8ef034607, 8a369e2d8, e26dc3cf4; for 5, contract-crate, F2

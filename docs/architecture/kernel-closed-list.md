@@ -82,12 +82,14 @@ Big parts, not doors, each with a design of its own: change of shape, then "who"
 | `m.tool` | a command line belongs to the host's program, which may see `karb-core`; so may Packs |
 | `m.paid` | with the payment package, not now |
 | `tx.note` | `tx.audit` is there |
+| A refusal with members of its own (`unfinished`, `charged_rial`); a `Who::Key` address that answers `/errors/<code>` or runs a whole turn | the assistant's outer door stays with the server: `api/agent.rs`, `api/bot.rs`. No guarantee is lost by that, and nobody else asks. Looked at again when a second program asks for the same |
 | What one row alone wishes | the replacements in kernel-closing-list-1.md and -2.md |
 
 ## 5. What stays in the kernel
 
 Sign-in, staff and codes, and the customer's account with its sessions: part 1, "who", without any web code. Their
-pages and addresses leave. `admin.rs` and `daftar.rs` stay with the server, by name.
+pages and addresses leave. `admin.rs` and `daftar.rs` stay with the server, by name. So do the assistant's three outer
+doors, `POST /agent/chat`, `/bot/chat` and `/bot/links/redeem`.
 
 The versions of a document (`core/document`) and the declared public reads (`site/source.rs`, `site/action.rs`) stay too: the
 first is written in the save of any record or settings group that keeps versions, the second is what modules declare.
