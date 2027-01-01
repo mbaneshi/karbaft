@@ -24,10 +24,10 @@ use karb_core::{
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
     module::Module,
-    site::SiteModule,
 };
 use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};

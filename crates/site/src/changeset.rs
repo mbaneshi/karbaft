@@ -11,6 +11,10 @@
 //! late-bound, weak handle to that registry, set by [`Changesets::bind`].
 //! `partial` is no longer written; older rows keep it (CHECK in 0008).
 
+use crate::change::{
+    AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, apply_with, set_block,
+};
+use crate::library::{self, Composition, SaveInput};
 use crate::store::{self, Row};
 use anyhow::anyhow;
 use async_trait::async_trait;
@@ -21,11 +25,7 @@ use karb_core::eventlog::{self, NewEvent};
 use karb_core::inbox_item::{Call, InboxItem, InboxSource};
 use karb_core::settings::{SettingsError, SettingsStore};
 use karb_core::site::Page;
-use karb_core::site::change::{
-    AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, apply_with, set_block,
-};
 use karb_core::site::composition::{PieceDef, with_drafts};
-use karb_core::site::library::{self, Composition, SaveInput};
 use karb_core::text::Lang;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -58,7 +58,7 @@ fn settings_key(group: &str) -> String {
     format!("settings:{group}")
 }
 
-pub use karb_core::changeset_op::Op;
+pub use crate::changeset_op::Op;
 
 /// A page as the changeset would leave it. `before` is `None` for a page
 /// the changeset creates; its `page_id` is then the placeholder `new-<op>`

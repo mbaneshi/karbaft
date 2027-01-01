@@ -6,7 +6,7 @@
 use karb_core::command::CommandError;
 use karb_core::settings::SettingsStore;
 use karb_core::text::Lang;
-use karb_core::translation;
+use karb_site::translation;
 use serde::Serialize;
 use sqlx::SqliteConnection;
 

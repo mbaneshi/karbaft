@@ -1,5 +1,5 @@
-use crate::entity::{Entity, PublicRule};
-use crate::public_page::slug_ok;
+use karb_base::slug::slug_ok;
+use karb_core::entity::{Entity, PublicRule};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

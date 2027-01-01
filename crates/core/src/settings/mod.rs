@@ -373,12 +373,12 @@ impl SettingsStore {
     }
 
     /// The default of a registered group, as stored JSON.
-    pub(crate) fn default_of(&self, group: &str) -> Option<Value> {
+    pub fn default_of(&self, group: &str) -> Option<Value> {
         self.registry.entry(group).map(|e| e.default.clone())
     }
 
     /// What `value` breaks of a registered group's schema, one line each.
-    pub(crate) fn schema_problems(&self, group: &str, value: &Value) -> Vec<String> {
+    pub fn schema_problems(&self, group: &str, value: &Value) -> Vec<String> {
         let Some(e) = self.registry.entry(group) else {
             return Vec::new();
         };

@@ -4,14 +4,14 @@
 
 use karb_core::command::FieldErrors;
 use karb_core::sdk::{PageFuture, Read};
-use karb_core::site::change::{
-    ApplyRules, ChangeOp, KINDS, PageFields, TreeRules, apply, apply_tree, apply_tree_with,
-    apply_with,
-};
 use karb_core::site::node::{self, Node, ROOT_ID};
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::site::{Page, PageDoc};
 use karb_core::site::{action, composition};
+use karb_site::change::{
+    ApplyRules, ChangeOp, KINDS, PageFields, TreeRules, apply, apply_tree, apply_tree_with,
+    apply_with,
+};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -384,7 +384,7 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
+use karb_site::SiteModule;
 use std::sync::Arc;
 
 struct T {

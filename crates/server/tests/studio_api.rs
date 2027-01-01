@@ -9,10 +9,11 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::{auth::create_user, config::Config, module::Capabilities, site::SiteModule};
+use karb_core::{auth::create_user, config::Config, module::Capabilities};
 use karb_files::{Kind, Scope};
 use karb_module_studio::{Composition, PageRenderer, Studio, TakumiRenderer};
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

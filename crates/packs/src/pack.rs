@@ -42,9 +42,10 @@ use karb_core::{
     clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, languages::Languages},
-    site::{Page, Post, theme::ThemeSettings},
+    site::{Page, theme::ThemeSettings},
 };
 use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings, theme::ThemeGroup};
+use karb_site::Post;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1662,11 +1663,11 @@ pub async fn apply(
 
     if !pieces.is_empty() {
         let mut tx = karb_core::db::begin_write_in(&state.pool).await?;
-        let done = karb_core::site::library::install_batch(&mut tx, &ctx, &pieces, !dry_run)
+        let done = karb_site::library::install_batch(&mut tx, &ctx, &pieces, !dry_run)
             .await
             .map_err(|e| pieces_error(&pieces, e))?;
         tx.commit().await?;
-        karb_core::site::library::sync(&mut *state.pool.acquire().await?).await?;
+        karb_site::library::sync(&mut *state.pool.acquire().await?).await?;
         for (t, v, added) in done {
             let (kind, slug) = ("piece".to_owned(), format!("{t}@{v}"));
             out.push(match added {
@@ -1952,7 +1953,7 @@ async fn check_compositions(
     }
     if !pieces.is_empty() {
         let mut conn = state.pool.acquire().await?;
-        karb_core::site::library::install_batch(&mut conn, ctx, &pieces, false)
+        karb_site::library::install_batch(&mut conn, ctx, &pieces, false)
             .await
             .map_err(|e| pieces_error(&pieces, e))?;
     }

@@ -4,13 +4,11 @@
 //! failover order and says since when smsgate has been failing.
 
 use chrono::{DateTime, Duration, Utc};
-use karb_core::{
-    auth::Actor, capability::Capabilities, config::Config, ctx::Ctx, module::Module,
-    site::SiteModule,
-};
+use karb_core::{auth::Actor, capability::Capabilities, config::Config, ctx::Ctx, module::Module};
 use karb_server::app::{AppState, build_state};
 use karb_server::sms_alarm::{self, Observation};
 use karb_server::status::{self, Level};
+use karb_site::SiteModule;
 use std::path::Path;
 
 fn config(dir: &Path) -> Config {

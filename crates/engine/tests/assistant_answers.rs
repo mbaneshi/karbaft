@@ -20,8 +20,6 @@ use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_core::sdk::{PageFuture, Read};
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
-use karb_core::site::SiteModule;
-use karb_core::site::change::{ChangeOp, KINDS};
 use karb_core::site::node::Node;
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::view::{
@@ -35,6 +33,8 @@ use karb_engine::{
     ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, Budgets, ChatError,
     Control, FakeAlertSink, MAX_MODEL_CALLS, TurnOutcome, schema,
 };
+use karb_site::SiteModule;
+use karb_site::change::{ChangeOp, KINDS};
 use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};

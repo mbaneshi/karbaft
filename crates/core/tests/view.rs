@@ -877,7 +877,7 @@ fn a_prefix_is_shown_only_when_every_op_in_it_applies() {
     let by = Writer::Assistant;
     let add = |parent: &str, after: Option<&str>, node: Value| json!({"op": "add", "parent": parent, "after": after, "node": node});
     let applied = |ops: &[Value], by: Writer| {
-        let ops: Vec<karb_core::site::change::ChangeOp> = ops
+        let ops: Vec<karb_site::change::ChangeOp> = ops
             .iter()
             .cloned()
             .map(|o| serde_json::from_value(o).unwrap())

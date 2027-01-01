@@ -5,12 +5,12 @@
 use karb_core::{
     config::Config,
     module::{Capabilities, Module},
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack,
 };
+use karb_site::SiteModule;
 #[cfg(feature = "leads")]
 use {
     axum::{

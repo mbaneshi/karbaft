@@ -7,10 +7,10 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
 use karb_core::settings::SettingsStore;
-use karb_core::site::SiteModule;
-use karb_core::translation::{DeleteTranslation, SetTranslation, Store};
 use karb_pages::settings::chrome::ChromeSettings;
 use karb_pages::settings::site::SiteSettings;
+use karb_site::SiteModule;
+use karb_site::translation::{DeleteTranslation, SetTranslation, Store};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -235,7 +235,7 @@ async fn a_page_with_list_items_is_published_once_every_item_is_translated() {
                    "fields": fields, "published": published}),
         )
     };
-    let h = |s: &str| karb_core::translation::source_hash(s);
+    let h = |s: &str| karb_site::translation::source_hash(s);
     // Only the title: the list items are still in Persian, so not publishable.
     let e = run(json!({"title": "Services"}), true).await.unwrap_err();
     assert_eq!(

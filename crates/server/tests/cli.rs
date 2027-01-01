@@ -667,7 +667,7 @@ async fn seed_layout(dir: &Path) -> PathBuf {
     let config = Config::load(&cfg).unwrap();
     let caps = karb_server::app::capabilities(&config).unwrap();
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
+        vec![Box::new(karb_site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps)
         .await

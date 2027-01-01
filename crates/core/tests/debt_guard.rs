@@ -79,11 +79,23 @@ const FILES_TABLES: [&str; 4] = [
 /// Who else asks those tables, lines by file; all of them only read. The
 /// kernel's own stays: the sweep of empty accounts must know who has files.
 const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs", 2)];
-/// The same, of the change sets (`crates/site`), which left the kernel on
-/// 1 January with their one old table: two writes that moved with it, in
-/// `src/store/` only. A page is only read there. The kernel's retention still
-/// deletes old rows of that table.
-const SITE_WRITES_IN_STORE: usize = 2;
+/// The same, of `crates/site`, which left the kernel on 1 January: the change
+/// sets and the translations, each with its one old table and two writes that
+/// moved with it, in `src/store/` only. A page, post or piece is only read by
+/// SQL there. The kernel's retention still deletes old change sets.
+const SITE_WRITES_IN_STORE: usize = 4;
+/// The tables `crates/site` writes.
+const SITE_TABLES: [&str; 2] = ["changeset", "translation"];
+/// The tables it only reads.
+const SITE_ONLY_READS: [&str; 7] = [
+    "event_log",
+    "record_language",
+    "settings",
+    "site_composition",
+    "site_page",
+    "site_post",
+    "sqlite_master",
+];
 /// Who else asks that table, lines by file; all of them only read or, in the
 /// kernel, delete what is old. The engine's two reads join it with its own
 /// runs, and stood before the move.
@@ -94,7 +106,7 @@ const ASKS_THE_CHANGESET_TABLE: [(&str, usize); 3] = [
 ];
 /// Kernel functions that are `pub` only for `crates/site` (F, 1 January 2027):
 /// no `sdk` name, so no module reaches them. The list only gets shorter.
-const OPENED_FOR_SITE_COUNT: usize = 9;
+const OPENED_FOR_SITE_COUNT: usize = 12;
 /// Each: the kernel file, how it is declared there, the words that call it.
 /// `crates/site` is the only caller outside the kernel. A function is seen by
 /// its name; a method by the names its receivers go by, so this is a reading
@@ -121,13 +133,19 @@ const OPENED_FOR_SITE: [(&str, &str, &str); OPENED_FOR_SITE_COUNT] = [
     ),
     // EntityDef::validate.
     ("entity/mod.rs", "pub fn validate(", "def.validate("),
-    // Closed again with the second move.
+    // The pages' own move: a piece removed, and the commands that change a
+    // stored page.
+    ("entity/mod.rs", "pub async fn delete_in(", "delete_in"),
+    // EntityStore::begin and EntityStore::update.
+    ("entity/mod.rs", "pub async fn begin(&self)", "store.begin("),
+    ("entity/mod.rs", "pub async fn update(", "store.update("),
+    // What a translation of a settings group is checked against.
+    ("settings/mod.rs", "pub fn default_of(", "store.default_of("),
     (
-        "site/library.rs",
-        "pub async fn prepare(",
-        "library::prepare",
+        "settings/mod.rs",
+        "pub fn schema_problems(",
+        "store.schema_problems(",
     ),
-    ("site/library.rs", "pub fn validate(", "library::validate"),
 ];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
@@ -1234,10 +1252,16 @@ fn the_change_sets_write_their_own_table_from_one_folder() {
                 unexplained.push(item.to_owned());
             }
             for name in written_or_read(&code) {
-                let own = name == "changeset";
-                assert!(own || name == "site_page", "not its own table: {name}");
+                let own = SITE_TABLES.contains(&name);
+                assert!(
+                    own || SITE_ONLY_READS.contains(&name),
+                    "not its table: {name}"
+                );
             }
-            let theirs = |l: &str| writes(l) && written_or_read(l).contains(&"site_page");
+            let theirs = |l: &str| {
+                let names = written_or_read(l);
+                writes(l) && SITE_ONLY_READS.iter().any(|t| names.contains(t))
+            };
             assert_eq!(
                 lines_with(&code, theirs),
                 0,
@@ -1285,6 +1309,19 @@ fn says(code: &str, words: &str) -> bool {
     })
 }
 
+/// `code` with a method call that stands on its own line joined to its receiver.
+fn joined(code: &str) -> String {
+    let mut out = String::new();
+    for line in code.lines() {
+        let line = line.trim();
+        if !line.starts_with('.') {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 #[test]
 fn what_the_kernel_opened_for_the_site_library_has_no_other_caller() {
     assert!(says("entity::create_in(tx)", "create_in"), "must be seen");
@@ -1293,7 +1330,7 @@ fn what_the_kernel_opened_for_the_site_library_has_no_other_caller() {
     let code_of = |dir: &Path| {
         let files = src_files(dir).into_iter();
         files
-            .map(|f| (lex(&read(&f), false), f))
+            .map(|f| (joined(&lex(&read(&f), false)), f))
             .collect::<Vec<_>>()
     };
     let ours = code_of(&site);

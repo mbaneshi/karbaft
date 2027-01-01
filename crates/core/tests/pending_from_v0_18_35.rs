@@ -27,7 +27,7 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::content_hash;
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
+use karb_site::SiteModule;
 use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;

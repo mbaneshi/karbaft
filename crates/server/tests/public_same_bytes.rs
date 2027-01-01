@@ -25,9 +25,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     text::Lang,
-    translation,
 };
 use karb_server::app::{AppState, build_app};
+use karb_site::translation;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;

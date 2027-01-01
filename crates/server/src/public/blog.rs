@@ -10,8 +10,8 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
-use karb_core::site::Post;
 use karb_public::{STATIC_CACHE, blog_html, home_html, post_html, theme_file};
+use karb_site::Post;
 use karb_visits::analytics::Visit;
 
 pub(super) async fn home(
@@ -135,7 +135,7 @@ fn date_key(post: &Post) -> Option<&str> {
 }
 
 /// The order of `/blog` in SQL, the same as [`sort_newest`].
-pub(crate) use karb_core::newest_first;
+pub(crate) use karb_site::newest_first;
 
 /// Rows one query of [`newest_published_on`] reads.
 const NEWEST_PAGE: i64 = 64;
@@ -397,8 +397,8 @@ mod posts_bounded_tests {
     use crate::public::{newest_published_on, published_post_on, published_posts_on};
     use karb_core::config::Config;
     use karb_core::module::{Capabilities, Module};
-    use karb_core::site::{Post, SiteModule};
     use karb_core::text::Lang;
+    use karb_site::{Post, SiteModule};
     use serde_json::{Value, json};
     use sqlx::SqlitePool;
 

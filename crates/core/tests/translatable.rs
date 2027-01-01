@@ -4,7 +4,7 @@
 use karb_core::site::translatable::{
     apply_chrome, apply_page, chrome_fields, page_fields, site_fields,
 };
-use karb_core::translation::{FieldValue, Merged, Translation, merge, source_hash};
+use karb_site::translation::{FieldValue, Merged, Translation, merge, source_hash};
 use serde_json::json;
 use std::collections::BTreeMap;
 

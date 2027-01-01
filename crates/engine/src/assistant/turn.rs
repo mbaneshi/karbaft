@@ -1300,7 +1300,7 @@ mod tests {
     use karb_core::policy::RolePolicy;
     use karb_core::proposal::Proposals;
     use karb_core::settings::{Registry, SettingsStore};
-    use karb_core::site::SiteModule;
+    use karb_site::SiteModule;
     use karb_site::changeset::Changesets;
 
     async fn assistant(dir: &std::path::Path) -> (Assistant, SqlitePool, Actor) {

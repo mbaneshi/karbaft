@@ -13,7 +13,7 @@ use karb_core::sdk::{
     Refuse, Request, SitemapEntry, SitemapFuture, Who, json,
 };
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
+use karb_site::SiteModule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

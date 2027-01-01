@@ -1074,7 +1074,7 @@ fn a_stored_piece_loses_only_the_style_key_it_cannot_read() {
     v["variants"][0]["body"]["children"][0]["style"] = json!({"nonsense": 1});
     let raw = v.to_string();
     assert!(serde_json::from_str::<karb_core::site::composition::PieceDef>(&raw).is_err());
-    let p = karb_core::site::library::read_stored(&raw).unwrap();
+    let p = karb_site::library::read_stored(&raw).unwrap();
     let body = &p.variants[0].body;
     assert_eq!(body.style.unwrap().gap, Some(SpaceStep::M));
     assert!(body.children[0].style.is_none());

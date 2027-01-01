@@ -13,9 +13,10 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::{
     auth::create_user, capability::Capabilities, config::Config, ctx::Ctx, module::Module,
-    site::SiteModule, types::phone::Country,
+    types::phone::Country,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use tower::ServiceExt;

@@ -17,9 +17,10 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::{SiteModule, theme::ThemeSettings},
+    site::theme::ThemeSettings,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use karb_theme::{Mode, PRESETS, Rgb, contrast, css_name, scale};
 use serde_json::{Value, json};
 use std::net::SocketAddr;

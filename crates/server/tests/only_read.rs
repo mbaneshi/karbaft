@@ -20,9 +20,10 @@ use karb_core::{
     ctx::Ctx,
     ids::UuidV7,
     module::Capabilities,
-    site::{SiteModule, all_blocks, node::refuse_place_writes},
+    site::{all_blocks, node::refuse_place_writes},
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -21,9 +21,9 @@
 
 use karb_core::config::Config;
 use karb_core::site::blocks::block_translatable;
-use karb_core::site::change::PageChangeInput;
 use karb_core::site::{all_blocks, block_errors, module_block_catalogue, module_block_groups};
 use karb_server::app::{AppState, build_app};
+use karb_site::change::PageChangeInput;
 use serde_json::{Value, json};
 
 /// The catalogue keys a page schema carries.

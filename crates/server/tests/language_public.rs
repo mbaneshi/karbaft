@@ -765,7 +765,7 @@ async fn list_items_are_translated_and_reorder_safe() {
     };
     create_page(&app, &cookie, "faq", "پرسش‌ها", items("چرا؟", "چگونه؟")).await;
     let id = page_id(&state, "faq").await;
-    let h = karb_core::translation::source_hash;
+    let h = karb_site::translation::source_hash;
     let fields = json!({
         "title": "FAQ", "block:f1/title": "Questions",
         format!("block:f1/items/question#{}", h("چرا؟")): "Why?",
@@ -820,7 +820,7 @@ async fn the_dashboard_view_lists_missing_done_and_orphan_fields() {
         "items": [{"question": "چرا؟", "answer": "چون"}]}}]);
     create_page(&app, &cookie, "faq", "پرسش‌ها", blocks).await;
     let id = page_id(&state, "faq").await;
-    let h = karb_core::translation::source_hash;
+    let h = karb_site::translation::source_hash;
     let old = format!("block:f1/items/question#{}", h("قدیم"));
     translate(
         &state,

@@ -3,18 +3,20 @@
 //! `block:<id>/<prop>`), each remembering a hash of the base text it was
 //! made from, so a changed source can be flagged stale.
 
-pub use crate::translation_text::{FieldValue, Merged, Translation, merge, source_hash};
+pub use karb_tree::translation_text::{FieldValue, Merged, Translation, merge, source_hash};
 
-use crate::command::{Autonomy, Command, CommandError, FieldErrors};
-use crate::ctx::Ctx;
-use crate::entity::Entity;
-use crate::eventlog::{self, NewEvent};
-use crate::settings::SettingsStore;
-use crate::settings::languages::Languages;
-use crate::site::translatable;
-use crate::site::{Post, page::Page};
-use crate::text::{Lang, normalize_on_save_in};
+use crate::Post;
+use crate::store::translation as store_of;
 use async_trait::async_trait;
+use karb_core::command::{Autonomy, Command, CommandError, FieldErrors};
+use karb_core::ctx::Ctx;
+use karb_core::entity::Entity;
+use karb_core::eventlog::{self, NewEvent};
+use karb_core::settings::SettingsStore;
+use karb_core::settings::languages::Languages;
+use karb_core::site::Page;
+use karb_core::site::translatable;
+use karb_core::text::{Lang, normalize_on_save_in};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -42,14 +44,7 @@ pub async fn get(
     target_id: &str,
     lang: Lang,
 ) -> anyhow::Result<Option<Translation>> {
-    let row: Option<(String, i64)> = sqlx::query_as(
-        "SELECT data, published FROM translation WHERE target_type = ? AND target_id = ? AND lang = ?",
-    )
-    .bind(target_type)
-    .bind(target_id)
-    .bind(lang.as_str())
-    .fetch_optional(&mut *conn)
-    .await?;
+    let row = store_of::row(conn, target_type, target_id, lang.as_str()).await?;
     row.map(|(data, published)| {
         Ok(Translation {
             fields: serde_json::from_str(&data)?,
@@ -67,11 +62,10 @@ async fn load(
     target_type: &str,
     target_id: &str,
 ) -> Result<Value, CommandError> {
-    const SETTINGS: &str = r#"SELECT value FROM settings WHERE "group" = ?"#;
-    let (sql, default) = match (target_type, target_id) {
-        ("page", _) => ("SELECT data FROM site_page WHERE id = ?", None),
-        ("post", _) => ("SELECT data FROM site_post WHERE id = ?", None),
-        ("settings", "site" | "chrome") => (SETTINGS, store.default_of(target_id)),
+    let (of, default) = match (target_type, target_id) {
+        ("page", _) => (store_of::Of::Page, None),
+        ("post", _) => (store_of::Of::Post, None),
+        ("settings", "site" | "chrome") => (store_of::Of::Settings, store.default_of(target_id)),
         _ => {
             return Err(bad(
                 "/target_type",
@@ -80,11 +74,7 @@ async fn load(
             ));
         }
     };
-    let row: Option<String> = sqlx::query_scalar(sql)
-        .bind(target_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(db)?;
+    let row = store_of::record(conn, of, target_id).await.map_err(db)?;
     match (row, default) {
         (Some(json), _) => serde_json::from_str(&json).map_err(|e| CommandError::Other(e.into())),
         (None, Some(d)) => Ok(d),
@@ -150,18 +140,14 @@ fn schema_problems<T: JsonSchema>(v: &Value) -> Vec<String> {
     let Ok(validator) = jsonschema::validator_for(&schema) else {
         return vec![];
     };
-    crate::validate::schema_errors(&validator, v)
+    karb_base::validate::schema_errors(&validator, v)
         .into_iter()
         .map(|(p, _, m)| format!("{p}: {m}"))
         .collect()
 }
 
 async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandError> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'languages'"#)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(db)?;
+    let row = store_of::languages(conn).await.map_err(db)?;
     Ok(row
         .and_then(|v| serde_json::from_str(&v).ok())
         .unwrap_or_default())
@@ -200,7 +186,7 @@ impl Command for SetTranslation {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: SetInput) -> Result<Value, CommandError> {
-        let mut tx = crate::db::begin_write_in(&self.0).await.map_err(db)?;
+        let mut tx = karb_core::db::begin_write_in(&self.0).await.map_err(db)?;
         if !languages_in(&mut tx).await?.enabled.contains(&i.lang) {
             return Err(bad(
                 "/lang",
@@ -259,22 +245,16 @@ impl Command for SetTranslation {
             }
         }
         let id = format!("{}:{}:{}", i.target_type, i.target_id, i.lang.as_str());
-        sqlx::query(
-            "INSERT INTO translation (target_type, target_id, lang, data, published, updated_at, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (target_type, target_id, lang) DO UPDATE SET data = excluded.data,
-                 published = excluded.published, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
-        )
-        .bind(&i.target_type)
-        .bind(&i.target_id)
-        .bind(i.lang.as_str())
-        .bind(serde_json::to_string(&tr.fields).map_err(|e| CommandError::Other(e.into()))?)
-        .bind(i64::from(tr.published))
-        .bind(crate::clock::to_db(ctx.clock.now()))
-        .bind(&ctx.actor.sub)
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
+        let row = store_of::Row {
+            target_type: &i.target_type,
+            target_id: &i.target_id,
+            lang: i.lang.as_str(),
+            data: serde_json::to_string(&tr.fields).map_err(|e| CommandError::Other(e.into()))?,
+            published: i64::from(tr.published),
+            updated_at: karb_core::clock::to_db(ctx.clock.now()),
+            updated_by: &ctx.actor.sub,
+        };
+        store_of::put(&mut tx, row).await.map_err(db)?;
         // Paths and flags only: the text itself never enters the log.
         let event = NewEvent {
             entity_type: "translation",
@@ -316,17 +296,10 @@ impl Command for DeleteTranslation {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: DeleteInput) -> Result<Value, CommandError> {
-        let mut tx = crate::db::begin_write_in(&self.0).await.map_err(db)?;
-        let n = sqlx::query(
-            "DELETE FROM translation WHERE target_type = ? AND target_id = ? AND lang = ?",
-        )
-        .bind(&i.target_type)
-        .bind(&i.target_id)
-        .bind(i.lang.as_str())
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?
-        .rows_affected();
+        let mut tx = karb_core::db::begin_write_in(&self.0).await.map_err(db)?;
+        let n = store_of::remove(&mut tx, &i.target_type, &i.target_id, i.lang.as_str())
+            .await
+            .map_err(db)?;
         if n == 0 {
             return Err(CommandError::NotFound("translation".into()));
         }
