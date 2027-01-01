@@ -43,7 +43,7 @@
     "crates/modules/crm/src/said_no.rs": 2,
     "crates/modules/fleet/src/demo.rs": 2,
     "crates/modules/fleet/src/lib.rs": 2,
-    "crates/modules/fleet/src/store.rs": 3,
+    "crates/modules/fleet/src/store.rs": 2,
     "crates/modules/fleet/src/tests.rs": 4,
     "crates/modules/knowledge/src/store.rs": 4,
     "crates/modules/licenses/src/compare_page.rs": 3,
