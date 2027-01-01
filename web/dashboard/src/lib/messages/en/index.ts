@@ -72,6 +72,7 @@ export const FIELDS: Record<string, string> = {
 	'card.number': 'This card number is not right. Check the 16 digits on the card one by one.',
 	'card.holder': 'Write the card holder\'s name, so the buyer can check it before paying.',
 	'field.locked': 'This field is not edited by hand.',
+	'record.two_values': 'This record holds two values for one field, and nobody can tell which is right. Open the record’s own form, check the value and save it; then try again.',
 	'payment.recorded': 'A payment is recorded on this deal, so it cannot be deleted.',
 	ref: 'The selected item was not found; choose again.',
 	'block.id': 'A block id may only contain lowercase English letters, digits and hyphens.',

@@ -2253,6 +2253,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2347,6 +2348,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2398,6 +2400,7 @@ dependencies = [
  "karb-pages",
  "karb-plans",
  "karb-site",
+ "karb-theme",
  "karb-words",
  "schemars",
  "serde",
@@ -2748,8 +2751,11 @@ dependencies = [
  "jsonschema",
  "karb-base",
  "karb-core",
+ "karb-languages",
  "karb-module-blocks",
  "karb-pages",
+ "karb-public",
+ "karb-theme",
  "karb-tree",
  "schemars",
  "serde",

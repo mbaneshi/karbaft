@@ -1055,3 +1055,34 @@ async fn the_modules_job_runs_the_check() {
             .unwrap();
     assert_eq!(outcome.as_deref(), Some("ok"));
 }
+
+/// F's law (`core/tests/timed_jobs.rs`): the first listed demo holds what the
+/// record no longer takes, so its result can't be saved; the next one is
+/// checked all the same. Not counted yet, and the job doesn't fail when none
+/// went.
+#[tokio::test]
+async fn one_demo_that_cannot_be_saved_holds_no_other_back() {
+    let w = world().await;
+    let odd = w.create(demo("a-odd", &format!("https://a.{ZONE}"), true));
+    let sound = w.create(demo("b-sound", &format!("https://b.{ZONE}"), true));
+    let (odd, sound) = (odd.await, sound.await);
+    let (odd, sound) = (odd.unwrap(), sound.unwrap());
+    sqlx::query("UPDATE fleet_fleet_demo SET data = json_set(data, '$.title', 5) WHERE id = ?")
+        .bind(&odd)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    w.check(&Fake::good(), Utc::now()).await;
+    assert!(
+        w.row(&odd).await.1["checked_at"]
+            .as_str()
+            .unwrap_or("")
+            .is_empty()
+    );
+    assert!(
+        !w.row(&sound).await.1["checked_at"]
+            .as_str()
+            .unwrap_or("")
+            .is_empty()
+    );
+}

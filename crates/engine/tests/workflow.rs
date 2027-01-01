@@ -1198,3 +1198,34 @@ async fn the_model_is_offered_the_tools_of_its_step_and_no_others() {
     let last = &seen.last().unwrap().messages;
     assert!(last.last().unwrap().content.contains("denied by policy"));
 }
+
+/// A run that can't be read or worked, started first: the one after it is done
+/// in the same tick. The next tick has nothing to do.
+#[tokio::test]
+async fn an_odd_run_holds_no_other_back() {
+    for odd in [
+        "input = '{cut off'",
+        "input = 'null'",
+        "config_hash = 'gone'",
+        "role = 'nobody'",
+        "workflow = 'gone'",
+        "owner_sub = 'gone'",
+        "created_at = 'some day'",
+        "max_turns = -1",
+    ] {
+        let t = setup().await;
+        t.turn_on(&t.mina(), "rule").await;
+        let first = t.started("rule").await;
+        t.clock.advance(Duration::seconds(1));
+        let sound = t.started("rule").await;
+        let sql = format!("UPDATE engine_run SET {odd} WHERE id = ?");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(&first.0)
+            .execute(&t.pool)
+            .await
+            .unwrap();
+        assert_eq!(t.runner().work_once("w1").await.unwrap(), 2, "{odd}");
+        assert_eq!(t.status(&sound).await, RunStatus::Done, "{odd}");
+        assert_eq!(t.runner().work_once("w1").await.unwrap(), 0, "{odd}");
+    }
+}

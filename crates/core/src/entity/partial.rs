@@ -9,7 +9,7 @@
 
 use super::{EntityDef, EntityStore};
 use crate::command::{CommandError, FieldErrors};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 /// Whether a caller that reads as an agent may send `field`.
 pub fn may_send(def: &EntityDef, field: &str) -> bool {
@@ -73,7 +73,12 @@ pub async fn fill(
     if current != version {
         return Err(CommandError::EntityConflict { current });
     }
-    let mut data: Map<String, Value> = stored["data"].as_object().cloned().unwrap_or_default();
+    // Of what is no record nothing can be kept: only a whole one may replace it.
+    let Some(mut data) = stored["data"].as_object().cloned() else {
+        return Err(CommandError::Other(anyhow::anyhow!(
+            "stored entity corrupt"
+        )));
+    };
     data.extend(sent.clone());
     let mut whole = input.clone();
     whole["data"] = data.into();

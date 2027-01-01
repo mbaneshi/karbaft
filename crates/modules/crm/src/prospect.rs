@@ -567,8 +567,8 @@ async fn no_draft(tx: &mut Tx, business: &str) -> Result<Option<&'static str>, C
     let (biz, _) = rows::record(&mut tx.records(), Business::TYPE, business)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
-    if business_said_no(tx.conn(), business).await? {
-        return Ok(Some("do_not_contact"));
+    if let Some(no) = business_said_no(tx.conn(), business).await? {
+        return Ok(Some(no));
     }
     let mut records = tx.records();
     let of_business = Find::all().eq("business", business);

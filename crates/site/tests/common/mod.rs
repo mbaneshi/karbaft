@@ -1,6 +1,5 @@
 //! The start of a database with the module `site`, and the posts the read
-//! tests write. Used by this crate's tests and, by path, by the server's tests
-//! of the posts in a second language.
+//! tests write. Used by this crate's tests.
 
 // Each test program uses its own part.
 #![allow(dead_code)]

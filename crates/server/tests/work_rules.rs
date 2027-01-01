@@ -432,3 +432,147 @@ async fn old_requests_make_nothing_and_a_past_day_is_dropped() {
     assert_eq!(changed(&state, "2026-12-24T04:30:00Z").await, 1);
     assert_eq!(states(&state).await, ["dropped"]);
 }
+
+/// The rules' round on a site where one row holds something odd: how it ended.
+async fn round(state: &AppState) -> Result<Value, String> {
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::job(&["work:system"]),
+        clock: Arc::new(FixedClock(EIGHT.parse::<DateTime<Utc>>().unwrap())),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let out = state.commands.run(&ctx, "work.rules", json!({})).await;
+    out.map_err(|e| format!("{e:?}"))
+}
+
+/// A booking counts only with its provider.
+async fn doctor(state: &AppState) {
+    let data = json!({"name": "دکتر"});
+    row(state, "appointments_provider", "p1", data).await;
+}
+
+/// The state of the task with this key.
+async fn by_key(state: &AppState, key: &str) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT json_extract(data, '$.state') FROM work_work_task
+         WHERE json_extract(data, '$.key') = ?",
+    )
+    .bind(key)
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap()
+}
+
+/// One odd request or task before the sound ones: these get their tasks made
+/// and closed all the same, and the bookings' rule has its turn.
+#[tokio::test]
+async fn an_odd_request_or_task_takes_nobody_elses_task() {
+    let unreadable = "UPDATE leads_lead SET data = 'null' WHERE id = 'a-odd'";
+    let of_the_task = "WHERE json_extract(data, '$.about_id') = 'a-odd'";
+    let kind =
+        format!("UPDATE work_work_task SET data = json_set(data, '$.kind', 'x') {of_the_task}");
+    let title =
+        format!("UPDATE work_work_task SET data = json_set(data, '$.title', 5) {of_the_task}");
+    let due =
+        format!("UPDATE work_work_task SET data = json_set(data, '$.due', 'soon') {of_the_task}");
+    // What is spoiled, and whether it is so before the first round.
+    for (what, sql, first) in [
+        ("the request, before its task", unreadable, true),
+        ("the request, after its task", unreadable, false),
+        ("the task's kind", kind.as_str(), false),
+        ("the task's title", title.as_str(), false),
+        ("the task's day", due.as_str(), false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let state = site(dir.path()).await;
+        switch_on(&state).await;
+        for id in ["a-odd", "b-answered", "c-new"] {
+            lead(&state, id, "new").await;
+        }
+        let spoil = async || {
+            let done = sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
+                .execute(&state.pool)
+                .await;
+            assert_eq!(done.unwrap().rows_affected(), 1, "{what}");
+        };
+        if first {
+            spoil().await;
+        }
+        let made = round(&state).await;
+        assert!(made.is_ok(), "{what}: {made:?}");
+        assert_eq!(
+            by_key(&state, "request:c-new").await.as_deref(),
+            Some("open"),
+            "{what}"
+        );
+        if !first {
+            lead(&state, "a-odd", "contacted").await;
+            spoil().await;
+        }
+        lead(&state, "b-answered", "contacted").await;
+        lead(&state, "d-late", "new").await;
+        doctor(&state).await;
+        booking(&state, "b1", "booked").await;
+        let out = round(&state).await;
+        for (key, state_now) in [
+            ("request:b-answered", "done"),
+            ("request:c-new", "open"),
+            ("request:d-late", "open"),
+            ("bookings:2026-12-24", "open"),
+        ] {
+            assert_eq!(
+                by_key(&state, key).await.as_deref(),
+                Some(state_now),
+                "{what}: {key}, {out:?}"
+            );
+        }
+        let out = out.unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(
+            out["skipped"].as_u64().is_some_and(|n| n > 0),
+            "{what}: {out}"
+        );
+    }
+}
+
+/// The only request there is can't be read: the bookings' rule is done, and
+/// then the job has failed, with the rule's name and no word of the row's.
+#[tokio::test]
+async fn a_rule_of_which_no_row_went_fails_the_job_after_the_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    lead(&state, "a-odd", "new").await;
+    let sql = "UPDATE leads_lead SET data = 'null'";
+    sqlx::query(sql).execute(&state.pool).await.unwrap();
+    doctor(&state).await;
+    booking(&state, "b1", "booked").await;
+    let failed = round(&state).await.unwrap_err();
+    assert!(failed.contains("new_request"), "{failed}");
+    assert_eq!(
+        by_key(&state, "bookings:2026-12-24").await.as_deref(),
+        Some("open")
+    );
+}
+
+/// The database's own error is no odd row: the round stops.
+#[tokio::test]
+async fn the_databases_error_stops_the_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    for id in ["a", "b"] {
+        lead(&state, id, "new").await;
+    }
+    sqlx::query(
+        "CREATE TRIGGER full BEFORE INSERT ON work_work_task
+         WHEN json_extract(NEW.data, '$.about_id') = 'a'
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let failed = round(&state).await.unwrap_err();
+    assert!(failed.contains("disk full"), "{failed}");
+    assert_eq!(by_key(&state, "request:b").await, None);
+}

@@ -3,11 +3,12 @@
 //! gone. Read by the dashboard (`GET /v1/translations/...`) and by
 //! `karb translations missing`; writing stays with `translation.set`.
 
+use crate::store::translation as store_of;
+use crate::translation;
 use karb_core::command::CommandError;
-use karb_core::text::Lang;
-use karb_site::translation;
+use karb_core::sdk::{Lang, ModuleBuilder};
 use serde::Serialize;
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqlitePool};
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Row {
@@ -71,25 +72,13 @@ pub async fn view(
 /// A ready-to-fill import file (`karb translations import`): one row per
 /// record that has something left to translate, each missing or stale field
 /// holding its base text. Site name and chrome come first, then pages.
-pub async fn missing(
-    state: &crate::app::AppState,
-    lang: Lang,
-) -> anyhow::Result<Vec<serde_json::Value>> {
-    let mut conn = state.pool.acquire().await?;
+pub async fn missing(pool: &SqlitePool, lang: Lang) -> anyhow::Result<Vec<serde_json::Value>> {
+    let mut conn = pool.acquire().await?;
     let mut targets: Vec<_> = ["site", "chrome"]
         .map(|g| ("settings", g.to_owned(), format!("settings:{g}")))
         .into();
-    for (ty, sql) in [
-        (
-            "page",
-            "SELECT id, json_extract(data, '$.slug') FROM site_page ORDER BY created_at, id",
-        ),
-        (
-            "post",
-            "SELECT id, json_extract(data, '$.slug') FROM site_post ORDER BY created_at, id",
-        ),
-    ] {
-        let rows: Vec<(String, String)> = sqlx::query_as(sql).fetch_all(&mut *conn).await?;
+    for (ty, of) in [("page", store_of::Of::Page), ("post", store_of::Of::Post)] {
+        let rows = store_of::slugs(&mut conn, of).await?;
         targets.extend(
             rows.into_iter()
                 .map(|(id, slug)| (ty, id, format!("{ty}:{slug}"))),
@@ -111,8 +100,9 @@ pub async fn missing(
     Ok(out)
 }
 
-/// Writing and removing a translation.
-pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
+/// Writing and removing a translation, and the dashboard's read of one.
+pub fn register(m: &mut ModuleBuilder, pool: &SqlitePool) {
     m.command(translation::SetTranslation::new(pool.clone()));
     m.command(translation::DeleteTranslation::new(pool.clone()));
+    m.address(crate::addresses::Translations);
 }

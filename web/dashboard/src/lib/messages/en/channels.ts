@@ -44,6 +44,7 @@ export const CHANNELS = {
 	generic: 'This message was not sent.',
 	refusals: {
 		do_not_contact: 'This contact asked not to be messaged.',
+		unreadable_no: 'A record can’t be read and may say “do not contact”; no message goes out until it is repaired. Repair it under “Message to clients”.',
 		quiet_hours: 'It is quiet hours now; send later.',
 		daily_cap: 'Today\'s sending limit is used up.',
 		cap_daily: 'Today\'s sending limit is used up.',

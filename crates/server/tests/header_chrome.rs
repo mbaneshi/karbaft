@@ -17,10 +17,10 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::theme::ThemeSettings,
 };
 use karb_server::app::{AppState, build_app_with};
 use karb_site::SiteModule;
+use karb_theme::settings::ThemeSettings;
 use karb_theme::{Mode, PRESETS, Rgb, contrast, css_name, scale};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
@@ -711,7 +711,7 @@ async fn the_header_edge_makes_one_pass_within_five_seconds() {
     let reduced = &reduced[..reduced.find("\n}").unwrap()];
     assert!(reduced.contains(".site-nav::after { animation: none; }"));
 
-    let mut theme = serde_json::to_value(karb_core::site::theme::ThemeSettings::default()).unwrap();
+    let mut theme = serde_json::to_value(karb_theme::settings::ThemeSettings::default()).unwrap();
     theme["motion"] = json!("none");
     t.set("theme", theme).await;
     let still = all_styles(&t.get("/").await);

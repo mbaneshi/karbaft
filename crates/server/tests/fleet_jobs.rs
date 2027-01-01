@@ -1018,6 +1018,55 @@ async fn a_watch_ends_at_its_cap() {
     assert_eq!(w.row(&id).await["state"], "suspended");
 }
 
+/// A host whose capabilities cannot be read gets one look of the watch, as a
+/// silent one does: the round every `poll_secs` asks it again.
+#[tokio::test]
+async fn a_mute_host_is_not_watched() {
+    let w = world().await;
+    w.agent.silent.store(true, Ordering::SeqCst);
+    let input = json!({"site": "demo-one", "pack": "dental",
+        "business_name": "کلینیک نمونه", "city": "شیراز", "phone": "09120000000",
+        "purpose": "sample", "sample_data": true, "consent": true, "host_id": "h1"});
+    let id = w.run("fleet.site.request", input).await["id"].clone();
+    let id = id.as_str().unwrap();
+    w.run("fleet.site.accept", json!({"id": id})).await;
+    assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
+    let mut looks = 0;
+    while !waiting_job(&w).await.is_empty() && looks < 5 {
+        step(&w).await;
+        looks += 1;
+    }
+    assert_eq!(looks, 1);
+    assert!(w.agent.posts().is_empty());
+}
+
+/// F's law (`core/tests/timed_jobs.rs`): the first request of the round holds
+/// what the record no longer takes, so its new state can't be saved; the next
+/// one is followed all the same. Not counted, and the job doesn't fail when
+/// none was saved.
+#[tokio::test]
+async fn one_request_that_cannot_be_saved_holds_no_other_back() {
+    let w = world().await;
+    let (odd, _) = w.accepted().await;
+    let input = json!({"site": "demo-two", "pack": "professional",
+        "business_name": "کلینیک نمونه", "city": "شیراز", "phone": "09120000002",
+        "consent": true, "host_id": "h1"});
+    let sound = w.run("fleet.site.request", input).await["id"].clone();
+    let sound = sound.as_str().unwrap();
+    w.run("fleet.site.accept", json!({"id": sound})).await;
+    sqlx::query(
+        "UPDATE fleet_fleet_site_request SET data = json_set(data, '$.city', ?) WHERE id = ?",
+    )
+    .bind("x".repeat(101))
+    .bind(&odd)
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    w.follow().await;
+    assert_eq!(w.row(&odd).await["state"], "accepted");
+    assert_eq!(w.row(sound).await["state"], "provisioning");
+}
+
 /// Two that wake the watch at one moment make one chain.
 #[tokio::test]
 async fn two_wakers_at_one_moment_make_one_watch() {

@@ -4,18 +4,12 @@
 
 use crate::app::AppState;
 use karb_core::settings::languages::Languages;
-use karb_core::site::Page;
-use karb_core::site::translatable::{
-    apply_chrome, apply_page, apply_post, apply_site, chrome_fields, page_fields, post_fields,
-    site_fields,
-};
+use karb_core::site::translatable::{apply_chrome, apply_site, chrome_fields, site_fields};
 use karb_core::text::Lang;
 use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
 use karb_public::About;
-use karb_site::Post;
-use karb_site::translation::{self, Translation, merge};
-use serde_json::Value;
-use sqlx::SqliteConnection;
+use karb_site::language::{own_lang, page_row, post_row, published, ready};
+use karb_site::translation::merge;
 
 use karb_languages::dir;
 pub use karb_languages::{parse, plain_slug};
@@ -23,10 +17,6 @@ pub use karb_languages::{parse, plain_slug};
 /// [`karb_languages::localize`] with the words this build's modules take.
 pub fn localize(prefix: &str, href: &str) -> String {
     karb_languages::localize(prefix, href, &karb_core::module::is_public_prefix)
-}
-
-fn localize_markdown(prefix: &str, md: &str) -> String {
-    karb_languages::localize_markdown(prefix, md, &karb_core::module::is_public_prefix)
 }
 
 pub use karb_public::Alt;
@@ -66,199 +56,9 @@ async fn languages(state: &AppState) -> Languages {
     state.settings.get_typed().await.unwrap_or_default()
 }
 
-async fn published(
-    conn: &mut SqliteConnection,
-    ty: &str,
-    id: &str,
-    lang: Lang,
-) -> Option<Translation> {
-    translation::get(conn, ty, id, lang)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| t.published)
-}
-
-const PAGE: &str = "SELECT id, data FROM site_page WHERE json_extract(data, '$.slug') = ?";
-const POST: &str = "SELECT id, data FROM site_post WHERE json_extract(data, '$.slug') = ?";
-
-/// The published page or post (`sql`: [`PAGE`], [`POST`]) with this slug.
-async fn row(
-    conn: &mut SqliteConnection,
-    sql: &'static str,
-    slug: &str,
-) -> Option<(String, Value)> {
-    let row: Option<(String, String)> = sqlx::query_as(sql)
-        .bind(slug)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten();
-    let (id, data) = row?;
-    let v: Value = serde_json::from_str(&data).ok()?;
-    (v["published"] == true).then_some((id, v))
-}
-
-/// The language a post was written in when it is not the site's base
-/// language (`record_language`, ADR 0028): such a post has no base version,
-/// it is listed and served only under its own language.
-pub(crate) async fn own_lang(conn: &mut SqliteConnection, id: &str) -> Option<Lang> {
-    let code: Option<String> =
-        sqlx::query_scalar("SELECT lang FROM record_language WHERE target_id = ?")
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten();
-    code.and_then(|c| serde_json::from_value(Value::String(c)).ok())
-}
-
-/// The published posts of `lang`, newest first: those written in it, as
-/// written, and the base-language posts that have a published translation,
-/// with the translated title and body. With `slug`, only the posts with that
-/// slug (a translation keeps the slug), so one post's page reads one post.
-pub async fn translated_posts_of(state: &AppState, lang: Lang, slug: Option<&str>) -> Vec<Post> {
-    let Ok(mut conn) = state.pool.acquire().await else {
-        return vec![];
-    };
-    translated_posts_where(&mut conn, lang, slug).await
-}
-
-/// Every post of `lang` on a given connection: the reading the posts block
-/// used before it read only what it shows, kept as the yardstick of its tests.
-#[cfg(test)]
-pub(crate) async fn translated_posts_on(conn: &mut SqliteConnection, lang: Lang) -> Vec<Post> {
-    translated_posts_where(conn, lang, None).await
-}
-
-pub(crate) async fn translated_posts_where(
-    conn: &mut SqliteConnection,
-    lang: Lang,
-    slug: Option<&str>,
-) -> Vec<Post> {
-    const ALL: &str = "SELECT p.id, p.data, r.lang FROM site_post p
-                 LEFT JOIN record_language r ON r.target_id = p.id";
-    let query = match slug {
-        None => sqlx::query_as(ALL),
-        Some(slug) => sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{ALL} WHERE json_extract(p.data, '$.slug') = ?"
-        )))
-        .bind(slug),
-    };
-    let rows: Vec<(String, String, Option<String>)> =
-        query.fetch_all(&mut *conn).await.unwrap_or_default();
-    let prefix = format!("/{}", lang.as_str());
-    let mut out = vec![];
-    for (id, data, own) in rows {
-        if let Some(p) = translated_row(conn, lang, &prefix, &id, &data, own.as_deref()).await {
-            out.push(p);
-        }
-    }
-    crate::public::sort_newest(&mut out);
-    out
-}
-
-/// One stored post as `lang` shows it: written in it, as written; a base
-/// post with a published translation, translated; `None` otherwise.
-async fn translated_row(
-    conn: &mut SqliteConnection,
-    lang: Lang,
-    prefix: &str,
-    id: &str,
-    data: &str,
-    own: Option<&str>,
-) -> Option<Post> {
-    let mut v = serde_json::from_str::<Value>(data).ok()?;
-    if v["published"] != true {
-        return None;
-    }
-    match own {
-        // Written in this language: shown as written.
-        Some(code) if code == lang.as_str() => {}
-        // Written in another second language: not this language's.
-        Some(_) => return None,
-        None => {
-            let tr = published(conn, "post", id, lang).await?;
-            let m = merge(&post_fields(&v), &tr);
-            apply_post(&mut v, &m.values);
-        }
-    }
-    if let Some(b) = v["body"].as_str() {
-        v["body"] = localize_markdown(prefix, b).into();
-    }
-    serde_json::from_value::<Post>(v).ok()
-}
-
-/// At most `limit` posts of [`translated_posts_on`], newest first, read in
-/// the list's order until there are enough (a translation keeps the date
-/// and the slug, so the order is known before translating).
-pub(crate) async fn translated_newest_on(
-    conn: &mut SqliteConnection,
-    lang: Lang,
-    limit: usize,
-) -> Vec<Post> {
-    const AT_ONCE: i64 = 64;
-    let prefix = format!("/{}", lang.as_str());
-    let mut out = Vec::with_capacity(limit.min(16));
-    let mut offset: i64 = 0;
-    while out.len() < limit {
-        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(concat!(
-            "SELECT id, data, lang FROM (
-                 SELECT p.rowid AS n, p.id, p.data, r.lang,
-                        json_extract(p.data, '$.published_at') AS at,
-                        json_extract(p.data, '$.slug') AS slug
-                 FROM site_post p LEFT JOIN record_language r ON r.target_id = p.id
-                 WHERE json_extract(p.data, '$.published') = 1
-                   AND (r.lang = ?1
-                     OR (r.lang IS NULL AND EXISTS (
-                           SELECT 1 FROM translation t
-                           WHERE t.target_type = 'post' AND t.target_id = p.id
-                             AND t.lang = ?1 AND t.published = 1)))
-             )
-             ORDER BY ",
-            crate::public::newest_first!(),
-            ", n LIMIT ?2 OFFSET ?3"
-        ))
-        .bind(lang.as_str())
-        .bind(AT_ONCE)
-        .bind(offset)
-        .fetch_all(&mut *conn)
-        .await
-        .unwrap_or_default();
-        let read = rows.len() as i64;
-        offset += read;
-        for (id, data, own) in rows {
-            if out.len() == limit {
-                break;
-            }
-            if let Some(p) = translated_row(conn, lang, &prefix, &id, &data, own.as_deref()).await {
-                out.push(p);
-            }
-        }
-        if read < AT_ONCE {
-            break;
-        }
-    }
-    out
-}
-
 /// Whether `lang` has a published post, as `site.menu` says it.
 pub async fn has_translated_post(state: &AppState, lang: Lang) -> bool {
     crate::public::stored(state, Some(lang)).await.posts
-}
-
-/// Ready means a visitor would see a whole site: the home page, the site
-/// name and the menu and footer are translated and published. The chrome row
-/// is required even when the chrome has no labels (it may be empty), so a
-/// label added later does not take a live language down: it shows the base
-/// text until it is translated.
-async fn ready(conn: &mut SqliteConnection, lang: Lang) -> bool {
-    let Some((home, _)) = row(conn, PAGE, "home").await else {
-        return false;
-    };
-    published(conn, "page", &home, lang).await.is_some()
-        && published(conn, "settings", "site", lang).await.is_some()
-        && published(conn, "settings", "chrome", lang).await.is_some()
 }
 
 /// The site's base language and the enabled languages that are ready. A
@@ -328,12 +128,12 @@ async fn links(
     };
     // The page this is about: its slug and id, only for a real published page.
     let page = match slug {
-        Some(s) if plain_slug(s) => row(&mut conn, PAGE, s).await.map(|(id, _)| (s, id)),
+        Some(s) if plain_slug(s) => page_row(&mut conn, s).await.map(|(id, _)| (s, id)),
         _ => None,
     };
     // The post this is about: its id, only for a published post.
     let post = match subject {
-        Subject::Post(s) => row(&mut conn, POST, s).await.map(|(id, _)| (s, id)),
+        Subject::Post(s) => post_row(&mut conn, s).await.map(|(id, _)| (s, id)),
         _ => None,
     };
     // A post written in a second language exists only there.
@@ -430,30 +230,8 @@ pub async fn claims(state: &AppState, lang: Lang) -> bool {
     available(state).await.1.contains(&lang) || retired(state, lang).await
 }
 
-/// A language that was switched off after it had translations: its old
-/// addresses move to the base language's page.
+/// [`karb_site::language::retired`], by this site's settings.
 pub async fn retired(state: &AppState, lang: Lang) -> bool {
-    if languages(state).await.enabled.contains(&lang) {
-        return false;
-    }
-    sqlx::query_scalar::<_, i64>("SELECT 1 FROM translation WHERE lang = ? LIMIT 1")
-        .bind(lang.as_str())
-        .fetch_optional(&state.pool)
-        .await
-        .ok()
-        .flatten()
-        .is_some()
-}
-
-/// The page `slug` in `lang`: its published translation laid over the page.
-/// `None` when the page is missing, unpublished or not translated.
-pub async fn translated_page(state: &AppState, lang: Lang, slug: &str) -> Option<Page> {
-    let mut conn = state.pool.acquire().await.ok()?;
-    let (id, mut page) = row(&mut conn, PAGE, slug).await?;
-    let tr = published(&mut conn, "page", &id, lang).await?;
-    let m = merge(&page_fields(&page), &tr);
-    apply_page(&mut page, &m.values);
-    let prefix = format!("/{}", lang.as_str());
-    karb_languages::localize_page(&mut page, &prefix, &karb_core::module::is_public_prefix);
-    Page::lenient(&page)
+    let enabled = languages(state).await.enabled;
+    karb_site::language::retired(&state.pool, &enabled, lang).await
 }

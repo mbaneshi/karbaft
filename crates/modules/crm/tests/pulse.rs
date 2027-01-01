@@ -1642,22 +1642,29 @@ async fn a_deleted_business_skips_its_row_and_the_rest_still_run() {
 
 #[tokio::test]
 async fn an_unreadable_business_skips_its_row() {
-    let s = site().await;
-    let f = fx_on(&s).await;
-    settings(&s, json!({"stale_days": 365})).await;
-    send_manual(&s, &f).await;
-    let (biz2, opp2) = second_due(&s, "کلینیک ماه").await;
-    raw(
-        &s,
-        "UPDATE crm_crm_business SET data = json_set(data, '$.do_not_contact', 'شاید') WHERE id = ?",
-        &biz2,
-    )
-    .await;
-    let bad = untouched(&s, &opp2).await;
-    let out = pulse(&s, LATER).await;
-    assert_eq!(out["drafted"], 1, "{out}");
-    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
-    bad.check(&s).await;
+    // A "no" with an odd value is a no; a name that is no text can't be read.
+    for (sql, why) in [
+        (
+            "UPDATE crm_crm_business SET data = json_set(data, '$.name', 5) WHERE id = ?",
+            "unreadable_row",
+        ),
+        (
+            "UPDATE crm_crm_business SET data = json_set(data, '$.do_not_contact', 'شاید') WHERE id = ?",
+            "dnc",
+        ),
+    ] {
+        let s = site().await;
+        let f = fx_on(&s).await;
+        settings(&s, json!({"stale_days": 365})).await;
+        send_manual(&s, &f).await;
+        let (biz2, opp2) = second_due(&s, "کلینیک ماه").await;
+        raw(&s, sql, &biz2).await;
+        let bad = untouched(&s, &opp2).await;
+        let out = pulse(&s, LATER).await;
+        assert_eq!(out["drafted"], 1, "{out}");
+        assert_eq!(out["skipped"], json!({ why: 1 }), "{out}");
+        bad.check(&s).await;
+    }
 }
 
 #[tokio::test]
