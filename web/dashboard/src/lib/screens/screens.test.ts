@@ -19,7 +19,7 @@ import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
 import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
-import { fill, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { draws, fill, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
 import { frameErrors } from './check';
 import homeFa from './operator-home.json';
 
@@ -38,7 +38,13 @@ const NAMES = Object.keys(SCREENS) as ScreenName[];
 const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources', 'bazdid-pages', 'bazdid-clicks', 'bazdid-devices', 'bazdid-paths', 'bazdid-places', 'sales-numbers'].includes(n)) as SwitchedScreen[];
 
 /** The screens that are on: the founder's yes of 1 January 2027, for pages the reviewer found the same off and on. */
-const ON: string[] = ['shop-products', 'files', 'shop-category', 'shop-delivery-method', 'shop-product', 'shop-request', 'daftar-table', 'guide', 'outbox', 'translations', 'daftar', 'daftar-query', 'languages', 'usage', 'end-users', 'sales', 'colleagues', 'appointments-settings'];
+const ON: string[] = ['shop-products', 'files', 'shop-category', 'shop-delivery-method', 'shop-product', 'shop-request', 'daftar-table', 'guide', 'outbox', 'translations', 'daftar', 'daftar-query', 'languages', 'usage', 'end-users', 'sales', 'colleagues', 'appointments-settings', 'wallet',
+	// One switch, one line: the next one is added without touching another.
+	'crm-notice',
+	'fleet-sites',
+	'fleet-requests',
+	'plans',
+];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -113,9 +119,9 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is on for the listed screens and no other', () => {
-		expect(NAMES.length).toBe(47);
+		expect(NAMES.length).toBe(53);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(37);
+		expect(SWITCHED.length).toBe(43);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(ON.includes(name));
 			expect(useTree(name), name).toBe(ON.includes(name));
@@ -364,6 +370,13 @@ describe('screen documents', () => {
 		expect(fill(d)).not.toBe(one);
 		expect(() => fill(d, { limit: 50 })).toThrow(/limit/);
 		expect(d).toEqual(before);
+	});
+});
+
+describe('every document draws', () => {
+	// A document that names a word it was not given is drawn by nobody: the page falls back to its own drawing in silence.
+	it.each(Object.keys(SCREENS) as ScreenName[])('%s', (name) => {
+		expect(draws(SCREENS[name])).toBe(true);
 	});
 });
 

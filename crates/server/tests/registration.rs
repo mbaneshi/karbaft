@@ -28,13 +28,15 @@ fn the_registration_calls_are_sorted_by_path() {
         .filter_map(|rest| rest.split_once('(').map(|(path, _)| path))
         .filter(|path| path.contains("::register"))
         .collect();
-    // An area leaves the marks when it becomes a built-in part, or when the
-    // kernel registers what was the kernel's.
+    // An area leaves the marks when it becomes a built-in part, when the
+    // kernel registers what was the kernel's, or when the engine does.
     let now = [
         "part!(\"",
         "inbound_work::Process {",
         " Gate::register_commands(",
         " settings.register_commands(",
+        // The follow-up scan is the engine's.
+        "karb_engine::proactive::register(",
     ];
     let gone: usize = now.iter().map(|n| parts.matches(n).count()).sum();
     assert!(

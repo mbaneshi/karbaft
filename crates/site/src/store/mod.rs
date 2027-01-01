@@ -4,6 +4,7 @@
 
 pub(crate) mod library;
 pub(crate) mod reads;
+pub mod stored;
 pub(crate) mod translation;
 
 use sqlx::{AssertSqlSafe, SqliteConnection, SqliteExecutor, SqlitePool};

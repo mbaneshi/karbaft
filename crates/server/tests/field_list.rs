@@ -70,3 +70,29 @@ async fn a_field_that_has_gone_has_its_name_in_the_list() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// No real record type declares a change of shape yet: one that does has the
+/// command `<type>.settle`.
+#[tokio::test]
+async fn no_type_of_this_build_changes_its_shape_yet() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let caps = capabilities(&config).unwrap();
+    let state = build_state(config, karb_modules::all(), caps)
+        .await
+        .unwrap();
+    let doc = karb_server::contract::export(&state);
+    let commands = doc["commands"].as_array().unwrap();
+    assert!(!commands.is_empty(), "the contract lists the commands");
+    let changed: Vec<&str> = commands
+        .iter()
+        .filter_map(|c| c["name"].as_str()?.strip_suffix(".settle"))
+        .collect();
+    assert!(
+        changed.is_empty(),
+        "{changed:?}: the first real type to change its shape? First the two guards \
+         of docs/architecture/change-of-shape.md (`writes: true` only where the release \
+         before read the same change; no SQL or Find names a field being changed), \
+         then the founder's yes; there-and-back takes a changed row that day."
+    );
+}

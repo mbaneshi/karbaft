@@ -16,7 +16,7 @@
 {#if offered({ label, href, may }, readOnly())}
 	{#if asks}
 		<!-- Run inside the click itself: a browser opens a file chooser nowhere else. -->
-		<Button variant={look === 'secondary' ? 'secondary' : 'primary'} {icon} loading={answer?.busy} onclick={() => answer?.run()}>{label}</Button>
+		<Button variant={look === 'secondary' ? 'secondary' : 'primary'} {icon} loading={answer?.busy} disabled={answer?.off} onclick={() => answer?.run()}>{label}</Button>
 	{:else if look === 'link'}
 		<Link href="{base}{href}">{label}</Link>
 	{:else}

@@ -1,13 +1,11 @@
+mod common;
+
 use karb_core::auth::{Actor, ActorKind, create_user};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::entity::EntityStore;
+use karb_core::eventlog;
 use karb_core::events::Bus;
-use karb_core::module::{Capabilities, ModuleRegistry};
-use karb_core::policy::RolePolicy;
-use karb_core::settings::Registry;
-use karb_core::{db, eventlog};
-use karb_site::SiteModule;
 use karb_site::changeset::{Changesets, Op};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -35,25 +33,10 @@ fn home() -> Value {
 
 async fn setup() -> T {
     karb_module_blocks::install();
-    let dir = tempfile::tempdir().unwrap();
-    let pool = db::open(dir.path()).await.unwrap();
+    let (dir, pool, mut commands, modules) = common::start().await;
     let admin = create_user(&pool, "admin", "pw-123456", "admin")
         .await
         .unwrap();
-    let mut commands = Commands::new(Arc::new(RolePolicy));
-    let modules = ModuleRegistry::build(
-        vec![Box::new(SiteModule)],
-        vec![],
-        pool.clone(),
-        &mut Registry::new(),
-        &mut commands,
-        &Capabilities::default(),
-        Arc::new(karb_core::clock::SystemClock),
-        Arc::new(karb_core::ids::UuidV7),
-        Bus::new(),
-    )
-    .await
-    .unwrap();
     let changesets = Changesets::new(
         EntityStore::new(pool.clone(), Bus::new()),
         modules.entity("page"),

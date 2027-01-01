@@ -1846,6 +1846,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-assistant"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "karb-core",
+ "karb-engine",
+]
+
+[[package]]
 name = "karb-base"
 version = "0.1.0"
 dependencies = [
@@ -2237,6 +2246,7 @@ dependencies = [
 name = "karb-module-leads"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "karb-module-crm",
  "schemars",
@@ -2648,6 +2658,7 @@ dependencies = [
  "http-body-util",
  "image",
  "karb-agent",
+ "karb-assistant",
  "karb-brand",
  "karb-contract",
  "karb-core",

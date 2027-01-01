@@ -143,6 +143,13 @@ fn column(def: &RecordType<'_>, field: &str) -> anyhow::Result<String> {
     if ["id", "created_at", "updated_at"].contains(&field) {
         return Ok(field.to_owned());
     }
+    // The rows of one shape would drop out of the answer, the count and the
+    // order, and nothing would say so.
+    ensure!(
+        !crate::shape_change::keys(def.changes).any(|k| k == field),
+        "find: {}: {field:?} is changing its shape",
+        def.name
+    );
     let plain = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_';
     ensure!(
         field.bytes().all(plain) && def.schema["properties"].get(field).is_some(),
@@ -229,9 +236,14 @@ impl<'a> Records<'a> {
     /// know which row it is.
     pub async fn find(&mut self, type_: &str, find: &Find) -> Result<Vec<Value>, CommandError> {
         type Row = (String, i64, String, String, String);
-        let schema = self.def(type_)?.schema;
+        let RecordType {
+            schema, changes, ..
+        } = self.def(type_)?;
+        // `null`, as for a row that is not JSON, when this program cannot read it.
         let row = |(id, version, data, created_at, updated_at): Row| {
-            let mut data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+            let data = serde_json::from_str(&data).ok();
+            let data = data.and_then(|d| crate::shape_change::read(changes, d).ok());
+            let mut data: Value = data.unwrap_or(Value::Null);
             known_only(schema, &mut data);
             json!({"id": id, "version": version, "data": data,
                    "created_at": created_at, "updated_at": updated_at})
@@ -260,7 +272,17 @@ impl<'a> Records<'a> {
         let query = bind!(query, find.values());
         let rows = query.fetch_all(&mut *self.conn).await;
         let rows = rows.map_err(anyhow::Error::from)?;
-        Ok(rows.iter().map(|d| serde_json::from_str(d)).collect())
+        let changes = self.def(type_)?.changes;
+        let one = |d: &String| {
+            if changes.is_empty() {
+                return serde_json::from_str(d);
+            }
+            let data = serde_json::from_str(d)?;
+            let data = crate::shape_change::read(changes, data)
+                .map_err(|why| serde::de::Error::custom(format!("{why:?}")))?;
+            serde_json::from_value(data)
+        };
+        Ok(rows.iter().map(one).collect())
     }
 
     /// How many rows the conditions match; order and limit play no part.

@@ -21,7 +21,7 @@ const ACTION: &str = "view-action";
 
 /// What a button may ask of the view that answers it (`asks`, instead of an
 /// address). The view names what it answers in [`ViewDecl::answers`].
-const ASKS: [&str; 1] = ["upload"];
+const ASKS: [&str; 2] = ["upload", "new"];
 
 /// What a view holds: nothing (a leaf), other views (a layout view) or only
 /// [`ACTION`]s (a head, a table's rows).
