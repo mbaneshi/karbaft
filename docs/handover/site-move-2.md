@@ -70,3 +70,19 @@ every such address, a query key given twice is now refused.
 `karb-pages` cannot call them. `F` has to say where they go.
 
 **Run.** `cargo test -p karb-site`
+
+## The rest of "Languages" and `site.posts` (`claude/site-langs`, on `train/18` `32abb9821`)
+
+For F2. Rulings: 1 January 2027, 12:54, 13:32 and 14:02 UTC. Moved to `karb-site`: the translator's view with its
+address and `missing`, the reading half of `server/language.rs` (`language.rs`, `store/language.rs`) and
+`posts_source.rs`. The three tests of the translated posts are `crates/site/tests/posts_translated.rs`.
+
+**What answers differently.** Only `GET /v1/translations/...` and the two reads of the piece library: `no-store`; a
+query key given twice is refused; an unknown language is 422 `translation.lang_off` (403 without the right) and no
+longer a plain-text 400; the text of the 400 for bytes that are no UTF-8 lost "Invalid URL: ". The dashboard asks only
+for `ar` and `en` and branches on no status, so a person reads the same sentence as before.
+
+**Not moved.** `adopt` and the change sets over HTTP: `LEAVES.md` says why.
+
+**Run.** `cargo test -p karb-site`
+

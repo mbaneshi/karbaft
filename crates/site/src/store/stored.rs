@@ -165,7 +165,7 @@ fn parse_published(rows: Vec<(String,)>) -> Vec<Post> {
 /// The published posts of the base language, newest first, on a given
 /// connection (the public source `site.posts` reads them on the read-only
 /// snapshot). A post written in a second language is not among them: it is
-/// listed under its own language (`language::translated_posts_of`).
+/// listed under its own language ([`crate::language::translated_posts_of`]).
 pub async fn published_posts_on(conn: &mut sqlx::SqliteConnection) -> anyhow::Result<Vec<Post>> {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT p.data FROM site_post p

@@ -6,8 +6,19 @@
 //! and `excerpt`, made here from the fields above, so a repeated card can
 //! link to a post and show its day and summary with no text in the page.
 
+//!
+//! One thing it says is the serving program's alone, a Portuguese day in
+//! words: the program hands its renderer's [`Host`] to [`decl`].
+
+use crate::Post;
+use crate::language::translated_newest_on;
+use crate::stored::newest_published_on;
 use karb_core::sdk::{Lang, PageError, PageFuture, Read, SourceDecl, SourceQuery, Value};
-use karb_site::Post;
+use karb_public::render::Host;
+use std::sync::OnceLock;
+
+/// The host's words, set by [`decl`]: a source's read is a plain function.
+static HOST: OnceLock<Host> = OnceLock::new();
 
 /// Published posts, newest first; in a second language, only posts with a
 /// published translation, translated (as `/en/blog` lists them).
@@ -15,12 +26,10 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
     Box::pin(async move {
         let posts: Vec<Post> = match q.lang {
             // Only the posts the block shows are read.
-            None => crate::public::newest_published_on(r.conn(), q.limit as usize)
+            None => newest_published_on(r.conn(), q.limit as usize)
                 .await
                 .map_err(PageError::Failed)?,
-            Some(lang) => {
-                crate::language::translated_newest_on(r.conn(), lang, q.limit as usize).await
-            }
+            Some(lang) => translated_newest_on(r.conn(), lang, q.limit as usize).await,
         };
         // The base address has no language of its own: a Portuguese site's
         // days are Portuguese there.
@@ -28,17 +37,16 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
             && karb_core::settings::base_lang_in(r.conn())
                 .await
                 .is_ok_and(|l| l == Lang::Pt);
+        let Some(&host) = HOST.get() else {
+            let missing = anyhow::anyhow!("site.posts was declared without its host");
+            return Err(PageError::Failed(missing));
+        };
         let shown: Vec<Value> = posts
             .into_iter()
             .take(q.limit as usize)
             .map(|p| {
                 let v = serde_json::to_value(p).map_err(|e| PageError::Failed(e.into()))?;
-                Ok(karb_public::ready_fields(
-                    v,
-                    q.lang,
-                    portuguese,
-                    crate::render::HOST,
-                ))
+                Ok(karb_public::ready_fields(v, q.lang, portuguese, host))
             })
             .collect::<Result<_, PageError>>()?;
         Ok(Value::Array(shown))
@@ -48,7 +56,8 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
 /// Owner "site", record "post", key "posts", the fields the posts block
 /// shows plus the three ready-made ones, no filters, at most 12 (the
 /// block's `count` allows 1 to 12).
-pub(crate) fn decl() -> SourceDecl {
+pub fn decl(host: Host) -> SourceDecl {
+    HOST.get_or_init(|| host);
     SourceDecl {
         name: "site.posts",
         record: "post",

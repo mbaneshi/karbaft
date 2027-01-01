@@ -25,7 +25,6 @@ pub mod settings;
 pub mod site;
 pub(crate) mod storage_small;
 pub mod theme;
-pub mod translations;
 pub mod views;
 pub mod visits;
 
@@ -52,7 +51,11 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     ai_usage::routes,
     overview::routes,
     onboarding::routes,
+<<<<<<< HEAD
     translations::routes,
+=======
+    fleet::routes,
+>>>>>>> 2452a2530
     inbound::routes,
     views::routes,
     colleagues::routes,

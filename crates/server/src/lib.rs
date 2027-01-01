@@ -31,7 +31,11 @@ pub mod origin;
 pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;
+<<<<<<< HEAD
 mod posts_source;
+=======
+pub mod plans;
+>>>>>>> 2452a2530
 pub mod problem;
 pub mod public;
 pub mod readiness;
@@ -45,7 +49,6 @@ pub use karb_sheet::{style, tokens};
 pub mod supervise;
 pub mod to_the_end;
 pub mod translations_import;
-pub mod translations_view;
 pub mod views {
     pub use karb_views::*;
 }
