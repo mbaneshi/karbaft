@@ -1,0 +1,102 @@
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/look)
+   Compiling karb-countries v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/countries)
+   Compiling karb-base v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/base)
+   Compiling karb-media v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-proto)
+   Compiling karb-markdown v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/docs)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/brand)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/sheet)
+   Compiling karb-fleet-net v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-net)
+   Compiling karb-words v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/words)
+   Compiling karb-files v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/files)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/faq)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/fleet)
+   Compiling karb-plans v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/plans)
+   Compiling karb-pages v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/pages)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/knowledge)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/crm)
+   Compiling karb-site v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/site)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/blocks)
+   Compiling karb-languages v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/languages)
+   Compiling karb-public v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/public)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/engine)
+   Compiling karb-packs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/packs)
+   Compiling karb-provider-fleet-http v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/fleet_http)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/mellipayamak)
+   Compiling karb-notices v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/notices)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/bale)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/daftar)
+   Compiling karb-views v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/visits)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/disk)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/studio)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 13s
+231 programs in 289 processes, 4 at once
+
+===== command_list (exit 101)
+
+running 5 tests
+test fewer_files_hand_site_in ... ok
+test only_the_compiled_modules_are_modules ... ok
+test the_built_in_parts_are_the_ones_named_here ... ok
+test a_sites_file_changes_no_command ... ok
+test the_smallest_builds_commands_are_in_every_build ... FAILED
+
+failures:
+
+---- the_smallest_builds_commands_are_in_every_build stdout ----
+
+thread 'the_smallest_builds_commands_are_in_every_build' (21456) panicked at crates/server/tests/command_list.rs:88:9:
+gone or changed: [
+    "crm_offer_reply.create crm_offer_reply:write ask - 8fe8678bdfb2",
+    "crm_offer_reply.intake crm_offer_reply:intake auto - 8fe8678bdfb2",
+    "crm_offer_reply.update crm_offer_reply:write ask - 449e32ceb5f6",
+]
+new: [
+    "crm_offer_reply.create crm_offer_reply:write ask - 3e7a3a6129ed",
+    "crm_offer_reply.intake crm_offer_reply:intake auto - 3e7a3a6129ed",
+    "crm_offer_reply.update crm_offer_reply:write ask - c97af8dadde6",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_smallest_builds_commands_are_in_every_build
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.54s
+
+
+
+1371 passed, 1 failed, 2 ignored in 166 s; the longest:
+      20 s  addresses
+      20 s  cli
+      19 s  assistant_parity
+      17 s  language_public
+      15 s  fleet_demos
+      15 s  fleet_jobs
+      12 s  node_style
+      11 s  roles
+not passed: command_list
+    Finished `test` profile [unoptimized] target(s) in 0.19s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
