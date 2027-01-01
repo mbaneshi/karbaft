@@ -2,6 +2,25 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · db.sms()?.send_now, a message kept nowhere (01cb3daee): yes, with one word in its test
+About: 01cb3daee (core capability/sms.rs, module_db.rs, tests/sms_now.rs), beside F's shape (docs/answers.md 4e3851f19, point 3) and the kavenegar, smsgate and mellipayamak senders; read, not run
+
+```text
+برای ۵، accounts و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+01cb3daee: بله، با یک کلمه در آزمون (شمارهٔ ۲). شکلش همان است که F نوشته.
+
+۱. متن، شماره و کد جایی نمی‌ماند (M): در جدول و event نوشته نمی‌شود؛ خطا فقط یکی از شش نوع را می‌گوید، هرچند سرویس متن را در جوابش برگرداند یا وقت بگذرد. SmsNow و فرستنده‌ها Debug ندارند و سه فرستندهٔ
+   پیامک چیزی در log نمی‌نویسند.
+۲. هر ماژولی که Db دارد می‌تواند صدا بزند؛ فقط آزمون جلویش را می‌گیرد، با فهرستِ فایل‌ها، که امروز خالی است (M). برنامه‌های کنار را هم می‌بیند، چون همهٔ crates را می‌خواند.
+   نامِ دیگر: متغیر هر نامی داشته باشد پیدا می‌شود، چون نامِ خودِ متد جسته می‌شود. ولی SmsNow::send_now(&sms, …) از آن می‌گذرد (M)، چون «‎.send_now(» را با نقطه می‌جوید.
+   خط: به جای ‎".send_now("‎ فقط ‎"send_now"‎.
+۳. «نه» را نمی‌پرسد: بالای Db::sms نوشته شده، همان‌جا که سازنده در را پیدا می‌کند: «هرگز برای خبر یا تبلیغ» (M). بس است.
+۴. درونِ Tx نیست (M). سازنده‌ای که Db را هم دارد می‌تواند وسطِ یک Tx ِ باز صدایش بزند و زبان جلویش را نمی‌گیرد؛ نوشته شده که نکند. در خواندنِ follower همین را نگاه می‌کنم.
+
+برای قدمِ بعد (J): «no answer» یعنی شاید رسیده باشد. follower آن را مثلِ شکست دوباره نفرستد؛ اگر لازم شد این نوع را جدا ببیند، از روی متن نخواند و از F یک نوعِ خطا بخواهد.
+```
+
 ## 2027-01-01 · The five new lines of PERSONAL_FIELDS_GIVEN, 18 to 23 (ae6314834): yes to each; three hold no customer at all
 About: bcdaf87d1..ae6314834 (appointments reads.rs and block_view.rs; server api/brief.rs and proactive.rs; core debt_guard.rs and named_read.rs), beside what the program read before; 13's join is not on GitHub, so not read. Read, not run
 
