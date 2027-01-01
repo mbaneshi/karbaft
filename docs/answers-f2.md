@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The five new lines of PERSONAL_FIELDS_GIVEN, 18 to 23 (ae6314834): yes to each; three hold no customer at all
+About: bcdaf87d1..ae6314834 (appointments reads.rs and block_view.rs; server api/brief.rs and proactive.rs; core debt_guard.rs and named_read.rs), beside what the program read before; 13's join is not on GitHub, so not read. Read, not run
+
+```text
+برای ۵، r1 و ۱۳ · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+پنج خط است، نه سه: دو خط از code-c (که ۲۰ را می‌سازد) و سه خط از block. به هر پنج بله. همه را فقط خودِ برنامه می‌پرسد (for_the_program)؛ ماژولی که بپرسد برنامه را هنگامِ شروع نگه می‌دارد (M).
+
+سه خطِ block: به صفحهٔ عمومیِ رزرو. هیچ‌کدام دربارهٔ مشتری نیست (M).
+· providers: id name title: نامِ کارکنانی که صاحبِ سایت برای رزرو گذاشته؛ همان که امروز هم در صفحه است.
+· services: id name: نامِ خدمت.
+· view: شمارنده آن را به خاطرِ کلمهٔ note در empty_note گرفته. انتخاب‌های خودِ بازدیدکننده و جمله‌های صفحه است؛ نه نام، نه شماره.
+
+دو خطِ دیگر: یک مشتری، فقط به برنامهٔ سرور.
+· appointments.contact: mobile local_date: برای «گزارشِ امروز». شماره را کسی می‌بیند که حقِ همان گزارش را دارد، تا پیش از «بفرست» بداند به چه کسی می‌رود؛ جواب در cache نمی‌ماند. لازم است (M).
+· appointments.to_approve: id start_at mobile body: برای کارتِ «نوبتِ فردا تأیید نشده». شماره از سرور بیرون نمی‌رود: فقط hash ِ آن برای «همین آدم امروز کارتِ دیگری نگیرد» نگه داشته می‌شود؛ body متنِ همان پیامک روی کارت است (M).
+هر دو کمتر از پیش می‌دهند: تا امروز برنامه برای کارت‌ها کلِ رکوردِ نوبت را می‌گرفت، حالا چهار فیلد (M). به دستیار و log نمی‌رسد؛ خطاها نامِ کسی را نمی‌گویند (M).
+
+دو ریزه، نه مانع:
+· توضیحِ بالای فهرست باید برای هر خط بگوید به چه کسی می‌رسد و از این پنج چیزی نمی‌گوید (M). دو سطر افزوده شود: block به صفحهٔ عمومی، contact و to_approve به خودِ برنامه.
+· appointments.seeded و written_hours در تابعِ for_the_program‌اند ولی خودِ نشان را ندارند (M)؛ چیزی از آدمی نمی‌گویند. همان یک کلمه به هر دو افزوده شود.
+```
+
 ## 2027-01-01 · Selling plans as its own library (c634aff41): yes, letter for letter. Messages known by their opt-out line (de8961617): yes
 About: c634aff41 against its parent (core plans.rs beside crates/plans; packs pack.rs; debt_guard.rs), every function and every SQL text compared by a small script of mine; and 246dd2f11..de8961617 (core named_read.rs, outbox.rs, record_hook_calls.rs; engine brief.rs; crm take_back.rs), with m2's look at 0d577e35d; read, not run
 
