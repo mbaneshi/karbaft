@@ -1,0 +1,1 @@
+tests-unit=661 for 663: three tests moved from crates/server/src/public/tests.rs to crates/site/tests/posts_translated.rs (this part runs library and binary tests only), one test new in crates/modules/crm/src/said_no.rs, none lost
