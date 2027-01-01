@@ -14,7 +14,7 @@
 # Commands with the autonomy "never": the first two are run by the program
 # alone, the third by a person and at once. No proposal, change set or job keeps
 # such an input, so nothing here writes one.
-+ input fleet.demo.record*
++ input fleet.demo.check*
 + input fleet.report.keep*
 + input studio_composition.export*
 

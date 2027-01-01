@@ -6,7 +6,6 @@
 //! contact, no number, no Bale id, the CRM off) is the code returned without
 //! a row.
 
-use crate::guard;
 use crate::records::{Message, Thread};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -117,7 +116,6 @@ impl Command for Send {
             sent,
         )
         .await?;
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(SendOutput {
             thread_id: Some(thread_id),
@@ -245,7 +243,7 @@ pub(crate) async fn chat_started(tx: &mut Tx, thread_id: &str) -> Result<bool, C
     Ok(tx.records().count(Message::TYPE, &inbound).await? > 0)
 }
 
-/// The thread of `(channel, account, normalized address)`, created (sealed)
+/// The thread of `(channel, account, normalized address)`, created
 /// when there is none. A found thread without a contact takes `contact_id`.
 pub(crate) async fn open_thread(
     tx: &mut Tx,
@@ -286,13 +284,12 @@ pub(crate) async fn open_thread(
         unread: 0,
         assignee: None,
     };
-    guard::sealed(tx.conn(), Thread::TYPE).await?;
     let data = serde_json::to_value(&thread).map_err(anyhow::Error::from)?;
     let (id, _) = tx.create(ctx, Thread::TYPE, data).await?;
     Ok(id)
 }
 
-/// Writes one outbound message (sealed): queued with its `outbox_id`, or
+/// Writes one outbound message: queued with its `outbox_id`, or
 /// refused with the code. A queued message sets the thread's `last_out_at`.
 pub(crate) async fn write_out(
     tx: &mut Tx,
@@ -320,7 +317,6 @@ pub(crate) async fn write_out(
         outbox_id,
         refused,
     };
-    guard::sealed(tx.conn(), Message::TYPE).await?;
     let data = serde_json::to_value(&message).map_err(anyhow::Error::from)?;
     let (id, _) = tx.create(ctx, Message::TYPE, data).await?;
     if queued {
@@ -339,7 +335,6 @@ pub(crate) async fn update<T: Serialize>(
     data: &T,
     version: i64,
 ) -> Result<(), CommandError> {
-    guard::sealed(tx.conn(), type_).await?;
     let data = json!(data);
     tx.update(ctx, type_, id, data, version).await?;
     Ok(())

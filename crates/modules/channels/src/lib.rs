@@ -20,7 +20,6 @@ impl Module for Channels {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.setup(guard::SETUP);
         m.entity::<Thread>();
         m.entity::<Message>();
         m.command_with(|db| send::Send { db });
