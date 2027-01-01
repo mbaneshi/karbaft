@@ -112,7 +112,7 @@ async fn writing_an_unknown_key_is_still_refused() {
 }
 
 #[tokio::test]
-async fn saving_what_was_read_writes_the_theme_without_the_unknown_key() {
+async fn saving_what_was_read_keeps_the_stored_unknown_key() {
     let c = ctx().await;
     store_raw(&c, "theme", theme_with(json!({"from_the_future": "x"}))).await;
     let (read, version) = c.store.get("theme").await.unwrap();
@@ -129,8 +129,8 @@ async fn saving_what_was_read_writes_the_theme_without_the_unknown_key() {
         .await
         .unwrap();
     assert!(
-        !row.0.contains("from_the_future"),
-        "the unknown key is gone after a save: {}",
+        row.0.contains("from_the_future"),
+        "the unknown key stays on the row through a save: {}",
         row.0
     );
 }
