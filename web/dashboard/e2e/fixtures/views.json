@@ -3879,7 +3879,7 @@
     },
     {
       "accepts": "actions",
-      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name. badge: the name of a yes/no field of that record which has two words of its own; its word is shown beside the buttons.",
+      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name. badge: the name of a yes/no field of that record which has two words of its own; its word is shown beside the buttons. lessons: the names of the guide's lessons that explain the page; the dashboard knows the address and the words of each and links to it beside the buttons.",
       "fixtures": [
         {
           "id": "with-action",
@@ -3927,6 +3927,15 @@
             "type": "string",
             "x-label": "توضیح"
           },
+          "lessons": {
+            "items": {
+              "pattern": "^[a-z][a-zA-Z0-9-]*$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array",
+            "x-label": "درس‌ها"
+          },
           "title": {
             "type": "string",
             "x-label": "عنوان"
@@ -3939,7 +3948,8 @@
         "x-order": [
           "title",
           "description",
-          "badge"
+          "badge",
+          "lessons"
         ]
       },
       "slots": [],
@@ -4676,6 +4686,42 @@
           "hint": "",
           "id": "figures",
           "label": "رقم‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The form that opens a payment for the wallet, and what became of the one a person comes back from. A whole piece: it asks for the payment and leaves for the gateway by itself, and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "wallet-topup"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "افزایش اعتبار",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "wallet-topup",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "form",
+          "label": "افزایش اعتبار"
         }
       ],
       "version": 1

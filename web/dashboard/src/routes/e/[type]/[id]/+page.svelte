@@ -106,7 +106,7 @@
 		return () => media.removeEventListener('change', on);
 	});
 
-	/** This page's record, for good: another one gets a page of its own (`+layout.svelte`). Read once, so a late answer cannot take the next one's address. */
+	/** This page's record, for good: another one gets a page of its own (`OwnPage`, in the root layout). Read once, so a late answer cannot take the next one's address. */
 	const type = page.params.type ?? '';
 	const id = page.params.id ?? '';
 	const isNew = id === 'new';
@@ -182,8 +182,8 @@
 	/** The form's commands, through the entity's REST routes (which run the same commands on the server). */
 	const run: CommandRunner = (name, input) =>
 		write(name, input).catch((e) => {
-			// The form that would show it is gone.
-			if (left) tell(why(e), 'danger');
+			// The form that would show it is gone. First what did not happen, then why.
+			if (left) tell(`${name === 'delete' ? ENTITIES.notDeleted : ENTITIES.notSaved} ${why(e)}`, 'danger');
 			throw e;
 		});
 	const write: CommandRunner = async (name, input) => {

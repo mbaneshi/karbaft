@@ -90,7 +90,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/studio/[id]` | cell-design | – |  |  |
 | `/usage` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
 | `/appointments/settings` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/wallet` | modular | – |  |  |
+| `/wallet` | modular | branch, off | `page-of-its-own-ui3` | G; join; the gallery's four pictures of `wallet-topup`, drawn on the pictures' own machine |
 
 - `/` and `/overview` are one screen, so one line: the table has 62 lines for 63 pages. `/` also draws the operator's home (a document already) and a small page for staff.
 - `/shop`: an old trial stands on `claude/ui-count-06-shop-list` (28 December), on another base; counted as nothing yet.

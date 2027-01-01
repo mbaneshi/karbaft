@@ -8,12 +8,14 @@
 	import { SHOP } from './messages';
 	import { ShopRules } from './rules.svelte';
 	import Seen from './Seen.svelte';
+	import { whileHere } from '$lib/whileHere';
 
 	/**
 	 * One shop record drawn from its document, with the shop's own rules handed
 	 * to the record view. Mount it anew for another id.
 	 */
 	let { screen, type, id, list }: { screen: ScreenName; type: string; id: string; list: string } = $props();
+	const go = whileHere();
 
 	// svelte-ignore state_referenced_locally
 	const rules = new ShopRules(() => type);
@@ -40,7 +42,7 @@
 		// svelte-ignore state_referenced_locally
 		list,
 		created: (row) => {
-			rules.created(row, list);
+			rules.created(row, list, go);
 			return true;
 		}
 	});
