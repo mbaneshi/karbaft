@@ -2,6 +2,7 @@
 //! sets: the table `changeset`, and reads of `site_page`. A page is never
 //! written here.
 
+pub(crate) mod language;
 pub(crate) mod library;
 pub(crate) mod reads;
 pub mod stored;

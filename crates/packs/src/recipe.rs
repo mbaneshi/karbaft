@@ -10,7 +10,7 @@ use crate::pack::{self, Pack, PackChange, PackVars};
 use anyhow::Context;
 use karb_core::settings::SettingsGroup;
 use karb_core::settings::languages::Languages;
-use karb_core::site::theme::ThemeSettings;
+use karb_theme::settings::ThemeSettings;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -274,6 +274,8 @@ command fleet_site_request.delete fleet_site_request:write ask
 command fleet_site_request.erase fleet_site_request:erase never
 command fleet_site_request.update fleet_site_request:write ask
 command fleet.demo.check fleet_demo:write never
+command fleet.follow fleet_site_request:write never
+command fleet.poll fleet_report:write never
 command fleet.report.keep fleet_report:write never
 command fleet.site.accept fleet:accept ask
 command fleet.site.check_certificate fleet:lifecycle ask

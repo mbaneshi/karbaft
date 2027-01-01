@@ -64,17 +64,17 @@ const TODO: [(&str, u32, &str); 20] = [
     ),
     (
         "web/dashboard/src/lib/view/SiteFleet.svelte",
-        63,
+        72,
         "d.brand ?? 'karbaft'",
     ),
     (
         "web/dashboard/src/lib/view/SiteFleet.svelte",
-        105,
+        114,
         "The brand starts as karbaft",
     ),
     (
         "web/dashboard/src/lib/view/SiteFleet.svelte",
-        110,
+        119,
         "brand: 'karbaft', domain",
     ),
     ("web/dashboard/src/lib/messages/shell.ts", 25, "control: '"),

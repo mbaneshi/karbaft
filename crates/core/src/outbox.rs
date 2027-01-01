@@ -86,6 +86,10 @@ pub async fn enqueue(
 /// sender was killed between sending and noting may have gone already.
 /// Returns how many were changed. Which ids are out of date is the caller's
 /// to say. The caller's `tx` holds the write lock already.
+///
+/// It does **not** ask whose an id is: a caller that names another's message
+/// takes that one back. The list of its callers is the only guard
+/// (`tests/outbox_withdraw.rs`).
 pub async fn withdraw(tx: &mut SqliteConnection, ctx: &Ctx, ids: &[String]) -> anyhow::Result<u64> {
     let ids = serde_json::to_string(ids)?;
     let now = ctx.clock.now();
@@ -848,15 +852,30 @@ pub async fn not_gone_out(
     })
 }
 
+/// Why the message with this id may not be sent again, as a code; `None`: it may.
+/// The host asks each module's read `<module>.ask_again`: this file knows no
+/// module.
+#[async_trait]
+pub trait AskAgain: Send + Sync {
+    async fn why_not(&self, id: &str) -> Result<Option<String>, CommandError>;
+}
+
 /// `outbox.retry`: puts one failed message back in the queue (K7). Audited;
 /// owner only (`outbox:retry`), never an agent.
 pub struct Retry {
     pool: SqlitePool,
+    ask: Option<Arc<dyn AskAgain>>,
 }
 
 impl Retry {
     pub fn new(pool: SqlitePool) -> Retry {
-        Retry { pool }
+        Retry { pool, ask: None }
+    }
+
+    /// Asks before it sends again; an error refuses too.
+    pub fn asking(self, ask: Arc<dyn AskAgain>) -> Retry {
+        let ask = Some(ask);
+        Retry { ask, ..self }
     }
 }
 
@@ -895,6 +914,20 @@ impl Command for Retry {
             return Err(CommandError::Invalid(FieldErrors::root(
                 "outbox.not_failed",
                 format!("the message is {status}, not failed"),
+            )));
+        }
+        // The order matters: this write holds the lock (BEGIN IMMEDIATE), so
+        // nobody can write a "no" until it is done, and the read, a snapshot of
+        // its own, sees every "no" there is. Asked before the lock, one could
+        // come in between.
+        let why = match &self.ask {
+            Some(ask) => ask.why_not(&input.id).await?,
+            None => None,
+        };
+        if let Some(why) = why {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                &why,
+                "whoever it is for may not be written to".into(),
             )));
         }
         if !has_body {

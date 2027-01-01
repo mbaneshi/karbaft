@@ -400,6 +400,32 @@ async fn a_row_of_both_shapes_is_named_and_a_person_settles_it() {
     }
 }
 
+/// A row of both shapes that also says its title twice, with two values: that
+/// stops a program's own write, but not the person who settles the row. What
+/// is stored after it says each thing once.
+#[tokio::test]
+async fn a_row_of_both_shapes_with_two_titles_is_settled_too() {
+    for keep in ["older", "newer"] {
+        let (_dir, pool, ctx) = site().await;
+        let id = written_over(&pool, &ctx).await;
+        let twice = stored(&pool, &id).await;
+        let twice = twice.replacen('{', r#"{"title":"another","#, 1);
+        sqlx::query("UPDATE rec_notice SET data = ? WHERE id = ?")
+            .bind(&twice)
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (db, commands) = started::<Second>(&pool).await;
+        let input = json!({"id": id, "keep": keep, "version": 2});
+        commands.run(&ctx, "notice.settle", input).await.unwrap();
+        // Settling reads the last of the two, as it did before.
+        let want = json!({"title": "t", "parts": [keep]});
+        assert_eq!(data_of(&db, &id).await, want);
+        assert_eq!(stored(&pool, &id).await, want.to_string());
+    }
+}
+
 #[tokio::test]
 async fn the_first_release_saves_a_new_row_as_old_and_not_as_both() {
     let (_dir, pool, ctx) = site().await;

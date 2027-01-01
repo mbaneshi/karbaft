@@ -126,7 +126,10 @@ impl CrudCommand {
             return Ok(());
         };
         let row = match id {
-            Some(id) => self.store.get(&self.def, id).await?,
+            Some(id) => {
+                self.store.owner_known(&self.def, id).await?;
+                self.store.get(&self.def, id).await?
+            }
             None => None,
         };
         keep_owner(field, row, data)
@@ -226,7 +229,15 @@ impl ErasedCommand for CrudCommand {
                 self.customer_field(Some(&i.id), &mut i.data).await?;
                 let version = self
                     .store
-                    .update(ctx, &self.def, &i.id, i.data, i.version, None)
+                    .update_or(
+                        ctx,
+                        &self.def,
+                        &i.id,
+                        i.data,
+                        i.version,
+                        None,
+                        super::Unreadable::Anew,
+                    )
                     .await?;
                 Ok(json!({"version": version}))
             }

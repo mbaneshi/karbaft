@@ -35,12 +35,16 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 232;
+/// 230 to 236 by what a "no" closes (the founder, 1 January 2027: the counts of
+/// this set may rise, each with its reason): who is closed, which messages wait
+/// for them, and which record can't be read. `Find` reads none of these: it
+/// fails on a broken record, and a broken record is what they look for.
+const MODULE_RAW_QUERIES: usize = 236;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 54;
-const ENGINE_QUERIES_BESIDE_STORE: usize = 31;
+const ENGINE_QUERIES_IN_STORE: usize = 55;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 30;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
 const VISITS_QUERIES_IN_STORE: usize = 29;
@@ -63,21 +67,21 @@ const ENGINE_WRITES_IN_STORE: usize = 40;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 85;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 84;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
 /// stand in `src/store/` only, and are left out of the number above because
 /// they were never in it. `docs/architecture/files-writes.md` names each.
-const FILES_WRITES_IN_STORE: usize = 16;
+const FILES_WRITES_IN_STORE: usize = 17;
 /// What the files service brought along when it became a shared program, each a
 /// number that only falls (F, 31 December, 21:57): its raw queries, the
 /// storage types it names, and the actors it makes for the wallet and the sweep.
 const FILES_HOLD: [(&str, usize); 4] = [
-    ("queries", 34),
+    ("queries", 36),
     ("types", 6),
     ("actors", 3),
-    ("sqlx:: lines", 41),
+    ("sqlx:: lines", 43),
 ];
 const FILES_TABLES: [&str; 4] = [
     "storage_object",
@@ -117,7 +121,7 @@ const SITE_ONLY_READS: [&str; 7] = [
 const ASKS_THE_CHANGESET_TABLE: [(&str, usize); 3] = [
     ("crates/core/src/retention.rs", 1),
     ("crates/engine/src/assistant/turn.rs", 1),
-    ("crates/engine/src/retention.rs", 1),
+    ("crates/engine/src/store/run.rs", 1),
 ];
 /// Kernel functions that are `pub` only for `crates/site` (F, 1 January 2027):
 /// no `sdk` name, so no module reaches them. The list only gets shorter.
@@ -158,7 +162,10 @@ const OPENED_FOR_SITE: [(&str, &str, &str); OPENED_FOR_SITE_COUNT] = [
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 292;
+/// 292 to 300 by what a "no" closes: a message asks in the write that queues it,
+/// and taking back stands in the write that says no, so each gets that write's
+/// connection.
+const MODULE_CONNECTIONS_TAKEN: usize = 300;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -183,7 +190,11 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
 /// address that takes data says of itself, to 113 by `NamedRead`.
 /// `Change`, what a record type says of a change of its shape.
-const SDK_NAMES: usize = 118;
+/// To 119 by `outbox::withdraw`: a message that waits for somebody who said no is
+/// taken back. F, 31 December 12:57: "not in sdk until a module wants it"; F's
+/// yes, 1 January 16:40 UTC: the CRM wants it, for what passed its own "no"
+/// (`outbox_withdraw.rs` lists who calls it).
+const SDK_NAMES: usize = 119;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -197,7 +208,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 21;
+const SERVER_TO_MODULE_LINES: usize = 12;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -221,11 +232,16 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 324;
+/// 321 to 335 by what a "no" closes: whether a stored text is a record at all is
+/// asked with `json_valid` and its like, and the two small indexes that keep
+/// that question cheap are written in the same words.
+const MODULE_SQLITE_ONLY_QUERIES: usize = 335;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 171;
+/// 168 to 179 by what a "no" closes: the functions that ask it take the
+/// connection of the write they stand in, and name its type.
+const MODULE_SQLITE_TYPES: usize = 179;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -1667,6 +1683,24 @@ fn the_server_names_modules_no_more_than_before() {
     );
 }
 
+/// Taking a time stayed in the server (F, 1 January 2027), and with it the one
+/// place that calls into a module's code and counts at its address. A second
+/// would go unseen without this. Asking by a public name is no reaching in.
+#[test]
+fn only_the_booking_flow_reaches_into_a_module() {
+    let src = root().join("crates/server/src");
+    let mut files: Vec<String> = src_files(&root().join("crates/server"))
+        .into_iter()
+        .filter(|file| {
+            let source = read(file);
+            source.contains("booking_token_service") || source.contains(".find(|(m, _)| *m ==")
+        })
+        .map(|file| file.strip_prefix(&src).unwrap().display().to_string())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["booking.rs", "booking_facts.rs"]);
+}
+
 #[test]
 fn sqlite_only_sql_in_modules_may_only_fall() {
     hold(
@@ -1947,19 +1981,39 @@ fn writes_both_update_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
 }
 
-fn writes_both_deletion_hooks(code: &str) -> bool {
-    entity_impls(code).any(|body| body.contains("fn on_deleted(") && body.contains("fn deleted("))
+/// The record types of a source text that write both deletion hooks.
+fn both_deletion_hooks(code: &str) -> Vec<String> {
+    entity_impls(code)
+        .filter(|body| body.contains("fn on_deleted(") && body.contains("fn deleted("))
+        .map(|body| body.split([' ', '{']).next().unwrap_or(body).to_owned())
+        .collect()
 }
+
+/// The one type with both, until the CRM's offers are records: its offers need
+/// the connection, the history of its stages goes through the kernel. F said yes
+/// to it, and the founder that this test names it (1 January 2027). The list is
+/// what the source says: a second type is red, and so is this one once it has
+/// one hook again.
+const BOTH_DELETION_HOOKS: [&str; 1] = ["crates/modules/crm/src/lib.rs Opportunity"];
 
 #[test]
 fn no_record_type_writes_both_deletion_hooks() {
     let wrong = "impl Entity for X {\n    async fn on_deleted() {}\n    async fn deleted() {}\n}\n";
-    assert!(writes_both_deletion_hooks(wrong), "the test must see this");
-    let both: Vec<PathBuf> = all_sources()
-        .into_iter()
-        .filter(|file| writes_both_deletion_hooks(&read(file)))
-        .collect();
-    assert!(both.is_empty(), "one hook per type: {both:?}");
+    assert_eq!(both_deletion_hooks(wrong), ["X"], "the test must see this");
+    let mut both = Vec::new();
+    for file in all_sources() {
+        let at = file
+            .strip_prefix(root())
+            .unwrap_or(&file)
+            .display()
+            .to_string();
+        both.extend(
+            both_deletion_hooks(&read(&file))
+                .iter()
+                .map(|t| format!("{at} {t}")),
+        );
+    }
+    assert_eq!(both, BOTH_DELETION_HOOKS, "one hook per type");
 }
 
 fn declares_a_customer(code: &str) -> bool {
@@ -2094,6 +2148,7 @@ charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
 charges.units units: id label
 crm.addressee to: mobile at
+crm.ask_again answer: why
 crm.contact contact: contact_name
 crm.offers_unanswered waiting: subject person input summary until
 crm.sales_activity activity: demos_presented contacts replies reply_rate
@@ -2120,7 +2175,7 @@ kernel.wallet_features features: capability unit rial_per_unit
 kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
 kernel.wallet_ledger page: next
 leads.addressee to: mobile at
-leads.new_since requests: id drafted
+leads.new_since requests: id drafted unreadable
 leads.one request: is_new
 leads.unanswered waiting: subject person input summary until
 licenses.catalogue catalogue: filled

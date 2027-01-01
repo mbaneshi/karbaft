@@ -33,6 +33,12 @@ enum Command {
         #[arg(long)]
         config: PathBuf,
     },
+    /// Count what the next clean-up of old data would remove, on a copy of
+    /// the database. Removes nothing of the site's.
+    RetentionCount {
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Inspect the event log.
     Audit {
         #[command(subcommand)]
@@ -563,6 +569,11 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             eprintln!("migrations applied in {}", config.data_dir.display());
             Ok(())
         }
+        Command::RetentionCount { config } => {
+            let config = load_site(&config)?;
+            print!("{}", karb_server::app::count_due(config).await?);
+            Ok(())
+        }
         Command::Audit {
             command: AuditCommand::Verify { config },
         } => {
@@ -886,7 +897,7 @@ async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<(
     let caps = karb_server::app::capabilities(&config)?;
     let modules = karb_server::app::modules(&config);
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let rows = karb_server::translations_view::missing(&state, lang).await?;
+    let rows = karb_site::translation_view::missing(&state.pool, lang).await?;
     println!("{}", serde_json::to_string_pretty(&rows)?);
     Ok(())
 }

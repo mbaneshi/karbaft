@@ -14,6 +14,7 @@
 //!
 //! Cut-off chat turns are handled by [`crate::Assistant::sweep`].
 
+use crate::store::run::due;
 use chrono::{DateTime, Duration, Utc};
 use karb_core::clock::to_db;
 use karb_core::proposal::Proposals;
@@ -36,6 +37,16 @@ pub struct Swept {
     pub chats_finished: u64,
     /// Cut-off chat turns that were failed, which clears their text.
     pub chats_failed: u64,
+    /// Old chat runs whose input is no JSON. They stay: nobody can say whether
+    /// one had a document.
+    pub unreadable: u64,
+}
+
+impl Swept {
+    /// Something was due and nothing of it went.
+    pub fn failed(&self) -> bool {
+        self.unreadable > 0 && self.runs == 0
+    }
 }
 
 /// Removes the records of runs that finished more than
@@ -45,32 +56,15 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
     let mut swept = Swept::default();
     loop {
         let mut tx = karb_core::db::begin_write_in(pool).await?;
-        let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT r.id FROM engine_run r
-             WHERE r.status IN ('done', 'failed', 'cancelled', 'over_budget')
-               AND r.updated_at < ?1
-               AND NOT EXISTS (SELECT 1 FROM proposal p
-                               WHERE p.origin = 'engine' AND p.status = 'pending'
-                                 AND substr(p.key, 1, length(r.id) + 1) = r.id || ':')
-               AND NOT EXISTS (SELECT 1 FROM engine_approval a
-                               WHERE a.run_id = r.id AND a.status = 'pending')
-               AND NOT (r.kind = 'chat'
-                        AND (json_extract(r.input, '$.document') IS NOT NULL
-                             OR json_extract(r.input, '$.after_document') = 1)
-                        AND (EXISTS (SELECT 1 FROM agent_message m
-                                     WHERE m.conversation_id
-                                         = json_extract(r.input, '$.conversation_id'))
-                             OR EXISTS (SELECT 1 FROM changeset c
-                                        WHERE c.status = 'proposed'
-                                          AND c.conversation_id
-                                              = json_extract(r.input, '$.conversation_id'))))
-             LIMIT ?2",
-        )
-        .bind(&cutoff)
-        .bind(BATCH)
-        .fetch_all(&mut *tx)
-        .await?;
+        let ids = due(&mut tx, &cutoff, BATCH, false).await?;
         if ids.is_empty() {
+            for run_id in due(&mut tx, &cutoff, -1, true).await? {
+                tracing::warn!(
+                    run_id,
+                    "input is no JSON: left out of the engine's retention sweep"
+                );
+                swept.unreadable += 1;
+            }
             return Ok(swept);
         }
         let set = serde_json::to_string(&ids)?;

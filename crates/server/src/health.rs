@@ -92,6 +92,8 @@ impl Readiness {
 /// Writes the heartbeat row once (bounded by [`CHECK_TIMEOUT`]) and, on
 /// success, records it for `/readyz`. Returns whether the write landed.
 pub async fn write_probe(state: &AppState) -> bool {
+    // Why direct (`heartbeat`): the server's probe that the pool can write; it is no module, and
+    // the kernel reaches a table only from one.
     let write = tokio::time::timeout(
         CHECK_TIMEOUT,
         sqlx::query(

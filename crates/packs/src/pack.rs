@@ -42,10 +42,11 @@ use karb_core::{
     clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, languages::Languages},
-    site::{Page, theme::ThemeSettings},
+    site::Page,
 };
 use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings, theme::ThemeGroup};
 use karb_site::Post;
+use karb_theme::settings::ThemeSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1912,6 +1913,8 @@ pub(crate) async fn ledger_put(
     type_: &str,
     id: &str,
 ) -> anyhow::Result<()> {
+    // Why direct (`pack_seed`): the pack installer is no module; it writes on the site's pool, and
+    // a kernel table is reached only from a module.
     sqlx::query(
         "INSERT OR IGNORE INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, ?, ?)",
     )

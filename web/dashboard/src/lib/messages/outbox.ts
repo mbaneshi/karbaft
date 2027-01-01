@@ -39,5 +39,7 @@ export const OUTBOX = bilingual({
 /** Persian copy for the root error code of a refused retry. */
 export const OUTBOX_RETRY_ERRORS: Record<string, string> = bilingual({
 	'outbox.not_failed': 'این پیام دیگر ناموفق نیست.',
-	'outbox.body_removed': 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.'
+	'outbox.body_removed': 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.',
+	'do_not_contact': 'گیرنده گفته تماس نگیرید؛ این پیام دوباره فرستاده نمی‌شود.',
+	'unreadable_no': 'پرونده‌ای خوانده نمی‌شود و شاید در آن نوشته باشد «تماس نگیرید». تا درست نشود، این پیام دوباره فرستاده نمی‌شود.'
 }, EN_OUTBOX_RETRY_ERRORS, PT_OUTBOX_RETRY_ERRORS);

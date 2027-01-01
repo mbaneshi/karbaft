@@ -13,7 +13,7 @@
 	import { modules } from '$lib/api/modules';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
-	import Link from '$lib/components/Link.svelte';
+	import Button from '$lib/components/Button.svelte';
 	import { readOnly } from '$lib/moduleState';
 	import { schema } from '$lib/api/settings';
 	import { conversations } from '$lib/api/agent';
@@ -27,7 +27,7 @@
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
-	import { buildMenu, closedHere, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
+	import { allowed, buildMenu, closedHere, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { KIT } from '$lib/messages/kit';
 
@@ -62,6 +62,8 @@
 		return readOnlyModules.find((m) => (first === 'e' ? m.entities.some((e) => e.type === second) : m.id === first));
 	});
 	setReadOnly(() => !!lockedHere);
+	/** Who may buy the period: the same two rights as the feature's own sheet, on a site whose wallet is open. */
+	const mayRenew = $derived(['wallet:read', 'entitlement:purchase'].every((p) => allowed(ctx.perms, p)) && !closedHere(session.currency, '/wallet'));
 	const crumbs = $derived.by((): Crumb[] => {
 		const entry = currentEntry(menu, path);
 		const home: Crumb = { label: siteName, href: `${base}/` };
@@ -147,7 +149,9 @@ applyLocale();
 			{#if lockedHere}
 				<p class="read-only" role="status">
 					{lockedHere.locked?.ended_at ? MODULES.readOnlyEnded : MODULES.readOnlyLocked}
-					<Link href="{base}/modules?unlock={lockedHere.id}">{lockedHere.locked?.ended_at ? MODULES.renew : MODULES.unlock}</Link>
+					{#if mayRenew}
+						<Button variant="secondary" onclick={() => void goto(`${base}/modules?unlock=${lockedHere.id}`)}>{lockedHere.locked?.ended_at ? MODULES.renew : MODULES.unlock}</Button>
+					{/if}
 				</p>
 			{/if}
 			{#if closedHere(session.currency, path)}

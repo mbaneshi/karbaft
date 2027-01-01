@@ -157,7 +157,7 @@ struct Card {
     skip_held: &'static [&'static str],
 }
 
-const NEVER: &[&str] = &["do_not_contact", "needs_mobile"];
+const NEVER: &[&str] = &["do_not_contact", "needs_mobile", "unreadable_no"];
 
 /// A rule whose module says who waits.
 struct Rule {
@@ -218,6 +218,64 @@ struct Run {
     day: String,
     daily_max: i64,
     filed: u32,
+    /// Of the rule at work: the rows that could be looked at, and those left out.
+    went: u32,
+    left: u32,
+    /// Those left out by the rules before it, and the rules of which none went.
+    skipped: u32,
+    failed: Vec<&'static str>,
+}
+
+/// A row that can't be read or used, and why, in words for the log.
+#[derive(Debug)]
+struct BadRow(String);
+
+impl std::fmt::Display for BadRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for BadRow {}
+
+/// A bad row when the error is about what it holds; any other error stays what
+/// it is and stops the scan.
+fn bad_row(e: CommandError) -> anyhow::Error {
+    match (e.row_fault(), e) {
+        (Some(why), _) => BadRow(why).into(),
+        (None, CommandError::Other(e)) => e,
+        (None, e) => e.into(),
+    }
+}
+
+impl Run {
+    /// Notes how one row went. A bad one is counted and named by its id, and
+    /// the others go on.
+    fn row(
+        &mut self,
+        rule: &'static str,
+        id: &str,
+        went: anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        match went {
+            Ok(()) => self.went += 1,
+            Err(e) if e.is::<BadRow>() => {
+                tracing::warn!(rule, %id, reason = %e, "left out of the proactive scan");
+                self.left += 1;
+            }
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+
+    /// The rule is done. Not one row usable: it has failed.
+    fn rule(&mut self, rule: &'static str) {
+        if self.left > 0 && self.went == 0 {
+            self.failed.push(rule);
+        }
+        self.skipped += self.left;
+        (self.went, self.left) = (0, 0);
+    }
 }
 
 impl Scan {
@@ -315,43 +373,52 @@ impl Scan {
             .flat_map(|t| t["waiting"].as_array().into_iter().flatten())
         {
             let text = |name: &str| row[name].as_str().unwrap_or_default().to_owned();
-            let ttl = DateTime::parse_from_rfc3339(&text("until"))
-                .map(|until| until.with_timezone(&Utc) - now);
-            let (Ok(ttl), Ok(input)) = (ttl, serde_json::from_str(&text("input"))) else {
-                continue;
-            };
-            if ttl <= Duration::zero() {
-                continue;
-            }
-            let card = Card {
-                rule: rule.rule,
-                subject: text("subject"),
-                phone: text("person"),
-                command: rule.command,
-                input,
-                summary: text("summary"),
-                ttl,
-                skip_held: rule.skip_held,
-            };
-            if rule.rival.is_some() && self.followed_up(rule.command, &card.subject).await? {
-                continue;
-            }
-            if let Some(claim) = rule.claim {
-                // Asked before the claim, so a full day or a known number
-                // writes nothing.
-                if self.taken(run, &card).await? {
-                    continue;
+            let subject = text("subject");
+            let went = async {
+                // The module could not read the case: it gives no input then.
+                if text("input").is_empty() {
+                    return Err(BadRow(format!("{}: unreadable", rule.rule)).into());
                 }
-                let claimed = self
-                    .registry()?
-                    .run(ctx, claim, json!({"id": card.subject}))
-                    .await
-                    .map_err(|_| anyhow::anyhow!("{} could not be claimed", card.subject))?;
-                if claimed["claimed"] != true {
-                    continue;
+                let ttl = DateTime::parse_from_rfc3339(&text("until"))
+                    .map(|until| until.with_timezone(&Utc) - now);
+                let (Ok(ttl), Ok(input)) = (ttl, serde_json::from_str(&text("input"))) else {
+                    return Ok(());
+                };
+                if ttl <= Duration::zero() {
+                    return Ok(());
                 }
-            }
-            self.file(ctx, run, card).await?;
+                let card = Card {
+                    rule: rule.rule,
+                    subject: subject.clone(),
+                    phone: text("person"),
+                    command: rule.command,
+                    input,
+                    summary: text("summary"),
+                    ttl,
+                    skip_held: rule.skip_held,
+                };
+                if rule.rival.is_some() && self.followed_up(rule.command, &card.subject).await? {
+                    return Ok(());
+                }
+                if let Some(claim) = rule.claim {
+                    // Asked before the claim, so a full day or a known number
+                    // writes nothing.
+                    if self.taken(run, &card).await? {
+                        return Ok(());
+                    }
+                    let claimed = self
+                        .registry()?
+                        .run(ctx, claim, json!({"id": card.subject}))
+                        .await
+                        .map_err(bad_row)?;
+                    if claimed["claimed"] != true {
+                        return Ok(());
+                    }
+                }
+                self.file(ctx, run, card).await
+            };
+            let went = went.await;
+            run.row(rule.rule, &subject, went)?;
         }
         Ok(())
     }
@@ -379,18 +446,26 @@ impl Scan {
             .map_err(|_| anyhow::anyhow!("tomorrow's bookings or their messages failed"))?
             .unwrap_or_default();
         for b in got["bookings"].as_array().into_iter().flatten() {
-            let Some(start) = b["start_at"]
-                .as_str()
-                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
-            else {
-                continue;
-            };
-            let ttl = start.with_timezone(&Utc) - now;
-            if ttl <= Duration::zero() {
-                continue;
-            }
             let text = |field: &str| b[field].as_str().unwrap_or_default().to_owned();
             let (id, body) = (text("id"), text("body"));
+            let start = b["start_at"]
+                .as_str()
+                .and_then(|t| DateTime::parse_from_rfc3339(t).ok());
+            let why = match start {
+                _ if body.is_empty() => Some("booking: unreadable"),
+                Some(_) => None,
+                None => Some("start_at: no moment"),
+            };
+            if let Some(why) = why {
+                run.row("booking", &id, Err(BadRow(why.to_owned()).into()))?;
+                continue;
+            }
+            let Some(start) = start else { continue };
+            let ttl = start.with_timezone(&Utc) - now;
+            if ttl <= Duration::zero() {
+                run.row("booking", &id, Ok(()))?;
+                continue;
+            }
             let card = Card {
                 rule: "booking",
                 phone: text("mobile"),
@@ -401,10 +476,16 @@ impl Scan {
                 ),
                 ttl,
                 // A card that cannot be sent this evening is no help.
-                skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
-                subject: id,
+                skip_held: &[
+                    "do_not_contact",
+                    "needs_mobile",
+                    "unreadable_no",
+                    "quiet_hours",
+                ],
+                subject: id.clone(),
             };
-            self.file(ctx, run, card).await?;
+            let went = self.file(ctx, run, card).await;
+            run.row("booking", &id, went)?;
         }
         Ok(())
     }
@@ -520,19 +601,35 @@ impl Command for Scan {
                 .to_string(),
             daily_max: i64::from(settings.daily_max),
             filed: 0,
+            went: 0,
+            left: 0,
+            skipped: 0,
+            failed: Vec::new(),
         };
         // The booking first: it has only this evening.
         if settings.booking_enabled && self.modules.is_enabled("appointments") {
             self.bookings(ctx, &mut run, &settings).await?;
+            run.rule("booking");
         }
         let open = self.open_at(ctx.clock.now()).await?;
         if open && settings.offer_enabled && self.modules.is_enabled("crm") {
             self.offers(ctx, &mut run, &settings).await?;
+            run.rule("offer");
         }
         if open && settings.lead_enabled && self.modules.is_enabled("leads") {
             self.leads(ctx, &mut run, &settings).await?;
+            run.rule("lead");
         }
-        Ok(json!({ "filed": run.filed }))
+        if !run.failed.is_empty() {
+            let (rules, all) = (run.failed.join(", "), run.skipped);
+            let e = anyhow::anyhow!("not one row of {rules} could be used; left out: {all}");
+            return Err(e.into());
+        }
+        let mut out = json!({ "filed": run.filed });
+        if run.skipped > 0 {
+            out["skipped"] = json!(run.skipped);
+        }
+        Ok(out)
     }
 }
 

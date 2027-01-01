@@ -32,5 +32,7 @@ export const OUTBOX = {
 
 export const OUTBOX_RETRY_ERRORS = {
 	'outbox.not_failed': 'Esta mensagem já não está falhada.',
-	'outbox.body_removed': 'O texto da mensagem foi apagado pela política de retenção, por isso não pode ser reenviada.'
+	'outbox.body_removed': 'O texto da mensagem foi apagado pela política de retenção, por isso não pode ser reenviada.',
+	'do_not_contact': 'Esta pessoa pediu para não ser contactada, por isso a mensagem não é reenviada.',
+	'unreadable_no': 'Há um registo que não se consegue ler e que pode dizer «não contactar». Até ser corrigido, esta mensagem não é reenviada.'
 };

@@ -73,6 +73,9 @@ pub(crate) struct Recorded<'a> {
 pub(crate) async fn write(tx: &mut Tx, ctx: &Ctx, entry: Entry<'_>) -> Result<i64, CommandError> {
     let done =
         match entry {
+            // Why direct (`charges_line`, a charge): the number is taken back and used, and
+            // `append` does not give it back (the caller gets it, a reversal names it); and the
+            // title is a person's words.
             Entry::Charge {
                 party,
                 lease,
@@ -97,6 +100,8 @@ pub(crate) async fn write(tx: &mut Tx, ctx: &Ctx, entry: Entry<'_>) -> Result<i6
             .bind(request_id)
             .execute(tx.conn())
             .await,
+            // Why direct (`charges_line`, a payment): the number is taken back and used, and
+            // `append` does not give it back; and the tracking number is typed by a person.
             Entry::Payment {
                 party,
                 lease,
@@ -134,6 +139,8 @@ pub(crate) async fn write(tx: &mut Tx, ctx: &Ctx, entry: Entry<'_>) -> Result<i6
                 spent_on,
                 request_id,
             } => {
+                // Why direct (`charges_expense`): the number is taken back and used, and `append`
+                // does not give it back; and the title is a person's words.
                 sqlx::query(
                     "INSERT INTO charges_expense (building_id, month, category, title, amount_rial,
                  spent_on, by_user, at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -158,6 +165,9 @@ pub(crate) async fn write(tx: &mut Tx, ctx: &Ctx, entry: Entry<'_>) -> Result<i6
 pub(crate) async fn take_back(tx: &mut Tx, ctx: &Ctx, back: Back<'_>) -> Result<i64, CommandError> {
     let done =
         match back {
+            // Why direct (`charges_line`, a reversal): the number is taken back and used, and
+            // `append` does not give it back; the reason in the title is a person's words; and the
+            // building is read from the reversed line in the same statement.
             Back::Line {
                 line,
                 unit,
@@ -193,6 +203,8 @@ pub(crate) async fn take_back(tx: &mut Tx, ctx: &Ctx, back: Back<'_>) -> Result<
                 rial,
                 reason,
             } => {
+                // Why direct (`charges_expense`, a reversal): the number is taken back and used,
+                // and `append` does not give it back; its title is the reason a person typed.
                 sqlx::query(
                     "INSERT INTO charges_expense (building_id, month, category, title, amount_rial,
                  spent_on, reverses, by_user, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -220,6 +232,9 @@ pub(crate) async fn record_month(
     month: Recorded<'_>,
 ) -> Result<(i64, i64), CommandError> {
     let at = now(ctx);
+    // Why direct (`charges_run`, the month's row): the number is taken back and used, and `append`
+    // does not give it back (each line of the run carries it); and the book's table holds a
+    // person's words (`items` has the units' labels), so it isn't declared.
     let run = sqlx::query(
         "INSERT INTO charges_run (building_id, month, request_id, items, posted_by, posted_at)
              VALUES (?, ?, ?, ?, ?, ?)",
@@ -246,6 +261,8 @@ pub(crate) async fn record_month(
             if rial == 0 {
                 continue;
             }
+            // Why direct (`charges_line`, a run's line): the book's table holds a person's words,
+            // so it isn't declared.
             sqlx::query(
                 "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month,
                          amount_rial, title, run_id, by_user, at, building_id)
@@ -274,6 +291,9 @@ pub(crate) async fn record_month(
 /// Blanks what was typed on a tenant's lines; the database allows no other
 /// change to a line.
 pub(crate) async fn blank_name(tx: &mut Tx, tenant: &str) -> Result<(), CommandError> {
+    // Why direct (`charges_line`, blanking a person): the table holds what a person typed, so it
+    // can't be declared; and a kernel set writes one value, not one worked out from each row's
+    // `kind` and `run_id`.
     sqlx::query(
         "UPDATE charges_line SET tracking = '',
              title = CASE WHEN kind = 'reversal' OR (kind = 'charge' AND run_id IS NULL)

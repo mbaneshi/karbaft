@@ -301,6 +301,8 @@ impl Command for SendPost {
         }
         let (handle, text) = prepare(tx.conn(), &input).await?;
         let id = earlier.map_or_else(|| ctx.ids.new_id(), |p| p.id);
+        // Why direct (`content_publication`, a send): `text` is a person's words, which a side
+        // table may not hold; a record would change the stored shape.
         sqlx::query(
             "INSERT INTO content_publication \
              (id, post_id, channel, handle, text, sent_by, sent_at, status) \
@@ -427,6 +429,8 @@ impl Command for RecordSite {
                 continue;
             };
             let id = ctx.ids.new_id();
+            // Why direct (`content_publication`, a page found published): the same person's words
+            // in `text`; and one statement leaves out an event already recorded.
             let added = sqlx::query(
                 "INSERT OR IGNORE INTO content_publication \
                  (id, post_id, channel, handle, text, sent_by, sent_at, event_id, status) \
@@ -476,6 +480,8 @@ async fn set_status(
 ) -> Result<(), CommandError> {
     // The time of the claim is written with the claim and stays afterwards.
     let claimed = (status == "sending").then(|| ctx.clock.now().to_rfc3339());
+    // Why direct (`content_publication.status`): only words of the program are written here, but
+    // the row holds a person's words, so the table can't be declared.
     sqlx::query(
         "UPDATE content_publication SET status = ?, claimed_at = COALESCE(?, claimed_at) \
          WHERE id = ?",
