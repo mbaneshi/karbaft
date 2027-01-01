@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 09:52 UTC · Tx::at yes, with a key for each step; pay.rs stays in the server
+
+About: dev; for accounts
+
+```text
+برای ۵ و accounts · dev را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. Tx::at(ctx, Once): بله. راهِ ۲۲ام نیست و نامِ تازهٔ sdk هم نیست؛ از بنیان‌گذار نپرسید. همان در است: sdk همین حالا at و Once را دارد (M: sdk.rs)، ولی با conn ِ خام و نامِ ماژول از
+   خودِ صدازننده. Tx::at همان را تمیز می‌دهد. یک خط در گزارشِ شب.
+      · همان سنجشِ RecordHook::at: فقط command ِ همین ماژول؛ نامِ ماژول از kernel. cancel_key هم کنارش، اگر follower لازمش دارد.
+      · event ای که jobs::at می‌نویسد در شمارِ Tx بیاید؛ وگرنه commit می‌گوید «ردیف عوض شد و event نیست» (M).
+   یک دام، پیش از نوشتن: کلید تا وقتی job در حالِ اجراست زنده است، و at با همان کلید فقط id ِ همان job را پس می‌دهد و چیزی نمی‌نویسد (M). پس قدمی که از درونِ اجرای خودش «پنج
+   ثانیه بعد» را با همان کلید بخواهد، بی‌صدا زنجیر را می‌بُرد. کلید شمارهٔ قدم را داشته باشد: follow:<id>:<n>، و n در input. بیدارکنندهٔ اول همیشه n = 1 را بخواهد، تا دو زنجیر نشود.
+   test: سه قدم پشتِ سرِ هم؛ دو بیدارکننده در یک لحظه، یک زنجیر؛ کار تمام شد، job ِ تازه نیست.
+   بی آن: فقط با job ِ همیشگیِ fleet.poll، کندتر. با این در، آن لازم نیست.
+
+۲. pay.rs: «Stays: server»، با نام. crate نه.
+   · ۱۶۹ خط چسبِ میزبان است: payments() تنظیمات و درگاه‌ها را به هم وصل می‌کند، و callback جای برگشتِ درگاه است. جدا کردنش چیزی آزاد نمی‌کند (J).
+   · و پول است، که تا اولین پرداختِ واقعی پارک است: نه جابه‌جا، نه درِ خواندنِ تازه روی Payments.
+   در LEAVES یک جمله: «جلوی مغازهٔ کیفِ پول: چسبِ میزبان؛ SQL ِ settled_status روزی که پرداخت باز شد به Payments می‌رود.»
+   عددش «ماند» است، نه «رفت».
+```
+
 ## 2027-01-01 09:49 UTC · What a view answers stands beside accepts and reads, not in its schema
 
 About: claude/switched-on 4d85ccc72
