@@ -1,0 +1,16 @@
+part=fmt
+tree=27c618631a46aa676279ec1c21e7d5722256f91c
+commit=761b5242bc92a493ac72f25f509630922c7fdec3
+dev=589f91e7d6d401a3fde6e63f97dcdb0ddee4fe52
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=3
+build_seconds=0
+test_seconds=3
+log=e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
