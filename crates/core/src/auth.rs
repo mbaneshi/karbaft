@@ -618,9 +618,9 @@ pub async fn reissue_setup_link(
         .bind(&user_id)
         .execute(&mut *tx)
         .await?;
-    let token = new_token();
+    let secret = Secret::generate();
     sqlx::query("INSERT INTO setup_link (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
-        .bind(token_hash(&token))
+        .bind(&secret.hash)
         .bind(&user_id)
         .bind(clock::to_db(expires))
         .execute(&mut *tx)
@@ -640,7 +640,7 @@ pub async fn reissue_setup_link(
     )
     .await?;
     tx.commit().await?;
-    Ok(token)
+    Ok(secret.text)
 }
 
 /// Sets the password of the link's user, marks the link used and ends the
