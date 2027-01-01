@@ -9,14 +9,18 @@
 //! `site_post`, `site_composition`) are only read by SQL here, and written
 //! through the kernel.
 
+mod addresses;
 pub mod change;
 pub mod changeset;
 mod changeset_op;
+pub mod language;
 pub mod library;
 pub mod post;
+pub mod posts_source;
 mod reads;
 mod store;
 pub mod translation;
+pub mod translation_view;
 
 pub use post::Post;
 pub use store::stored;
@@ -37,5 +41,6 @@ impl Module for SiteModule {
         m.store_commands(change::commands);
         m.store_commands(library::commands);
         reads::register(m);
+        addresses::register(m);
     }
 }

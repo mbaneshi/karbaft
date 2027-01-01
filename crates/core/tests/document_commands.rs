@@ -13,9 +13,9 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::{Registry, SettingsStore};
-use karb_core::site::theme::ThemeSettings;
 use karb_pages::settings::theme::ThemeGroup;
 use karb_site::SiteModule;
+use karb_theme::settings::ThemeSettings;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

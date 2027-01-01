@@ -17,7 +17,6 @@ pub mod commands;
 pub mod compositions;
 pub mod end_users;
 pub mod entities;
-pub mod fleet;
 pub mod inbound;
 pub mod modules;
 pub mod onboarding;
@@ -26,7 +25,6 @@ pub mod settings;
 pub mod site;
 pub(crate) mod storage_small;
 pub mod theme;
-pub mod translations;
 pub mod views;
 pub mod visits;
 
@@ -53,8 +51,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     ai_usage::routes,
     overview::routes,
     onboarding::routes,
-    fleet::routes,
-    translations::routes,
     inbound::routes,
     views::routes,
     colleagues::routes,

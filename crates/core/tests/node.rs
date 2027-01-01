@@ -448,6 +448,7 @@ fn no_walker_knows_the_two_levels_by_hand() {
     for p in [
         "../tree/src/translatable.rs",
         "../server/src/language.rs",
+        "../site/src/language.rs",
         "../server/src/booking.rs",
         "../server/src/forms.rs",
         "../server/src/api/onboarding.rs",

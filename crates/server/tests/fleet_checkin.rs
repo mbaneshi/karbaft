@@ -515,7 +515,10 @@ async fn the_dashboard_shows_last_seen_and_goes_silent_after_fifteen_minutes() {
         ("2026-12-22T10:15:01Z", true),
         ("2026-12-22T11:00:00Z", true),
     ] {
-        let later = karb_server::api::api_router().with_state(at_time(&rig.state, when));
+        let then = at_time(&rig.state, when);
+        let later = karb_server::addresses::mount(&then, karb_server::api::api_router())
+            .unwrap()
+            .with_state(then.clone());
         let row = host_row(&later, &cookie).await;
         assert_eq!(row["silent"], silent, "at {when}");
         assert_eq!(row["last_seen"], "2026-12-22T10:00:00.000Z");
@@ -541,7 +544,10 @@ async fn the_dashboard_shows_last_seen_and_goes_silent_after_fifteen_minutes() {
 #[tokio::test]
 async fn a_registered_host_never_seen_is_listed_and_not_silent() {
     let rig = rig().await;
-    let api = karb_server::api::api_router().with_state(at_time(&rig.state, T0));
+    let then = at_time(&rig.state, T0);
+    let api = karb_server::addresses::mount(&then, karb_server::api::api_router())
+        .unwrap()
+        .with_state(then.clone());
     let cookie = login(&api).await;
     let row = host_row(&api, &cookie).await;
     assert_eq!(row["transport"], "outbound");

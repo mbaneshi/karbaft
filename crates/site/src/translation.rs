@@ -141,7 +141,7 @@ fn schema_problems<T: JsonSchema>(v: &Value) -> Vec<String> {
         .collect()
 }
 
-async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandError> {
+pub(crate) async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandError> {
     let row = store_of::languages(conn).await.map_err(db)?;
     Ok(row
         .and_then(|v| serde_json::from_str(&v).ok())

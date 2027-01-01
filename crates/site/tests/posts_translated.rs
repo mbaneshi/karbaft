@@ -1,17 +1,19 @@
 //! The bounded post reads in a second language give exactly what the
-//! whole-list reads gave. These stay in the server while the functions they
-//! call (`language::translated_*`) are here; the rest went with `stored.rs`.
+//! whole-list reads gave, on the same data.
 
-// Marked on the first item: the guards that read server source stop here.
-#[cfg(test)]
-#[path = "../../../site/tests/common/mod.rs"]
 mod common;
 
-use crate::language::{translated_newest_on, translated_posts_on, translated_posts_where};
 use common::{as_json, mixed, pool, post, put};
 use karb_core::text::Lang;
 use karb_site::Post;
+use karb_site::language::{translated_newest_on, translated_posts_where};
 use serde_json::json;
+
+/// Every post of `lang` on a given connection: the reading the posts block
+/// used before it read only what it shows, kept as the yardstick of its tests.
+async fn translated_posts_on(conn: &mut sqlx::SqliteConnection, lang: Lang) -> Vec<Post> {
+    translated_posts_where(conn, lang, None).await
+}
 
 #[tokio::test]
 async fn one_post_in_a_second_language_is_the_one_the_whole_list_gave() {

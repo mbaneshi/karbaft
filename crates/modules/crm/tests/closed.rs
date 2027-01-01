@@ -6,7 +6,7 @@
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Module, ModuleBuilder, SqliteConnection, Value,
-    async_trait, json, sqlx,
+    anyhow, async_trait, json, sqlx,
 };
 use karb_module_crm::{Crm, direct};
 use std::sync::{Arc, OnceLock};
@@ -72,6 +72,8 @@ async fn number(conn: &mut SqliteConnection, mobile: &str) -> Result<bool, Comma
     match direct::check_sms(conn, now, mobile, "سلام").await? {
         Ok(_) => Ok(false),
         Err("do_not_contact") => Ok(true),
+        // Not asked at all: whose number is closed can't be known.
+        Err("unreadable_no") => Err(CommandError::Other(anyhow::anyhow!("unreadable_no"))),
         Err(other) => panic!("{mobile}: {other}"),
     }
 }
@@ -112,24 +114,38 @@ async fn odd_values_are_read_and_nobody_is_left_out() {
     put(&s, false, "b", odd).await;
     put(&s, true, "c0", r#"{"do_not_contact":true}"#).await;
     assert_eq!(businesses(&s).await.unwrap(), ["a", "b"]);
-    // A word is no yes; a list and a text are no record.
+    // A word is a no like any other value.
     let word = r#"{"phone":"09120000004","do_not_contact":"true"}"#;
     put(&s, false, "c", word).await;
     put(&s, false, "d", r#"{"phone":{"x":[1]}}"#).await;
-    put(&s, false, "e", "[1]").await;
-    put(&s, true, "c1", r#""a text""#).await;
     let two = r#"{"business":"d","do_not_contact":1.0,"phone":"۰۹۱۲۰۰۰۰۰۰۲; 09120000003"}"#;
     put(&s, true, "c2", two).await;
-    assert_eq!(businesses(&s).await.unwrap(), ["a", "b", "d"]);
+    assert_eq!(businesses(&s).await.unwrap(), ["a", "b", "c", "d"]);
     let mut conn = s.pool().acquire().await.unwrap();
     for (mobile, closed) in [
         ("09120000001", true),
         ("09120000002", true),
         ("09120000003", true),
-        ("09120000004", false),
+        ("09120000004", true),
         ("09120000005", false),
     ] {
         assert_eq!(number(&mut conn, mobile).await.unwrap(), closed, "{mobile}");
+    }
+    drop(conn);
+    // A list and a text are no record: what they said nobody knows.
+    for (contact, data) in [(false, "[1]"), (true, r#""a text""#)] {
+        put(&s, contact, "e", data).await;
+        let no = businesses(&s).await.unwrap_err();
+        assert!(format!("{no:?}").contains("unreadable_no"), "{no:?}");
+        let table = if contact {
+            "crm_crm_contact"
+        } else {
+            "crm_crm_business"
+        };
+        let gone = format!("DELETE FROM {table} WHERE id = 'e'");
+        let gone = sqlx::query(sqlx::AssertSqlSafe(gone));
+        gone.execute(s.pool()).await.unwrap();
+        assert_eq!(businesses(&s).await.unwrap(), ["a", "b", "c", "d"]);
     }
 }
 

@@ -14,10 +14,9 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
-use karb_core::{
-    auth::Actor, ctx::Ctx, policy::Decision, settings::SettingsGroup, site::theme::ThemeSettings,
-};
+use karb_core::{auth::Actor, ctx::Ctx, policy::Decision, settings::SettingsGroup};
 use karb_pages::settings::theme::ThemeGroup;
+use karb_theme::settings::ThemeSettings;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

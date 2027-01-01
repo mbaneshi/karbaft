@@ -31,14 +31,14 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'shop-delivery-method': true,
 	'crm-pipeline': false,
 	'appointments-day': false,
-	'content-week': false,
+	'content-week': true,
 	'crm-queue': false,
 	'modules-list': false,
 	'shop-orders': false,
 	'shop-product': true,
 	'shop-products': true,
 	files: true,
-	'shop-settings': false,
+	'shop-settings': true,
 	'appointments-all': false,
 	'appointments-past': false,
 	'charges-overview': false,
@@ -57,7 +57,7 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'fleet-sites': true,
 	'fleet-requests': true,
 	plans: true,
-	'studio-list': false
+	'studio-list': true
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */

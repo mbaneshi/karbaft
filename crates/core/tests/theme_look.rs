@@ -1,7 +1,7 @@
 //! The theme's `look`: a named set of shape and surface choices that never
 //! touches a colour, so every site keeps its contrast guarantees.
 
-use karb_core::site::theme::ThemeSettings;
+use karb_theme::settings::ThemeSettings;
 use serde_json::{Value, json};
 
 fn stored() -> Value {

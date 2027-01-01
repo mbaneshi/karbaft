@@ -37,6 +37,7 @@ export const INBOX = {
 		quiet_hours: 'É hora de silêncio, ou está prestes a começar.',
 		cap_daily: 'Foi atingido o limite de mensagens de hoje.',
 		do_not_contact: 'Este número pediu para não ser contactado.',
+		unreadable_no: 'Há um registo que não se consegue ler e que pode dizer «não contactar»; nenhuma mensagem sai até ser corrigido. Corrija-o em «Mensagem a clientes».',
 		optout_missing: 'Não está definida nenhuma linha de cancelamento nas definições de mensagens.',
 		needs_mobile: 'Não há um número de telemóvel válido.',
 		body_too_long: 'A mensagem é demasiado longa.'

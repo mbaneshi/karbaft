@@ -44,6 +44,9 @@ const ON: string[] = ['shop-products', 'files', 'shop-category', 'shop-delivery-
 	'fleet-sites',
 	'fleet-requests',
 	'plans',
+	'shop-settings',
+	'studio-list',
+	'content-week',
 ];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;

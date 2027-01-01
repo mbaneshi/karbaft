@@ -14,7 +14,7 @@ use karb_fleet_proto::{JobAccepted, JobState, ProvisionRequest, SiteJobRequest};
 use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_state};
 use karb_server::fleet::ReportStore;
-use karb_server::fleet::{Transport, TransportError, follow_jobs, spawn_poller};
+use karb_server::fleet::{Transport, TransportError, spawn_poller};
 use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -188,17 +188,19 @@ impl SmsProvider for Sms {
 
 struct World {
     state: AppState,
-    agent: FakeAgent,
+    agent: Arc<FakeAgent>,
     sms: Arc<Sms>,
-    caps: Capabilities,
-    hosts: Vec<FleetHost>,
     owner: Ctx,
     _dir: tempfile::TempDir,
 }
 
 impl World {
-    async fn follow(&self) {
-        follow_jobs(&self.state, &self.agent, &self.hosts, &self.caps.sms()).await;
+    async fn follow(&self) -> Value {
+        let mut actor = Actor::job(&[]);
+        actor.perms = vec!["fleet_site_request:write".into()];
+        let ctx = Ctx::system(actor);
+        let look = self.state.commands.run(&ctx, "fleet.follow", json!({}));
+        look.await.unwrap()
     }
 
     async fn run(&self, name: &str, input: Value) -> Value {
@@ -248,7 +250,12 @@ async fn world_with_zone(zone: Option<&str>) -> World {
     let sms = Arc::new(Sms::default());
     let caps = Capabilities::default().with_sms(sms.clone());
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_server::app::modules_of_a_room(dir.path()));
+    let agent = Arc::new(FakeAgent::default());
+    modules.extend(karb_server::app::modules_with_transport(
+        dir.path(),
+        agent.clone(),
+        vec![host("h1")],
+    ));
     let config = Config {
         control_room: Some(ControlRoomConfig {
             signing_key_file: dir.path().join("unused.key"),
@@ -283,10 +290,8 @@ async fn world_with_zone(zone: Option<&str>) -> World {
     }
     World {
         state,
-        agent: FakeAgent::default(),
+        agent,
         sms,
-        caps,
-        hosts: vec![host("h1")],
         owner,
         _dir: dir,
     }
@@ -857,7 +862,7 @@ async fn follower_writes_are_audited_with_their_cause() {
 async fn two_rounds_at_once_make_one_job() {
     let w = world().await;
     let (id, job) = w.accepted().await;
-    tokio::join!(w.follow(), w.follow());
+    let _ = tokio::join!(w.follow(), w.follow());
     let posts = w.agent.posts();
     assert!(!posts.is_empty());
     assert!(
@@ -893,41 +898,186 @@ async fn a_stop_right_after_the_send_repeats_the_same_job() {
     assert_eq!(w.row(&id).await["state"], "provisioning");
 }
 
-/// The server's own poller, its next status round five minutes away: an
-/// accepted request reaches the host at once, and its steps are stored.
+/// The watch's job that waits, by key.
+async fn waiting_job(w: &World) -> Vec<String> {
+    let sql = "SELECT key FROM job_once WHERE command = 'fleet.follow' AND status = 'pending'";
+    let keys = sqlx::query_scalar(sql).fetch_all(&w.state.pool);
+    keys.await.unwrap()
+}
+
+/// Runs the waiting steps of the watch, their five seconds taken as past.
+async fn step(w: &World) {
+    sqlx::query("UPDATE job_once SET run_at = '2026-01-01T00:00:00.000Z' WHERE status = 'pending'")
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    let lane = karb_core::jobs::Lane::Heavy;
+    w.state.jobs.run_due_in(lane).await.unwrap();
+}
+
+/// An accepted request reaches the host at once, by the server's listener,
+/// and its steps are stored by the watch.
 #[tokio::test]
 async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
     let w = world().await;
-    let agent = Arc::new(FakeAgent::default());
-    spawn_poller(
-        &w.state,
-        w.state.config.control_room.as_ref().unwrap(),
-        agent.clone(),
-        Arc::new(ReportStore::new(
-            w.state.pool.clone(),
-            w.state.commands.clone(),
-        )),
-        w.caps.sms(),
-    );
-    // The poller's first round, over nothing.
+    let agent = w.agent.clone();
+    let wake: Arc<tokio::sync::Notify> = Default::default();
+    spawn_poller(&w.state, wake.clone());
     tokio::time::sleep(Duration::from_millis(300)).await;
     let (id, job) = w.accepted().await;
-    let until = async |state: &str, step: Option<&str>| {
+    let until = async |state: &str| {
         for _ in 0..100 {
-            let row = w.row(&id).await;
-            if row["state"] == state && step.is_none_or(|s| row["job_step"] == s) {
+            if w.row(&id).await["state"] == state {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        panic!("never {state} {step:?}: {}", w.row(&id).await["state"]);
+        panic!("never {state}: {}", w.row(&id).await["state"]);
     };
-    until("provisioning", None).await;
+    until("provisioning").await;
+    // The slow lane is told, so the watch's first look is not left waiting.
+    let told = tokio::time::timeout(Duration::from_secs(5), wake.notified());
+    told.await.expect("the slow lane is told");
     assert_eq!(agent.posts().len(), 1);
-    agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps =
-        vec!["queued".into(), "allocated".into(), "provisioned".into()];
-    until("provisioning", Some("provisioned")).await;
+    assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
+    // Three steps in a row, each asking for the next under its own key.
+    for (n, seen) in [(1, "allocated"), (2, "provisioned"), (3, "pack_applied")] {
+        agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps = vec![seen.into()];
+        step(&w).await;
+        assert_eq!(w.row(&id).await["job_step"], seen);
+        assert_eq!(waiting_job(&w).await, [format!("follow:{id}:{}", n + 1)]);
+    }
     assert_eq!(agent.posts().len(), 1);
+    // Finished: no new job.
+    agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps = vec!["ready".into()];
+    step(&w).await;
+    assert!(waiting_job(&w).await.is_empty());
+}
+
+/// Job rows and log rows, all of them.
+async fn written(w: &World) -> (i64, i64) {
+    let sql = "SELECT (SELECT COUNT(*) FROM job_once), (SELECT COUNT(*) FROM event_log)";
+    let both = sqlx::query_as(sql).fetch_one(&w.state.pool);
+    both.await.unwrap()
+}
+
+/// A job held back by the control room itself is not watched: nothing is
+/// written while it waits, and the round finishes it once the zone is there.
+#[tokio::test]
+async fn a_held_request_is_not_watched_and_the_round_finishes_it() {
+    let w = world_with_zone(None).await;
+    let (id, job) = w.accepted().await;
+    step(&w).await;
+    assert!(waiting_job(&w).await.is_empty());
+    let before = written(&w).await;
+    step(&w).await;
+    w.follow().await;
+    assert_eq!(written(&w).await, before);
+    w.run(
+        "settings.update",
+        json!({"group": "control_room", "version": 0,
+               "value": {"provision_zone": "example.ir"}}),
+    )
+    .await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+    w.agent.set(&job, &["ready"], None);
+    w.agent.give_token(&job);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "ready");
+}
+
+/// A suspend the host never ends: the watch stops at its cap, and the round
+/// finishes the request when the host does.
+#[tokio::test]
+async fn a_watch_ends_at_its_cap() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.set(&job, &["ready"], None);
+    w.agent.give_token(&job);
+    step(&w).await;
+    assert_eq!(w.row(&id).await["state"], "ready");
+    let job = w.run("fleet.site.suspend", json!({"id": id})).await["job_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.follow().await;
+    for n in 1..240 {
+        step(&w).await;
+        assert_eq!(waiting_job(&w).await, [format!("follow:{id}:{}", n + 1)]);
+    }
+    step(&w).await;
+    assert!(waiting_job(&w).await.is_empty());
+    let before = written(&w).await;
+    step(&w).await;
+    w.follow().await;
+    assert_eq!(written(&w).await, before);
+    w.agent.set(&job, &["suspended"], None);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "suspended");
+}
+
+/// A host whose capabilities cannot be read gets one look of the watch, as a
+/// silent one does: the round every `poll_secs` asks it again.
+#[tokio::test]
+async fn a_mute_host_is_not_watched() {
+    let w = world().await;
+    w.agent.silent.store(true, Ordering::SeqCst);
+    let input = json!({"site": "demo-one", "pack": "dental",
+        "business_name": "کلینیک نمونه", "city": "شیراز", "phone": "09120000000",
+        "purpose": "sample", "sample_data": true, "consent": true, "host_id": "h1"});
+    let id = w.run("fleet.site.request", input).await["id"].clone();
+    let id = id.as_str().unwrap();
+    w.run("fleet.site.accept", json!({"id": id})).await;
+    assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
+    let mut looks = 0;
+    while !waiting_job(&w).await.is_empty() && looks < 5 {
+        step(&w).await;
+        looks += 1;
+    }
+    assert_eq!(looks, 1);
+    assert!(w.agent.posts().is_empty());
+}
+
+/// F's law (`core/tests/timed_jobs.rs`): the first request of the round holds
+/// what the record no longer takes, so its new state can't be saved; the next
+/// one is followed all the same. Not counted, and the job doesn't fail when
+/// none was saved.
+#[tokio::test]
+async fn one_request_that_cannot_be_saved_holds_no_other_back() {
+    let w = world().await;
+    let (odd, _) = w.accepted().await;
+    let input = json!({"site": "demo-two", "pack": "professional",
+        "business_name": "کلینیک نمونه", "city": "شیراز", "phone": "09120000002",
+        "consent": true, "host_id": "h1"});
+    let sound = w.run("fleet.site.request", input).await["id"].clone();
+    let sound = sound.as_str().unwrap();
+    w.run("fleet.site.accept", json!({"id": sound})).await;
+    sqlx::query(
+        "UPDATE fleet_fleet_site_request SET data = json_set(data, '$.city', ?) WHERE id = ?",
+    )
+    .bind("x".repeat(101))
+    .bind(&odd)
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    w.follow().await;
+    assert_eq!(w.row(&odd).await["state"], "accepted");
+    assert_eq!(w.row(sound).await["state"], "provisioning");
+}
+
+/// Two that wake the watch at one moment make one chain.
+#[tokio::test]
+async fn two_wakers_at_one_moment_make_one_watch() {
+    let w = world().await;
+    let (id, _) = w.accepted().await;
+    let (one, two) = tokio::join!(
+        w.run("fleet.site.accept", json!({"id": id})),
+        w.run("fleet.site.accept", json!({"id": id}))
+    );
+    assert_eq!(one["job_id"], two["job_id"]);
+    assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
 }
 
 /// Puts the request's `since` back, as if it had waited that long.
@@ -1451,11 +1601,9 @@ async fn the_redirect_is_asked_even_when_the_name_is_back_behind_a_cdn() {
     assert_eq!(posts[1]["redirect"], true);
 }
 
-async fn followed(state: &AppState) -> Vec<String> {
-    let rows = karb_module_fleet::active_requests(&state.pool)
-        .await
-        .unwrap();
-    rows.into_iter().map(|r| r.id).collect()
+async fn followed(w: &World) -> Vec<String> {
+    let looked = w.follow().await["looked"].take();
+    serde_json::from_value(looked).unwrap()
 }
 
 /// Which requests the follower reads, and in what order: oldest change first,
@@ -1496,17 +1644,14 @@ async fn the_followed_requests_and_their_order() {
         .await
         .unwrap();
     }
-    assert_eq!(followed(&w.state).await, ["j", "c", "e", "a", "b", "d"]);
+    assert_eq!(followed(&w).await, ["j", "c", "e", "a", "b", "d"]);
     // A row that is not JSON at all fails the whole read.
     sqlx::query("UPDATE fleet_fleet_site_request SET data = '{bad' WHERE id = 'h'")
         .execute(&w.state.pool)
         .await
         .unwrap();
-    assert!(
-        karb_module_fleet::active_requests(&w.state.pool)
-            .await
-            .is_err()
-    );
+    let look = w.follow().await;
+    assert_eq!(look, json!({"looked": [], "reached": false}));
 }
 
 /// Rows as a hand could leave them: which of them still hold a site's name.

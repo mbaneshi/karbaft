@@ -41,10 +41,10 @@ beforeEach(() => {
 });
 
 describe('the studio’s list', () => {
-	it('waits under its title', () => {
+	it('waits under its title', async () => {
 		vi.mocked(mods.modules).mockReturnValue(new Promise(() => {}));
 		const { container } = render(Studio);
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(STUDIO.title);
+		expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(STUDIO.title);
 		expect(screen.queryByTestId('carousels')).toBeNull();
 		expect(container.textContent).toContain(STUDIO.intro);
 	});

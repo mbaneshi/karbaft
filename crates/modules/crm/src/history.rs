@@ -10,8 +10,8 @@
 use crate::Opportunity;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, Read, RecordHook,
-    SideTable, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
+    ActorKind, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, Find, Read, RecordHook,
+    SideTable, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -117,11 +117,9 @@ pub(crate) fn seen_table() -> SideTable {
 
 /// A deleted or erased deal takes its history with it; what it was last seen
 /// in goes by itself ([`seen_table`]).
-pub(crate) async fn forget(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM crm_stage_change WHERE opportunity_id = ?")
-        .bind(id)
-        .execute(conn)
-        .await?;
+pub(crate) async fn forget(hook: &mut RecordHook<'_>, id: &str) -> anyhow::Result<()> {
+    let own = Find::all().eq("opportunity_id", id);
+    hook.drop_rows(&change_table(), &own).await?;
     Ok(())
 }
 

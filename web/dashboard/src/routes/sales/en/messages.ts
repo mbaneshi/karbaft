@@ -46,6 +46,7 @@ export const SALES = {
 		blocked: 'The offer is closed: this deal is no longer one to offer to.',
 		refused: {
 			do_not_contact: 'This business asked not to be contacted.',
+			unreadable_no: 'A record can’t be read and may say “do not contact”; no message goes out until it is repaired. Repair it under “Message to clients”.',
 			business_rejected: 'This deal is not suitable or is lost.',
 			not_a_draft: 'This draft is no longer a draft.'
 		} as Record<string, string>,

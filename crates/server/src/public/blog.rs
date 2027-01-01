@@ -111,7 +111,7 @@ async fn lang_inner(
     if !language::plain_slug(slug) {
         return not_found_in(state, &pl.without_head()).await;
     }
-    match language::translated_page(state, lang, slug).await {
+    match karb_site::language::translated_page(&state.pool, lang, slug).await {
         Some(page) => {
             render_page_in(state, &page, &q.form_state(), false, None, None, false, &pl).await
         }
@@ -222,7 +222,7 @@ async fn lang_blog_inner(
         return not_found(state).await;
     };
     // One post: only that slug is read and translated.
-    let posts = language::translated_posts_of(state, lang, slug).await;
+    let posts = karb_site::language::translated_posts_of(&state.pool, lang, slug).await;
     let (site, theme) = base_ctx_in(state, None, None, &pl).await;
     let (template, html) = match slug {
         None => ("blog.html", blog_html(&state.renderer, site, theme, &posts)),

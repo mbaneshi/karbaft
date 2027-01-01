@@ -10,9 +10,9 @@ use karb_core::{
     ctx::Ctx,
     db,
     eventlog::{self, NewEvent},
-    site::theme::ThemeSettings,
 };
 use karb_server::app::{AppState, build_app};
+use karb_theme::settings::ThemeSettings;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

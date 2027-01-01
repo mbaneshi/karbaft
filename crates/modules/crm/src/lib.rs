@@ -128,7 +128,7 @@ pub struct Business {
     #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
     pub first_draft_at: Option<String>,
     /// Wins over everything: outreach to this business is refused.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "said_no::odd_is_no")]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
     pub do_not_contact: bool,
     #[serde(default)]
@@ -170,11 +170,12 @@ impl Entity for Business {
 
     async fn on_updated(
         tx: &mut SqliteConnection,
-        _ctx: &Ctx,
+        ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::release(tx, id, data).await
+        assess::release(tx, id, data).await?;
+        said_no::stop_the_rest(tx, ctx, data).await
     }
 }
 
@@ -221,7 +222,7 @@ pub struct Contact {
     )]
     pub consent_note: String,
     /// Wins over everything: outreach to this person is refused.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "said_no::odd_is_no")]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این شخص تأیید نمی‌شود."))]
     pub do_not_contact: bool,
     /// Agreed to get offers: advertising goes only to such a person.
@@ -270,7 +271,8 @@ impl Entity for Contact {
         _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        said_no::keep(tx, ctx, data).await
+        said_no::keep(tx, ctx, data).await?;
+        said_no::stop_the_rest(tx, ctx, data).await
     }
 
     async fn on_updated(
@@ -279,7 +281,8 @@ impl Entity for Contact {
         _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        said_no::keep(tx, ctx, data).await
+        said_no::keep(tx, ctx, data).await?;
+        said_no::stop_the_rest(tx, ctx, data).await
     }
 }
 
@@ -572,11 +575,16 @@ impl Entity for Opportunity {
         history::record(hook, ctx, id, data).await
     }
 
-    /// Still with a connection: a deal's offers are no records yet.
+    /// Its offers are no records yet, and the copy of its step is no declared
+    /// table: for these two alone the connection. What goes through the kernel
+    /// stands in `deleted`, which runs after this one.
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         assess::forget(tx, id).await?;
-        offer::forget_deal(tx, id).await?;
-        history::forget(tx, id).await
+        offer::forget_deal(tx, id).await
+    }
+
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        history::forget(hook, id).await
     }
 
     /// A lost opportunity says why.
@@ -1370,6 +1378,7 @@ impl Module for Crm {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         reads::register(m);
+        take_back::register(m);
         m.address(addresses::OfferPreview);
         m.address(addresses::DemoOpen);
         m.entity::<Business>();
@@ -1394,6 +1403,7 @@ impl Module for Crm {
         offer::register(m);
         notice::register(m);
         m.setup(said_no::SETUP);
+        m.setup(said_no::SUSPECTS);
         m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| first_contact::Prepare { db });
@@ -1425,6 +1435,7 @@ impl Module for Crm {
             m.on(subscription);
         }
         m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::DraftsWaiting { db }));
+        m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::NothingGoesOut { db }));
         // Drafts due follow-ups and flags stale
         // opportunities (the command checks that the owner switched the
         // pulse on).
@@ -1455,6 +1466,7 @@ pub use offer::{MAX_VALID_DAYS, OfferReply, REPLY_SETUP};
 mod prospect;
 mod said_no;
 mod sql;
+pub mod take_back;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.

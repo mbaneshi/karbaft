@@ -201,6 +201,7 @@ impl AppState {
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
+    clear_count_rooms(&config.data_dir);
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config.clone(), modules(&config), caps).await?;
     fleet_only_on_control_room(&state).await?;
@@ -226,6 +227,10 @@ pub fn modules_checked_in_by(
     room.outbound = outbound;
     if let Some(cr) = &config.control_room {
         room.polled = cr.hosts.iter().map(|h| h.id.clone()).collect();
+        room.hosts = cr.hosts.clone();
+        room.poll_secs = cr.poll_secs;
+        room.transport = transport(cr).ok();
+        room.stale_after_secs = cr.stale_after_secs;
         let signer = crate::fleet::FileSigner::new(cr.signing_key_file.clone());
         room.signer = Arc::new(signer);
     }
@@ -236,6 +241,26 @@ pub fn modules_checked_in_by(
 /// lists names and shapes asks for all of them.
 pub fn modules_of_a_room(data_dir: &std::path::Path) -> Vec<Box<dyn Module>> {
     karb_modules::all_with(Some(room(data_dir)))
+}
+
+/// The signed calls to the hosts, by the control room's key.
+fn transport(
+    cr: &karb_core::config::ControlRoomConfig,
+) -> anyhow::Result<Arc<dyn crate::fleet::Transport>> {
+    let key = crate::fleet::load_signing_key(&cr.signing_key_file)?;
+    Ok(Arc::new(crate::fleet::HttpTransport::new(key)?))
+}
+
+/// [`modules_of_a_room`] that polls `hosts` through `transport`.
+pub fn modules_with_transport(
+    data_dir: &std::path::Path,
+    transport: Arc<dyn crate::fleet::Transport>,
+    hosts: Vec<karb_core::config::FleetHost>,
+) -> Vec<Box<dyn Module>> {
+    let mut room = room(data_dir);
+    room.transport = Some(transport);
+    room.hosts = hosts;
+    karb_modules::all_with(Some(room))
 }
 
 /// [`modules_of_a_room`] whose check of the demos asks `probe`.
@@ -260,7 +285,13 @@ fn room(data_dir: &std::path::Path) -> karb_modules::Room {
             lines: &[LINE_FA, LINE_AR, LINE_EN, LINE_PT],
             intake_discarded: INTAKE_DISCARDED,
         },
+        transport: None,
+        poll_secs: 300,
+        hosts: Vec::new(),
+        sender: || crate::brand::current().local_name("fa").to_string(),
         polled: Vec::new(),
+        stale_after_secs: 0,
+        sms_ready: Default::default(),
         outbound: karb_modules::Outbound::new(),
         signer: Arc::new(karb_modules::NoSigner),
     }
@@ -754,24 +785,30 @@ fn spawn_retention_sweep(
                 sweep_engine_records(&assistant).await;
                 let defs = modules.retained_entities();
                 match karb_core::retention::sweep(&pool, &defs, clock.clone()).await {
-                    Ok(r) => tracing::info!(
-                        purged = r.purged,
-                        agent_messages = r.agent_messages,
-                        changesets = r.changesets,
-                        outbox_bodies = r.outbox_bodies,
-                        outbox_recipients = r.outbox_recipients,
-                        visit_sessions = r.visit_sessions,
-                        end_user_accounts = r.end_users.accounts,
-                        end_user_sessions = r.end_users.sessions,
-                        end_user_codes = r.end_users.codes,
-                        customer_records = r.customer_records,
-                        customer_records_unowned = r.customer_unowned,
-                        chat_link_codes = r.chat_links.codes,
-                        chat_links = r.chat_links.links,
-                        user_codes = r.user_codes,
-                        run_once_jobs = r.run_once_jobs,
-                        "retention sweep"
-                    ),
+                    Ok(r) => {
+                        if !r.failed.is_empty() {
+                            tracing::warn!(types = ?r.failed, "retention sweep: nothing of these went");
+                        }
+                        tracing::info!(
+                            purged = r.purged,
+                            left_out = r.left_out,
+                            agent_messages = r.agent_messages,
+                            changesets = r.changesets,
+                            outbox_bodies = r.outbox_bodies,
+                            outbox_recipients = r.outbox_recipients,
+                            visit_sessions = r.visit_sessions,
+                            end_user_accounts = r.end_users.accounts,
+                            end_user_sessions = r.end_users.sessions,
+                            end_user_codes = r.end_users.codes,
+                            customer_records = r.customer_records,
+                            customer_records_unowned = r.customer_unowned,
+                            chat_link_codes = r.chat_links.codes,
+                            chat_links = r.chat_links.links,
+                            user_codes = r.user_codes,
+                            run_once_jobs = r.run_once_jobs,
+                            "retention sweep"
+                        )
+                    }
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
                 }
             }
@@ -789,6 +826,8 @@ pub async fn sweep_engine_records(assistant: &karb_engine::Assistant) {
             approvals = s.approvals,
             chats_finished = s.chats_finished,
             chats_failed = s.chats_failed,
+            unreadable = s.unreadable,
+            failed = s.failed(),
             "engine retention sweep"
         ),
         Err(e) => tracing::warn!(error = %e, "engine retention sweep failed; will retry"),
@@ -897,8 +936,9 @@ fn jobs_fallback_wait(lane: karb_core::jobs::Lane) -> Duration {
 /// due in its lane, sleeps until the next job of that lane is due, and
 /// repeats, so a slow job holds up only its own lane. A failed pass is
 /// logged; after it, or when the next due time cannot be read, the task waits
-/// [`jobs_fallback_wait`]. A panic restarts the task.
-fn spawn_jobs(state: &AppState) {
+/// [`jobs_fallback_wait`]. The slow lane also runs when `wake` is told. A
+/// panic restarts the task.
+fn spawn_jobs(state: &AppState, wake: Arc<tokio::sync::Notify>) {
     use karb_core::jobs::Lane;
     for lane in Lane::ALL {
         let jobs = state.jobs.clone();
@@ -908,8 +948,14 @@ fn spawn_jobs(state: &AppState) {
             Lane::Heavy => "jobs-heavy",
         };
         let maintenance = state.maintenance.clone();
+        // One waiter: a lane that is never told waits for its time alone.
+        let wake = match lane {
+            Lane::Heavy => wake.clone(),
+            _ => Default::default(),
+        };
         supervise_on(&state.tasks, name, move || {
             let (jobs, maintenance) = (jobs.clone(), maintenance.clone());
+            let wake = wake.clone();
             async move {
                 loop {
                     // Jobs that fall due while the site is closed run after.
@@ -927,7 +973,10 @@ fn spawn_jobs(state: &AppState) {
                             jobs_fallback_wait(lane)
                         }
                     };
-                    tokio::time::sleep(wait).await;
+                    tokio::select! {
+                        () = tokio::time::sleep(wait) => {}
+                        () = wake.notified() => {}
+                    }
                 }
             }
         });
@@ -942,26 +991,15 @@ pub async fn build_app_with(
 ) -> anyhow::Result<(Router, AppState)> {
     // The control room's signing key is read once, before anything starts:
     // a missing or bad key refuses to start.
-    let fleet_transport: Option<Arc<dyn crate::fleet::Transport>> = match &config.control_room {
-        Some(cr) => {
-            let key = crate::fleet::load_signing_key(&cr.signing_key_file)?;
-            Some(Arc::new(crate::fleet::HttpTransport::new(key)?))
-        }
-        None => None,
-    };
+    if let Some(cr) = &config.control_room {
+        transport(cr)?;
+    }
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     backfill_documents(&state).await?;
-    if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
-        crate::fleet::spawn_poller(
-            &state,
-            cr,
-            transport,
-            Arc::new(crate::fleet::ReportStore::new(
-                state.pool.clone(),
-                state.commands.clone(),
-            )),
-            caps.sms(),
-        );
+    // Wakes the slow lane before its next due time: a job was just written.
+    let wake: Arc<tokio::sync::Notify> = Default::default();
+    if state.config.control_room.is_some() {
+        crate::fleet::spawn_poller(&state, wake.clone());
     }
     spawn_reloader(
         &state.tasks,
@@ -985,7 +1023,7 @@ pub async fn build_app_with(
     // Only the server's start writes the job rows; one-shot commands do not.
     state.jobs.sync().await?;
     adopt_open_holds(&state).await;
-    spawn_jobs(&state);
+    spawn_jobs(&state, wake);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_once_sends(&state, caps.clone());
@@ -1063,6 +1101,154 @@ pub async fn build_state(
     // this version: the starting versions come first.
     backfill_documents(&state).await?;
     Ok(state)
+}
+
+/// The folders of `karb retention-count` in the data folder start with this.
+const COUNT_ROOM: &str = ".retention-count";
+/// Every running count holds this file shared, so that a start of the site can
+/// tell a folder in use from one a killed count left.
+const COUNT_LOCK: &str = ".retention-count.lock";
+
+/// A folder of its own for one count, closed to others, and the hold on it
+/// that lasts as long as the returned file.
+pub fn count_room(
+    data_dir: &std::path::Path,
+) -> anyhow::Result<(std::fs::File, std::path::PathBuf)> {
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(data_dir.join(COUNT_LOCK))?;
+    lock.lock_shared()?;
+    let mut new = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut new, 0o700);
+    // It fails on a folder that is there: none is ever shared or taken over.
+    let now = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let run = format!("{}-{now}", std::process::id());
+    let room = data_dir.join(format!("{COUNT_ROOM}-{run}"));
+    new.create(&room)?;
+    Ok((lock, room))
+}
+
+/// Removes the copies of people's data that killed counts left, unless a count
+/// is running: then they wait for the next start.
+fn clear_count_rooms(data_dir: &std::path::Path) {
+    let Ok(lock) = std::fs::File::open(data_dir.join(COUNT_LOCK)) else {
+        return;
+    };
+    if lock.try_lock().is_err() {
+        tracing::warn!("a retention count is running: its folders are left");
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(data_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(COUNT_ROOM)
+            && name != COUNT_LOCK
+            && let Err(e) = std::fs::remove_dir_all(entry.path())
+        {
+            tracing::warn!(folder = %name, error = %e, "a copy left by a retention count stays");
+        }
+    }
+}
+
+#[cfg(unix)]
+fn same_user_as_the_database(data_dir: &std::path::Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    // Who we are, as Linux says it; elsewhere nothing is asked.
+    let (Ok(me), Ok(db)) = (
+        std::fs::metadata("/proc/self"),
+        std::fs::metadata(data_dir.join(karb_core::db::DB_FILE)),
+    ) else {
+        return Ok(());
+    };
+    anyhow::ensure!(
+        me.uid() == db.uid(),
+        "run this as the user that owns the database (user id {}), not as user id {}",
+        db.uid(),
+        me.uid()
+    );
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn same_user_as_the_database(_: &std::path::Path) -> anyhow::Result<()> {
+    Ok(())
+}
+
+/// `karb retention-count`: what the next clean-up of old data would remove.
+/// It is that clean-up, run on a copy of the database which is then thrown
+/// away; the site's database is only read. Files are not looked at.
+pub async fn count_due(config: Config) -> anyhow::Result<String> {
+    // Before anything is opened: even reading may leave a file beside the
+    // database, and one of another user the site could not open.
+    same_user_as_the_database(&config.data_dir)?;
+    let live = karb_core::db::open_read_only(&config.data_dir).await?;
+    let (_held, room) = count_room(&config.data_dir)?;
+    let told = count_on_a_copy(config, &live, &room).await;
+    // The copy holds people's data: saying that it is still there matters more
+    // than the numbers.
+    std::fs::remove_dir_all(&room)
+        .with_context(|| format!("the copy is still in {}: remove it", room.display()))?;
+    told
+}
+
+async fn count_on_a_copy(
+    mut config: Config,
+    live: &SqlitePool,
+    room: &std::path::Path,
+) -> anyhow::Result<String> {
+    // It can't note the backup's time in a database it may only read, and the
+    // warning about that says nothing to whoever counts.
+    use tracing::instrument::WithSubscriber;
+    let copy = karb_core::backup::backup_into(live, room, chrono::Utc::now())
+        .with_subscriber(tracing::subscriber::NoSubscriber::default())
+        .await?;
+    std::fs::rename(copy, room.join(karb_core::db::DB_FILE))?;
+    config.data_dir = room.to_owned();
+    let state = build_state(config.clone(), modules(&config), Capabilities::default()).await?;
+    let now = state.clock.now();
+    let runs = karb_engine::retention::sweep_records(&state.pool, now).await?;
+    let defs = state.modules.retained_entities();
+    let r = karb_core::retention::sweep(&state.pool, &defs, state.clock.clone()).await?;
+    state.pool.close().await;
+    let lines = [
+        ("records past their time", r.purged),
+        (
+            "rows that can't be read (they stay)",
+            r.left_out + runs.unreadable,
+        ),
+        ("old versions of pages", r.document_versions),
+        ("provider events", r.inbound.rows),
+        ("provider events' bodies emptied", r.inbound.bodies),
+        ("assistant messages", r.agent_messages),
+        ("bot turns", r.bot_turns),
+        ("AI call records", r.ai_invocations),
+        ("changesets", r.changesets),
+        ("sent message texts emptied", r.outbox_bodies),
+        ("sent message numbers emptied", r.outbox_recipients),
+        ("visit sessions", r.visit_sessions),
+        ("records of erased accounts", r.customer_records),
+        ("unused visitor accounts", r.end_users.accounts),
+        ("visitor sessions", r.end_users.sessions),
+        ("visitor codes", r.end_users.codes),
+        ("chat link codes", r.chat_links.codes),
+        ("ended chat links", r.chat_links.links),
+        ("sign-in codes", r.user_codes),
+        ("finished one-time jobs", r.run_once_jobs),
+        ("finished assistant runs", runs.runs),
+    ];
+    let mut told = String::from("What the next clean-up would remove (nothing was removed):\n");
+    for (what, n) in lines {
+        told += &format!("{n:>9}  {what}\n");
+    }
+    if !r.failed.is_empty() {
+        told += &format!("Nothing of these could go: {}\n", r.failed.join(", "));
+    }
+    Ok(told)
 }
 
 /// Says loudly when the config and the stored currency disagree; the site
@@ -1147,7 +1333,7 @@ async fn build_parts(
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
     // The kernel's own public source; checked with the modules' at boot.
-    karb_core::site::source::register("site", crate::posts_source::decl())?;
+    karb_core::site::source::register("site", karb_site::posts_source::decl(crate::render::HOST))?;
     // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
     let inbound = Arc::new(crate::hooks::Inbound::new());
     // The server's own parts: always on, with no switch and no price. A caller
@@ -1161,16 +1347,26 @@ async fn build_parts(
     let pay = move |m: &mut ModuleBuilder, db: &SqlitePool| crate::pay::register(m, db, &paid);
     // The languages are read once the settings stand, further down.
     let plans_live = Arc::new(std::sync::OnceLock::new());
-    let host = crate::plans::Host {
+    let languages = plans_live.clone();
+    let pages = pool.clone();
+    let host = karb_plans::pages::Host {
         pool: pool.clone(),
         payments: payments.clone(),
-        live: plans_live.clone(),
+        base_lang: Arc::new(move || languages.get().map(|l: &Arc<crate::live::Live>| l.base())),
+        published: Arc::new(move |slug| {
+            let pool = pages.clone();
+            Box::pin(async move {
+                let found = crate::public::published_page(&pool, slug).await;
+                found.ok().flatten().is_some()
+            })
+        }),
         sign_in: config.end_users.is_some(),
         tz: config.tz(),
         clock: clock.clone(),
         ids: ids.clone(),
     };
-    let plan_part = move |m: &mut ModuleBuilder, _: &SqlitePool| crate::plans::register(m, &host);
+    let plan_part =
+        move |m: &mut ModuleBuilder, _: &SqlitePool| karb_plans::pages::register(m, &host);
     macro_rules! part {
         ($id:literal, $register:expr) => {
             Box::new(Part(
@@ -1186,7 +1382,7 @@ async fn build_parts(
             ))
         };
     }
-    let translations = crate::translations_view::register;
+    let translations = karb_site::translation_view::register;
     // Daftar reads the module list, which is built after the parts.
     let daftar = karb_daftar::Host {
         modules: Arc::default(),
