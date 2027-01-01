@@ -227,6 +227,7 @@ pub fn modules_checked_in_by(
     if let Some(cr) = &config.control_room {
         room.polled = cr.hosts.iter().map(|h| h.id.clone()).collect();
         room.hosts = cr.hosts.clone();
+        room.poll_secs = cr.poll_secs;
         room.transport = transport(cr).ok();
         room.stale_after_secs = cr.stale_after_secs;
         let signer = crate::fleet::FileSigner::new(cr.signing_key_file.clone());
@@ -284,6 +285,7 @@ fn room(data_dir: &std::path::Path) -> karb_modules::Room {
             intake_discarded: INTAKE_DISCARDED,
         },
         transport: None,
+        poll_secs: 300,
         hosts: Vec::new(),
         sender: || crate::brand::current().local_name("fa").to_string(),
         polled: Vec::new(),
@@ -975,8 +977,8 @@ pub async fn build_app_with(
     }
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     backfill_documents(&state).await?;
-    if let Some(cr) = &state.config.control_room {
-        crate::fleet::spawn_poller(&state, cr.poll_secs);
+    if state.config.control_room.is_some() {
+        crate::fleet::spawn_poller(&state);
     }
     spawn_reloader(
         &state.tasks,

@@ -19,6 +19,8 @@ pub struct Room {
     pub sample: Sample<'static>,
     /// Carries the signed calls to the hosts; none, and nothing is polled.
     pub transport: Option<Arc<dyn Transport>>,
+    /// How often every host is asked, and every request looked at.
+    pub poll_secs: u64,
     /// The hosts of the config.
     pub hosts: Vec<FleetHost>,
     /// The name an SMS to an owner is signed with, in Persian.

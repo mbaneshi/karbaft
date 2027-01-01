@@ -34,8 +34,8 @@ use crate::store::{RequestRow, report_table};
 use crate::{RequestState, Room, SiteRequest};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::{
-    Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, Find, Read, Value, async_trait, json,
-    to_db,
+    Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, Find, Lane, Once, Read, Tx, Value,
+    async_trait, json, to_db,
 };
 use karb_fleet_net::{FleetHost, Transport, TransportError, domain};
 use karb_fleet_proto::{
@@ -90,8 +90,8 @@ pub enum Round<'a> {
     All,
     /// One request a person has just accepted, suspended or resumed.
     Asked(&'a str),
-    /// Those a host is working on, to show their steps as they arrive.
-    Working,
+    /// One request a host is working on, to show its steps as they arrive.
+    Watch(&'a str),
 }
 
 impl Round<'_> {
@@ -104,9 +104,11 @@ impl Round<'_> {
                 row.id == id && matches!(state, Accepted | Suspending | Resuming | Connecting)
             }
             // A silent one is asked about at the status poll's pace.
-            Round::Working => {
-                matches!(state, Provisioning | Suspending | Resuming | Connecting)
-                    && row.data.waiting.is_none()
+            Round::Watch(id) => {
+                row.id == id
+                    && (state == Accepted
+                        || matches!(state, Provisioning | Suspending | Resuming | Connecting)
+                            && row.data.waiting.is_none())
             }
         }
     }
@@ -148,17 +150,44 @@ async fn followed(read: &mut Read) -> Result<Vec<RequestRow>, CommandError> {
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FollowInput {
-    /// One request a person has just accepted, suspended or resumed.
+    /// One request a person has just accepted, suspended or resumed, or
+    /// whose job is being watched.
     #[serde(default)]
     pub request: Option<String>,
-    /// Only those a host is working on.
+    /// The place of this look in the watch of that request; each that finds
+    /// the host still working asks for the next.
     #[serde(default)]
-    pub working: bool,
+    pub step: Option<u32>,
+}
+
+/// How long after a look the next one comes while a host is working.
+pub(crate) const NEXT_STEP: Duration = Duration::seconds(5);
+
+/// Asks for look `n` of the watch of request `id`, `after` from now. The key
+/// carries `n`: a look asks for the next while its own job still runs.
+pub(crate) async fn watch(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    id: &str,
+    n: u32,
+    after: Duration,
+) -> Result<(), CommandError> {
+    let once = Once {
+        key: &format!("follow:{id}:{n}"),
+        command: Follow::NAME,
+        input: &json!({"request": id, "step": n}),
+        perms: &["fleet_site_request:write"],
+        at: ctx.clock.now() + after,
+        lane: Lane::Network,
+        attempts: 1,
+    };
+    tx.at(ctx, once).await?;
+    Ok(())
 }
 
 pub struct Follow {
     pub(crate) db: Db,
-    pub(crate) room: Room,
+    pub(crate) room: Option<Room>,
     pub(crate) one_at_a_time: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -176,13 +205,21 @@ impl Command for Follow {
     /// `reached` is false when they could not be read or a host could not be
     /// reached.
     async fn execute(&self, ctx: &Ctx, input: FollowInput) -> Result<Value, CommandError> {
-        let round = match &input.request {
-            Some(id) => Round::Asked(id),
-            None if input.working => Round::Working,
-            None => Round::All,
+        let round = match (&input.request, input.step) {
+            (Some(id), Some(_)) => Round::Watch(id),
+            (Some(id), None) => Round::Asked(id),
+            (None, _) => Round::All,
         };
         let _turn = self.one_at_a_time.lock().await;
         let (looked, reached) = self.follow(ctx, round).await;
+        if let (Some(id), Some(n)) = (&input.request, input.step)
+            && reached
+            && self.still_working(id).await?
+        {
+            let mut tx = self.db.write(Self::NAME).await?;
+            watch(&mut tx, ctx, id, n.saturating_add(1), NEXT_STEP).await?;
+            tx.commit().await?;
+        }
         Ok(json!({"looked": looked, "reached": reached}))
     }
 }
@@ -191,8 +228,12 @@ impl Follow {
     /// Errors are logged per request and never stop the others. False when a
     /// host could not be reached.
     async fn follow(&self, ctx: &Ctx, round: Round<'_>) -> (Vec<String>, bool) {
-        let Some(t) = self.room.transport.as_deref() else {
-            return (Vec::new(), true);
+        // No room, no watch: false asks for no next look.
+        let Some(room) = self.room.as_ref() else {
+            return (Vec::new(), false);
+        };
+        let Some(t) = room.transport.as_deref() else {
+            return (Vec::new(), false);
         };
         let (mut rows, zone) = match self.to_follow().await {
             Ok(found) => found,
@@ -205,7 +246,7 @@ impl Follow {
         let looked = rows.iter().map(|row| row.id.clone()).collect();
         let f = Follower {
             db: &self.db,
-            room: &self.room,
+            room,
             ctx,
             t,
             zone: zone.as_deref(),
@@ -217,13 +258,19 @@ impl Follow {
                 f.certificate(&row).await;
                 continue;
             }
-            let Some(host) = self.room.hosts.iter().find(|h| h.id == row.data.host_id) else {
+            let Some(host) = room.hosts.iter().find(|h| h.id == row.data.host_id) else {
                 f.fail(&row, NO_HOST).await;
                 continue;
             };
             f.one(&row, host).await;
         }
         (looked, !f.unreached.load(Ordering::Relaxed))
+    }
+
+    /// Whether a host is still working on the request, and has been heard of.
+    async fn still_working(&self, id: &str) -> Result<bool, CommandError> {
+        let (rows, _) = self.to_follow().await?;
+        Ok(rows.iter().any(|row| Round::Watch(id).takes(row)))
     }
 
     async fn to_follow(&self) -> Result<(Vec<RequestRow>, Option<String>), CommandError> {
@@ -435,7 +482,17 @@ impl Follower<'_> {
                 next.certificate = Some("failed".to_owned());
             }
         }
+        let begun = next.state == RequestState::Connecting;
         self.save(row, next).await;
+        if begun && let Err(e) = self.watch_from(&row.id).await {
+            tracing::warn!(request = %row.id, error = %e.code(), "fleet jobs: watch not asked");
+        }
+    }
+
+    async fn watch_from(&self, id: &str) -> Result<(), CommandError> {
+        let mut tx = self.db.write(Follow::NAME).await?;
+        watch(&mut tx, self.ctx, id, 1, NEXT_STEP).await?;
+        tx.commit().await
     }
 
     /// The version of one of the host's verbs: 0 when it does not offer the

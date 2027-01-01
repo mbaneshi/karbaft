@@ -160,7 +160,7 @@ fn who_sends_now_is_listed() {
         .filter(|f| !f.starts_with(crates.join("core")))
         .filter(|f| {
             let text = std::fs::read_to_string(f).unwrap();
-            let code = |l: &str| !l.trim_start().starts_with("//") && l.contains(".send_now(");
+            let code = |l: &str| !l.trim_start().starts_with("//") && l.contains("send_now");
             text.lines().any(code)
         })
         .map(|f| f.strip_prefix(&crates).unwrap().display().to_string())

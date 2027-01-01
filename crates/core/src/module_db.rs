@@ -26,6 +26,7 @@ use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
 use crate::inbox_item::{InboxView, Waits};
+use crate::jobs::Once;
 use crate::record_hook::RecordHook;
 use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
@@ -566,6 +567,33 @@ impl Tx {
         if t.quiet(&self.db.inner.own.1) {
             self.unlogged += i64::try_from(rows).unwrap_or_default();
         }
+    }
+
+    /// [`crate::jobs::at`] for a job of this module, with this write, as
+    /// `RecordHook::at`: the command must be this module's. Returns the
+    /// job's id; while a job of the key is pending or running, that one's,
+    /// and nothing is written, so a step that asks for the next from inside
+    /// its own run needs another key.
+    pub async fn at(&mut self, ctx: &Ctx, once: Once<'_>) -> anyhow::Result<String> {
+        let mine = self.db.inner.own.2.get();
+        let mine = mine.is_some_and(|(_, names)| names.iter().any(|n| n == once.command));
+        anyhow::ensure!(mine, "{}: not a command of this module", once.command);
+        let before = total_changes(&mut self.tx).await?;
+        let id = crate::jobs::at(&mut self.tx, ctx, &self.db.inner.module, once).await?;
+        if total_changes(&mut self.tx).await? != before {
+            self.events += 1;
+        }
+        Ok(id)
+    }
+
+    /// [`crate::jobs::cancel_key`] for this module's pending job under `key`.
+    pub async fn cancel_key(&mut self, ctx: &Ctx, key: &str) -> anyhow::Result<bool> {
+        let module = &self.db.inner.module;
+        let found = crate::jobs::cancel_key(&mut self.tx, ctx, module, key).await?;
+        if found {
+            self.events += 1;
+        }
+        Ok(found)
     }
 
     /// Logs one event (hash-chained, with this transaction's command and

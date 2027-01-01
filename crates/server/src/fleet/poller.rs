@@ -1,7 +1,6 @@
-//! The `fleet-poller` task: when the fleet module's two commands run. Every
-//! `poll_secs` a status round (`fleet.poll`) and then a look at the site
-//! requests (`fleet.follow`); between rounds one request at once when a
-//! person acts on it, and those a host is working on every [`PROGRESS_EVERY`].
+//! The `fleet-poller` task: one request is looked at (`fleet.follow`) at
+//! once when a person acts on it. The status round and the rest of the watch
+//! are the fleet module's jobs.
 
 use crate::app::AppState;
 use crate::supervise::supervise_on;
@@ -10,14 +9,9 @@ use karb_fleet_proto::StatusReport;
 use karb_module_fleet::{FleetStore, HostRow, KEEP_PERMISSION, SqliteFleetStore};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::time::MissedTickBehavior;
 
 pub const POLLER_TASK: &str = "fleet-poller";
-/// How often a running job is asked for its steps. A host that cannot be
-/// reached is then left to the next status round.
-pub const PROGRESS_EVERY: Duration = Duration::from_secs(5);
 
 /// Keeps what hosts answer by the fleet module's own command, run by the
 /// program.
@@ -63,11 +57,11 @@ impl FleetStore for ReportStore {
     }
 }
 
-/// One of the module's commands, as the system actor that holds `perm`. A
-/// command that did not run (the module is off) answers null.
-async fn run(state: &AppState, name: &str, perm: &str, input: Value) -> Value {
+/// `fleet.follow` as the system actor. A command that did not run (the
+/// module is off) is only noted.
+async fn follow(state: &AppState, input: Value) {
     let mut actor = karb_core::auth::Actor::job(&[]);
-    actor.perms = vec![perm.to_owned()];
+    actor.perms = vec!["fleet_site_request:write".to_owned()];
     let ctx = karb_core::ctx::Ctx {
         lang: None,
         actor,
@@ -75,58 +69,31 @@ async fn run(state: &AppState, name: &str, perm: &str, input: Value) -> Value {
         ids: state.ids.clone(),
         cause: None,
     };
-    match state.commands.run(&ctx, name, input).await {
-        Ok(out) => out,
-        Err(e) => {
-            tracing::debug!(command = name, error = %e.code(), "fleet: not run");
-            Value::Null
-        }
+    if let Err(e) = state.commands.run(&ctx, "fleet.follow", input).await {
+        tracing::debug!(error = %e.code(), "fleet: not looked");
     }
 }
 
-/// [`run`] of `fleet.follow`. False when a host could not be reached.
-async fn follow(state: &AppState, input: Value) -> bool {
-    let perm = "fleet_site_request:write";
-    let out = run(state, "fleet.follow", perm, input).await;
-    out["reached"] == true
-}
-
-/// Starts `fleet-poller` on the state's task board: a round at start-up,
-/// then every `poll_secs`. A panic restarts it (H0-5).
-pub fn spawn_poller(state: &AppState, poll_secs: u64) {
-    let every = Duration::from_secs(poll_secs);
+/// Starts `fleet-poller` on the state's task board: a request is looked at
+/// as soon as a person acts on it, which a job would do only when its lane
+/// next wakes. A panic restarts it (H0-5).
+pub fn spawn_poller(state: &AppState) {
     let app = state.clone();
     supervise_on(&state.tasks, POLLER_TASK, move || {
         let app = app.clone();
         async move {
             let mut changes = app.bus.subscribe();
-            let mut tick = tokio::time::interval(every);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            let mut progress = tokio::time::interval(PROGRESS_EVERY);
-            progress.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            let mut reached = true;
             loop {
+                let change = changes.recv().await;
                 app.maintenance.open().await;
-                tokio::select! {
-                    _ = tick.tick() => {
-                        run(&app, "fleet.poll", KEEP_PERMISSION, json!({})).await;
-                        follow(&app, json!({})).await;
-                        reached = true;
+                match change {
+                    Ok(Event::EntityChanged { type_, id, .. }) if type_ == "fleet_site_request" => {
+                        follow(&app, json!({"request": id})).await;
                     }
-                    change = changes.recv() => match change {
-                        Ok(Event::EntityChanged { type_, id, .. }) if type_ == "fleet_site_request" => {
-                            follow(&app, json!({"request": id})).await;
-                        }
-                        // Missed some: look at all of them.
-                        Err(RecvError::Lagged(_)) => {
-                            follow(&app, json!({})).await;
-                        }
-                        // The bus lives as long as the state does.
-                        _ => {}
-                    },
-                    _ = progress.tick(), if reached => {
-                        reached = follow(&app, json!({"working": true})).await;
-                    }
+                    // Missed some: look at all of them.
+                    Err(RecvError::Lagged(_)) => follow(&app, json!({})).await,
+                    // The bus lives as long as the state does.
+                    _ => {}
                 }
             }
         }

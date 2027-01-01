@@ -591,25 +591,40 @@ impl Module for Fleet {
         m.command_with(|db| SetHost { db });
         m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
+        let of_poll = self.room.clone();
+        m.command_with(move |db| poll::Poll {
+            db,
+            room: of_poll.clone(),
+        });
+        let (of_follow, turn) = (self.room.clone(), std::sync::Arc::default());
+        m.command_with(move |db| follow::Follow {
+            db,
+            room: of_follow.clone(),
+            one_at_a_time: std::sync::Arc::clone(&turn),
+        });
         if let Some(room) = &self.room {
             m.settings::<ControlRoomSettings>();
-            let of_poll = room.clone();
-            m.command_with(move |db| poll::Poll {
-                db,
-                room: of_poll.clone(),
-            });
-            let (of_follow, turn) = (room.clone(), std::sync::Arc::default());
-            m.command_with(move |db| follow::Follow {
-                db,
-                room: of_follow.clone(),
-                one_at_a_time: std::sync::Arc::clone(&turn),
-            });
             m.job(JobDecl {
                 name: "fleet.demo_check",
                 command: "fleet.demo.check",
                 every: Duration::from_secs(60),
                 perms: &["fleet_demo:write"],
                 lane: Lane::Heavy,
+            });
+            let every = Duration::from_secs(room.poll_secs);
+            m.job(JobDecl {
+                name: "fleet.poll",
+                command: "fleet.poll",
+                every,
+                perms: &["fleet_report:write"],
+                lane: Lane::Network,
+            });
+            m.job(JobDecl {
+                name: "fleet.follow",
+                command: "fleet.follow",
+                every,
+                perms: &["fleet_site_request:write"],
+                lane: Lane::Network,
             });
             m.address(status::Status(room.clone()));
             m.address(addresses::Usage);

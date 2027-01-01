@@ -92,7 +92,7 @@ pub struct PollInput {}
 
 pub struct Poll {
     pub(crate) db: Db,
-    pub(crate) room: Room,
+    pub(crate) room: Option<Room>,
 }
 
 #[async_trait]
@@ -106,9 +106,11 @@ impl Command for Poll {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _: PollInput) -> Result<Value, CommandError> {
-        if let Some(t) = self.room.transport.as_deref() {
+        if let Some(room) = &self.room
+            && let Some(t) = room.transport.as_deref()
+        {
             let now = to_db(ctx.clock.now());
-            poll_once(t, &Kept(&self.db), &self.room.hosts, &now).await;
+            poll_once(t, &Kept(&self.db), &room.hosts, &now).await;
         }
         Ok(json!({}))
     }

@@ -898,32 +898,69 @@ async fn a_stop_right_after_the_send_repeats_the_same_job() {
     assert_eq!(w.row(&id).await["state"], "provisioning");
 }
 
-/// The server's own poller, its next status round five minutes away: an
-/// accepted request reaches the host at once, and its steps are stored.
+/// The watch's job that waits, by key.
+async fn waiting_job(w: &World) -> Vec<String> {
+    let sql = "SELECT key FROM job_once WHERE command = 'fleet.follow' AND status = 'pending'";
+    let keys = sqlx::query_scalar(sql).fetch_all(&w.state.pool);
+    keys.await.unwrap()
+}
+
+/// Runs the waiting steps of the watch, their five seconds taken as past.
+async fn step(w: &World) {
+    sqlx::query("UPDATE job_once SET run_at = '2026-01-01T00:00:00.000Z' WHERE status = 'pending'")
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    let lane = karb_core::jobs::Lane::Network;
+    w.state.jobs.run_due_in(lane).await.unwrap();
+}
+
+/// An accepted request reaches the host at once, by the server's listener,
+/// and its steps are stored by the watch.
 #[tokio::test]
 async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
     let w = world().await;
     let agent = w.agent.clone();
-    spawn_poller(&w.state, 300);
-    // The poller's first round, over nothing.
+    spawn_poller(&w.state);
     tokio::time::sleep(Duration::from_millis(300)).await;
     let (id, job) = w.accepted().await;
-    let until = async |state: &str, step: Option<&str>| {
+    let until = async |state: &str| {
         for _ in 0..100 {
-            let row = w.row(&id).await;
-            if row["state"] == state && step.is_none_or(|s| row["job_step"] == s) {
+            if w.row(&id).await["state"] == state {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        panic!("never {state} {step:?}: {}", w.row(&id).await["state"]);
+        panic!("never {state}: {}", w.row(&id).await["state"]);
     };
-    until("provisioning", None).await;
+    until("provisioning").await;
     assert_eq!(agent.posts().len(), 1);
-    agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps =
-        vec!["queued".into(), "allocated".into(), "provisioned".into()];
-    until("provisioning", Some("provisioned")).await;
+    assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
+    // Three steps in a row, each asking for the next under its own key.
+    for (n, seen) in [(1, "allocated"), (2, "provisioned"), (3, "pack_applied")] {
+        agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps = vec![seen.into()];
+        step(&w).await;
+        assert_eq!(w.row(&id).await["job_step"], seen);
+        assert_eq!(waiting_job(&w).await, [format!("follow:{id}:{}", n + 1)]);
+    }
     assert_eq!(agent.posts().len(), 1);
+    // Finished: no new job.
+    agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps = vec!["ready".into()];
+    step(&w).await;
+    assert!(waiting_job(&w).await.is_empty());
+}
+
+/// Two that wake the watch at one moment make one chain.
+#[tokio::test]
+async fn two_wakers_at_one_moment_make_one_watch() {
+    let w = world().await;
+    let (id, _) = w.accepted().await;
+    let (one, two) = tokio::join!(
+        w.run("fleet.site.accept", json!({"id": id})),
+        w.run("fleet.site.accept", json!({"id": id}))
+    );
+    assert_eq!(one["job_id"], two["job_id"]);
+    assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
 }
 
 /// Puts the request's `since` back, as if it had waited that long.
