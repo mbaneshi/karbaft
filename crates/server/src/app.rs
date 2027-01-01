@@ -1173,6 +1173,14 @@ async fn build_parts(
     let translations = move |m: &mut ModuleBuilder, db: &SqlitePool| {
         crate::translations_view::register(m, db, &handed)
     };
+    // Daftar reads the module list, which is built after the parts.
+    let daftar = karb_daftar::Host {
+        modules: Arc::default(),
+        pool: pool.clone(),
+        data_dir: config.data_dir.clone(),
+        clock: clock.clone(),
+        ids: ids.clone(),
+    };
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1183,6 +1191,7 @@ async fn build_parts(
         Box::new(events),
         Box::new(karb_notices::Notices),
         Box::new(karb_views::Views),
+        Box::new(karb_daftar::Daftar::new(daftar.clone())),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
@@ -1300,7 +1309,11 @@ async fn build_parts(
     subscriptions.register_commands(&mut commands);
     modules.check_waiting_rights(&commands)?;
     modules.check_customers()?;
-    crate::views::install_module_reads(&modules)?;
+    for r in modules.screen_reads().screens() {
+        let (owner, name, label) = (&r.owner, r.name, r.label);
+        let (filters, fields, right) = (r.filters, r.fields, r.right);
+        crate::views::install_module_read(owner, name, label, filters, fields, right, &r.parts)?;
+    }
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
@@ -1378,6 +1391,9 @@ async fn build_parts(
     let booking_limits = Arc::new(crate::booking::BookingLimits::new(
         config.appointments.codes_per_hour,
     ));
+    let modules = Arc::new(modules);
+    // Held weakly: the list holds the parts, and Daftar is one of them.
+    let _ = daftar.modules.set(Arc::downgrade(&modules));
     let state = AppState {
         sample_forms: Default::default(),
         files,
@@ -1401,7 +1417,7 @@ async fn build_parts(
         clock,
         ids,
         passwords,
-        modules: Arc::new(modules),
+        modules,
         entities,
         changesets,
         proposals,

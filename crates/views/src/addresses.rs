@@ -5,7 +5,7 @@
 use karb_core::sdk::{
     Address, Answer, Module, ModuleBuilder, Refuse, Request, Who, async_trait, json,
 };
-use karb_core::view;
+use karb_tree::view;
 
 /// The dashboard's views: a shared program, always built in, with no switch.
 pub struct Views;
