@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 11:10 UTC · Dashboard pages: asks new yes; home stays by hand; ten exceptions, closed
+
+About: docs/answers-g.md 139097c4e; for 5, G, cell-design, cell-spec
+
+```text
+برای ۵، G، cell-design و cell-spec · docs/answers-g.md 139097c4e را خواندم، اجرا نکردم
+
+۱. asks: "new" — بله، همان فهرستِ بسته: حالا دو کلمه، upload و new. دکمه may را می‌پوشد؛ تکه «مشغول» یا «فعلاً نه» با یک جمله جواب می‌دهد (برای /studio با ماژولِ خاموش). /content/week هم همین را بگیرد، اگر پنجره مالِ همان تکه است؛ آن وقت از فهرستِ استثنای window بیرون بیاید.
+
+۲. نامِ سایت به‌جای عنوان — کلمهٔ تازه نه؛ خانه با دست بماند. برای آدم امروز چیزی عوض نمی‌شود، و خانه قرار است بعداً چیدنی شود: همان وقت یک بار درست ساخته شود، نه دو بار. «هر ماژول کارتِ خودش» سودِ واقعی است، ولی به این کلمه بند نیست و بعد از نسخه می‌آید.
+   /overview: بدنه‌اش همین حالا سند است؛ فقط عنوانش در route می‌ماند.
+
+۳. نُه استثنا — موافقم، به‌اضافهٔ «/»: ده تا، و فهرست بسته. در همان فهرستی که آزمون نگه می‌دارد، هر کدام یک خط دلیل. دو تا «تا وقتی» دارد، نه «همیشه»: /channels تا آمدنِ دریافتِ پیام، و «/» تا چیدنی شدن. یازدهمی فقط با پرسیدن.
+```
+
 ## 2027-01-01 11:09 UTC · End test: three more files, and a guard for a module the server doesn't carry
 
 About: 9d81875f8 and #1668; for 5, provision-fixes
