@@ -18,6 +18,7 @@
 
 mod addresses;
 mod check;
+mod checkin;
 mod demo;
 mod door;
 mod front;
@@ -32,6 +33,9 @@ pub use demo::{CHECK_CAUSE, CheckResult, Demo, DemoRefused, code as demo_code, o
 /// How often a listed demo is asked.
 pub const CHECK_EVERY_SECS: i64 = 600;
 
+pub use checkin::{
+    COMMAND_TTL_SECS, NoSigner, Outbound, QUEUE_CAP, RATE_PER_MINUTE, READ_VERBS, Signer,
+};
 pub use front::{MAX_LINKS, Sample};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
@@ -435,7 +439,11 @@ impl Entity for SiteRequest {
         if !before["job_id"].is_null()
             && (before["purpose"] != data["purpose"] || data["job_id"].is_null())
         {
-            anyhow::bail!("fleet request guard: what a request is for is fixed once it has a job");
+            let why = "what a request is for is fixed once it has a job".to_owned();
+            let no = karb_core::sdk::FieldErrors::root("fleet.purpose_fixed", why);
+            return Err(anyhow::Error::new(karb_core::sdk::CommandError::Invalid(
+                no,
+            )));
         }
         Ok(())
     }
@@ -584,6 +592,7 @@ impl Module for Fleet {
             });
             m.address(addresses::Usage);
             m.address(addresses::Domain(room.clone()));
+            m.address(checkin::Checkin(room.clone()));
         }
     }
 }

@@ -195,6 +195,7 @@ pub fn services_section() -> ModuleBlock {
                     where_props: &[],
                 }),
                 acts: None,
+                asks: None,
             },
         },
         group_label: "نوبت‌دهی",

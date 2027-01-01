@@ -60,7 +60,7 @@ fleet_host_report.host_id: door core/src/config.rs "id must be 1 to 100 characte
 fleet_host_report.received_at: program
 fleet_host_report.ok: program
 fleet_host_report.error: program
-fleet_host_report.report_json: door providers/fleet_http/src/lib.rs "push_capped(&mut body, &chunk, BODY_LIMIT)" + door server/src/fleet/checkin.rs "to_bytes(body, MAX_CHECKIN_BODY)"
+fleet_host_report.report_json: door providers/fleet_http/src/lib.rs "push_capped(&mut body, &chunk, BODY_LIMIT)" + door modules/fleet/src/checkin.rs "Takes::Bytes(MAX_CHECKIN_BODY)"
 fleet_host_report.last_ok_at: program
 fleet_site_day.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door modules/fleet/src/settings.rs "!valid_host_id(&h.id)"
 fleet_site_day.site: door modules/fleet/src/usage.rs "!fits_key(&site.site)"
