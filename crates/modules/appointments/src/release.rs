@@ -4,7 +4,8 @@
 //! runs it.
 
 use crate::due::load;
-use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Value, anyhow, async_trait, sqlx};
+use crate::hold::drop_code;
+use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Value, async_trait};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -21,10 +22,6 @@ pub struct Released {
 
 pub struct ReleaseHold {
     pub(crate) db: Db,
-}
-
-fn other(e: impl Into<anyhow::Error>) -> CommandError {
-    CommandError::Other(e.into())
 }
 
 #[async_trait]
@@ -47,11 +44,7 @@ impl Command for ReleaseHold {
         // The update hook frees the cells.
         data["status"] = Value::from("expired");
         tx.update(ctx, "booking", id, data, version).await?;
-        sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
-            .bind(id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+        drop_code(&mut tx, id).await?;
         tx.commit().await?;
         Ok(Released { released: true })
     }

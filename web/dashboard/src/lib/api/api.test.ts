@@ -73,7 +73,7 @@ describe('api routes', () => {
 			'/v1/auth/code/verify',
 			{ phone: '09121234567', code: '123456', password: 'pw' }
 		],
-		['requestPhoneCode', () => requestPhoneCode('09121234567'), 'POST', '/v1/auth/phone', { phone: '09121234567' }],
+		['requestPhoneCode', () => requestPhoneCode('09121234567', { password: 'p' }), 'POST', '/v1/auth/phone', { phone: '09121234567', password: 'p' }],
 		[
 			'verifyPhone',
 			() => verifyPhone('09121234567', '123456'),

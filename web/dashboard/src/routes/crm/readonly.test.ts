@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -14,6 +14,7 @@ import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import { reachable } from '$lib/reachable';
 import { readOnlyContext } from '$lib/readOnly';
+import { settle } from '$lib/testing/drawing';
 import type { ModuleInfo } from '$lib/types';
 import Pipeline from './+page.svelte';
 import FollowUps from './FollowUps.svelte';
@@ -56,8 +57,21 @@ describe('customers that may only be read', () => {
 		expect(reachable()).toEqual([]);
 	});
 
+	/** The title may come before the page's body has: the body has once it asked what it shows. */
+	const arrived = async () => {
+		await waitFor(() => expect(mods.modules).toHaveBeenCalled());
+		await settle();
+	};
+
+	it('offer the import to one who may write', async () => {
+		render(Import);
+		await arrived();
+		expect(document.querySelector('input[type=file]')).not.toBeNull();
+	});
+
 	it('offer no import', async () => {
 		render(Import, { context });
+		await arrived();
 		await screen.findByText(CRM.importTitle);
 		expect(reachable()).toEqual([]);
 		expect(document.querySelector('input[type=file]')).toBeNull();

@@ -7,7 +7,7 @@
 //! link to a post and show its day and summary with no text in the page.
 
 use karb_core::sdk::{Lang, PageError, PageFuture, Read, SourceDecl, SourceQuery, Value};
-use karb_core::site::Post;
+use karb_site::Post;
 
 /// Published posts, newest first; in a second language, only posts with a
 /// published translation, translated (as `/en/blog` lists them).
@@ -31,43 +31,18 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
         let shown: Vec<Value> = posts
             .into_iter()
             .take(q.limit as usize)
-            .map(|p| with_ready_fields(p, q.lang, portuguese))
-            .collect::<Result<_, _>>()?;
+            .map(|p| {
+                let v = serde_json::to_value(p).map_err(|e| PageError::Failed(e.into()))?;
+                Ok(karb_public::ready_fields(
+                    v,
+                    q.lang,
+                    portuguese,
+                    crate::render::HOST,
+                ))
+            })
+            .collect::<Result<_, PageError>>()?;
         Ok(Value::Array(shown))
     })
-}
-
-/// The post with `href` (under the language's prefix), `date` (as the posts
-/// block shows it: the Jalali day on a Persian page, the ISO day otherwise;
-/// absent without a publish time) and `excerpt` (the text of a first body
-/// line `<!--excerpt: ... -->`; absent otherwise).
-fn with_ready_fields(p: Post, lang: Option<Lang>, portuguese: bool) -> Result<Value, PageError> {
-    let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
-    let href = format!("{prefix}/blog/{}", p.slug);
-    let days = lang.or(portuguese.then_some(Lang::Pt));
-    let date = p.published_at.as_deref().map(|at| match days {
-        Some(Lang::Pt) => crate::dates::full_text(at),
-        Some(l) if l != Lang::Fa => at.chars().take(10).collect(),
-        _ => crate::render::jalali_filter(at),
-    });
-    let excerpt = excerpt_of(&p.body);
-    let mut v = serde_json::to_value(p).map_err(|e| PageError::Failed(e.into()))?;
-    v["href"] = Value::String(href);
-    if let Some(d) = date {
-        v["date"] = Value::String(d);
-    }
-    if let Some(e) = excerpt {
-        v["excerpt"] = Value::String(e);
-    }
-    Ok(v)
-}
-
-/// The summary a post's first line may carry, as the storefront theme reads it.
-pub(crate) fn excerpt_of(body: &str) -> Option<String> {
-    let first = body.lines().next()?.trim();
-    let inner = first.strip_prefix("<!--excerpt:")?;
-    let text = inner.strip_suffix("-->").unwrap_or(inner).trim();
-    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// Owner "site", record "post", key "posts", the fields the posts block
@@ -96,7 +71,7 @@ pub(crate) fn decl() -> SourceDecl {
 
 #[cfg(test)]
 mod tests {
-    use super::excerpt_of;
+    use karb_public::excerpt_of;
 
     #[test]
     fn the_excerpt_is_the_first_line_marker_only() {

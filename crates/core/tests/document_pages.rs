@@ -2,7 +2,6 @@
 //! per saved change, in the owner's own transaction.
 
 use karb_core::auth::{Actor, ActorKind, create_user};
-use karb_core::changeset::{Changesets, Op};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::db;
@@ -13,8 +12,10 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::{Registry, SettingsStore};
-use karb_core::site::SiteModule;
 use karb_core::site::theme::ThemeSettings;
+use karb_pages::settings::theme::ThemeGroup;
+use karb_site::SiteModule;
+use karb_site::changeset::{Changesets, Op};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -54,7 +55,7 @@ async fn setup() -> T {
         .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut registry = Registry::new();
-    registry.register::<ThemeSettings>();
+    registry.register::<ThemeGroup>();
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],
         vec![],

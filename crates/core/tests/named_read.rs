@@ -8,7 +8,7 @@ use karb_core::module::{
     Capabilities, Entitled, Entitlements, Module, ModuleBuilder, ModuleRegistry,
 };
 use karb_core::module_db::Read;
-use karb_core::sdk::{Column, Entity, Find, NamedRead, SideTable};
+use karb_core::sdk::{Column, Entity, Find, NamedRead, PageError, SideTable, SitemapEntry};
 use karb_core::{db, policy::RolePolicy, settings::Registry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -396,6 +396,60 @@ async fn off_by_hand_still_answers_whose_pages_show_its_rows() {
     assert_eq!(s.ask(json!({"name": "a"})).await.unwrap(), Some(none));
 }
 
+/// The program asks without a manifest and is told the same with the owner on
+/// or off: only what is given, narrowed as declared; no owner is `None`, a
+/// name the owner does not declare an error.
+#[tokio::test]
+async fn the_program_asks_by_name_on_or_off() {
+    let s = Site::both().await;
+    let ctx = Ctx::system(s.owner.clone());
+    let ask = |name: &'static str, narrow| s.modules.ask(&s.pool, name, narrow);
+    for on in [true, false] {
+        let switch = json!({"module": "people", "enabled": on});
+        s.commands
+            .run(&ctx, "modules.set_enabled", switch)
+            .await
+            .unwrap();
+        let got = ask("people.by_name", json!({"name": "a"})).await.unwrap();
+        let want = json!({"first": {"name": "a", "marked": true, "note": null},
+                          "all": [{"name": "a"}, {"name": "a"}]});
+        assert_eq!(got, Some(want));
+        assert_eq!(ask("gone.by_name", json!({})).await.unwrap(), None);
+        let wrong = ask("people.by_phone", json!({})).await.unwrap_err();
+        assert!(says(wrong).contains("no such read"));
+        let wrong = ask("people.by_name", json!({"phone": "x"})).await;
+        assert!(says(wrong.unwrap_err()).contains("narrowed by"));
+        // While it loads it is the owner's read, and asks nobody.
+        for asks in ["asks", "others", "others' table"] {
+            assert!(ask("people.by_name", json!({"name": asks})).await.is_err());
+        }
+    }
+}
+
+/// A read for the program alone: a module that says it asks it stops the start.
+#[tokio::test]
+async fn what_the_program_alone_asks_no_module_does() {
+    let closed = || good().for_the_program();
+    let refused = site(vec![Box::new(People(closed)), Box::new(Desk(ASKS))]).await;
+    let said = format!("{:#}", refused.err().expect("must fail"));
+    assert!(said.contains("the program alone"), "{said}");
+    let s = site(vec![Box::new(People(closed)), Box::new(Desk(SILENT))]).await;
+    let s = s.unwrap();
+    let got = s
+        .modules
+        .ask(&s.pool, "people.by_name", json!({"name": "a"}));
+    assert!(got.await.unwrap().is_some());
+    // What a block tells it: only words it takes, and only such a read.
+    let reads = s.modules.screen_reads();
+    assert!(reads.answers_program("people.by_name", &["name"]));
+    assert!(!reads.answers_program("people.by_name", &["name", "phone"]));
+    assert!(!reads.answers_program("people.gone", &[]));
+    assert!(reads.answers_program("nobody.block", &["name"]));
+    let open = site(vec![Box::new(People(good))]).await.unwrap();
+    let open = open.modules.screen_reads();
+    assert!(!open.answers_program("people.by_name", &["name"]));
+}
+
 /// A locked owner answers nobody, also not whose pages show its rows.
 #[tokio::test]
 async fn a_locked_owner_answers_nobody() {
@@ -460,5 +514,308 @@ async fn a_reader_lacks_what_its_one_source_lacks_and_two_stop_the_start() {
             format!("{e:#}").contains("module c: more than one says"),
             "{e:#}"
         );
+    }
+}
+
+/// Lists an address in the sitemap, or fails to.
+struct Lists(&'static str, bool);
+
+impl Module for Lists {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        if self.1 {
+            m.sitemap(|read| {
+                Box::pin(async move {
+                    // It reads with nothing of the asker's.
+                    let own = read.records().find("visit", &Find::all()).await;
+                    assert!(own.is_err());
+                    Ok(vec![SitemapEntry {
+                        path: "/a".into(),
+                        lastmod: "2026-12-01".into(),
+                    }])
+                })
+            });
+        } else {
+            m.sitemap(|_| Box::pin(async { Err(PageError::NotFound) }));
+        }
+    }
+}
+
+/// The kernel's own read: what a visitor may see, one failure left out, and no
+/// name but those of its list.
+#[tokio::test]
+async fn the_kernel_answers_its_own_reads_from_a_closed_list() {
+    let asks = "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.sitemap']";
+    let good = "id = 'good'\nversion = '0.1.0'\nlabel = 'g'\nkernel = '>=0.0.1'";
+    let bad = "id = 'bad'\nversion = '0.1.0'\nlabel = 'b'\nkernel = '>=0.0.1'";
+    let all = || -> Vec<Box<dyn Module>> {
+        vec![
+            Box::new(Lists(bad, false)),
+            Box::new(Desk(asks)),
+            Box::new(Lists(good, true)),
+        ]
+    };
+    let one = json!({"entries": [{"path": "/a", "lastmod": "2026-12-01"}]});
+    let s = site(all()).await.unwrap();
+    let mut read = s.read().await;
+    let got = read.ask("kernel.sitemap", json!({})).await.unwrap();
+    assert_eq!(got, Some(one));
+    // The read is the asker's again.
+    let mine = read.records().find("visit", &Find::all()).await;
+    assert!(mine.unwrap().is_empty());
+    let s = site_unpaid(all(), "module:good").await.unwrap();
+    let got = s.read().await.ask("kernel.sitemap", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"entries": []})));
+
+    let made_up =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.users']";
+    let e = site(vec![Box::new(Desk(made_up))]).await.err().unwrap();
+    assert!(e.to_string().contains("no such read"), "{e:#}");
+    let s = site(vec![Box::new(Desk(SILENT))]).await.unwrap();
+    let e = s.read().await.ask("kernel.sitemap", json!({})).await;
+    assert!(says(e.unwrap_err()).contains("does not say"));
+}
+
+#[tokio::test]
+async fn the_packs_a_site_was_made_from_are_ids_and_nothing_else() {
+    let asks =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.packs']";
+    let s = site(vec![Box::new(Desk(asks))]).await.unwrap();
+    let got = s.read().await.ask("kernel.packs", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"ids": []})));
+    for (pack, key) in [("salon", "a"), ("salon", "b"), ("dental", "a")] {
+        let row = "INSERT INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, 'page', 'x')";
+        let row = sqlx::query(row).bind(pack).bind(key);
+        row.execute(&s.pool).await.unwrap();
+    }
+    let got = s.read().await.ask("kernel.packs", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"ids": ["dental", "salon"]})));
+}
+
+fn with_screen(right: &'static str) -> NamedRead {
+    NamedRead::new("people.by_screen")
+        .value("first")
+        .of::<There>()
+        .screen("p", right)
+        .load(|read, asked| Box::pin(by_name(read, asked)))
+}
+
+#[tokio::test]
+async fn a_screen_read_with_a_made_up_right_stops_the_start() {
+    let typo = || with_screen("persn:read");
+    let s = site(vec![Box::new(People(typo))]).await.unwrap();
+    let checked = s.modules.check_waiting_rights(&s.commands);
+    let e = format!("{:#}", checked.expect_err("the start must stop"));
+    assert!(
+        e.contains("people.by_screen") && e.contains("persn:read"),
+        "{e}"
+    );
+}
+
+/// Who is there on one day, as a page shows it.
+#[derive(Serialize, JsonSchema)]
+struct There {
+    #[schemars(extend("x-label" = "نام"))]
+    name: String,
+    #[schemars(extend("x-label" = "مانده", "x-money" = true))]
+    owed_rial: i64,
+    #[schemars(extend("x-label" = "یادداشت"))]
+    note: Option<String>,
+}
+
+macro_rules! row_of {
+    ($name:ident, $($field:tt)*) => {
+        #[derive(Serialize, JsonSchema)]
+        struct $name {
+            $($field)*
+        }
+    };
+}
+row_of!(NoLabel, name: String);
+row_of!(EmptyLabel, #[schemars(extend("x-label" = " "))] name: String);
+row_of!(Hidden, #[schemars(extend("x-label" = "l", "x-hidden" = true))] phone: String);
+row_of!(Listing, #[schemars(extend("x-label" = "l"))] names: Vec<String>);
+row_of!(Nested, #[schemars(extend("x-label" = "l"))] there: There);
+row_of!(MadeUpWord, #[schemars(extend("x-label" = "l", "x-colour" = "red"))] name: String);
+row_of!(MoneyInText, #[schemars(extend("x-label" = "l", "x-money" = true))] owed: String);
+row_of!(MonthInNumber, #[schemars(extend("x-label" = "l", "x-month" = true))] month: i64);
+
+/// A screen's read of one value and rows, both of `T`.
+fn shown_as<T: JsonSchema>() -> NamedRead {
+    NamedRead::new("people.day")
+        .value("first")
+        .of::<T>()
+        .rows("all")
+        .of::<T>()
+        .screen("p", "person:read")
+        .load(|_, _| {
+            Box::pin(async {
+                let one = There {
+                    name: "a".into(),
+                    owed_rial: 5,
+                    note: None,
+                };
+                let one = serde_json::to_value(one).unwrap();
+                Ok(json!({"first": one, "all": [one, one]}))
+            })
+        })
+}
+
+/// A part of a type gives that type's fields, and the server is told how each
+/// is shown, in a record's words.
+#[tokio::test]
+async fn a_part_of_a_type_gives_its_fields_and_says_how_they_are_shown() {
+    let s = site(vec![Box::new(People(shown_as::<There>))]).await;
+    let s = s.unwrap();
+    let reads = s.modules.screen_reads();
+    let screens = reads.screens();
+    let one = &screens[0];
+    assert_eq!(one.fields, ["name", "note", "owed_rial", "all"]);
+    for (key, rows) in [("first", false), ("all", true)] {
+        let part = &one.parts[key];
+        assert_eq!(part["list"], rows);
+        let field = &part["schema"]["properties"]["owed_rial"];
+        assert_eq!(
+            (&field["x-label"], &field["x-money"]),
+            (&json!("مانده"), &json!(true))
+        );
+    }
+    let got = reads.load_screen(&s.pool, "people.day", json!({})).await;
+    let row = json!({"name": "a", "note": null, "owed_rial": 5});
+    assert_eq!(got.unwrap(), json!({"first": row, "all": [row, row]}));
+}
+
+/// A field without a label, one that is not one plain value, and a word no
+/// record knows stop the start, with the read, the part and the field named.
+#[tokio::test]
+async fn a_shown_part_that_does_not_say_how_stops_the_start() {
+    for (read, why) in [
+        (shown_as::<NoLabel> as fn() -> NamedRead, "name: no x-label"),
+        (shown_as::<EmptyLabel>, "name: no x-label"),
+        (shown_as::<Hidden>, "phone: x-hidden in a read"),
+        (shown_as::<Listing>, "names: not one plain value"),
+        (shown_as::<Nested>, "there: not one plain value"),
+        (shown_as::<MadeUpWord>, "x-colour at /properties/name"),
+        (shown_as::<MoneyInText>, "x-money at /properties/owed"),
+        (shown_as::<MonthInNumber>, "x-month at /properties/month"),
+    ] {
+        let e = site(vec![Box::new(People(read))]).await.err().expect(why);
+        let e = format!("{e:#}");
+        assert!(e.contains("people.day: first") && e.contains(why), "{e}");
+    }
+}
+
+/// Names alone do not say how a field is shown.
+#[tokio::test]
+async fn a_screen_does_not_take_a_part_that_only_gives_names() {
+    let read = || good().screen("p", "person:read");
+    let e = site(vec![Box::new(People(read))]).await.err().unwrap();
+    let e = format!("{e:#}");
+    assert!(
+        e.contains("people.by_name: first") && e.contains("say `of` a type"),
+        "{e}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "gives twice")]
+fn a_part_is_of_one_type_or_gives() {
+    let one = NamedRead::new("people.day").value("a").gives(&["b"]);
+    one.of::<There>();
+}
+
+/// Says whose it is, or forgets to ask.
+async fn own_rows(read: &mut Read, _: Value, asks: bool) -> Result<Value, CommandError> {
+    let name = match asks {
+        true => read.me()?.id,
+        false => "everybody".to_owned(),
+    };
+    Ok(json!({"first": {"name": name, "owed_rial": 0, "note": null}}))
+}
+
+fn mine(asks: bool) -> NamedRead {
+    let read = NamedRead::new("people.mine")
+        .value("first")
+        .of::<There>()
+        .mine("p", "person:read");
+    match asks {
+        true => read.load(|read, asked| Box::pin(own_rows(read, asked, true))),
+        false => read.load(|read, asked| Box::pin(own_rows(read, asked, false))),
+    }
+}
+
+fn person(sub: &str) -> Ctx {
+    let mut actor = Actor::system();
+    (actor.sub, actor.kind) = (sub.to_owned(), karb_core::auth::ActorKind::Human);
+    Ctx::system(actor)
+}
+
+async fn own(s: &Site, ctx: &Ctx) -> Result<Value, CommandError> {
+    let reads = s.modules.screen_reads();
+    reads
+        .load_screen_as(ctx, &s.pool, "people.mine", json!({}))
+        .await
+}
+
+#[tokio::test]
+async fn a_load_that_forgets_to_say_whose_gives_nothing() {
+    let s = site(vec![Box::new(People(|| mine(false)))]).await.unwrap();
+    let e = own(&s, &person("one")).await.unwrap_err();
+    assert!(says(e).contains("did not say read.me()"));
+}
+
+#[tokio::test]
+async fn no_module_asks_a_persons_own_read() {
+    let asker =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['people.mine']";
+    let all: Vec<Box<dyn Module>> = vec![Box::new(People(|| mine(true))), Box::new(Desk(asker))];
+    let e = site(all).await.err().unwrap();
+    assert!(format!("{e:#}").contains("asked by no module"), "{e:#}");
+}
+
+#[tokio::test]
+async fn only_a_signed_in_person_reads_their_own() {
+    let s = site(vec![Box::new(People(|| mine(true)))]).await.unwrap();
+    let one = person("one");
+    let got = own(&s, &one).await.unwrap();
+    assert_eq!(got["first"]["name"], "one");
+    let got = own(&s, &person("two")).await.unwrap();
+    assert_eq!(got["first"]["name"], "two");
+    let others = [
+        Actor::agent_for(&one.actor),
+        karb_core::end_user::actor("one", Vec::new()),
+        Actor::visitor(Vec::new()),
+        Actor::job(&[]),
+    ];
+    for actor in others {
+        let e = own(&s, &Ctx::system(actor.clone())).await;
+        assert!(
+            matches!(e, Err(CommandError::Forbidden { .. })),
+            "{actor:?}"
+        );
+    }
+    // Nobody named at all, and a read that is nobody's own.
+    let reads = s.modules.screen_reads();
+    let e = reads.load_screen(&s.pool, "people.mine", json!({})).await;
+    assert!(matches!(e, Err(CommandError::Forbidden { .. })));
+    assert!(s.read().await.me().is_err());
+}
+
+/// Asked at the read itself, with no door before it.
+#[tokio::test]
+async fn an_agent_with_every_right_does_not_read_the_members() {
+    let s = site(Vec::new()).await.unwrap();
+    let reads = s.modules.screen_reads();
+    let members = "kernel.members";
+    let owner = Ctx::system(s.owner.clone());
+    let got = reads.load_screen_as(&owner, &s.pool, members, json!({}));
+    assert!(got.await.is_ok());
+    let agent = Ctx::system(Actor::agent_for(&s.owner));
+    let by_agent = reads.load_screen_as(&agent, &s.pool, members, json!({}));
+    let by_nobody = reads.load_screen(&s.pool, members, json!({}));
+    for e in [by_agent.await, by_nobody.await] {
+        assert!(matches!(e, Err(CommandError::Forbidden { .. })), "{e:?}");
     }
 }

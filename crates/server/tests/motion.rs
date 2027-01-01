@@ -16,9 +16,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -217,7 +217,7 @@ async fn the_default_theme_passes_the_reduced_motion_check() {
 #[tokio::test]
 async fn every_motion_step_passes_the_reduced_motion_check() {
     let t = setup(fixture_page(true)).await;
-    let looks: Vec<&str> = karb_core::theme::scale::looks()
+    let looks: Vec<&str> = karb_theme::scale::looks()
         .iter()
         .map(|l| l.id.as_str())
         .collect();

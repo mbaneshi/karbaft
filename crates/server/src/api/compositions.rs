@@ -1,28 +1,22 @@
-//! A site's pieces over HTTP (UI primitives stage 5c-2, ADR 0039): where a
-//! piece is used, and adopt, which proposes one changeset that pins every
-//! linked use to another version, previewed page by page before approval.
+//! A site's pieces over HTTP (UI primitives stage 5c-2, ADR 0039): adopt, which
+//! proposes one changeset that pins every linked use to another version,
+//! previewed page by page before approval. The two reads of the library are
+//! `karb-site`'s.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::{get, post},
+    routing::post,
 };
-use karb_core::{
-    auth::Actor,
-    ctx::Ctx,
-    policy::Decision,
-    site::{composition, library},
-};
+use karb_core::{auth::Actor, ctx::Ctx, policy::Decision, site::composition};
+use karb_site::library;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/compositions/shipped", get(shipped))
-        .route("/compositions/{type}/uses", get(uses))
-        .route("/compositions/{type}/adopt", post(adopt))
+    Router::new().route("/compositions/{type}/adopt", post(adopt))
 }
 
 fn require(state: &AppState, user: &Actor, perm: &str) -> Result<(), Problem> {
@@ -30,43 +24,6 @@ fn require(state: &AppState, user: &Actor, perm: &str) -> Result<(), Problem> {
         Decision::Allow => Ok(()),
         Decision::Deny { .. } => Err(Problem::forbidden()),
     }
-}
-
-/// `[{type, version, label, variants}]`: the latest version of each piece
-/// whose type has a template block, the base catalogue's twins (stage 5d),
-/// for the editor's picker and its convert.
-async fn shipped(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-) -> Result<Json<Value>, Problem> {
-    require(&state, &user, "page:read")?;
-    let twins = composition::latest_each().into_iter();
-    let twins = twins.filter(|p| composition::has_template(&p.type_));
-    let items: Vec<Value> = twins
-        .map(|p| {
-            let variants: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
-            json!({"type": p.type_, "version": p.version, "label": p.label, "variants": variants})
-        })
-        .collect();
-    Ok(Json(Value::Array(items)))
-}
-
-/// `{items: [{page_id, slug, title, instance, version}]}`: every linked use.
-async fn uses(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-    Path(type_): Path<String>,
-) -> Result<Json<Value>, Problem> {
-    require(&state, &user, "page:read")?;
-    let mut conn = state
-        .read_pool
-        .acquire()
-        .await
-        .map_err(|e| Problem::internal(&e.into()))?;
-    let items = library::uses(&mut conn, &type_)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    Ok(Json(json!({ "items": items })))
 }
 
 #[derive(Deserialize)]

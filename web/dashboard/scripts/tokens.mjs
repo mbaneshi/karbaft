@@ -10,7 +10,7 @@
 //   - crates/server/assets/tokens/dashboard.json (dashboard manifest's resolved modes, for the
 //     Rust contrast gate in crates/server/src/tokens.rs)
 //   - crates/server/assets/tokens/site.css      (the customer site's static roles; every
-//     brand-dependent role is derived per site in Rust, crates/core/src/theme/)
+//     brand-dependent role is derived per site in Rust, crates/theme/src/)
 //   - the icon sprite and its TS index (scripts/icons.mjs, from design/icons/)
 //
 // Offline and dependency-free (Node built-ins only). Run `pnpm tokens` after

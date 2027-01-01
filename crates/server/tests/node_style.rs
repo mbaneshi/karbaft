@@ -14,9 +14,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -230,7 +230,7 @@ fn node_css_uses_logical_properties_only() {
     use karb_server::style::{StyleUse, node_css};
     let scales = ThemeSettings::default().scales();
     let mut uses = vec![];
-    for step in karb_core::theme::scale::SPACE_STEPS {
+    for step in karb_theme::scale::SPACE_STEPS {
         uses.push(StyleUse::Section { key: "gap", step });
         uses.push(StyleUse::Block {
             id: "b1",

@@ -1,13 +1,15 @@
 <script lang="ts">
+	import { Earlier, NotKnown, tellEarlier } from '$lib/once';
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
-	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, TextField } from '$lib/components';
+	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { getEntity } from '$lib/api/entities';
 	import { siteToday } from '$lib/siteDay';
 	import { CHARGES } from '../../messages';
 	import { listUpTo } from '../../../shop/data';
-	import { day, message, money, monthLabel, monthOptions, requestId, rials, run, thisMonth } from '../../logic';
+	import { day, message, money, monthLabel, monthOptions, rials, run, thisMonth } from '../../logic';
+	import { runOnce } from '../../once';
 	import MoneyField from '../../MoneyField.svelte';
 
 	interface Line {
@@ -42,9 +44,12 @@
 	let month = $state('');
 	/** The site's month cannot be read, so the person says which one. */
 	let askMonth = $state(false);
-	let once = '';
 
-	async function load() {
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
+	/** `quiet`: it is only read again, and what stands stays if that fails. */
+	async function load(quiet = false) {
+		const mine = ++latest;
 		failure = '';
 		try {
 			const [row, got, all] = await Promise.all([
@@ -52,6 +57,7 @@
 				run<{ balance_rial: number; lines: Line[] }>('charges.unit.account', { unit }),
 				listUpTo('charges_lease')
 			]);
+			if (mine !== latest) return;
 			label = String(row.data.label ?? '');
 			lines = got.lines;
 			balance = got.balance_rial;
@@ -62,7 +68,7 @@
 					label: `${CHARGES.lease} ${all.refTitles[String(l.data.tenant)] ?? ''} · ${day(String(l.data.from))}`
 				}));
 		} catch (e) {
-			failure = message(e);
+			if (mine === latest && !quiet) failure = message(e);
 		}
 	}
 	$effect(() => {
@@ -71,15 +77,20 @@
 		void load();
 	});
 
-	async function act(name: string, input: unknown, close: () => void) {
+	async function act(write: () => Promise<unknown>, close: () => void, said = '', what = '') {
 		busy = true;
 		error = '';
 		try {
-			await run(name, input);
+			await write();
 			close();
+			if (said) toasts.show(said, 'success');
 			await load();
 		} catch (e) {
-			error = message(e);
+			if (e instanceof Earlier) {
+				close();
+				tellEarlier(e, `${CHARGES.unit(faDigits(label))} · ${what}`);
+			} else error = message(e);
+			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
 			busy = false;
 		}
@@ -88,7 +99,6 @@
 	function add() {
 		lease = leases[0]?.value ?? '';
 		title = typed = error = '';
-		once = requestId();
 		month = '';
 		askMonth = false;
 		void siteToday().then((d) => (d ? (month = thisMonth(new Date(`${d}T12:00`))) : (askMonth = true)));
@@ -104,7 +114,7 @@
 			error = CHARGES.errors.date;
 			return;
 		}
-		void act('charges.charge.add', { lease, month, amount_rial: amount, title, request_id: once }, () => (adding = false));
+		void act(() => runOnce('charges.charge.add', lease, { lease, month, amount_rial: amount, title }, true), () => (adding = false), CHARGES.amountRecorded(money(amount)), `${title} · ${money(amount)}`);
 	}
 </script>
 
@@ -157,7 +167,7 @@
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#snippet actions()}
 		<Button onclick={() => (reversing = false)}>{CHARGES.cancel}</Button>
-		<Button variant="primary" loading={busy} onclick={() => act('charges.line.reverse', { line: back?.id, reason }, () => (reversing = false))}>{CHARGES.reverse}</Button>
+		<Button variant="primary" loading={busy} onclick={() => act(() => run('charges.line.reverse', { line: back?.id, reason }), () => (reversing = false))}>{CHARGES.reverse}</Button>
 	{/snippet}
 </Dialog>
 

@@ -1,0 +1,228 @@
+{
+  "type": "bar-chart",
+  "label": "نمودار میله‌ای",
+  "hint": "",
+  "description": "A ranking (horizontal) or ordered categories (vertical), with a data-table fallback.",
+  "group": "data",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "title",
+      "description",
+      "data",
+      "orientation",
+      "format",
+      "height"
+    ],
+    "required": [
+      "title",
+      "data"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-label": "عنوان"
+      },
+      "description": {
+        "type": "string",
+        "x-label": "توضیح"
+      },
+      "data": {
+        "type": "array",
+        "x-fact": true,
+        "x-label": "داده",
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "value"
+          ],
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "orientation": {
+        "type": "string",
+        "x-label": "جهت",
+        "enum": [
+          "horizontal",
+          "vertical"
+        ],
+        "x-labels": [
+          "افقی",
+          "ستونی"
+        ],
+        "default": "horizontal"
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "number",
+          "percent",
+          "duration",
+          "rial",
+          "compact",
+          "money"
+        ],
+        "x-label": "قالب عدد",
+        "x-labels": [
+          "عدد",
+          "درصد",
+          "مدت",
+          "ریال",
+          "کوتاه",
+          "پول سایت"
+        ],
+        "default": "number"
+      },
+      "height": {
+        "type": "integer",
+        "x-label": "بلندی",
+        "minimum": 80,
+        "maximum": 600,
+        "default": 220
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "horizontal",
+      "label": "افقی",
+      "hint": "",
+      "description": ""
+    },
+    {
+      "id": "vertical",
+      "label": "ستونی",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "any",
+  "fixtures": [
+    {
+      "id": "ranking",
+      "label": "رتبه‌بندی صفحه‌ها",
+      "node": {
+        "id": "ranking",
+        "type": "bar-chart",
+        "props": {
+          "title": "پربازدیدترین صفحه‌ها",
+          "data": [
+            {
+              "key": "/",
+              "label": "صفحهٔ اصلی",
+              "value": 1840
+            },
+            {
+              "key": "/services",
+              "label": "خدمات",
+              "value": 920
+            },
+            {
+              "key": "/blog/tax-2026",
+              "label": "مالیات ۱۴۰۵",
+              "value": 610
+            },
+            {
+              "key": "/contact",
+              "label": "تماس",
+              "value": 455
+            },
+            {
+              "key": "/about",
+              "label": "دربارهٔ ما",
+              "value": 300
+            },
+            {
+              "key": "/pricing",
+              "label": "تعرفه‌ها",
+              "value": 128
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "vertical",
+      "label": "ستونی روزانه",
+      "node": {
+        "id": "vertical",
+        "type": "bar-chart",
+        "props": {
+          "title": "بازدیدکنندگان روزانه",
+          "orientation": "vertical",
+          "data": [
+            {
+              "key": "2026-11-25",
+              "value": 112
+            },
+            {
+              "key": "2026-11-26",
+              "value": 98
+            },
+            {
+              "key": "2026-11-27",
+              "value": 130
+            },
+            {
+              "key": "2026-11-28",
+              "value": 145
+            },
+            {
+              "key": "2026-11-29",
+              "value": 160
+            },
+            {
+              "key": "2026-11-30",
+              "value": 121
+            },
+            {
+              "key": "2026-12-01",
+              "value": 90
+            },
+            {
+              "key": "2026-12-02",
+              "value": 133
+            },
+            {
+              "key": "2026-12-03",
+              "value": 170
+            },
+            {
+              "key": "2026-12-04",
+              "value": 188
+            },
+            {
+              "key": "2026-12-05",
+              "value": 176
+            },
+            {
+              "key": "2026-12-06",
+              "value": 150
+            },
+            {
+              "key": "2026-12-07",
+              "value": 199
+            },
+            {
+              "key": "2026-12-08",
+              "value": 214
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

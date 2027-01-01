@@ -196,6 +196,11 @@ pub struct Commands {
 }
 
 impl Commands {
+    /// Whether `actor` holds `right`, as a command asking it would be judged.
+    pub(crate) fn may(&self, actor: &Actor, right: &str) -> bool {
+        matches!(self.policy.check(actor, right), Decision::Allow)
+    }
+
     pub fn new(policy: Arc<dyn Policy>) -> Commands {
         Commands {
             policy,
@@ -315,7 +320,9 @@ impl Commands {
     /// allow, and never a `Never` command for an agent.
     pub fn list_for(&self, actor: &Actor) -> Value {
         self.describe(|c| {
+            // A job's command is in no person's and no assistant's list.
             c.available()
+                && c.callers().contains(&Caller::of(&actor.kind))
                 && matches!(self.policy.check(actor, c.permission()), Decision::Allow)
                 && !(actor.kind == ActorKind::Agent && c.autonomy() == Autonomy::Never)
         })

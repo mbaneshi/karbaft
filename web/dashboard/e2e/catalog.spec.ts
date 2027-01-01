@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, MODES, open, SIZES, test } from './fixtures';
 
@@ -11,26 +12,42 @@ import { expect, MODES, open, SIZES, test } from './fixtures';
  * table follow.
  */
 const ENTRIES = [
+	'access-key-form',
 	'answer-view',
+	'appointments-day',
 	'avatar',
 	'badge',
 	'bar-chart',
+	'booking-switches',
 	'button',
+	'charges-setup',
 	'checkbox',
+	'client-notice',
+	'closing-form',
+	'colleague-list',
 	'combobox',
 	'command-bar',
+	'content-week',
 	'conversation',
+	'crm-import',
+	'crm-pipeline',
+	'crm-queue',
+	'daftar-query',
+	'daftar-tables',
 	'data-table',
 	'date-picker',
 	'date-range-picker',
 	'dialog',
 	'donut-chart',
 	'empty-state',
+	'end-users-list',
 	'entity-form',
 	'error-panel',
 	'field',
 	'file-picker',
+	'files-grid',
 	'follow-status',
+	'guide-lessons',
 	'history-diff',
 	'host-list',
 	'icon',
@@ -39,38 +56,57 @@ const ENTRIES = [
 	'jalali-calendar',
 	'json-view',
 	'language-switch',
+	'language-switches',
 	'lesson',
 	'lesson-links',
 	'line-chart',
 	'link',
 	'list-detail',
 	'ltr',
+	'modules-list',
 	'number-field',
 	'onboarding-checklist',
+	'outbox-cards',
 	'photo-card',
+	'plain-table',
+	'plans-board',
+	'record-view',
 	'report-panel',
 	'request-list',
+	'sales-board',
 	'screen-guide',
 	'select',
 	'sheet',
+	'shop-orders',
+	'shop-products',
+	'site-fleet',
+	'site-requests',
 	'skeleton',
 	'sparkline',
 	'stacked-bar-chart',
 	'stat-card',
 	'stepper',
+	'studio-list',
 	'tabs',
 	'text-field',
 	'toaster',
 	'toggle',
 	'toggle-group',
 	'tooltip',
+	'translation-editor',
+	'usage-figures',
+	'view-action',
 	'view-footnote',
 	'view-grid',
+	'view-head',
+	'view-map',
+	'view-range',
 	'view-section',
 	'view-stack',
 	'view-tabs',
 	'wallet-figures',
-	'world-map'
+	'wallet-topup',
+	'world-map',
 ];
 
 /** The composable entries: each is drawn from its view Definition through ViewTree too (UI primitives stage 6b-1). */
@@ -83,6 +119,7 @@ const TREE = [
 	'inbox-list',
 	'line-chart',
 	'list-detail',
+	'record-view',
 	'report-panel',
 	'request-list',
 	'stat-card',
@@ -96,12 +133,21 @@ test('the catalog index lists every entry', async ({ page, external }) => {
 	expect(ids.map((t) => t.split(' · ')[0]).sort()).toEqual(ENTRIES);
 });
 
+/** The answers one entry asks for and the shared mocks do not hold; invented. */
+async function answers(page: Page, id: string) {
+	if (id !== 'files-grid') return;
+	const file = { id: 'f1', subject_id: 'site', kind: 'file', filename: 'sample.pdf', content_type: 'application/pdf', size_bytes: 24_576, state: 'ready', created_at: '2026-12-07T10:00:00.000Z', expires_at: null };
+	const quota = { subject_id: 'site', max_bytes: 104_857_600, used_bytes: 24_576, reserved_bytes: 0, available_bytes: 104_833_024, max_file_bytes: 10_485_760, max_small_bytes: 5_242_880, backend: 'local' };
+	await page.route('**/v1/storage/**', (route) => route.fulfill({ json: route.request().url().includes('/quota') ? quota : { items: [file], next: null } }));
+}
+
 for (const id of ENTRIES) {
 	for (const size of SIZES) {
 		for (const mode of MODES) {
 			test(`${id} ${size.width} ${mode}`, async ({ page, external }) => {
 				void external;
 				await page.setViewportSize(size);
+				await answers(page, id);
 				await open(page, `/dev-kit/catalog/${id}`, mode);
 				await expect(page.locator('[data-fixture]').first()).toBeVisible();
 				await settle(page);

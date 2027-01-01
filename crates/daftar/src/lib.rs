@@ -19,12 +19,15 @@
 pub mod browse;
 pub mod catalogue;
 pub mod history;
+pub mod open;
+mod part;
 pub mod put;
 pub mod query;
 pub mod types;
 mod value;
 
 pub use catalogue::{TableSpec, catalogue};
+pub use part::{Daftar, Host, tables_of};
 
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::ctx::Ctx;
@@ -52,9 +55,15 @@ pub enum DaftarError {
     /// Refused whatever the permissions (agents, hidden columns).
     #[error("forbidden: {0}")]
     Forbidden(String),
+    /// The asker does not hold the right the table needs.
+    #[error("no right to this table")]
+    NoRight,
     /// The query box accepts one `SELECT`, `WITH` or `EXPLAIN` statement.
     #[error("query rejected: {0}")]
     QueryRejected(String),
+    /// A join written without `ON`.
+    #[error("write the join condition with ON, as in ON a.x = b.x")]
+    QueryJoin,
     #[error("query took longer than the limit")]
     QueryTimeout,
     /// SQLite refused the statement (syntax, unknown table, …).

@@ -18,6 +18,11 @@ SideTable::new("fleet_site_day")
 
 `.unique(&["post_id", "channel"])` for a rule over several columns.
 
+**A column is no stricter than its source.** Say where each column's values come
+from in `crates/modules/all/tests/column_sources.rs`: the kernel, the program, a
+record's field or a door. A field's schema is held against the column there; a
+column without a line is red.
+
 | kind | holds | read back as |
 |---|---|---|
 | `Id`, `Moment` | as today | text |

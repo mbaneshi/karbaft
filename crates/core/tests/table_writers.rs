@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 const SHARED: &[(&str, &[&str], &str)] = &[
     (
         "agent_message",
-        &["core:agent", "core:retention", "engine"],
-        "retention deletes expired rows; the engine's assistant keeps its own history in the same table",
+        &["core:chat_history", "core:retention"],
+        "retention deletes expired rows",
     ),
     (
         "ai_invocation",
@@ -26,12 +26,12 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "bot_turn",
-        &["core:agent", "core:retention"],
+        &["engine", "core:retention"],
         "retention deletes expired rows",
     ),
     (
         "changeset",
-        &["core:changeset", "core:retention"],
+        &["core:retention", "site"],
         "retention deletes decided rows",
     ),
     (
@@ -46,13 +46,8 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "outbox",
-        &["core:outbox", "core:retention", "server"],
-        "retention deletes sent rows; server/src/brief.rs queues the owner's brief",
-    ),
-    (
-        "proposal",
-        &["core:proposal", "engine"],
-        "the engine's retention pass deletes its own old proposals",
+        &["core:outbox", "core:retention"],
+        "retention deletes sent rows",
     ),
     (
         "sessions",
@@ -66,7 +61,7 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "user_code",
-        &["core:phone_signin", "core:staff"],
+        &["core:phone_signin", "core:staff", "core:user_code"],
         "switching a colleague off ends their sign-in codes in the same transaction",
     ),
     (
@@ -81,8 +76,8 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "visit_session",
-        &["core:retention", "server"],
-        "the visit recorder (server/src/bazdid) writes; retention deletes old rows",
+        &["core:retention", "visits"],
+        "the visit recorder (crates/visits) writes; retention deletes old rows",
     ),
 ];
 
@@ -102,8 +97,8 @@ const HIDDEN: &[(&str, usize, &str)] = &[
     ),
     (
         "core/src/side_table.rs",
-        3,
-        "a declared side table: the name is checked against the module's own declarations (add, set, drop)",
+        5,
+        "a declared side table: the name is checked against the module's own declarations (add, add many, set, drop)",
     ),
     (
         "daftar/src/put.rs",
@@ -111,6 +106,15 @@ const HIDDEN: &[(&str, usize, &str)] = &[
         "the operator's emergency edit: command line, owner only, backup first",
     ),
 ];
+
+/// The money book: its tables are written in one file, so many times. A line
+/// there is only added or taken back, never changed but to blank a name. The
+/// number only falls.
+const BOOK: (&str, [&str; 3], usize) = (
+    "modules/charges/src/book.rs",
+    ["charges_line", "charges_expense", "charges_run"],
+    8,
+);
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -349,4 +353,29 @@ fn a_write_that_hides_its_table_is_listed() {
         }
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+#[test]
+fn the_money_book_is_written_in_one_file() {
+    let (file, tables, allowed) = BOOK;
+    let mut here = 0;
+    for path in source_files() {
+        let path = path.canonicalize().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        // The tables' own definitions name them: `BEFORE UPDATE ON`, no write.
+        for line in text.lines().filter(|l| !l.trim().starts_with("//")) {
+            for t in writes(line) {
+                let Table::Named(t) = t else { continue };
+                if !tables.contains(&t.as_str()) {
+                    continue;
+                }
+                assert!(
+                    path.ends_with(file),
+                    "`{t}` is written in {path:?}, not {file}"
+                );
+                here += 1;
+            }
+        }
+    }
+    assert_eq!(here, allowed, "writes of the money book; only falls");
 }

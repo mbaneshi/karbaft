@@ -12,6 +12,8 @@ export const VIEWS_PATHS = {
 	source: (name: string) => `/v1/sources/${encodeURIComponent(name)}`
 } as const;
 
+import type { Press } from '$lib/view/press';
+
 /** What a view reads: a declared read or, on a layout view, a public source. */
 export interface ViewBind {
 	from: string;
@@ -26,6 +28,8 @@ export interface ViewNode {
 	variant?: string;
 	props?: Record<string, unknown>;
 	bind?: ViewBind;
+	/** What a button of a row runs. */
+	on?: { press: Press };
 	children?: ViewNode[];
 }
 
@@ -50,11 +54,13 @@ export interface ViewDefinition {
 export interface ReadInfo {
 	name: string;
 	label: string;
-	shape: 'scalar' | 'records';
+	shape: 'scalar' | 'records' | 'listed';
 	filters: string[];
 	fields: string[];
 	route: string;
 	permission: string;
+	/** A module's own read: each part of its answer by key, rows or one object, its fields with a record's words (`x-label`, `x-money`). */
+	parts?: Record<string, { list: boolean; schema: ObjectSchema }>;
 }
 
 export const views = () => request<{ views: ViewDefinition[]; reads: ReadInfo[] }>('GET', VIEWS_PATHS.views);

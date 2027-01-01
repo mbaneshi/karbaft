@@ -6,7 +6,7 @@ const ent = (type: string) => `/v1/entities/${encodeURIComponent(type)}`;
 /** Newest first; `sort: 'updated_at'` orders by last change (`desc` for most recent first). */
 export const listEntities = (
 	type: string,
-	opts: { q?: string; after?: string; limit?: number; sort?: 'updated_at'; desc?: boolean } = {}
+	opts: { q?: string; after?: string; limit?: number; sort?: 'updated_at'; desc?: boolean; by?: string; is?: string[] } = {}
 ) => {
 	const qs = new URLSearchParams();
 	if (opts.q) qs.set('q', opts.q);
@@ -15,6 +15,10 @@ export const listEntities = (
 	if (opts.sort) {
 		qs.set('sort', opts.sort);
 		if (opts.desc) qs.set('desc', 'true');
+	}
+	if (opts.by) {
+		qs.set('by', opts.by);
+		for (const v of opts.is ?? []) qs.append('is', v);
 	}
 	const s = qs.toString();
 	return request<{ items: EntityRow[]; next: string | null; ref_titles?: Record<string, string> }>('GET', s ? `${ent(type)}?${s}` : ent(type));

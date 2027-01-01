@@ -11,12 +11,12 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::{Capabilities, Module},
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackVars},
 };
+use karb_site::SiteModule;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use tower::ServiceExt;
@@ -39,6 +39,7 @@ async fn get(app: &Router, uri: &str) -> String {
 /// The packs a site can start from; a demonstration pack is applied only with
 /// its made-up content, never to a client's site.
 fn packs() -> Vec<PathBuf> {
+    karb_server::brand::install_own().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
         .unwrap()

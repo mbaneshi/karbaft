@@ -707,6 +707,44 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
     // random address; noindex, not stored, no referrer. Its button posts the
     // address and nothing else, and records an interest once.
     ("crm", "/proposal/{token}", Some("crm_offer_reply"), true),
+    // The patient's cancel link: one booking, found only by the hash of its
+    // 256-bit token; no name, no mobile; noindex, not stored. No intake: its
+    // form runs `appointment.cancel_by_link`, reviewed among the commands.
+    (
+        "appointments",
+        "/b/cancel/{token}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    // What became of one booking and its printable ticket, by the booking's
+    // random id: tracking code, status, service, day, time, place and provider;
+    // no name, no mobile; noindex, not stored, no form.
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/done/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/ticket/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    // The code of a held time: service, day and time, no name, no mobile; its
+    // form is sent to the second one, which runs the confirm as a visitor.
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/code/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/confirm",
+        None,
+        cfg!(feature = "appointments"),
+    ),
     // The shop's catalogue: published categories and products only.
     ("shop", "/products", None, cfg!(feature = "shop")),
     // One published product; the request form runs `shop_request.intake`.
@@ -1051,4 +1089,174 @@ async fn v1_caller_cannot_set_cancel_base() {
     .await
     .unwrap();
     assert_eq!(hashes, vec![None, None]);
+}
+
+// Every table of a site has its line in `docs/architecture/TABLES.md`.
+
+/// The cells of each row of the page's table, by the table's name.
+fn listed_tables() -> std::collections::BTreeMap<String, Vec<String>> {
+    let page = include_str!("../../../docs/architecture/TABLES.md");
+    let mut rows = std::collections::BTreeMap::new();
+    for line in page.lines().filter(|l| l.starts_with("| `")) {
+        let cells: Vec<String> = line
+            .trim_matches('|')
+            .split('|')
+            .map(|c| c.trim().to_owned())
+            .collect();
+        let name = cells[0].trim_matches('`').to_owned();
+        assert!(
+            rows.insert(name.clone(), cells).is_none(),
+            "{name} has two lines"
+        );
+    }
+    rows
+}
+
+#[test]
+fn every_line_of_the_tables_page_is_filled() {
+    let mut owners: Vec<String> = ["kernel", "engine", "server", "database", "site"]
+        .map(str::to_owned)
+        .into();
+    let modules = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
+    for entry in std::fs::read_dir(modules).unwrap() {
+        owners.push(entry.unwrap().file_name().into_string().unwrap());
+    }
+    for (name, cells) in listed_tables() {
+        assert!(
+            cells.len() == 5 && cells.iter().all(|c| !c.is_empty()),
+            "{name}: name, owner, personal, export and erasing, each filled: {cells:?}"
+        );
+        assert!(owners.contains(&cells[1]), "{name}: owner {}", cells[1]);
+        assert!(
+            ["yes", "points", "no"].contains(&cells[2].as_str()),
+            "{name}: personal is yes, points or no"
+        );
+    }
+}
+
+/// A table with no line is red in any build. A line with no table is red where
+/// every feature is built in, since a smaller build lacks a module's tables.
+#[tokio::test]
+async fn every_table_of_a_fresh_site_has_its_line() {
+    let (_app, state, _dir) = setup().await;
+    let tables: std::collections::BTreeSet<String> =
+        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .fetch_all(&state.pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .collect();
+    let listed = listed_tables();
+    // A search index's own tables go with the index's line.
+    let shadow_of = |t: &str| {
+        ["_config", "_content", "_data", "_docsize", "_idx"]
+            .iter()
+            .any(|end| t.strip_suffix(end).is_some_and(|i| listed.contains_key(i)))
+    };
+    let no_line: Vec<&String> = tables
+        .iter()
+        .filter(|t| !listed.contains_key(*t) && !shadow_of(t))
+        .collect();
+    assert!(
+        no_line.is_empty(),
+        "docs/architecture/TABLES.md: tables with no line {no_line:?}"
+    );
+    if cfg!(all(
+        feature = "aliases",
+        feature = "appointments",
+        feature = "cad",
+        feature = "channels",
+        feature = "charges",
+        feature = "content",
+        feature = "journeys",
+        feature = "leads",
+        feature = "licenses",
+        feature = "mcp",
+        feature = "redirects",
+        feature = "seo",
+        feature = "shop",
+        feature = "studio",
+        feature = "work"
+    )) {
+        let gone: Vec<&String> = listed.keys().filter(|n| !tables.contains(*n)).collect();
+        assert!(
+            gone.is_empty(),
+            "docs/architecture/TABLES.md: lines with no table {gone:?}"
+        );
+    }
+}
+
+/// Columns named like a key that the query box may read, and why.
+const READABLE: &[(&str, &str, &str)] = &[
+    ("document_version", "hash", "of a document's bytes"),
+    (
+        "engine_approval",
+        "content_hash",
+        "of what is to be approved",
+    ),
+    ("engine_config_version", "hash", "of a configuration"),
+    ("engine_run", "config_hash", "of a run's configuration"),
+    ("engine_step", "input_hash", "of a step's input"),
+    ("event_log", "hash", "the chain's link over the event"),
+    ("event_log", "prev_hash", "the link before it"),
+    (
+        "event_log",
+        "before",
+        "the fields a record declares non-personal",
+    ),
+    (
+        "event_log",
+        "after",
+        "the fields a record declares non-personal",
+    ),
+    ("engine_run", "code_version", "the build that ran"),
+    ("licenses_license", "code", "a licence type's public number"),
+    ("outbox", "provider_code", "the sending service's answer"),
+    (
+        "mcp_api_idempotency",
+        "request_hash",
+        "of a repeated request",
+    ),
+    ("proposal", "content_hash", "of what is proposed"),
+];
+
+/// Every table of this build, so the leg with all features walks them all.
+#[tokio::test]
+async fn columns_named_like_a_key_are_hidden() {
+    let (_, state, _d) = setup().await;
+    let mut open = Vec::new();
+    for table in karb_daftar::catalogue(&state.pool, &[]).await.unwrap() {
+        for spec in &table.columns {
+            let name = spec.column.name.as_str();
+            let key = name
+                .split('_')
+                .any(|w| ["hash", "token", "secret", "password", "code"].contains(&w))
+                || matches!(
+                    (table.name.as_str(), name),
+                    ("outbox", "body") | ("event_log", "before" | "after")
+                );
+            let named = READABLE.iter().any(|r| (r.0, r.1) == (&table.name, name))
+                || karb_daftar::catalogue::not_in_query().any(|c| c == (table.name.as_str(), name));
+            if key && !named && spec.column.mask != karb_daftar::types::Mask::Hidden {
+                open.push(format!("{}.{name}", table.name));
+            }
+        }
+    }
+    assert!(open.is_empty(), "hide each, or name why not: {open:?}");
+}
+
+#[tokio::test]
+async fn views_write_their_joins_with_on() {
+    let (_, state, _d) = setup().await;
+    let views: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, sql FROM sqlite_schema WHERE type = 'view'")
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+    for (name, sql) in views {
+        let other = sql
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|w| w.eq_ignore_ascii_case("using") || w.eq_ignore_ascii_case("natural"));
+        assert!(!other, "{name}: {sql}");
+    }
 }

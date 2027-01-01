@@ -31,7 +31,9 @@ fn core_sources() -> Vec<PathBuf> {
     out
 }
 
-/// F20: the kernel's size budget, in lines of Rust under `crates/core/src`.
+/// F20: the kernel's size, in lines of Rust under `crates/core/src`: printed,
+/// never a reason to fail (the founder, 2026-12-31). What follows is how the
+/// number came to be while it was a limit; nobody writes a claim any more.
 /// It was 24,177 lines on 2026-12-11. New capability belongs in a module;
 /// raising this number is a decision, not a side effect. 24,550: atomic
 /// changeset approval (audit delta 2026-12-13, item 1). Raised to 24,800 by
@@ -122,55 +124,39 @@ fn core_sources() -> Vec<PathBuf> {
 /// `core-change`, #670): about 391 lines (31,455 before, 31,846 after).
 /// Raised to 32,853 by run-once jobs, lanes and progress (`core-change`, #702):
 /// 1,002 lines (31,846 before, 32,848 after).
-/// From here on this constant does not move. A pull request that changes the
-/// kernel's size adds one claim file under `crates/core/line-budget/` instead
-/// (see the README there), so two lanes never edit the same line.
+/// After that each change added a claim file under `crates/core/line-budget/`,
+/// until 2026-12-31.
 const CORE_LINE_BUDGET: usize = 32_853;
 
-/// The base limit plus every claim in `crates/core/line-budget/*.txt`. A claim
-/// is one line holding a signed line count; lines starting with `#` say why.
-fn core_line_limit() -> usize {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("line-budget");
-    let mut limit = CORE_LINE_BUDGET as i64;
-    for entry in std::fs::read_dir(&dir).expect("crates/core/line-budget exists") {
-        let path = entry.unwrap().path();
-        if path.extension().and_then(|e| e.to_str()) != Some("txt") {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).unwrap();
-        let counts: Vec<i64> = text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .map(|l| {
-                l.parse()
-                    .unwrap_or_else(|_| panic!("{}: `{l}` is not a line count", path.display()))
-            })
-            .collect();
-        assert_eq!(
-            counts.len(),
-            1,
-            "{}: a claim holds exactly one line count",
-            path.display()
-        );
-        limit += counts[0];
-    }
-    usize::try_from(limit).expect("the limit is positive")
+/// The base plus every claim in `crates/core/line-budget/*.txt`: one line with
+/// a signed line count in each; lines starting with `#` say why.
+fn last_line_count() -> i64 {
+    let mut claims = Vec::new();
+    files(
+        &repo_root().join("crates/core/line-budget"),
+        "txt",
+        &mut claims,
+    );
+    let count = |p: &PathBuf| -> i64 {
+        let text = std::fs::read_to_string(p).unwrap();
+        text.lines()
+            .filter_map(|l| l.trim().parse::<i64>().ok())
+            .sum()
+    };
+    CORE_LINE_BUDGET as i64 + claims.iter().map(count).sum::<i64>()
 }
 
 #[test]
-fn f20_core_stays_within_its_line_budget() {
-    let limit = core_line_limit();
-    let lines: usize = core_sources()
-        .iter()
-        .map(|p| std::fs::read_to_string(p).unwrap().lines().count())
-        .sum();
-    assert!(
-        lines <= limit,
-        "crates/core/src has {lines} lines, over the limit of {limit}. \
-         Move the new capability into a module, or add a claim file under \
-         crates/core/line-budget/ in a PR labelled `core-change` that says why it \
-         is kernel (KERNEL.md)."
+fn f20_the_kernels_lines_are_printed() {
+    use std::io::Write;
+    let count = |p: &PathBuf| std::fs::read_to_string(p).unwrap().lines().count();
+    let lines: usize = core_sources().iter().map(count).sum();
+    let last = last_line_count();
+    // Not `println!`: a green test's output is not shown.
+    let _ = writeln!(
+        std::io::stderr(),
+        "kernel: {lines} lines under crates/core/src, {last} at the last count, {:+}",
+        lines as i64 - last
     );
 }
 
@@ -200,10 +186,18 @@ const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];
 #[test]
 fn f21_no_industry_terms_in_core() {
     let root = repo_root().join("crates/core/src");
+    let base = repo_root().join("crates/base/src");
+    // What left the kernel for `karb-base` stays as free of trade names.
+    let tree = repo_root().join("crates/tree/src");
+    let mut sources = core_sources();
+    files(&base, "rs", &mut sources);
+    files(&tree, "rs", &mut sources);
     let mut found = Vec::new();
-    for path in core_sources() {
+    for path in sources {
         let rel = path
             .strip_prefix(&root)
+            .or_else(|_| path.strip_prefix(&base))
+            .or_else(|_| path.strip_prefix(&tree))
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
@@ -276,8 +270,10 @@ fn dependency_keys(manifest: &str, section: &str) -> Vec<String> {
 fn f22_module_dependencies_are_allow_listed() {
     let modules = repo_root().join("crates/modules");
     let mut unexpected = Vec::new();
-    for entry in std::fs::read_dir(&modules).unwrap() {
-        let dir = entry.unwrap().path();
+    let modules = std::fs::read_dir(&modules).unwrap();
+    let modules = modules.map(|entry| entry.unwrap().path());
+    // A shared program depends on no module at all.
+    for dir in modules.chain(shared_programs(&repo_root())) {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
         let manifest = dir.join("Cargo.toml");
         if name == "all" || !manifest.exists() {
@@ -300,6 +296,54 @@ fn f22_module_dependencies_are_allow_listed() {
         "module-to-module dependencies outside the allow-list (use kernel \
          commands/events, or record the edge in ALLOWED_MODULE_EDGES with a reason):\n{}",
         unexpected.join("\n")
+    );
+}
+
+/// The crates that are neither a module nor a shared program, each with its own
+/// place. A new crate is in one of the two lists, so that the guards which
+/// read the modules read it from its first day.
+const OTHER_CRATES: [&str; 24] = [
+    "crates/languages",
+    "crates/agent",
+    "crates/base",
+    "crates/contract",
+    "crates/core",
+    "crates/countries",
+    "crates/daftar",
+    "crates/docs",
+    "crates/engine",
+    "crates/fleet-net",
+    "crates/fleet-proto",
+    "crates/hub",
+    "crates/look",
+    "crates/media",
+    "crates/modules",
+    "crates/packs",
+    "crates/plans",
+    "crates/providers",
+    "crates/server",
+    "crates/sheet",
+    "crates/site",
+    "crates/tree",
+    "crates/views",
+    "crates/words",
+];
+
+#[test]
+fn a_new_crate_is_held_from_its_first_day() {
+    let mut unknown = Vec::new();
+    for entry in std::fs::read_dir(repo_root().join("crates")).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        if !OTHER_CRATES.contains(&format!("crates/{name}").as_str())
+            && !SHARED_PROGRAMS.contains(&name.as_str())
+        {
+            unknown.push(name);
+        }
+    }
+    assert!(
+        unknown.is_empty(),
+        "crates in no list: {unknown:?}. A shared program or a library that left the server goes \
+         into crates/core/tests/support/shared_programs.rs, so its queries are counted"
     );
 }
 
@@ -345,6 +389,9 @@ fn a_type_that_is_an_address_holds_no_db() {
     assert_eq!(addresses_with_a_db(planted), ["Keeps", "Tuple"]);
     let mut sources = Vec::new();
     files(&repo_root().join("crates/modules"), "rs", &mut sources);
+    for program in shared_programs(&repo_root()) {
+        files(&program, "rs", &mut sources);
+    }
     let mut seen = 0;
     for file in sources {
         let text = std::fs::read_to_string(&file).unwrap();
@@ -451,11 +498,12 @@ fn the_release_image_copies_every_embedded_file() {
     );
 }
 
-/// The page builder (`site/`, `theme/` and `view.rs`) is about a quarter of the
-/// kernel, and every new look lands in it. Kernel code outside those three
-/// should not know it: the page builder registers what it offers, and the rest
+/// The page builder (`site/`, `view.rs` and the `karb-theme` crate under the
+/// kernel) is large, and every new look lands in it. Kernel code outside
+/// `site/` and `view.rs` should not know it: the page builder registers what it offers, and the rest
 /// asks the registrations. This counts the lines outside that name it (a path
-/// that starts `crate::site`, `crate::theme` or `crate::view`, not a comment).
+/// that starts `crate::site`, `karb_theme`, `karb_tree` or `crate::view`,
+/// not a comment).
 /// Each file's number may only fall; a file not listed may have none. When a
 /// tie is turned round, lower its number here (the test says so).
 const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
@@ -475,24 +523,9 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
         "re-exports of the block and source types: sdk paths stay as they are",
     ),
     (
-        "changeset.rs",
-        4,
-        "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
-    ),
-    (
-        "agent/answer.rs",
-        4,
-        "the assistant edits dashboard views through view::apply and check_view; a door would hand it the same functions",
-    ),
-    (
-        "agent/turn.rs",
-        2,
-        "a page change is checked with two node functions before it is saved",
-    ),
-    (
-        "translation.rs",
-        2,
-        "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",
+        "lib.rs",
+        3,
+        "re-exports of karb-tree (definition, stored shapes, views): kernel paths stay as they are",
     ),
 ];
 
@@ -507,7 +540,7 @@ fn the_page_builder_is_named_only_where_listed() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        if rel.starts_with("site/") || rel.starts_with("theme/") || rel == "view.rs" {
+        if rel.starts_with("site/") || rel == "view.rs" {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap();
@@ -515,7 +548,7 @@ fn the_page_builder_is_named_only_where_listed() {
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
             .map(|l| {
-                ["crate::site", "crate::theme", "crate::view"]
+                ["crate::site", "karb_theme", "karb_tree", "crate::view"]
                     .iter()
                     .map(|p| {
                         l.match_indices(p)
@@ -584,10 +617,13 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 18_050;
+const LINES_IN_A_CIRCLE: usize = 9_523;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;
+#[path = "support/shared_programs.rs"]
+mod programs;
+use programs::{SHARED_PROGRAMS, shared_programs};
 
 /// The source as code: comments, strings and every `#[cfg(test)]` item gone.
 fn code_only(src: &str) -> String {
@@ -785,4 +821,108 @@ fn only_the_public_read_opens_the_registry() {
         found.extend(std::iter::repeat_n(name, reads));
     }
     assert_eq!(found, ["record_hook_calls.rs"]);
+}
+
+/// A module does not open the network: what it asks of it is a trait, and the
+/// host hands over the one that carries it out (a crate in `crates/providers`).
+#[test]
+fn no_module_opens_the_network() {
+    const CRATES: [&str; 3] = ["reqwest", "hyper", "ureq"];
+    const CALLS: [&str; 4] = ["TcpStream", "TcpListener", "UdpSocket", "lookup_host"];
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(repo_root().join("crates/modules")).unwrap() {
+        let dir = entry.unwrap().path();
+        let Ok(cargo) = std::fs::read_to_string(dir.join("Cargo.toml")) else {
+            continue;
+        };
+        let deps = cargo.split("[dev-dependencies]").next().unwrap();
+        for name in CRATES {
+            if deps.lines().any(|l| l.starts_with(&format!("{name} "))) {
+                found.push(format!("{}: depends on {name}", dir.display()));
+            }
+        }
+        let mut sources = Vec::new();
+        files(&dir.join("src"), "rs", &mut sources);
+        for source in sources {
+            let text = std::fs::read_to_string(&source).unwrap();
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            for call in CALLS {
+                if code.contains(call) {
+                    found.push(format!("{}: {call}", source.display()));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// `Request::screen` and `screens` answer any module's dashboard read with the
+/// person's rights, past the list of what a module asks. Only `karb-views`
+/// calls them. The builder of a read has a `screen` too, and only its shape
+/// passes: see [`builds_a_read`].
+#[test]
+fn only_karb_views_calls_the_screen_doors() {
+    let root = repo_root().join("crates");
+    let mut sources = Vec::new();
+    files(&root, "rs", &mut sources);
+    assert!(sources.len() > 100, "no sources were read");
+    let mut calls = Vec::new();
+    for file in sources {
+        // From `crates/` on: the root itself is written through `core`.
+        let path = file.strip_prefix(&root).unwrap();
+        let path = path.to_string_lossy().replace('\\', "/");
+        let outside =
+            path.contains("/src/") && !path.starts_with("views/") && !path.starts_with("core/");
+        if !outside {
+            continue;
+        }
+        let code = std::fs::read_to_string(&file).unwrap();
+        // The registry's list asks for nobody; the host goes over it at start.
+        let code = code.replace("screen_reads().screens()", "screen_reads()");
+        let door = code
+            .split(".screen(")
+            .skip(1)
+            .any(|rest| !builds_a_read(rest));
+        let named = [".screens(", "::screen(", "::screens(", "Request::screen"];
+        if door || named.iter().any(|n| code.contains(n)) {
+            calls.push(path);
+        }
+    }
+    assert!(
+        calls.is_empty(),
+        "only karb-views may call these: {calls:?}"
+    );
+}
+
+/// Whether what follows `.screen(` is the builder's: a text, then a text or a
+/// constant in capitals, and no more. Every other shape is the request's door.
+fn builds_a_read(rest: &str) -> bool {
+    fn text(s: &str) -> Option<&str> {
+        let mut chars = s.trim_start().strip_prefix('"')?.char_indices();
+        let body = chars.as_str();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                '\\' => drop(chars.next()),
+                '"' => return Some(&body[at + 1..]),
+                _ => {}
+            }
+        }
+        None
+    }
+    fn constant(s: &str) -> Option<&str> {
+        let s = s.trim_start();
+        let capital = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+        let end = s.find(|c| !capital(c))?;
+        (end > 0).then(|| &s[end..])
+    }
+    let second = text(rest)
+        .and_then(|r| r.trim_start().strip_prefix(','))
+        .and_then(|r| text(r).or_else(|| constant(r)));
+    second.is_some_and(|r| {
+        let r = r.trim_start();
+        r.strip_prefix(',')
+            .unwrap_or(r)
+            .trim_start()
+            .starts_with(')')
+    })
 }

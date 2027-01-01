@@ -17,9 +17,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
-use karb_server::app::{AppState, build_app_with};
+use karb_server::app::{AppState, build_app_with, build_state};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -32,10 +32,37 @@ fn password() -> &'static str {
 
 const PHONE: &str = "09125550001";
 
-async fn setup(dir: &std::path::Path) -> (Router, AppState) {
+fn modules() -> Vec<Box<dyn Module>> {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    let (app, state) = build_app_with(Config::minimal(dir), modules, Capabilities::default())
+    modules
+}
+
+/// Writes the job rows and pauses the two jobs that act on what these tests
+/// set up, before a server starts on them: a new job is due at once, and a
+/// late first pass filed the cards, or wrote a case's row, beside the test.
+/// The server's start keeps the pause.
+async fn pause_the_jobs(dir: &std::path::Path) {
+    let state = build_state(Config::minimal(dir), modules(), Capabilities::default())
+        .await
+        .unwrap();
+    state.jobs.sync().await.unwrap();
+    for name in ["brief.send", karb_engine::proactive::JOB.name] {
+        run(
+            &state,
+            owner(),
+            0,
+            "job.pause",
+            json!({"name": name, "on": true}),
+        )
+        .await;
+    }
+    state.pool.close().await;
+}
+
+async fn setup(dir: &std::path::Path) -> (Router, AppState) {
+    pause_the_jobs(dir).await;
+    let (app, state) = build_app_with(Config::minimal(dir), modules(), Capabilities::default())
         .await
         .unwrap();
     create_user(&state.pool, "owner", password(), "admin")
@@ -152,10 +179,10 @@ async fn with_cards(state: &AppState, phones: &[&str]) {
         old_lead(state, phone).await;
     }
     let mut proactive =
-        serde_json::to_value(karb_server::proactive::ProactiveSettings::default()).unwrap();
+        serde_json::to_value(karb_engine::proactive::ProactiveSettings::default()).unwrap();
     proactive["lead_enabled"] = json!(true);
     set(state, "proactive", proactive).await;
-    let job = Actor::job(karb_server::proactive::JOB.perms);
+    let job = Actor::job(karb_engine::proactive::JOB.perms);
     assert_eq!(
         run(state, job, 0, "proactive.scan", json!({})).await["filed"],
         phones.len()

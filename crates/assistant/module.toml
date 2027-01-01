@@ -1,0 +1,6 @@
+id = "assistant_doors"
+version = "0.1.0"
+label = "دستیار"
+kernel = ">=0.0.1"
+requires = []
+provides = ["assistant"]

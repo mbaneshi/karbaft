@@ -3,12 +3,12 @@
 //! kernel's outbox (`sdk::outbox::progress`); nothing here shows an address
 //! in full, and only `channels.thread` returns bodies.
 
-use crate::guard;
 use crate::records::{Message, Thread};
 use crate::send::update;
 use karb_core::sdk::outbox::{Progress, progress};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Value, anyhow, async_trait, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Read, Value, anyhow, async_trait, json,
+    sqlx,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -94,12 +94,19 @@ fn stored_text(data: &Value, field: &str) -> Result<Option<String>, CommandError
     }
 }
 
-/// The contact as the CRM answers it: `None` when it is gone, its name
-/// inside. The CRM may be off or not installed: no table, no contact.
-async fn contact(conn: &mut karb_core::sdk::SqliteConnection, id: &str) -> Option<Option<String>> {
-    karb_module_crm::direct::contact_name(conn, id)
-        .await
-        .unwrap_or(None)
+/// The contact as the CRM answers it: `None` when nobody answers (the CRM is
+/// off or not in this build), inside it `None` when the contact is gone, and
+/// inside that its name.
+async fn contact(
+    read: &mut Read,
+    id: &str,
+) -> Result<Option<Option<Option<String>>>, CommandError> {
+    let found = read.ask("crm.contact", json!({"id": id})).await?;
+    Ok(found.map(|f| {
+        let contact = &f["contact"];
+        let name = contact["contact_name"].as_str().map(str::to_owned);
+        (!contact.is_null()).then_some(name)
+    }))
 }
 
 // ---- channels.threads ------------------------------------------------
@@ -159,7 +166,7 @@ impl Command for Threads {
                 .and_then(|t| t.contact_id)
                 && !names.contains_key(&c)
             {
-                let n = contact(read.conn(), &c).await.flatten();
+                let n = contact(&mut read, &c).await?.flatten().flatten();
                 names.insert(c, n);
             }
         }
@@ -251,7 +258,10 @@ pub struct ThreadDetail {
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct ThreadOutput {
     pub thread: ThreadDetail,
+    /// Null when the contact is gone, and while the CRM is off.
     pub contact: Option<ContactRef>,
+    /// Whether the CRM answers for contacts: off, nothing is said of one.
+    pub contacts_on: bool,
     pub messages: Vec<MessageItem>,
 }
 
@@ -276,14 +286,14 @@ impl Command for ThreadView {
             return Err(CommandError::EntityNotFound);
         };
         let t = row.map_err(anyhow::Error::from)?;
-        let contact = match t.contact_id.as_deref() {
-            None => None,
-            // A contact that is gone is null, not a dangling id.
-            Some(c) => contact(read.conn(), c).await.map(|name| ContactRef {
-                id: c.to_owned(),
-                name,
-            }),
-        };
+        let id = t.contact_id.as_deref();
+        let answer = contact(&mut read, id.unwrap_or_default()).await?;
+        let contacts_on = answer.is_some();
+        // A contact that is gone is null, not a dangling id.
+        let contact = answer.flatten().zip(id).map(|(name, id)| ContactRef {
+            id: id.to_owned(),
+            name,
+        });
         let newest = newest_messages(&i.thread_id, MESSAGE_LIMIT);
         let rows = read.records().find(Message::TYPE, &newest).await?;
         let mut parsed = Vec::with_capacity(rows.len());
@@ -334,6 +344,7 @@ impl Command for ThreadView {
                 last_out_at: t.last_out_at,
             },
             contact,
+            contacts_on,
             messages,
         })
     }
@@ -373,7 +384,6 @@ impl Command for MarkRead {
             t.unread = 0;
             update(&mut tx, ctx, Thread::TYPE, &i.thread_id, &t, version).await?;
         }
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(MarkReadOutput {
             thread_id: i.thread_id,

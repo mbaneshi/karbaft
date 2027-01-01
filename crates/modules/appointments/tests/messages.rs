@@ -356,6 +356,106 @@ async fn late_booking_for_tomorrow_reminded_same_evening() {
     assert_eq!(run_due(&s, at(15, "19:05")).await["reminded"], 1);
 }
 
+/// Runs `pass` while another write is open, long enough for the pass to have
+/// read who it is about; then `change` is made in that write and saved.
+async fn changed_meanwhile<T>(s: &Site, pass: impl Future<Output = T>, change: &str) -> T {
+    let mut other = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let saves = async {
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        let change = sqlx::query(sqlx::AssertSqlSafe(change));
+        change.execute(&mut *other).await.unwrap();
+        other.commit().await.unwrap();
+    };
+    tokio::join!(pass, saves).0
+}
+
+/// The pass reads who it is about first and writes after: a booking that
+/// changed in between is left as it is.
+#[tokio::test]
+async fn a_booking_that_changes_between_reading_and_writing_is_left_alone() {
+    let s = Site::new(vec![Box::new(Appointments)]).await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"reminder": true, "reminder_hour": 18})).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    let texts = s.outbox().await.len();
+    let set = |status: &str| {
+        format!("UPDATE appointments_booking SET data = json_set(data, '$.status', '{status}')")
+    };
+    let status = async || s.get("booking", &id).await.unwrap()["data"]["status"].clone();
+
+    // Due for its reminder, without a job of its own; cancelled meanwhile.
+    let no_job = "DELETE FROM appointments_job_at";
+    sqlx::query(no_job).execute(s.pool()).await.unwrap();
+    let pass = run_due(&s, at(15, "18:00"));
+    let out = changed_meanwhile(&s, pass, &set("cancelled")).await;
+    assert_eq!(out["reminded"], 0);
+    assert_eq!(status().await, "cancelled");
+    assert_eq!(s.outbox().await.len(), texts);
+    let jobs = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_job_at");
+    let jobs: i64 = jobs.fetch_one(s.pool()).await.unwrap();
+    assert_eq!(jobs, 0);
+
+    // A hold whose time is over; confirmed meanwhile.
+    let held = "UPDATE appointments_booking SET data =
+        json_set(data, '$.status', 'held', '$.hold_expires_at', '2026-12-12T08:10:00.000Z')";
+    sqlx::query(held).execute(s.pool()).await.unwrap();
+    let pass = run_due(&s, at(13, "10:00"));
+    let out = changed_meanwhile(&s, pass, &set("booked")).await;
+    assert_eq!(out["expired"], 0);
+    assert_eq!(status().await, "booked");
+}
+
+/// Both have read the booking as due before either writes.
+#[tokio::test]
+async fn two_passes_at_once_give_one_reminder() {
+    let s = Site::new(vec![Box::new(Appointments)]).await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"reminder": true, "reminder_hour": 18})).await;
+    book_as_visitor(&s, &c, now()).await;
+    let texts = s.outbox().await.len();
+    let when = at(15, "18:00");
+    let both = async { tokio::join!(run_due(&s, when), run_due(&s, when)) };
+    let (a, b) = changed_meanwhile(&s, both, "SELECT 1").await;
+    let reminded = [&a, &b].map(|out| out["reminded"].as_u64().unwrap());
+    assert_eq!(reminded.iter().sum::<u64>(), 1);
+    assert_eq!(s.outbox().await.len(), texts + 1);
+}
+
+/// One pass handles so many reminders; those that want none don't use up its
+/// places, however many stand before the one that does.
+#[tokio::test]
+async fn a_reminder_is_not_crowded_out_by_bookings_that_want_none() {
+    let s = Site::new(vec![Box::new(Appointments)]).await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"reminder": true, "reminder_hour": 18})).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    for (n, change) in [
+        "'$.status', 'cancelled'",
+        "'$.reminded_at', '2026-12-14T10:00:00.000Z'",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let sql = format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600)
+             INSERT INTO appointments_booking
+                 (id, search_key, version, data, created_by, created_at, updated_at)
+             SELECT printf('0-{n}-%04d', i), '', 1,
+                 json_set(data, '$.idempotency_key', NULL, '$.tracking_code', '',
+                          '$.cancel_token_hash', NULL, {change}),
+                 'system', created_at, updated_at
+             FROM n, appointments_booking WHERE id = ?"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(&id)
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    assert_eq!(run_due(&s, at(15, "18:00")).await["reminded"], 1);
+    assert_eq!(run_due(&s, at(15, "19:00")).await["reminded"], 0);
+}
+
 #[tokio::test]
 async fn run_due_expires_stale_holds() {
     let s = site().await;
@@ -775,4 +875,74 @@ async fn a_booking_without_a_number_does_not_stop_the_pass() {
     assert_eq!(run_due(&s, at(15, "18:00")).await["reminded"], 1);
     let b = s.get("booking", &old).await.unwrap();
     assert_eq!(b["data"]["reminded_at"], Value::Null);
+}
+
+async fn job(s: &Site, key: &str) -> (String, String, Option<String>) {
+    sqlx::query_as("SELECT status, run_at, last_outcome FROM job_once WHERE key = ?")
+        .bind(key)
+        .fetch_one(s.pool())
+        .await
+        .unwrap()
+}
+
+/// A reminder is a run-once job written with the booking: it waits for its
+/// time, runs once there, and runs again never.
+#[tokio::test]
+async fn the_reminder_job_runs_at_its_time_and_once() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    let reminders = |out: &[(String, String, String)]| {
+        to(out, "sms", MOBILE)
+            .into_iter()
+            .filter(|b| b.starts_with("یادآوری"))
+            .count()
+    };
+
+    // Written with the booking, for Tuesday 18:00 Tehran (14:30 UTC).
+    let (status, run_at, _) = job(&s, &key).await;
+    assert_eq!(status, "pending");
+    assert!(run_at.starts_with("2026-12-15T14:30:00"), "{run_at}");
+
+    // Before its time it does not run; at its time it runs, once.
+    assert_eq!(s.run_once_due_by(at(15, "17:59")).await.unwrap(), 0);
+    assert_eq!(reminders(&s.outbox().await), 0);
+    assert_eq!(s.run_once_due_by(at(15, "18:00")).await.unwrap(), 1);
+    assert_eq!(reminders(&s.outbox().await), 1);
+    let (status, _, outcome) = job(&s, &key).await;
+    assert_eq!(status, "done");
+    assert_eq!(outcome.as_deref(), Some("ok"));
+    assert_eq!(s.run_once_due_by(at(16, "09:00")).await.unwrap(), 0);
+    assert_eq!(reminders(&s.outbox().await), 1);
+}
+
+/// A cancelled booking's reminder job is cancelled with it, and does not run
+/// at its time.
+#[tokio::test]
+async fn a_cancelled_booking_s_reminder_does_not_run() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    s.run_at(
+        s.owner(),
+        "appointment.set_status",
+        json!({"booking": id, "status": "cancelled"}),
+        now(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(s.run_once_due_by(at(15, "18:00")).await.unwrap(), 0);
+    let reminders = to(&s.outbox().await, "sms", MOBILE)
+        .into_iter()
+        .filter(|b| b.starts_with("یادآوری"))
+        .count();
+    assert_eq!(reminders, 0);
+    let status: String = sqlx::query_scalar("SELECT status FROM job_once WHERE key = ?")
+        .bind(format!("remind:{id}"))
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(status, "cancelled");
 }

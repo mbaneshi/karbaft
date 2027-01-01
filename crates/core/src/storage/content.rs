@@ -8,8 +8,7 @@
 //! site's origin. Media (images for the public site) must also decode as the
 //! image it claims to be ([`super::media`]).
 
-/// Raster image types the media helpers decode and the site shows inline.
-pub const IMAGE_TYPES: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/gif"];
+pub use karb_media::IMAGE_TYPES;
 
 /// Normalises a declared type to `type/subtype` in lower case, without
 /// parameters; anything malformed becomes `application/octet-stream`.

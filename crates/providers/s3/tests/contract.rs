@@ -21,7 +21,7 @@ use karb_core::auth::{Actor, ActorKind};
 use karb_core::clock::FixedClock;
 use karb_core::ctx::Ctx;
 use karb_core::storage::blob::{BlobKey, BlobStore, CompletedPart};
-use karb_core::storage::{Kind, Limits, Scope, StartUpload, Storage, StorageError};
+use karb_files::{Kind, Limits, Scope, StartUpload, Storage, StorageError};
 use karb_provider_s3::S3Store;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -364,11 +364,9 @@ async fn a_large_multipart_upload_goes_straight_to_the_bucket() {
         .create_share(&ctx, &f.id, Scope::All, 1, Some(1))
         .await
         .unwrap();
-    st.redeem_share(&token, &FixedClock(Utc::now()))
-        .await
-        .unwrap();
+    st.redeem_share(&ctx, &token).await.unwrap();
     assert!(matches!(
-        st.redeem_share(&token, &FixedClock(Utc::now())).await,
+        st.redeem_share(&ctx, &token).await,
         Err(StorageError::LinkGone)
     ));
     let r = st

@@ -16,9 +16,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -173,9 +173,9 @@ async fn bands_headings_and_buttons_render_unchanged() {
 
 use karb_core::site::Surface;
 use karb_core::site::theme::ThemeSettings;
-use karb_core::theme::palette;
-use karb_core::theme::scale::{Blend, Tone};
-use karb_core::theme::{Mode, contrast, css_name};
+use karb_theme::palette;
+use karb_theme::scale::{Blend, Tone};
+use karb_theme::{Mode, contrast, css_name};
 
 fn page_style(html: &str) -> &str {
     let open = "<style data-page-style>";

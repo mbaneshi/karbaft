@@ -1,0 +1,28 @@
+[package]
+name = "karb-public"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono-tz = "0.10.4"
+karb-core = { path = "../core" }
+karb-languages = { path = "../languages" }
+karb-markdown = { path = "../markdown" }
+karb-sheet = { path = "../sheet" }
+karb-theme = { path = "../theme" }
+karb-tree = { path = "../tree" }
+serde = { version = "1.0.229", features = ["derive"] }
+tracing = "0.1.44"
+mime_guess = "2.0.5"
+minijinja = { version = "3.1.0", features = ["fuel", "json", "serde"] }
+# No file times in the program: the same commit must build the same bytes.
+rust-embed = { version = "8.14.0", features = ["debug-embed", "deterministic-timestamps"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+url = "2.5.9"
+
+[lints.rust]
+unsafe_code = "forbid"

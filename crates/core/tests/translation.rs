@@ -6,8 +6,10 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
-use karb_core::translation::{DeleteTranslation, SetTranslation};
+use karb_pages::settings::chrome::ChromeSettings;
+use karb_pages::settings::site::SiteSettings;
+use karb_site::SiteModule;
+use karb_site::translation::{DeleteTranslation, SetTranslation};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -38,11 +40,14 @@ async fn setup(enabled: &str) -> T {
     .await
     .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut registry = Registry::new();
+    registry.register::<SiteSettings>();
+    registry.register::<ChromeSettings>();
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
         vec![],
         pool.clone(),
-        &mut Registry::new(),
+        &mut registry,
         &mut commands,
         &Capabilities::default(),
         Arc::new(karb_core::clock::SystemClock),
@@ -223,7 +228,7 @@ async fn a_page_with_list_items_is_published_once_every_item_is_translated() {
                    "fields": fields, "published": published}),
         )
     };
-    let h = |s: &str| karb_core::translation::source_hash(s);
+    let h = |s: &str| karb_site::translation::source_hash(s);
     // Only the title: the list items are still in Persian, so not publishable.
     let e = run(json!({"title": "Services"}), true).await.unwrap_err();
     assert_eq!(

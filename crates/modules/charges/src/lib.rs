@@ -5,7 +5,10 @@
 //! which only grow: a correction is a new line that reverses an old one, and
 //! a balance is always the sum of the lines.
 
+mod book;
 mod ledger;
+mod owner;
+mod reads;
 mod records;
 mod remind;
 mod run;
@@ -34,6 +37,7 @@ impl Module for Charges {
         m.entity::<Tenant>();
         m.entity::<Lease>();
         m.setup(ledger::SETUP);
+        m.setup(remind::table());
         m.command_with(|db| run::Preview { db });
         m.command_with(|db| run::Post { db });
         m.command_with(|db| setup::Units { db });
@@ -46,11 +50,14 @@ impl Module for Charges {
         m.command_with(|db| remind::Remind { db });
         m.command_with(|db| records::EraseTenant { db });
         m.command_with(|db| records::Retention { db });
+        reads::register(m);
         m.command_with(|db| views::MonthView { db });
         m.command_with(|db| views::Account { db });
         m.command_with(|db| views::Expenses { db });
         m.command_with(|db| views::LeasesEnding { db });
         m.job(records::retention_job());
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::LeftBehind { db }));
+        m.wording(owner::WORDS);
     }
 }
 

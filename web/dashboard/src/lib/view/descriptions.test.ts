@@ -31,6 +31,9 @@ function componentFiles(): Record<string, string> {
 		const from = imports[m[2]];
 		files[m[1]] = from.startsWith('./') ? `/src/lib/view/${from.slice(2)}` : from.replace('$lib', '/src/lib');
 	}
+	// A view loaded when a document names it: `'type': { load: () => import('./X.svelte'), …`.
+	for (const m of REGISTRY.matchAll(/'([\w-]+)':\s*\{\s*load:\s*\(\) => import\('([^']+\.svelte)'\)/g))
+		files[m[1]] = m[2].startsWith('./') ? `/src/lib/view/${m[2].slice(2)}` : m[2].replace('$lib', '/src/lib');
 	return files;
 }
 
@@ -133,7 +136,8 @@ export function differences(
 	source: string,
 	filled: readonly string[],
 	notReached: readonly string[],
-	ownDefault: readonly string[]
+	ownDefault: readonly string[],
+	byTheTree: readonly string[] = []
 ): string[] {
 	const t = taken(source);
 	if (!t) return ['the component takes no properties'];
@@ -144,7 +148,7 @@ export function differences(
 		const known = name in described || filled.includes(name) || notReached.includes(name);
 		if (!known) out.push(`${name}: the component takes it, nothing describes it`);
 	}
-	for (const name of Object.keys(described)) if (!t.names.includes(name)) out.push(`${name}: described, the component does not take it`);
+	for (const name of Object.keys(described)) if (!t.names.includes(name) && !byTheTree.includes(name)) out.push(`${name}: described, the component does not take it`);
 	for (const name of [...filled, ...notReached]) {
 		if (!t.names.includes(name)) out.push(`${name}: listed, the component does not take it`);
 		if (name in described) out.push(`${name}: listed as not described, and described`);
@@ -172,7 +176,11 @@ export function differences(
 const FILLED: Record<string, string[]> = {
 	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'filters', 'actions'],
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
-	'data-table': ['columns', 'load', 'reveal']
+	// `columns` is described too: a document names fields, and the adapter turns them into the component's columns.
+	// `wraps`: the read says whether the page it stands in for breaks its lines; no document chooses.
+	'data-table': ['load', 'reveal', 'wraps'],
+	'view-head': ['pending', 'record'],
+	'record-view': ['type', 'info', 'row', 'locked']
 };
 
 /**
@@ -181,7 +189,175 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'files-grid': {
+		busy: 'the page head’s: the piece says while a file is going up'
+	},
+	'shop-products': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shut: 'the page head’s: the piece says when the shop is off or unread',
+		held: 'the page head’s: the piece says while its cards have not arrived'
+	},
+	'shop-orders': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		waiting: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shut: 'the page head’s: the piece says when it was refused'
+	},
+	'language-switches': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		save: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'usage-figures': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		invocations: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		money: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ledger: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'end-users-list': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		erasure: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'sales-board': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		paymentsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		offersOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		closedOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'colleague-list': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'booking-switches': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		readRow: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		keep: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		overview: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'client-notice': {
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-fleet': {
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		requestsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		modulesOf: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-requests': {
+		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		attach: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		readEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		saveEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		command: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'plans-board': {
+		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		boughtOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		save: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		refundOf: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'studio-list': {
+		modulesOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		insert: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		closed: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'modules-list': {
+		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-queue': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		check: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		reconcile: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		gone: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		accept: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mark: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		refuse: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		store: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'content-week': {
+		weekOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		siteOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		lookAt: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		add: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shiftTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		remove: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one',
+		closed: 'told to the hand page, whose head button stands grey until there is a week'
+	},
+	'appointments-day': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		dayOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ahead: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'crm-pipeline': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		rows: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		update: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'charges-setup': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-import': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		businesses: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-query': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-tables': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'translation-editor': {
+		settings: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'wallet-topup': {
+		open: 'a function: the piece asks for the payment by itself; the gallery hands it one that opens nothing'
+	},
+	'access-key-form': {
+		typesOf: 'a function: the piece reads by itself; the gallery hands it a sample',
+		namesOf: 'a function: the piece reads by itself; the gallery hands it a sample',
+		make: 'a function: the piece writes by itself; the gallery hands it one that writes nothing',
+		makeForProgram: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
+	'closing-form': {
+		list: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing',
+		dayOf: 'a function: the piece reads by itself; the gallery hands it a sample'
+	},
+	'guide-lessons': { load: 'a function: the piece reads by itself; the gallery hands it a sample' },
+	'outbox-cards': {
+		load: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
 	'report-panel': {
+		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
+	},
+	'view-map': {
 		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
 	},
 	'list-detail': {
@@ -207,9 +383,24 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		filters: 'the filters a person set, bound by the screen',
 		selected: 'the rows a person ticked, bound by the screen',
 		reload: 'a counter the screen raises to read again after its own change',
+		asked: 'the text of the screen’s own search field, so that a new one starts at page one',
 		empty: 'drawn content for the empty table, given by the screen',
+		link: 'a function: where a row\u2019s name leads, made by ViewTable from the view-action it holds',
+		named: 'the column a row is called by, said by a read whose rows are no records',
 		rowActionLabel: 'the header of the action column, which only a screen that draws row actions has',
 		onrowopen: 'a function: what the screen does when a row is opened'
+	}
+};
+
+/** What a Definition sets and the view tree draws itself, not the component, each with where. */
+const BY_THE_TREE: Record<string, Record<string, string>> = {
+	'data-table': {
+		offText: 'ViewNode shows it in place of the table when the module is off',
+		search: 'ViewTable draws the search field over the table',
+		filter: 'ViewTable draws the choice box over the table'
+	},
+	'record-view': {
+		offText: 'ViewNode shows it in place of the record when the module is off'
 	}
 };
 
@@ -235,14 +426,15 @@ describe('a view Definition says what its component takes', () => {
 			SOURCES[files[type]],
 			FILLED[type] ?? [],
 			Object.keys(NOT_REACHED[type] ?? {}),
-			Object.keys(OWN_DEFAULT[type] ?? {})
+			Object.keys(OWN_DEFAULT[type] ?? {}),
+			Object.keys(BY_THE_TREE[type] ?? {})
 		);
 		expect(found, `${type} (${files[type]})`).toEqual([]);
 	});
 
 	it('every listed exception names a view that exists and says why', () => {
-		for (const list of [FILLED, NOT_REACHED, OWN_DEFAULT]) for (const type of Object.keys(list)) expect(Object.keys(VIEWS)).toContain(type);
-		for (const list of [NOT_REACHED, OWN_DEFAULT])
+		for (const list of [FILLED, NOT_REACHED, OWN_DEFAULT, BY_THE_TREE]) for (const type of Object.keys(list)) expect(Object.keys(VIEWS)).toContain(type);
+		for (const list of [NOT_REACHED, OWN_DEFAULT, BY_THE_TREE])
 			for (const reasons of Object.values(list)) for (const reason of Object.values(reasons)) expect(reason.length).toBeGreaterThan(10);
 	});
 

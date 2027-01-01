@@ -1,0 +1,37 @@
+{
+  "shape": 1,
+  "screen": "content-week",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:WEEK.title",
+          "description": "text:WEEK.intro"
+        },
+        "children": [
+          {
+            "id": "new",
+            "type": "view-action",
+            "props": {
+              "label": "text:WEEK.plan",
+              "asks": "new",
+              "may": "content:publish",
+              "icon": "plus"
+            }
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "type": "content-week",
+        "props": {}
+      }
+    ]
+  }
+}

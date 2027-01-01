@@ -4,8 +4,8 @@
 //! allowed moves under them too.
 
 use crate::order::{
-    Order, OrderState, PaymentClaim, PaymentState, ShopSettings, Step, StepBack, moved, moving,
-    timestamp,
+    Order, OrderState, PaymentClaim, PaymentState, ShopSettings, Step, StepBack, claim_noted,
+    moved, moving, timestamp,
 };
 use chrono::{DateTime, NaiveDate};
 use karb_core::sdk::{
@@ -547,7 +547,7 @@ impl Command for Retention {
                 }
                 claim["digits"] = json!("");
                 claim["title"] = json!(order.title);
-                tx.update(ctx, "shop_payment_claim", &claim_id, claim, claim_version)
+                tx.forget(ctx, "shop_payment_claim", &claim_id, claim, claim_version)
                     .await?;
             }
             order.name.clear();
@@ -563,7 +563,7 @@ impl Command for Retention {
             order.blanked_at = Some(timestamp(ctx));
             let data = serde_json::to_value(&order).map_err(other)?;
             moving(tx.conn(), id).await.map_err(other)?;
-            tx.update(ctx, "shop_order", id, data, version).await?;
+            tx.forget(ctx, "shop_order", id, data, version).await?;
             moved(tx.conn(), id).await.map_err(other)?;
         }
         tx.commit().await?;
@@ -629,13 +629,7 @@ impl Command for NoteClaim {
             }
         };
         // The job may run twice: one line a claim, told by the claim's id.
-        let first = sqlx::query("INSERT OR IGNORE INTO shop_claim_noted (claim) VALUES (?)")
-            .bind(&input.entity_id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?
-            .rows_affected()
-            == 1;
+        let first = tx.add_row(&claim_noted(), &input.entity_id, &[]).await?;
         if !first {
             return Ok(Noted { noted: false });
         }

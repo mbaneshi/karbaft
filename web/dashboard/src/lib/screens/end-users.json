@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "end-users",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:END_USERS.title",
+          "description": "text:END_USERS.intro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "end-users-list",
+        "props": {}
+      }
+    ]
+  }
+}

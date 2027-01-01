@@ -3,13 +3,16 @@
 //! the control room's `control_room.provision_zone`, over https. A site the
 //! demo-request flow made for a prospect is never listed.
 //!
-//! The control room's check (in the server) writes its result through
-//! `fleet_demo.update` with cause [`CHECK_CAUSE`]; only those writes reach
-//! `fleet_demo_check`, the side table the public door reads. Every other
-//! write has its result fields replaced by the check's last ones. A result
-//! belongs to the address it was taken from, so a new address clears it.
+//! The control room's check (`fleet.demo.check`) writes its result with cause
+//! [`CHECK_CAUSE`]. The result's fields are
+//! the program's ([`Entity::PROGRAM_FIELDS`]): another value sent on them is
+//! refused. A result belongs to the address it was taken from, so a new
+//! address clears it.
 
-use karb_core::sdk::{Ctx, Entity, FieldErrors, SqliteConnection, Value, anyhow, sqlx, sqlx::Row};
+use crate::sql::prospect::{PROSPECT, name_of};
+use karb_core::sdk::{
+    Ctx, Entity, FieldErrors, RecordHook, SqliteConnection, Value, anyhow, json, sqlx,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -202,22 +205,13 @@ pub async fn provision_zone(conn: &mut SqliteConnection) -> anyhow::Result<Optio
     Ok(zone.flatten())
 }
 
-/// Whether `host` is a site of the demo-request flow or a customer's: any
-/// site request of that name, or any customer site of that id or domain.
+/// Whether `host` is a site of the demo-request flow or a customer's.
 pub async fn made_for_a_prospect(conn: &mut SqliteConnection, host: &str) -> anyhow::Result<bool> {
-    let name = host.split('.').next().unwrap_or_default();
-    let found: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM fleet_fleet_site_request
-                        WHERE json_extract(data, '$.site') = ?1)
-             OR EXISTS(SELECT 1 FROM fleet_fleet_customer_site
-                        WHERE lower(json_extract(data, '$.site_id')) = ?1
-                           OR rtrim(lower(trim(json_extract(data, '$.domain'))), './')
-                              IN (?2, 'https://' || ?2))",
-    )
-    .bind(name)
-    .bind(host)
-    .fetch_one(conn)
-    .await?;
+    let found: bool = sqlx::query_scalar(PROSPECT)
+        .bind(name_of(host))
+        .bind(host)
+        .fetch_one(conn)
+        .await?;
     Ok(found)
 }
 
@@ -254,54 +248,6 @@ async fn allowed(conn: &mut SqliteConnection, data: &Value) -> anyhow::Result<()
     Ok(())
 }
 
-/// Copies the check's result to the table the door reads.
-async fn keep_result(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow::Result<()> {
-    let s = |k: &str| data[k].as_str().unwrap_or_default();
-    sqlx::query(
-        "INSERT INTO fleet_demo_check
-           (demo_id, address, result, failed, advice, failures, checked_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(demo_id) DO UPDATE SET address = excluded.address,
-           result = excluded.result, failed = excluded.failed, advice = excluded.advice,
-           failures = excluded.failures, checked_at = excluded.checked_at",
-    )
-    .bind(id)
-    .bind(s("address"))
-    .bind(s("check_result"))
-    .bind(s("failed"))
-    .bind(s("advice"))
-    .bind(data["failures"].as_i64().unwrap_or_default())
-    .bind(s("checked_at"))
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
-/// Only the check writes its fields: after any other write the row holds the
-/// last result of its address, or none. A result of another address is
-/// dropped, so going back to it does not bring it back.
-async fn restore_result(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM fleet_demo_check WHERE demo_id = ?1 AND address <> ?2")
-        .bind(id)
-        .bind(data["address"].as_str().unwrap_or_default())
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query(
-        "UPDATE fleet_fleet_demo SET data = json_set(data,
-           '$.check_result', COALESCE(c.result, 'never'),
-           '$.failed', COALESCE(c.failed, ''),
-           '$.advice', COALESCE(c.advice, ''),
-           '$.checked_at', c.checked_at,
-           '$.failures', COALESCE(c.failures, 0))
-         FROM (SELECT 1) LEFT JOIN fleet_demo_check c ON c.demo_id = ?1
-         WHERE id = ?1",
-    )
-    .bind(id)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
 impl Entity for Demo {
     const TYPE: &'static str = "fleet_demo";
     const LABEL: &'static str = "نمونه‌سایت";
@@ -320,36 +266,42 @@ impl Entity for Demo {
         "failures",
     ];
 
+    const PROGRAM_FIELDS: &'static [&'static str] =
+        &["check_result", "failed", "advice", "checked_at", "failures"];
+
+    /// A result belongs to the address it was taken from.
+    async fn fill(hook: &mut RecordHook<'_>, _ctx: &Ctx, data: &mut Value) -> anyhow::Result<()> {
+        let was = hook.before().map(|b| b["address"].clone());
+        if was.is_some_and(|was| was != data["address"]) {
+            data["check_result"] = json!("never");
+            data["failed"] = json!("");
+            data["advice"] = json!("");
+            data["checked_at"] = Value::Null;
+            data["failures"] = json!(0);
+        }
+        Ok(())
+    }
+
     async fn on_created(
         tx: &mut SqliteConnection,
         _ctx: &Ctx,
-        id: &str,
+        _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        allowed(tx, data).await?;
-        restore_result(tx, id, data).await
+        allowed(tx, data).await
     }
 
     async fn on_updated(
         tx: &mut SqliteConnection,
         ctx: &Ctx,
-        id: &str,
+        _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        // The check records its result for a demo that may no longer pass.
         if ctx.cause.as_deref() == Some(CHECK_CAUSE) {
-            keep_result(tx, id, data).await
-        } else {
-            allowed(tx, data).await?;
-            restore_result(tx, id, data).await
+            return Ok(());
         }
-    }
-
-    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM fleet_demo_check WHERE demo_id = ?")
-            .bind(id)
-            .execute(tx)
-            .await?;
-        Ok(())
+        allowed(tx, data).await
     }
 
     fn check(data: &Value) -> Vec<(String, String)> {
@@ -375,7 +327,8 @@ impl Entity for Demo {
     }
 }
 
-/// Unique trade keys, and the check's results.
+/// Unique trade keys. `fleet_demo_check` held the check's results before they
+/// stood in the record; it is made for an older program and no longer written.
 pub(crate) const SETUP: &str = "
 CREATE UNIQUE INDEX IF NOT EXISTS fleet_fleet_demo_trade_uq
     ON fleet_fleet_demo (json_extract(data, '$.trade'));
@@ -409,66 +362,36 @@ pub struct DemoRow {
 }
 
 impl DemoRow {
+    /// A row as the records give it; one that does not parse is `None`, never
+    /// half-read.
+    pub(crate) fn parse(row: &Value) -> Option<DemoRow> {
+        let (id, version) = (row["id"].as_str()?, row["version"].as_i64()?);
+        let data = serde_json::from_value::<Demo>(row["data"].clone()).ok()?;
+        Some(DemoRow::new(id.to_owned(), version, data))
+    }
+
+    /// The row with the check its record holds.
+    pub(crate) fn new(id: String, version: i64, data: Demo) -> DemoRow {
+        let last = data.checked_at.clone().map(|checked_at| LastCheck {
+            address: data.address.clone(),
+            up: data.check_result == CheckResult::Up,
+            failures: data.failures,
+            checked_at,
+        });
+        DemoRow {
+            id,
+            version,
+            data,
+            last,
+        }
+    }
+
     /// The last check of the address the row has now.
     pub fn current_check(&self) -> Option<&LastCheck> {
         self.last
             .as_ref()
             .filter(|c| c.address == self.data.address)
     }
-}
-
-const SELECT: &str = "SELECT d.id, d.version, d.data, c.address, c.result, c.failures, c.checked_at
-    FROM fleet_fleet_demo d LEFT JOIN fleet_demo_check c ON c.demo_id = d.id";
-
-/// A row that does not parse is `None`, never half-read.
-fn demo_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Option<DemoRow>> {
-    let Ok(data) = serde_json::from_str(r.try_get("data")?) else {
-        return Ok(None);
-    };
-    let last = match r.try_get::<Option<String>, _>("address")? {
-        Some(address) => Some(LastCheck {
-            address,
-            up: r.try_get::<String, _>("result")? == "up",
-            failures: r.try_get::<i64, _>("failures")?.try_into().unwrap_or(0),
-            checked_at: r.try_get("checked_at")?,
-        }),
-        None => None,
-    };
-    Ok(Some(DemoRow {
-        id: r.try_get("id")?,
-        version: r.try_get("version")?,
-        data,
-        last,
-    }))
-}
-
-/// The demo of one trade.
-pub async fn demo_of(conn: &mut SqliteConnection, trade: &str) -> anyhow::Result<Option<DemoRow>> {
-    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "{SELECT} WHERE json_extract(d.data, '$.trade') = ?"
-    )))
-    .bind(trade)
-    .fetch_optional(conn)
-    .await?;
-    match row {
-        Some(r) => demo_row(&r),
-        None => Ok(None),
-    }
-}
-
-/// Every listed demo, by trade.
-pub async fn listed_demos(conn: &mut SqliteConnection) -> anyhow::Result<Vec<DemoRow>> {
-    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "{SELECT} WHERE json_extract(d.data, '$.listed') = 1
-         ORDER BY json_extract(d.data, '$.trade')"
-    )))
-    .fetch_all(conn)
-    .await?;
-    let mut out = Vec::new();
-    for r in &rows {
-        out.extend(demo_row(r)?);
-    }
-    Ok(out)
 }
 
 #[cfg(test)]

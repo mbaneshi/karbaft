@@ -265,7 +265,7 @@ fn the_dialect_refuses_everything_outside_it() {
 /// fill behind a line, not a line.
 #[test]
 fn every_role_stands_out_on_every_surface() {
-    use karb_core::theme::{Input, Mode, PRESETS, contrast, derive};
+    use karb_theme::{Input, Mode, PRESETS, contrast, derive};
     let mut low = vec![];
     for preset in PRESETS {
         let derived = derive(&Input::with_colors(preset.primary, preset.accent))

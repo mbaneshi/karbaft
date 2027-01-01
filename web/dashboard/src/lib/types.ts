@@ -27,11 +27,15 @@ export interface FieldSchema {
 	'x-show-when'?: Record<string, unknown>;
 	/** The id of a row of this entity type (`x-ref`): a searchable picker, the title in lists. */
 	'x-ref'?: string;
+	/** What the text is, where that matters: `phone`. */
+	'x-type'?: string;
 	anyOf?: FieldSchema[];
 	/** On a `datetime` field: the site's IANA timezone (added by the server from config). */
 	'x-timezone'?: string;
 	/** A whole number in minor units of the site's currency (the record's own `currency` when it has one). */
 	'x-money'?: boolean;
+	/** A text that is a Jalali month, `YYYY-MM`. */
+	'x-month'?: boolean;
 	/** On a `blocks` field: the block types the editor may add. */
 	'x-blocks'?: BlockDef[];
 	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */
@@ -333,7 +337,7 @@ export interface ChatReply {
 	};
 }
 
-/** `GET /v1/wallet`: amounts are integer rials. */
+/** The read `kernel.wallet`, with the feature prices: amounts are integer rials. */
 export interface WalletStatus {
 	mode: 'free' | 'prepaid';
 	balance_rial: number;
@@ -354,7 +358,7 @@ export interface PriceList {
 	units: { capability: string; unit: string; rial_per_unit: number }[];
 }
 
-/** One row of `GET /v1/wallet/ledger`. */
+/** One entry of the read `kernel.wallet_ledger`. */
 export interface LedgerEntry {
 	id: number;
 	at: string;

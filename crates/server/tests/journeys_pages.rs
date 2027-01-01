@@ -14,9 +14,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
+use karb_site::SiteModule;
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;

@@ -15,12 +15,12 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Capabilities,
-    site::SiteModule,
-    storage::{Kind, SITE_SUBJECT},
 };
 use karb_docs::Room;
 use karb_docs::sandbox::{AT_ONCE, CHILD_COMMAND, Sandbox};
+use karb_files::{Kind, SITE_SUBJECT};
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -705,4 +705,25 @@ async fn a_site_file_attached_to_a_chat_stays_a_site_file() {
     .await
     .unwrap();
     assert_eq!(subject_of(&state, &file).await, SITE_SUBJECT);
+}
+
+/// One person's chat file is "not there" for another who may talk and read
+/// files but not every chat: no model is asked.
+#[tokio::test]
+async fn another_person_s_chat_file_is_not_there_to_attach() {
+    let t = site(true, vec![]).await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms)
+         VALUES ('r-reader', 'reader', '[\"agent:chat\",\"storage:read\"]')",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let reader = joined(&t, "reader", "reader").await;
+    let theirs = uploaded_in_chat(&t, &t.cookie, "quote.txt").await;
+    let body = json!({"text": "بخوان", "document": theirs});
+    let (status, body) = call(&t.app, "POST", "/v1/agent/chat", &reader, body).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["code"], "storage.not_found");
+    assert_eq!((t.calls(), t.runs().await), (0, 0));
 }

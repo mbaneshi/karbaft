@@ -17,10 +17,11 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::{SiteModule, theme::ThemeSettings},
-    theme::{Mode, PRESETS, Rgb, contrast, css_name, scale},
+    site::theme::ThemeSettings,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
+use karb_theme::{Mode, PRESETS, Rgb, contrast, css_name, scale};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -543,7 +544,7 @@ fn the_cascade_reader_picks_the_winning_declaration() {
 #[tokio::test]
 async fn the_header_button_draws_with_the_accent_pair_under_every_look() {
     let t = setup().await;
-    let looks: Vec<&str> = karb_core::theme::scale::looks()
+    let looks: Vec<&str> = karb_theme::scale::looks()
         .iter()
         .map(|l| l.id.as_str())
         .collect();

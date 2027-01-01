@@ -13,12 +13,13 @@ use karb_core::{
     capability::Capabilities,
     config::{Config, ControlRoomConfig, FleetHost},
     module::Module,
-    site::SiteModule,
 };
 use karb_fleet_proto::{SigningKey, StatusReport};
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_app_with};
+use karb_server::fleet::ReportStore;
 use karb_server::fleet::{HttpTransport, Transport, TransportError, poll_once};
+use karb_site::SiteModule;
 use ring::rand::SystemRandom;
 use ring::signature::Ed25519KeyPair;
 use serde_json::{Value, json};
@@ -71,6 +72,14 @@ impl FakeTransport {
 
 #[async_trait]
 impl Transport for FakeTransport {
+    async fn resolve(&self, _: &str) -> Option<Vec<std::net::IpAddr>> {
+        None
+    }
+
+    async fn https_answers(&self, _: &str, _: std::net::Ipv4Addr) -> bool {
+        false
+    }
+
     async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
         self.asked
             .lock()
@@ -89,14 +98,22 @@ impl Transport for FakeTransport {
     }
 }
 
-async fn store() -> (SqliteFleetStore, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = karb_core::db::open(dir.path()).await.unwrap();
-    sqlx::raw_sql(karb_module_fleet::SETUP)
-        .execute(&pool)
-        .await
-        .unwrap();
-    (SqliteFleetStore::new(pool), dir)
+/// The server's own way of keeping reports, on a site with the module on.
+async fn store() -> (ReportStore, tempfile::TempDir) {
+    let (_app, state, dir) = app_with_admin().await;
+    (keeper(&state).await, dir)
+}
+
+async fn keeper(state: &AppState) -> ReportStore {
+    ReportStore::new(state.pool.clone(), state.commands.clone())
+}
+
+async fn switch_fleet(state: &AppState, enabled: bool) {
+    let program = karb_core::auth::Actor::job(&["modules:write"]);
+    let input = json!({"module": "fleet", "enabled": enabled});
+    let ctx = karb_core::ctx::Ctx::system(program);
+    let run = state.commands.run(&ctx, "modules.set_enabled", input);
+    run.await.unwrap();
 }
 
 fn ok_json(host: &str, sites: &[&str]) -> Answer {
@@ -233,6 +250,13 @@ fn config_control_room_defaults_and_limits() {
     assert_eq!(cr.hosts[0].transport, "http");
     assert_eq!(cr.signing_key_file, Path::new("/k/fleet.key"));
 
+    let spaced = load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+         [[control_room.hosts]]\nid = \"host a\"\nbase_url = \"http://10.0.0.2:7700/\"\n",
+    )
+    .unwrap_err();
+    assert!(format!("{spaced:#}").contains("no spaces"), "{spaced:#}");
+
     let e =
         load("[control_room]\nsigning_key_file = \"/k/fleet.key\"\npoll_secs = 29\n").unwrap_err();
     assert!(format!("{e:#}").contains("poll_secs"), "{e:#}");
@@ -296,9 +320,10 @@ fn config_signing_key_resolves_against_credentials_directory() {
     );
 }
 
-fn modules() -> Vec<Box<dyn Module>> {
+/// The site's own list: with the room's parts where the config has one.
+fn modules(config: &Config) -> Vec<Box<dyn Module>> {
     let mut m: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    m.extend(karb_modules::all());
+    m.extend(karb_server::app::modules(config));
     m
 }
 
@@ -323,7 +348,7 @@ async fn config_without_control_room_spawns_no_poller() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app_with(
         Config::minimal(dir.path()),
-        modules(),
+        modules(&Config::minimal(dir.path())),
         Capabilities::default(),
     )
     .await
@@ -344,7 +369,7 @@ async fn control_room_spawns_the_poller() {
         control_room: Some(control_room(key)),
         ..Config::minimal(dir.path())
     };
-    let (_app, state) = build_app_with(config, modules(), Capabilities::default())
+    let (_app, state) = build_app_with(config.clone(), modules(&config), Capabilities::default())
         .await
         .unwrap();
     assert!(state.tasks.is_started("fleet-poller"));
@@ -360,7 +385,7 @@ async fn unreadable_signing_key_refuses_to_start() {
             control_room: Some(control_room(key)),
             ..Config::minimal(dir.path())
         };
-        let e = build_app_with(config, modules(), Capabilities::default())
+        let e = build_app_with(config.clone(), modules(&config), Capabilities::default())
             .await
             .err()
             .expect("refuses to start");
@@ -378,7 +403,15 @@ async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
 
 /// [`app_with_admin`] for a given config (e.g. one with `[control_room]`).
 async fn app_with_admin_config(config: Config) -> (Router, AppState) {
-    let (app, state) = build_app_with(config, modules(), Capabilities::default())
+    let modules = modules(&config);
+    app_with_admin_modules(config, modules).await
+}
+
+async fn app_with_admin_modules(
+    config: Config,
+    modules: Vec<Box<dyn Module>>,
+) -> (Router, AppState) {
+    let (app, state) = build_app_with(config, modules, Capabilities::default())
         .await
         .unwrap();
     create_user(&state.pool, "owner", "pw-123456", "admin")
@@ -412,6 +445,23 @@ fn control_room_api(state: &AppState, hosts: &[&str]) -> Router {
         ..state.clone()
     };
     karb_server::api::api_router().with_state(state)
+}
+
+/// A control room serving `hosts`, whole, but with no poller writing behind
+/// the test's back: the modules are a control room's, the site's config is not.
+async fn control_room_of(hosts: &[&str]) -> (Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let cr = ControlRoomConfig {
+        hosts: hosts.iter().map(|h| host(h)).collect(),
+        ..control_room(PathBuf::from("/unused/fleet.key"))
+    };
+    let of_a_room = modules(&Config {
+        control_room: Some(cr),
+        ..Config::minimal(dir.path())
+    });
+    let (app, state) = app_with_admin_modules(Config::minimal(dir.path()), of_a_room).await;
+    switch_fleet(&state, true).await;
+    (app, state, dir)
 }
 
 async fn login(app: &Router, username: &str) -> String {
@@ -457,8 +507,7 @@ async fn fleet_status(app: &Router, cookie: Option<&str>) -> (StatusCode, Value)
 
 #[tokio::test]
 async fn fleet_status_requires_login() {
-    let (_app, state, _d) = app_with_admin().await;
-    let app = control_room_api(&state, &["h1"]);
+    let (app, _state, _d) = control_room_of(&["h1"]).await;
     let (status, _) = fleet_status(&app, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let editor = login(&app, "editor").await;
@@ -469,31 +518,29 @@ async fn fleet_status_requires_login() {
 #[tokio::test]
 async fn fleet_status_is_404_off_the_control_room() {
     let (app, state, _d) = app_with_admin().await;
-    SqliteFleetStore::new(state.pool.clone())
+    keeper(&state)
+        .await
         .record_ok("h1", T1, &report("h1", &["alpha"]))
         .await
         .unwrap();
-    // Signed out it needs a session like every API route; signed in it
-    // is not there.
+    // The address is not there at all, signed in or not.
     let (status, _) = fleet_status(&app, None).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let owner = login(&app, "owner").await;
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    assert_eq!(body["status"], 404, "{body}");
     assert!(!body.to_string().contains("alpha"), "{body}");
 }
 
 #[tokio::test]
 async fn fleet_status_lists_hosts_for_admin() {
-    let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let (app, state, _d) = control_room_of(&["h1"]).await;
+    let store = keeper(&state).await;
     store
         .record_ok("h1", T1, &report("h1", &["alpha", "beta"]))
         .await
         .unwrap();
     store.record_err("h1", T2, "unreachable").await.unwrap();
-    let app = control_room_api(&state, &["h1"]);
     let owner = login(&app, "owner").await;
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -509,8 +556,8 @@ async fn fleet_status_lists_hosts_for_admin() {
 
 #[tokio::test]
 async fn fleet_status_follows_the_configured_hosts() {
-    let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let (app, state, _d) = control_room_of(&["new-box", "h1"]).await;
+    let store = keeper(&state).await;
     for h in ["h1", "retired"] {
         store
             .record_ok(h, T1, &report(h, &["alpha"]))
@@ -518,7 +565,6 @@ async fn fleet_status_follows_the_configured_hosts() {
             .unwrap();
     }
     // Config order: a host never polled yet, then h1. `retired` is gone.
-    let app = control_room_api(&state, &["new-box", "h1"]);
     let owner = login(&app, "owner").await;
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -786,8 +832,8 @@ async fn http_transport_caps_the_body() {
 
 #[tokio::test]
 async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
-    let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let (reads, state, _d) = control_room_of(&["h1"]).await;
+    let store = keeper(&state).await;
     let at = karb_core::clock::to_db(state.clock.now());
     let mut r = report("h1", &["alpha", "old"]);
     r.sites[0].usage = Some(karb_fleet_proto::SiteUsage {
@@ -796,7 +842,7 @@ async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
         ..Default::default()
     });
     store.record_ok("h1", &at, &r).await.unwrap();
-    let app = control_room_api(&state, &["h1"]);
+    let app = reads.clone();
     let owner = login(&app, "owner").await;
     let (_, body) = fleet_status(&app, Some(&owner)).await;
     let today = &body["hosts"][0]["today"];
@@ -806,7 +852,7 @@ async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
     assert!(today.get("old").is_none(), "{body}");
 
     let get = |cookie: Option<String>| {
-        let app = app.clone();
+        let app = reads.clone();
         async move {
             let mut b = Request::get("/v1/fleet/usage?host=h1&site=alpha");
             if let Some(c) = cookie {
@@ -819,6 +865,11 @@ async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
             (status, body)
         }
     };
+    // The reads are the module's: while it is off there is no such address.
+    switch_fleet(&state, false).await;
+    assert!(!state.modules.is_enabled("fleet"));
+    assert_eq!(get(Some(owner.clone())).await.0, StatusCode::NOT_FOUND);
+    switch_fleet(&state, true).await;
     assert_eq!(get(None).await.0, StatusCode::UNAUTHORIZED);
     let editor = login(&app, "editor").await;
     assert_eq!(get(Some(editor)).await.0, StatusCode::FORBIDDEN);
@@ -839,7 +890,7 @@ async fn reports_arriving_together_all_count_their_usage() {
     // and the module's tables, as in production.
     let (_app, state, _dir) = app_with_admin().await;
     let pool = state.pool.clone();
-    let store = Arc::new(SqliteFleetStore::new(pool.clone()));
+    let store = Arc::new(keeper(&state).await);
     for round in 0..ROUNDS {
         let mut tasks = Vec::new();
         for h in 0..HOSTS {
@@ -867,4 +918,61 @@ async fn reports_arriving_together_all_count_their_usage() {
         .await
         .unwrap();
     assert_eq!(lines as usize, HOSTS * ROUNDS * 2, "usage lines were lost");
+}
+
+#[tokio::test]
+async fn keeping_a_report_is_in_nobodys_list_of_commands() {
+    let (_app, state, _d) = app_with_admin().await;
+    let owner = karb_core::auth::Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    };
+    for actor in [karb_core::auth::Actor::agent_for(&owner), owner] {
+        let listed = state.commands.list_for(&actor).to_string();
+        assert!(listed.contains("fleet.site.request"), "{:?}", actor.kind);
+        assert!(!listed.contains("fleet.report.keep"), "{:?}", actor.kind);
+    }
+}
+
+/// A report the check-in would not take, but the poller reads.
+#[tokio::test]
+async fn a_report_of_many_sites_is_kept_from_a_poll() {
+    let (store, _dir) = store().await;
+    let names: Vec<String> = (0..900).map(|n| format!("site-{n}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let body = serde_json::to_vec(&report("h1", &names)).unwrap();
+    let size = body.len();
+    assert!(size > karb_fleet_proto::MAX_CHECKIN_BODY && size < karb_server::fleet::BODY_LIMIT);
+    let t = FakeTransport::default();
+    t.set("h1", Ok(body));
+    poll_once(&t, &store, &[host("h1")], T1).await;
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows[0].report.as_ref().unwrap().sites.len(), 900);
+}
+
+#[tokio::test]
+async fn a_control_room_with_the_module_off_has_no_status() {
+    let (app, state, _d) = control_room_of(&["h1"]).await;
+    let owner = login(&app, "owner").await;
+    for on in [false, true] {
+        switch_fleet(&state, on).await;
+        let (status, body) = fleet_status(&app, Some(&owner)).await;
+        let want = if on {
+            StatusCode::OK
+        } else {
+            StatusCode::NOT_FOUND
+        };
+        assert_eq!(status, want, "{body}");
+    }
+}
+
+/// The column's cap is a copy of the transport's limit.
+#[test]
+fn the_longest_report_kept_is_the_longest_one_read() {
+    assert_eq!(
+        karb_module_fleet::REPORT_MAX,
+        karb_server::fleet::BODY_LIMIT
+    );
 }

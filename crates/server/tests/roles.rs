@@ -3,12 +3,15 @@
 //! refused all of it except what is listed here, so a new command, table or
 //! route fails this test until someone says who may reach it.
 
+mod ready_list;
+
 use axum::{
     Router,
     body::Body,
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
+use karb_core::address::Method;
 use karb_core::{auth::create_user, config::Config};
 use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
@@ -38,8 +41,9 @@ const ANYONE: &[&str] = &[
 ];
 
 /// GET routes a role opens beside [`ANYONE`].
-// The offer's preview is the secretary's: offers go with the customers.
-const SECRETARY_ROUTES: &[&str] = &["/end-users", "/offers/{id}/preview"];
+// The offer's preview is the secretary's: offers go with the customers, and so
+// do the numbers of their deals (`crm_opportunity:read`).
+const SECRETARY_ROUTES: &[&str] = &["/end-users", "/offers/{id}/preview", "/reads/{name}"];
 const WRITER_ROUTES: &[&str] = &[
     "/compositions/shipped",
     "/compositions/{type}/uses",
@@ -233,8 +237,10 @@ fn answers_get(methods: &str) -> bool {
         .any(|(i, _)| !methods[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
-/// Every GET route under `/v1`: those of each group the router merges.
-fn get_routes() -> BTreeSet<String> {
+/// Every GET route under `/v1`: those of each group the router merges, and
+/// every address a part of the site registered, from the list the server
+/// serves by, so that a route which moves to a part is still tried.
+fn get_routes(t: &T) -> BTreeSet<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let router = std::fs::read_to_string(format!("{dir}/api/mod.rs")).unwrap();
     let groups = router.split_once("const GROUPS").unwrap().1;
@@ -254,10 +260,7 @@ fn get_routes() -> BTreeSet<String> {
             }
         };
         // Built only with the `mcp` feature.
-        // And these with `studio`.
-        if (file == "api/mcp.rs" && !cfg!(feature = "mcp"))
-            || (file == "api/studio.rs" && !cfg!(feature = "studio"))
-        {
+        if file == "api/mcp.rs" && !cfg!(feature = "mcp") {
             continue;
         }
         let source = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();
@@ -275,6 +278,13 @@ fn get_routes() -> BTreeSet<String> {
                 !source.contains(other),
                 "{file}: the walk does not read {other}"
             );
+        }
+    }
+    for (_, at) in t.state.modules.addresses() {
+        if at.method == Method::Get
+            && let Some(path) = at.path.strip_prefix("/v1")
+        {
+            out.insert(path.to_owned());
         }
     }
     assert!(out.len() > 40, "{out:?}");
@@ -315,6 +325,8 @@ async fn refused_record_routes(t: &T, cookie: &str, perms: &[&str], path: &str) 
 /// A route with something in each of its places. `None` where no real value
 /// exists to try.
 fn filled(path: &str) -> String {
+    // A real read: an unknown name is 404 before any right is asked.
+    let path = path.replace("/reads/{name}", "/reads/crm.sales_numbers");
     let type_ = if path.starts_with("/compositions") {
         "section"
     } else if path.starts_with("/entities") {
@@ -333,14 +345,18 @@ fn filled(path: &str) -> String {
 }
 
 async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
-    for path in get_routes() {
+    for path in get_routes(t) {
         if ANYONE.contains(&path.as_str()) || NOT_A_SCREEN.contains(&path.as_str()) {
             continue;
         }
-        let may = allowed.contains(&path.as_str());
+        // The read `filled` names asks for the deals right.
+        let may = allowed.contains(&path.as_str())
+            || (path == "/reads/{name}" && perms.contains(&"crm_opportunity:read"));
         // A numbered record.
         let path_filled = if path == "/offers/{id}/preview" {
             "/offers/1/preview".to_owned()
+        } else if path == "/reads/{name}" {
+            "/reads/crm.sales_numbers".to_owned()
         } else {
             filled(&path.replace("{page}", "0"))
         };
@@ -362,6 +378,12 @@ async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
             // Not the control room, or no access keys in this build: there is
             // no such address at all.
             assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
+        } else if path.starts_with("/storage/own") {
+            // A customer's own files: a session of the staff is nobody there.
+            assert!(
+                status == StatusCode::UNAUTHORIZED || status == StatusCode::NOT_FOUND,
+                "{path}: {status} {body}"
+            );
         } else {
             assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {body}");
         }
@@ -409,7 +431,7 @@ async fn refused_writes(t: &T, cookie: &str) {
 async fn a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else() {
     let t = site().await;
     let cookie = signed_in(&t, "secretary").await;
-    let perms = karb_server::colleagues::SECRETARY;
+    let perms = &ready_list::role("secretary")[..];
     let allowed = reachable(&t, perms);
     for (name, built) in [
         ("lead.update", cfg!(feature = "leads")),
@@ -436,7 +458,7 @@ async fn a_secretary_reaches_requests_customers_appointments_orders_and_nothing_
 async fn a_writer_reaches_pages_posts_and_media_and_no_customer_data() {
     let t = site().await;
     let cookie = signed_in(&t, "writer").await;
-    let perms = karb_server::colleagues::WRITER;
+    let perms = &ready_list::role("writer")[..];
     let allowed = reachable(&t, perms);
     for name in ["page.create", "post.update", "document.revert"] {
         assert!(allowed.contains(name), "{name}");
@@ -470,7 +492,7 @@ async fn a_writer_reaches_pages_posts_and_media_and_no_customer_data() {
 async fn a_shop_colleague_reaches_orders_and_nothing_else() {
     let t = site().await;
     let cookie = signed_in(&t, "orders").await;
-    let perms = karb_server::colleagues::ORDERS;
+    let perms = &ready_list::role("orders")[..];
     let allowed = reachable(&t, perms);
     for name in ["shop_order.set_state", "shop_order.confirm_payment"] {
         assert!(allowed.contains(name) || !cfg!(feature = "shop"), "{name}");
@@ -538,9 +560,9 @@ fn the_dashboard_knows_the_same_roles() {
     assert_eq!(
         held,
         json!({
-            "secretary": karb_server::colleagues::SECRETARY,
-            "orders": karb_server::colleagues::ORDERS,
-            "writer": karb_server::colleagues::WRITER,
+            "secretary": ready_list::role("secretary"),
+            "orders": ready_list::role("orders"),
+            "writer": ready_list::role("writer"),
         })
     );
 }

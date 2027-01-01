@@ -225,6 +225,42 @@ impl Proposals {
             .unwrap_or(DEFAULT_MAX_PENDING)
     }
 
+    /// What a person did last with a proposal of `origin`, at `since` or
+    /// later: `true` approved it, `false` rejected it.
+    pub async fn last_decided(
+        &self,
+        origin: &str,
+        since: chrono::DateTime<chrono::Utc>,
+    ) -> anyhow::Result<Option<bool>> {
+        let status: Option<String> = sqlx::query_scalar(
+            "SELECT status FROM proposal
+             WHERE origin = ? AND status IN ('approved', 'rejected') AND decided_at >= ?
+             ORDER BY decided_at DESC LIMIT 1",
+        )
+        .bind(origin)
+        .bind(crate::clock::to_db(since))
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(status.map(|s| s == "approved"))
+    }
+
+    /// Whether a proposal of `command` on the record `input_id` was ever
+    /// filed, in any state, by another origin than `not_from`.
+    pub async fn had(&self, command: &str, input_id: &str, not_from: &str) -> anyhow::Result<bool> {
+        let found: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM proposal
+             WHERE command = ?2 AND origin != ?3
+               AND json_extract(input, '$.id') = ?1
+             LIMIT 1",
+        )
+        .bind(input_id)
+        .bind(command)
+        .bind(not_from)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(found.is_some())
+    }
+
     /// How many more proposals of `origin` may wait from `proposer` before
     /// its own cap or the origin's is reached.
     pub async fn room_for(&self, origin: &str, proposer: &str) -> anyhow::Result<u32> {
@@ -372,6 +408,14 @@ impl Proposals {
         }
     }
 
+    /// The filer's key of a proposal, when there is one of this id.
+    pub(crate) async fn key_of(&self, id: &str) -> sqlx::Result<Option<String>> {
+        sqlx::query_scalar("SELECT key FROM proposal WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+    }
+
     /// A pending proposal past its expiry reports `Expired`, though its row
     /// still says `pending` until something settles it.
     pub async fn status(&self, id: &str) -> anyhow::Result<ProposalStatus> {
@@ -420,6 +464,39 @@ impl Proposals {
                 .fetch_optional(&self.pool)
                 .await?,
         )
+    }
+
+    /// The oldest proposal of `origin` filed under `key`, in any status.
+    pub async fn filed(&self, origin: &str, key: &str) -> anyhow::Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM proposal WHERE origin = ? AND key = ?
+             ORDER BY created_at, id LIMIT 1",
+        )
+        .bind(origin)
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Removes the decided proposals of `origin` whose key begins with one
+    /// of `prefixes`, each ending at its key's first `:`, and says how many.
+    /// A pending one is never removed. No event: the rows are swept with the
+    /// records they came from.
+    pub async fn forget_decided(
+        conn: &mut SqliteConnection,
+        origin: &str,
+        prefixes: &[String],
+    ) -> anyhow::Result<u64> {
+        let done = sqlx::query(
+            "DELETE FROM proposal
+             WHERE origin = ? AND status != 'pending'
+               AND substr(key, 1, instr(key, ':')) IN (SELECT value FROM json_each(?))",
+        )
+        .bind(origin)
+        .bind(serde_json::to_string(prefixes)?)
+        .execute(conn)
+        .await?;
+        Ok(done.rows_affected())
     }
 
     /// The proposals of `origin` whose key starts with `prefix`, in any

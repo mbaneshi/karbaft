@@ -6,6 +6,8 @@
 //! of them. A route is `Open` to a role when it answers and `Closed` when it
 //! is refused with 403.
 
+mod ready_list;
+
 use axum::{
     Router,
     body::Body,
@@ -14,24 +16,27 @@ use axum::{
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     capability::Capabilities,
-    changeset::Op,
     config::Config,
     ctx::Ctx,
     module::Module,
     proposal::{NewProposal, Provenance},
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
+use karb_site::SiteModule;
+use karb_site::changeset::Op;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 /// The ready roles as the server writes them, and a role that holds nothing.
-const ROLES: [(&str, &[&str]); 4] = [
-    ("secretary", karb_server::colleagues::SECRETARY),
-    ("orders", karb_server::colleagues::ORDERS),
-    ("writer", karb_server::colleagues::WRITER),
-    ("nothing", &[]),
-];
+fn held_roles() -> [(&'static str, Vec<&'static str>); 4] {
+    let listed = |name| (name, ready_list::role(name));
+    [
+        listed("secretary"),
+        listed("orders"),
+        listed("writer"),
+        ("nothing", Vec::new()),
+    ]
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Sees {
@@ -57,6 +62,8 @@ const TABLE: &[Row] = &[
     ("/commands", "/commands", Yes, Yes, Yes, Yes),
     ("/views", "/views", Yes, Yes, Yes, Yes),
     ("/sources/{name}", "/sources/none", Yes, Yes, Yes, Yes),
+    // The deals, counted: for whoever may read the deals.
+    ("/reads/{name}", "/reads/crm.sales_numbers", Yes, No, No, No),
     ("/inbox", "/inbox", Yes, Yes, Yes, Yes),
     ("/bot/links", "/bot/links", Yes, Yes, Yes, Yes),
     ("/agent/tools", "/agent/tools", Yes, Yes, Yes, Yes),
@@ -74,6 +81,8 @@ const TABLE: &[Row] = &[
     ("/bazdid/live", "/bazdid/live", No, No, No, No),
     // Customers.
     ("/end-users", "/end-users", Yes, No, No, No),
+    // A module's declared read; this one asks for the deals right.
+    ("/reads/{name}", "/reads/crm.sales_numbers", Yes, No, No, No),
     // The shop's orders, what the order handler is for.
     ("/entities/{type}", "/entities/shop_order", Yes, Yes, No, No),
     ("/entities/{type}", "/entities/shop_payment_claim", Yes, Yes, No, No),
@@ -103,8 +112,6 @@ const TABLE: &[Row] = &[
     // of the site.
     ("/settings/{group}", "/settings/site", No, No, No, No),
     ("/settings/theme/revisions", "/settings/theme/revisions", No, No, No, No),
-    ("/wallet", "/wallet", No, No, No, No),
-    ("/wallet/ledger", "/wallet/ledger", No, No, No, No),
     ("/plans", "/plans", No, No, No, No),
     ("/plans/purchases", "/plans/purchases", No, No, No, No),
     ("/plans/entitlements", "/plans/entitlements?subject=none", No, No, No, No),
@@ -167,7 +174,9 @@ fn built(request: &str) -> bool {
         && (cfg!(feature = "shop") || !request.starts_with("/entities/shop_"))
 }
 
-/// The paths of the `GET` routes declared in `src/api`.
+/// The paths of the `GET` routes declared in `src/api`, and of the addresses
+/// of the shared programs of plans, notices, views, files and the site's library,
+/// which are built in, and of Daftar's.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -194,6 +203,38 @@ fn declared() -> Vec<String> {
             }
         }
     }
+    let plans = include_str!("../../plans/src/pages.rs").lines();
+    let own = plans.filter_map(|l| l.split_once("=> \"/v1")?.1.split_once('"'));
+    out.extend(own.map(|(path, _)| path.to_owned()));
+    let notices = include_str!("../../notices/src/lib.rs").lines();
+    // The studio's export is no read, and has its row in no table here.
+    let studio = include_str!("../../modules/studio/src/addresses.rs").lines();
+    let studio = studio.filter(|l| !l.contains("/export\""));
+    let assistant = include_str!("../../assistant/src/lib.rs").lines();
+    let brief = include_str!("../../assistant/src/brief.rs").lines();
+    let links = include_str!("../../assistant/src/links.rs").lines();
+    let own = notices
+        .chain(links.filter(|l| !l.contains("link-codes") && !l.contains("{id}")))
+        .chain(assistant)
+        .chain(brief)
+        .chain(studio)
+        .filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
+    let daftar = include_str!("../../daftar/src/part.rs").lines();
+    let own = daftar.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    // The three that are `POST` are not reads.
+    let own = own.filter(|p| p.starts_with("/daftar/tables"));
+    out.extend(own.map(str::to_owned));
+    let views = include_str!("../../views/src/addresses.rs").lines();
+    let own = views.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
+    // One line for each, its method first. A customer's stand in a file apart.
+    let files = include_str!("../../files/src/address/person.rs").lines();
+    let own = files.filter_map(|l| l.trim().strip_prefix("Get \"/v1")?.split_once('"'));
+    out.extend(own.map(|(path, _)| path.to_owned()));
+    let site = include_str!("../../site/src/addresses.rs").lines();
+    let own = site.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
     out.sort();
     out.dedup();
     out
@@ -220,8 +261,8 @@ fn every_read_route_has_a_row() {
 /// sessions, the message queue) is the administrator's alone.
 #[test]
 fn no_limited_role_holds_the_permission_for_record_less_tables() {
-    for (role, perms) in ROLES {
-        let actor = Actor::job(perms);
+    for (role, perms) in held_roles() {
+        let actor = Actor::job(&perms);
         assert!(!actor.can("data:read"), "{role} holds data:read");
     }
 }
@@ -269,12 +310,12 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
     .unwrap();
     let secret = password();
     let mut cookies = Vec::new();
-    for (role, perms) in [("admin", &["*:*"][..])].into_iter().chain(ROLES) {
+    for (role, perms) in [("admin", vec!["*:*"])].into_iter().chain(held_roles()) {
         // The server writes the ready roles' rows itself.
         if role == "nothing" {
             sqlx::query("INSERT INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
                 .bind(role)
-                .bind(serde_json::to_string(perms).unwrap())
+                .bind(serde_json::to_string(&perms).unwrap())
                 .execute(&state.pool)
                 .await
                 .unwrap();
@@ -304,7 +345,7 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
                 Yes
             };
             if is != sees || got.is_server_error() {
-                wrong.push(format!("{path}: {} got {got}", ROLES[i].0));
+                wrong.push(format!("{path}: {} got {got}", held_roles()[i].0));
             }
         }
     }
@@ -332,6 +373,17 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
 #[rustfmt::skip]
 const ASKS: &[(&str, &str, &str)] = &[
     ("/end-users", "/end-users", "end_user:read"),
+    // Each named read asks its own right; one that is not declared is not there.
+    ("/reads/{name}", "/reads/crm.sales_numbers", "crm_opportunity:read"),
+    ("/reads/{name}", "/reads/crm.sales_activity", "crm_activity:read"),
+    #[cfg(feature = "appointments")]
+    ("/reads/{name}", "/reads/appointments.upcoming", "booking:read"),
+    #[cfg(feature = "charges")]
+    (
+        "/reads/{name}",
+        "/reads/charges.leases_ending",
+        "charges_ledger:read",
+    ),
     ("/entities/{type}", "/entities/shop_order", "shop_order:read"),
     ("/entities/{type}", "/entities/shop_payment_claim", "shop_payment_claim:read"),
     ("/entities/{type}", "/entities/lead", "lead:read"),
@@ -360,8 +412,6 @@ const ASKS: &[(&str, &str, &str)] = &[
     ("/bazdid/live", "/bazdid/live", "analytics:read"),
     ("/settings/{group}", "/settings/site", "settings:read"),
     ("/settings/theme/revisions", "/settings/theme/revisions", "settings:read"),
-    ("/wallet", "/wallet", "wallet:read"),
-    ("/wallet/ledger", "/wallet/ledger", "wallet:read"),
     ("/ai/invocations", "/ai/invocations", "wallet:read"),
     ("/plans", "/plans", "plans:read"),
     ("/plans/purchases", "/plans/purchases", "plans:read"),
@@ -442,7 +492,7 @@ impl Site {
     async fn person(&self, role: &str, perms: &[&str]) -> String {
         sqlx::query("INSERT OR IGNORE INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
             .bind(role)
-            .bind(serde_json::to_string(perms).unwrap())
+            .bind(serde_json::to_string(&perms).unwrap())
             .execute(&self.state.pool)
             .await
             .unwrap();
@@ -672,6 +722,33 @@ async fn a_public_source_holds_only_what_the_site_publishes() {
     .await;
     let (status, _) = site.read("/sources/shop.products", &nobody).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The one route `/reads/{name}` serves every read a module declared, so each
+/// is asked, not one example: refused without its right, not refused with it.
+#[tokio::test]
+async fn every_declared_read_asks_for_its_own_right() {
+    let site = Site::new().await;
+    let nobody = site.person("nothing", &[]).await;
+    let holder = site.person("probe", &[]).await;
+    let reads = site.state.modules.screen_reads().screens();
+    assert!(!reads.is_empty(), "no module declares a read");
+    for read in reads {
+        sqlx::query("UPDATE roles SET perms = ?1 WHERE name = 'probe'")
+            .bind(serde_json::to_string(&[read.right]).unwrap())
+            .execute(&site.state.pool)
+            .await
+            .unwrap();
+        let request = format!("/reads/{}", read.name);
+        let (without, _) = site.read(&request, &nobody).await;
+        assert_eq!(without, StatusCode::FORBIDDEN, "{request}");
+        let (with, _) = site.read(&request, &holder).await;
+        assert!(
+            with != StatusCode::FORBIDDEN && !with.is_server_error(),
+            "{request} with {}: {with}",
+            read.right
+        );
+    }
 }
 
 #[tokio::test]

@@ -12,34 +12,30 @@
 //! - `GET /bot/links`, `DELETE /bot/links/{id}` (session): the caller's own
 //!   links.
 
-use crate::{api::auth::CurrentUser, app::AppState, forms::RateLimiter, problem::Problem};
+use crate::{app::AppState, limiter::RateLimiter, problem::Problem};
 use axum::{
     Json, Router,
-    extract::{FromRequestParts, Path, State},
+    extract::{FromRequestParts, State},
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::post,
 };
 use chrono::Duration;
 use karb_core::{
-    agent,
     auth::{Actor, User},
     bot_link::{self, LinkError},
     config::Config,
     ctx::Ctx,
     policy::Decision,
 };
-use karb_engine::ChatError;
+use karb_engine::chat::{self, BotError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/bot/link-codes", post(link_code))
         .route("/bot/links/redeem", post(redeem))
         .route("/bot/chat", post(chat))
-        .route("/bot/links", get(links))
-        .route("/bot/links/{id}", delete(unlink))
 }
 
 /// Redeem misses: 5 per `external_ref` and 20 per site, per 10 minutes.
@@ -106,25 +102,6 @@ fn no_store(body: Value) -> Response {
         Json(body),
     )
         .into_response()
-}
-
-/// `{code, expires_at}`; the code is shown once.
-async fn link_code(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-) -> Result<Response, Problem> {
-    require_chat(&state, &user)?;
-    let issued = bot_link::issue_code(
-        &state.pool,
-        state.clock.as_ref(),
-        &user.sub,
-        &state.config.bot_site_prefix(),
-    )
-    .await
-    .map_err(|e| Problem::internal(&e))?;
-    Ok(no_store(
-        json!({ "code": issued.code, "expires_at": issued.expires_at }),
-    ))
 }
 
 #[derive(Deserialize)]
@@ -230,14 +207,6 @@ async fn has_wallet(state: &AppState) -> Result<bool, Problem> {
     Ok(row.is_some())
 }
 
-/// What either path answers.
-struct Reply {
-    conversation_id: String,
-    reply: String,
-    changeset_id: Option<String>,
-    proposal_ids: Vec<String>,
-}
-
 /// A spawned turn's result; 500 when its task died.
 async fn joined<T>(turn: tokio::task::JoinHandle<T>) -> Result<T, Problem> {
     turn.await.map_err(|e| {
@@ -281,69 +250,27 @@ async fn chat(
             "this site has no wallet; chat needs one",
         ));
     }
-    // A message the engine already holds stays the engine's after the switch
-    // is turned off: the kernel's path would run and file it again.
-    let engine = state
-        .assistant
-        .on()
-        .await
-        .map_err(|e| Problem::internal(&e))?
-        || state
-            .assistant
-            .has_turn(&user, &input.turn_ref)
-            .await
-            .map_err(|e| Problem::internal(&e))?;
-    // Spawned so a client disconnect cannot cancel the turn mid-way. If the
-    // turn panics, core's guard clears its `running` row, and the engine's
-    // releases its run's lease.
-    let out = if engine {
-        let assistant = state.assistant.clone();
-        joined(tokio::spawn(async move {
-            assistant
-                .bot_chat(
-                    &user,
-                    input.conversation_id.as_deref(),
-                    &input.text,
-                    &input.turn_ref,
-                )
-                .await
-        }))
-        .await?
-        .map(|o| Reply {
-            conversation_id: o.conversation_id,
-            reply: o.reply,
-            changeset_id: o.changeset_id,
-            proposal_ids: o.proposal_ids,
-        })?
-    } else if let Some(done) = paused_replay(&state, &user, &input.turn_ref).await? {
-        done
-    } else {
-        let ctx = Ctx {
-            lang: None,
-            actor: Actor::agent_for(&user),
-            clock: state.clock.clone(),
-            ids: state.ids.clone(),
-            cause: None,
-        };
-        let deps = state.agent.clone();
-        joined(tokio::spawn(async move {
-            agent::run_bot_turn(
-                &deps,
-                &ctx,
-                input.conversation_id.as_deref(),
-                &input.text,
-                &input.turn_ref,
-            )
-            .await
-        }))
-        .await?
-        .map(|o| Reply {
-            conversation_id: o.conversation_id,
-            reply: o.reply,
-            changeset_id: o.changeset_id,
-            proposal_ids: o.proposal_ids,
-        })?
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::agent_for(&user),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
     };
+    // Spawned so a client disconnect cannot cancel the turn mid-way.
+    let turn = chat::bot_turn(
+        state.assistant.assistant.clone(),
+        state.agent.clone(),
+        ctx,
+        user,
+        input.conversation_id,
+        input.text,
+        input.turn_ref,
+    );
+    let out = joined(tokio::spawn(turn)).await?.map_err(|e| match e {
+        BotError::Engine(e) => Problem::from(e),
+        BotError::Kernel(e) => Problem::from(e),
+    })?;
     let review_url = out.changeset_id.as_ref().map(|_| review_url(&state.config));
     Ok(Json(json!({
         "reply": out.reply,
@@ -352,30 +279,6 @@ async fn chat(
         "proposal_ids": out.proposal_ids,
         "review_url": review_url,
     })))
-}
-
-/// While the agents are stopped, the kernel's path answers as the engine's
-/// does: a message it already answered gets that answer again (no model
-/// call), one it is still working on is `TurnInProgress`, and a new one is
-/// refused with `agent.paused` before anything is stored. `None`: not
-/// stopped, the kernel's turn runs.
-async fn paused_replay(
-    state: &AppState,
-    user: &Actor,
-    turn_ref: &str,
-) -> Result<Option<Reply>, Problem> {
-    if !super::agent::assistant_paused(state).await? {
-        return Ok(None);
-    }
-    match state.assistant.kernel_bot_turn(user, turn_ref).await? {
-        Some(o) => Ok(Some(Reply {
-            conversation_id: o.conversation_id,
-            reply: o.reply,
-            changeset_id: o.changeset_id,
-            proposal_ids: o.proposal_ids,
-        })),
-        None => Err(ChatError::Paused.into()),
-    }
 }
 
 /// The dashboard page that lists proposed changesets, under `base_url`
@@ -391,38 +294,6 @@ fn review_url(config: &Config) -> String {
     base.set_fragment(None);
     base.join("admin/agent")
         .map_or_else(|_| base.to_string(), |u| u.to_string())
-}
-
-/// `{links: [{id, external_ref, created_at, expires_at, last_used_at}]}`:
-/// the caller's active links, newest first. Never a token.
-async fn links(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-) -> Result<Json<Value>, Problem> {
-    let links = bot_link::list(&state.pool, state.clock.as_ref(), &user.sub)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    Ok(Json(json!({ "links": links })))
-}
-
-/// 204, or 404 `bot.link_not_found` unless it is the caller's active link.
-async fn unlink(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-    Path(id): Path<String>,
-) -> Result<StatusCode, Problem> {
-    let revoked = bot_link::revoke(&state.pool, &user.sub, &id)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    if revoked {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(Problem::new(
-            StatusCode::NOT_FOUND,
-            "bot.link_not_found",
-            "link not found",
-        ))
-    }
 }
 
 #[cfg(test)]

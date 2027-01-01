@@ -1,4 +1,5 @@
 use super::*;
+use crate::usage::{day_of_host, month};
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{CommandError, json, sqlx};
 use karb_fleet_proto::{SiteStatus, SiteUsage, StatusReport};
@@ -29,15 +30,59 @@ fn report(host: &str, sites: &[&str]) -> StatusReport {
     }
 }
 
-async fn store() -> (TestSite, SqliteFleetStore) {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
-    let s = SqliteFleetStore::new(site.pool().clone());
-    (site, s)
+/// Writes as the program does, by the module's own command.
+struct Kept(std::sync::Arc<TestSite>);
+
+impl Kept {
+    async fn keep(&self, input: serde_json::Value) -> Result<(), karb_core::sdk::CommandError> {
+        let program = karb_core::sdk::Actor::job(&[crate::KEEP_PERMISSION]);
+        self.0.run_as(&program, "fleet.report.keep", input).await?;
+        Ok(())
+    }
+
+    async fn record_ok(
+        &self,
+        host: &str,
+        at: &str,
+        report: &StatusReport,
+    ) -> Result<(), karb_core::sdk::CommandError> {
+        self.keep(json!({"host": host, "at": at, "report": report}))
+            .await
+    }
+
+    async fn record_err(
+        &self,
+        host: &str,
+        at: &str,
+        error: &str,
+    ) -> Result<(), karb_core::sdk::CommandError> {
+        self.keep(json!({"host": host, "at": at, "error": error}))
+            .await
+    }
+
+    async fn latest(&self) -> karb_core::sdk::anyhow::Result<Vec<crate::HostRow>> {
+        SqliteFleetStore::new(self.0.pool().clone()).latest().await
+    }
+}
+
+async fn store() -> (std::sync::Arc<TestSite>, Kept) {
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
+    site.set_enabled("fleet", true).await;
+    let site = std::sync::Arc::new(site);
+    (site.clone(), Kept(site))
 }
 
 #[tokio::test]
 async fn entity_registers() {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
     site.set_enabled("crm", true).await;
     site.set_enabled("fleet", true).await;
     let id = site
@@ -61,7 +106,11 @@ async fn entity_registers() {
 
 #[tokio::test]
 async fn a_domains_last_day_is_a_day_of_the_calendar_or_nothing() {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
     site.set_enabled("crm", true).await;
     site.set_enabled("fleet", true).await;
     let body = |day: serde_json::Value| json!({"site_id": "s1", "host_id": "h1", "domain": "a.ir", "domain_expires_on": day});
@@ -109,40 +158,44 @@ async fn record_ok_then_latest() {
 #[tokio::test]
 async fn report_replaces_previous_sites() {
     let (_site, s) = store().await;
-    s.record_ok("h1", "t1", &report("h1", &["x", "y"]))
+    s.record_ok("h1", "2026-12-11T10:00:00Z", &report("h1", &["x", "y"]))
         .await
         .unwrap();
-    s.record_ok("h1", "t2", &report("h1", &["x"]))
+    s.record_ok("h1", "2026-12-11T10:00:01Z", &report("h1", &["x"]))
         .await
         .unwrap();
     let rows = s.latest().await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].report.as_ref().unwrap().sites.len(), 1);
-    assert_eq!(rows[0].received_at, "t2");
+    assert_eq!(rows[0].received_at, "2026-12-11T10:00:01Z");
 }
 
 #[tokio::test]
 async fn record_err_keeps_last_ok() {
     let (_site, s) = store().await;
-    s.record_ok("h1", "t1", &report("h1", &["x"]))
+    s.record_ok("h1", "2026-12-11T10:00:00Z", &report("h1", &["x"]))
         .await
         .unwrap();
-    s.record_err("h1", "t2", "timeout").await.unwrap();
+    s.record_err("h1", "2026-12-11T10:00:01Z", "timeout")
+        .await
+        .unwrap();
     let r = &s.latest().await.unwrap()[0];
     assert!(!r.ok);
     assert_eq!(r.error.as_deref(), Some("timeout"));
-    assert_eq!(r.received_at, "t2");
+    assert_eq!(r.received_at, "2026-12-11T10:00:01Z");
     assert_eq!(r.report.as_ref().unwrap().sites[0].site, "x");
-    assert_eq!(r.last_ok_at.as_deref(), Some("t1"));
+    assert_eq!(r.last_ok_at.as_deref(), Some("2026-12-11T10:00:00Z"));
 }
 
 #[tokio::test]
 async fn err_before_any_ok_and_unparseable_report() {
     let (site, s) = store().await;
-    s.record_err("h1", "t1", "down").await.unwrap();
+    s.record_err("h1", "2026-12-11T10:00:00Z", "down")
+        .await
+        .unwrap();
     let r = &s.latest().await.unwrap()[0];
     assert!(!r.ok && r.report.is_none() && r.last_ok_at.is_none());
-    sqlx::query("INSERT INTO fleet_host_report (host_id, received_at, ok, report_json) VALUES ('h0','t',1,'{bad')")
+    sqlx::query("INSERT INTO fleet_host_report (host_id, received_at, ok, report_json) VALUES ('h0','2026-12-11T10:00:00Z',1,'{bad')")
         .execute(site.pool())
         .await
         .unwrap();
@@ -152,10 +205,38 @@ async fn err_before_any_ok_and_unparseable_report() {
     assert!(rows[0].error.as_deref().unwrap().contains("unreadable"));
 }
 
+#[tokio::test]
+async fn only_the_program_keeps_a_report() {
+    let (site, s) = store().await;
+    let input = json!({"host": "h1", "at": "2026-12-11T10:00:00Z", "error": "down"});
+    for actor in [site.owner().clone(), site.agent()] {
+        let refused = site
+            .run_as(&actor, "fleet.report.keep", input.clone())
+            .await;
+        assert!(refused.is_err(), "{:?}", actor.kind);
+    }
+    assert!(s.latest().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_report_over_the_size_limit_is_refused_whole() {
+    let (_site, s) = store().await;
+    let big = "x".repeat(crate::REPORT_MAX);
+    let out = s
+        .record_ok("h1", "2026-12-11T10:00:00Z", &report("h1", &[&big]))
+        .await;
+    assert!(out.is_err());
+    assert!(s.latest().await.unwrap().is_empty());
+}
+
 // ------------------------------------------------------------ site requests
 
 async fn requests_site() -> TestSite {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
     site.set_enabled("fleet", true).await;
     site
 }
@@ -845,7 +926,9 @@ async fn a_day_holds_what_the_counters_grew_by_and_a_reset_is_not_counted_twice(
     ] {
         s.record_ok("h1", at, &used(u)).await.unwrap();
     }
-    let days = month(site.pool(), "h1", "x").await.unwrap();
+    let days = month(&mut site.read_as("fleet").await, "h1", "x")
+        .await
+        .unwrap();
     assert_eq!(days.len(), 1);
     let d = &days[0];
     assert_eq!(d.cpu_used_nsec, 500 + 200 + 100);
@@ -877,7 +960,9 @@ async fn days_are_tehran_days_and_disk_not_read_keeps_the_last_reading() {
     )
     .await
     .unwrap();
-    let days = month(site.pool(), "h1", "x").await.unwrap();
+    let days = month(&mut site.read_as("fleet").await, "h1", "x")
+        .await
+        .unwrap();
     let seen: Vec<_> = days
         .iter()
         .map(|d| (d.day.as_str(), d.cpu_used_nsec, d.data_bytes))
@@ -894,9 +979,14 @@ async fn an_old_host_gets_no_line() {
     s.record_ok("h1", "2026-12-11T06:00:00.000Z", &report("h1", &["x"]))
         .await
         .unwrap();
-    assert!(month(site.pool(), "h1", "x").await.unwrap().is_empty());
     assert!(
-        of_day(site.pool(), "h1", "2026-12-11")
+        month(&mut site.read_as("fleet").await, "h1", "x")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        day_of_host(&mut site.read_as("fleet").await, "h1", "2026-12-11")
             .await
             .unwrap()
             .is_empty()
@@ -916,7 +1006,7 @@ async fn a_line_is_deleted_after_its_keep_time() {
             .unwrap();
     }
     // 2026-01-01 is 400 days before 2027-02-05, and 401 before the 6th.
-    let days: Vec<_> = month(site.pool(), "h1", "x")
+    let days: Vec<_> = month(&mut site.read_as("fleet").await, "h1", "x")
         .await
         .unwrap()
         .into_iter()
@@ -941,4 +1031,28 @@ fn near_the_limit() {
         ..d
     };
     assert!(quiet.warnings().is_empty());
+}
+
+#[tokio::test]
+async fn a_site_the_table_would_refuse_is_left_out_alone() {
+    let (site, s) = store().await;
+    let long_run = "r".repeat(5000);
+    let mut report = report("h1", &["a b", "a\u{7}b", "long", "x"]);
+    for site in &mut report.sites {
+        let run = if site.site == "long" {
+            long_run.as_str()
+        } else {
+            "a"
+        };
+        site.usage = Some(counters(run, 1, 0, 0));
+    }
+    s.record_ok("h1", "2026-12-11T06:00:00.000Z", &report)
+        .await
+        .unwrap();
+    for (name, days) in [("a b", 0), ("a\u{7}b", 0), ("long", 0), ("x", 1)] {
+        let kept = month(&mut site.read_as("fleet").await, "h1", name)
+            .await
+            .unwrap();
+        assert_eq!(kept.len(), days, "{name}");
+    }
 }

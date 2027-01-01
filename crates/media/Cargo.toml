@@ -1,0 +1,16 @@
+[package]
+name = "karb-media"
+description = "Pictures made smaller and clean: a library under the kernel."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+thiserror = "2.0.21"
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -3,7 +3,7 @@
 A pack seeds a site: `karb pack apply <name-or-dir> [--dry-run]`. It only
 adds what is missing; the owner's edits are kept. Top-level keys: `id`,
 `version`, `modules`, `theme`, `languages`, `brain`, `site`, `chrome`, `pages`, `posts`,
-`posts_in`, `plans`, `seed`, `imports`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
+`posts_in`, `plans`, `seed`, `imports`. Images live in `media/` next to `pack.json` (see `crates/packs/src/pack.rs`).
 Made-up content lives in a second file, `demo.json`, and needs `--demo` (see "Demo data" below).
 
 ## Modules
@@ -133,14 +133,14 @@ A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) i
 **Every sample person is made up on its face.** The file is refused when it is read, before the site is opened, unless, in those rows:
 
 - every `name` holds the word «نمونه» (a person or a business);
-- every `phone` and `mobile` is text: `09700000` plus three digits, in Latin digits. That is a fixed block set aside for sample rows, in the form of an Iranian mobile (`09` and nine more digits). The prefix is one constant, `DEMO_PHONE_PREFIX` in `crates/server/src/pack_demo.rs`. Use each number once in a file;
+- every `phone` and `mobile` is text: `09700000` plus three digits, in Latin digits. That is a fixed block set aside for sample rows, in the form of an Iranian mobile (`09` and nine more digits). The prefix is one constant, `DEMO_PHONE_PREFIX` in `crates/packs/src/pack_demo.rs`. Use each number once in a file;
 - no row has an `email`, a `bale_id` or a `website`: a demo row carries no way to reach anyone.
 
 The rules on `name`, `phone`, `mobile`, `email`, `bale_id` and `website` hold at any depth in a row's `data`. The refusal names the row and the field, never the value. A test (`crates/server/tests/pack_demo.rs`) checks these rules over every `packs/*/demo.json`, and that every sample person has a name and a phone. Start their keys with `demo-`, and say "(نمونه)" in free text.
 
 How sample people behave:
 
-- They are created through `<type>.create` after the pack, so validation and hooks apply. The actor is `system:pack-demo` (`DEMO_ACTOR` in `crates/server/src/pack_demo.rs`), of the system kind; the event log shows it as who made each row.
+- They are created through `<type>.create` after the pack, so validation and hooks apply. The actor is `system:pack-demo` (`DEMO_ACTOR` in `crates/packs/src/pack_demo.rs`), of the system kind; the event log shows it as who made each row.
 - **A demo site alerts nobody.** An enquiry or a purchase request normally queues a Bale and an SMS notice to the site's owner. The two hooks raise no owner notice when the actor is `system:pack-demo`. A test applies every pack with `--demo` on a site whose owner has Bale and SMS set: the outbox stays empty, also after the due jobs run.
 - `@key` may name an earlier demo row or one of the pack's seed rows (a product, for a purchase request).
 - They use the same ledger as seed rows: a second `--demo` apply adds nothing, an edited row keeps its edit and a deleted row stays deleted. Demo keys share the ledger with the pack's seed keys.

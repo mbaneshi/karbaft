@@ -8,6 +8,8 @@ use super::history::{self, ConversationLocks};
 use super::prompt::{CAPPED_REPLY, STOPPED_REPLY, not_queued_note, system_prompt};
 use super::tools::{self, Drafts};
 use super::{ASSISTANT_ROLE, AssistantDeps, MAX_MODEL_CALLS, assistant_role, replay, views};
+use crate::agent::answer::{self, Answer};
+use crate::agent::{ASSISTANT_ORIGIN, Brain, TurnOptions};
 use crate::alert::AlertSink;
 use crate::approval::ApprovalStore;
 use crate::budget::BudgetGuard;
@@ -25,19 +27,17 @@ use crate::runner::{Ending, EngineDeps, Halted, RunKind, Runner};
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use karb_core::agent::answer::{self, Answer};
-use karb_core::agent::{ASSISTANT_ORIGIN, Brain, TurnOptions};
 use karb_core::auth::Actor;
 use karb_core::capability::{
     AiGate, AiGateError, AiUsage, Message, Picture, Role, ToolCall, ToolSpec,
 };
-use karb_core::changeset::Op;
 use karb_core::clock::{Clock, to_db};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::IdGen;
 use karb_core::proposal::{Provenance, Submitted, Why};
 use karb_core::wallet::{self, HoldId};
+use karb_site::changeset::Op;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -306,12 +306,7 @@ impl Chat {
             return Ok(None);
         }
         let cause = effect_cause(&self.pool, &run.id, step_no).await?;
-        let filed: Option<String> = sqlx::query_scalar(
-            "SELECT entity_id FROM event_log WHERE cause = ? AND event = 'changeset.proposed'",
-        )
-        .bind(&cause)
-        .fetch_optional(&self.pool)
-        .await?;
+        let filed = eventlog::caused(&self.pool, &cause, Some("changeset.proposed")).await?;
         if filed.is_some() {
             return Ok(filed);
         }
@@ -361,15 +356,7 @@ impl Chat {
         for (n, op) in changes.into_iter().enumerate() {
             let key = format!("{}:{n}", run.id.0);
             // Filed by an earlier attempt, and maybe decided since.
-            let filed: Option<String> = sqlx::query_scalar(
-                "SELECT id FROM proposal WHERE origin = ? AND key = ?
-                 ORDER BY created_at, id LIMIT 1",
-            )
-            .bind(ASSISTANT_ORIGIN)
-            .bind(&key)
-            .fetch_optional(&self.pool)
-            .await?;
-            if let Some(id) = filed {
+            if let Some(id) = records.proposals.filed(ASSISTANT_ORIGIN, &key).await? {
                 ids.push(id);
                 continue;
             }
@@ -559,8 +546,15 @@ impl RunKind for Chat {
         let now = to_db(ctx.clock.now());
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         ensure_held(&mut tx, run).await?;
-        let seq =
-            history::append(&mut tx, owner, conversation_id, &new, view.as_ref(), &now).await?;
+        let seq = karb_core::chat_history::append(
+            &mut tx,
+            owner,
+            conversation_id,
+            &new,
+            view.as_ref(),
+            &now,
+        )
+        .await?;
         let mut after = json!({"conversation_id": conversation_id,
             "model_calls": model_calls, "tool_calls": tool_calls,
             "changeset_id": changeset_id, "proposal_ids": proposal_ids});
@@ -582,21 +576,17 @@ impl RunKind for Chat {
             },
         )
         .await?;
-        sqlx::query(
-            "INSERT INTO engine_chat_turn
-                 (run_id, key, conversation_id, owner_sub, reply_seq, changeset_id,
-                  proposal_ids, at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        crate::store::chat::file_turn(
+            &mut *tx,
+            &run.id.0,
+            run.start_key.as_deref(),
+            conversation_id,
+            owner,
+            seq,
+            changeset_id.as_deref(),
+            serde_json::to_string(&proposal_ids)?,
+            &now,
         )
-        .bind(&run.id.0)
-        .bind(&run.start_key)
-        .bind(conversation_id)
-        .bind(owner)
-        .bind(seq)
-        .bind(&changeset_id)
-        .bind(serde_json::to_string(&proposal_ids)?)
-        .bind(&now)
-        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         Ok(outcome_value(TurnOutcome {
@@ -1275,21 +1265,25 @@ impl Assistant {
 
     /// Whether the run's settle step wrote a turn, a changeset or a proposal.
     async fn filed(&self, run: &RunId) -> anyhow::Result<bool> {
-        let found: i64 = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
-                 OR EXISTS (SELECT 1 FROM event_log
-                            WHERE substr(cause, 1, length(?2)) = ?2
-                              AND event = 'changeset.proposed')
-                 OR EXISTS (SELECT 1 FROM proposal
-                            WHERE origin = ?3 AND substr(key, 1, length(?4)) = ?4)",
-        )
-        .bind(&run.0)
-        .bind(format!("engine:{}:", run.0))
-        .bind(ASSISTANT_ORIGIN)
-        .bind(format!("{}:", run.0))
-        .fetch_one(&self.inner.chat.pool)
-        .await?;
-        Ok(found == 1)
+        let chat = &self.inner.chat;
+        let turn: i64 =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?)")
+                .bind(&run.0)
+                .fetch_one(&chat.pool)
+                .await?;
+        let cause = format!("engine:{}:", run.0);
+        if turn == 1 || eventlog::caused_under(&chat.pool, &cause, "changeset.proposed").await? {
+            return Ok(true);
+        }
+        let Some(records) = &chat.deps.records else {
+            return Ok(false);
+        };
+        let prefix = format!("{}:", run.0);
+        let filed = records
+            .proposals
+            .ids_by_key_prefix(ASSISTANT_ORIGIN, &prefix)
+            .await?;
+        Ok(!filed.is_empty())
     }
 }
 
@@ -1299,7 +1293,6 @@ mod tests {
     use crate::alert::FakeAlertSink;
     use crate::journal::Provenance as Source;
     use karb_core::capability::{AiSender, AiSettings, FakeAi};
-    use karb_core::changeset::Changesets;
     use karb_core::command::Commands;
     use karb_core::entity::EntityStore;
     use karb_core::events::Bus;
@@ -1307,7 +1300,8 @@ mod tests {
     use karb_core::policy::RolePolicy;
     use karb_core::proposal::Proposals;
     use karb_core::settings::{Registry, SettingsStore};
-    use karb_core::site::SiteModule;
+    use karb_site::SiteModule;
+    use karb_site::changeset::Changesets;
 
     async fn assistant(dir: &std::path::Path) -> (Assistant, SqlitePool, Actor) {
         karb_module_blocks::install();

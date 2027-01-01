@@ -1,4 +1,5 @@
-//! The two commands a rule runs. Both are safe to run again and again: a task
+//! The two writes of a rule, each a command and a function the pass calls
+//! (`pass.rs`). Both are safe to run again and again: a task
 //! is found by its key, a finished one is never reopened, and nothing is
 //! logged when nothing changed.
 
@@ -7,7 +8,7 @@ use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Find, Tx, async_t
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Held by the server's rules job, by no role.
+/// Held by the rules job, by no role.
 pub const RULE_PERMISSION: &str = "work:system";
 
 fn other(e: impl Into<karb_core::sdk::anyhow::Error>) -> CommandError {
@@ -61,37 +62,41 @@ impl Command for Ensure {
     type Output = Changed;
 
     async fn execute(&self, ctx: &Ctx, input: EnsureInput) -> Result<Changed, CommandError> {
-        let mut tx = self.db.write(Self::NAME).await?;
-        let changed = match find(&mut tx, &input.key).await? {
-            None => {
-                let task = WorkTask {
-                    title: input.title,
-                    kind: input.kind,
-                    due: input.due,
-                    assignee: String::new(),
-                    state: State::Open,
-                    about: input.about,
-                    about_id: input.about_id,
-                    rule: input.rule,
-                    key: input.key,
-                };
-                let data = serde_json::to_value(task).map_err(other)?;
-                tx.create(ctx, "work_task", data).await?;
-                1
-            }
-            Some((id, version, mut task))
-                if task.state == State::Open && task.title != input.title =>
-            {
-                task.title = input.title;
-                let data = serde_json::to_value(task).map_err(other)?;
-                tx.update(ctx, "work_task", &id, data, version).await?;
-                1
-            }
-            Some(_) => 0,
-        };
-        tx.commit().await?;
+        let changed = ensure(&self.db, ctx, input).await?;
         Ok(Changed { changed })
     }
+}
+
+/// What `work.ensure` does, logged under its name; how many tasks changed.
+pub(crate) async fn ensure(db: &Db, ctx: &Ctx, input: EnsureInput) -> Result<u32, CommandError> {
+    let mut tx = db.write(Ensure::NAME).await?;
+    let changed = match find(&mut tx, &input.key).await? {
+        None => {
+            let task = WorkTask {
+                title: input.title,
+                kind: input.kind,
+                due: input.due,
+                assignee: String::new(),
+                state: State::Open,
+                about: input.about,
+                about_id: input.about_id,
+                rule: input.rule,
+                key: input.key,
+            };
+            let data = serde_json::to_value(task).map_err(other)?;
+            tx.create(ctx, "work_task", data).await?;
+            1
+        }
+        Some((id, version, mut task)) if task.state == State::Open && task.title != input.title => {
+            task.title = input.title;
+            let data = serde_json::to_value(task).map_err(other)?;
+            tx.update(ctx, "work_task", &id, data, version).await?;
+            1
+        }
+        Some(_) => 0,
+    };
+    tx.commit().await?;
+    Ok(changed)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -117,17 +122,23 @@ impl Command for Close {
     type Output = Changed;
 
     async fn execute(&self, ctx: &Ctx, input: CloseInput) -> Result<Changed, CommandError> {
-        let mut tx = self.db.write(Self::NAME).await?;
-        let changed = match find(&mut tx, &input.key).await? {
-            Some((id, version, mut task)) if task.state == State::Open => {
-                task.state = input.state;
-                let data = serde_json::to_value(task).map_err(other)?;
-                tx.update(ctx, "work_task", &id, data, version).await?;
-                1
-            }
-            _ => 0,
-        };
-        tx.commit().await?;
+        let changed = close(&self.db, ctx, input).await?;
         Ok(Changed { changed })
     }
+}
+
+/// What `work.close` does, logged under its name; how many tasks changed.
+pub(crate) async fn close(db: &Db, ctx: &Ctx, input: CloseInput) -> Result<u32, CommandError> {
+    let mut tx = db.write(Close::NAME).await?;
+    let changed = match find(&mut tx, &input.key).await? {
+        Some((id, version, mut task)) if task.state == State::Open => {
+            task.state = input.state;
+            let data = serde_json::to_value(task).map_err(other)?;
+            tx.update(ctx, "work_task", &id, data, version).await?;
+            1
+        }
+        _ => 0,
+    };
+    tx.commit().await?;
+    Ok(changed)
 }

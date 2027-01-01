@@ -16,9 +16,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -262,7 +262,7 @@ async fn a_missing_version_renders_nothing_or_its_template() {
         .execute(&t.state.pool)
         .await
         .unwrap();
-    karb_core::site::library::load(&t.state.pool).await.unwrap();
+    karb_site::library::load(&t.state.pool).await.unwrap();
     let body = t.html("/a").await;
     assert!(!body.contains("pr1"), "{body}");
     assert!(main_of(&body).contains("بقیهٔ صفحه"));
@@ -571,7 +571,7 @@ use karb_server::pack::{self, Pack, PackVars};
 /// The professional pack with `pieces`, the page builder on and one page
 /// `p` holding `page_blocks`.
 fn pack_with(pieces: Vec<Value>, page_blocks: Vec<Value>) -> Pack {
-    let mut v = serde_json::to_value(pack::by_name("professional").unwrap()).unwrap();
+    let mut v = serde_json::to_value(pack::by_name("professional").unwrap().unwrap()).unwrap();
     v["id"] = json!("t-pieces");
     v["compositions"] = json!(pieces);
     v["layout"] = json!(true);
@@ -649,9 +649,7 @@ async fn a_pack_upgrade_never_moves_a_pin() {
     assert!(lines.contains(&"= page p".into()), "{lines:?}");
     assert_eq!(karb_core::site::composition::versions("lib_p"), [1, 2]);
     let mut conn = t.state.pool.acquire().await.unwrap();
-    let uses = karb_core::site::library::uses(&mut conn, "lib_p")
-        .await
-        .unwrap();
+    let uses = karb_site::library::uses(&mut conn, "lib_p").await.unwrap();
     assert_eq!(uses.len(), 1);
     assert_eq!((uses[0].slug.as_str(), uses[0].version), ("p", 1));
 }

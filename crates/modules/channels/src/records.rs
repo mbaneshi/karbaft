@@ -3,7 +3,7 @@
 //! assistant, never exported.
 
 use crate::guard;
-use karb_core::sdk::{Ctx, Entity, SqliteConnection, Value, anyhow};
+use karb_core::sdk::{Ctx, Entity, RecordHook, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -72,32 +72,32 @@ impl Entity for Thread {
     /// past the cutoff. Messages keep their own 180 days by `created_at`.
     const RETENTION_WHERE: Option<&'static str> = Some(
         "NOT EXISTS (SELECT 1 FROM channels_channels_message m
-                     WHERE json_extract(m.data, '$.thread_id') = t.id)
+                     WHERE json_extract(m.data, '$.thread_id') = +t.id)
          AND MAX(COALESCE(json_extract(t.data, '$.last_out_at'), ''),
                  COALESCE(json_extract(t.data, '$.last_in_at'), ''),
                  t.created_at) < ?1",
     );
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::consume(tx, Self::TYPE).await
+        guard::own_command(hook)
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::consume(tx, Self::TYPE).await
+        guard::own_command(hook)
     }
 
-    async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
-        guard::consume_delete(tx, ctx, Self::TYPE).await
+    async fn deleted(hook: &mut RecordHook<'_>, ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::own_delete(hook, ctx)
     }
 }
 
@@ -163,25 +163,25 @@ impl Entity for Message {
     const TITLE_FIELD: &'static str = "body";
     const RETENTION_DAYS: Option<u32> = Some(RETENTION_DAYS);
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::consume(tx, Self::TYPE).await
+        guard::own_command(hook)
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::consume(tx, Self::TYPE).await
+        guard::own_command(hook)
     }
 
-    async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
-        guard::consume_delete(tx, ctx, Self::TYPE).await
+    async fn deleted(hook: &mut RecordHook<'_>, ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::own_delete(hook, ctx)
     }
 }

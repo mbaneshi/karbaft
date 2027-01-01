@@ -12,6 +12,7 @@
 
 use crate::inbox_item::InboxSource;
 use async_trait::async_trait;
+use chrono::Datelike;
 use std::sync::Arc;
 
 /// What waits for a person in one module, through one door
@@ -74,6 +75,34 @@ pub struct WaitingCount {
     pub read: &'static str,
 }
 
+impl WaitingCount {
+    /// The line for records that a clean-up of personal data had to leave.
+    /// The owner hears of them on Saturdays, the week's first day, until they
+    /// are mended; on another day the count is zero, which the brief does not
+    /// say. One rule for every such clean-up.
+    pub fn left_behind(
+        day: &str,
+        count: i64,
+        noun: &'static str,
+        href: &'static str,
+        read: &'static str,
+    ) -> WaitingCount {
+        let day = day.parse::<chrono::NaiveDate>();
+        let saturday = day.is_ok_and(|d| d.weekday() == chrono::Weekday::Sat);
+        WaitingCount {
+            count: if saturday { count } else { 0 },
+            late: 0,
+            oldest: None,
+            noun,
+            short: noun,
+            late_word: "",
+            optional: false,
+            href,
+            read,
+        }
+    }
+}
+
 #[async_trait]
 pub trait WaitingCounts: Send + Sync {
     /// Every right a line may name, said without reading anything: the boot
@@ -93,6 +122,12 @@ pub trait Readiness: Send + Sync {
     /// Reads only.
     async fn missing(&self) -> anyhow::Result<Missing>;
 
+    /// "I have rows, but none of them is real": only a demo's samples. Reads
+    /// only; false unless the module says otherwise.
+    async fn only_samples(&self) -> anyhow::Result<bool> {
+        Ok(false)
+    }
+
     /// The module's own steps in the owner's checklist; none unless it says so.
     async fn owner_steps(&self) -> anyhow::Result<Vec<OwnerStep>> {
         Ok(Vec::new())
@@ -107,6 +142,9 @@ pub struct OwnerStep {
     pub state: StepState,
     pub href: &'static str,
     pub skippable: bool,
+    /// Its place in the checklist, lowest first. The host's own steps stand at
+    /// 10 to 80 and, last, at 1000; a step that does not say stands at 120.
+    pub order: u16,
 }
 
 #[derive(Clone, Copy)]
@@ -132,7 +170,12 @@ impl OwnerStep {
             state,
             href,
             skippable: false,
+            order: 120,
         }
+    }
+    pub fn at(mut self, order: u16) -> Self {
+        self.order = order;
+        self
     }
     pub fn skippable(mut self) -> Self {
         self.skippable = true;

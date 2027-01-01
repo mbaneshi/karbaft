@@ -14,6 +14,9 @@ export const KIT = {
 	loading: 'A carregar',
 	close: 'Fechar',
 	retry: 'Tentar novamente',
+	/** After a write whose answer never came, where the same sent again is written once. */
+	notKnown: 'Não se sabe se isto ficou registado. Guarde o mesmo outra vez: se já ficou, não é escrito duas vezes.',
+	earlier: 'O anterior já tinha ficado registado. Este não ficou: veja a lista e introduza-o outra vez se ainda for preciso.',
 	errorTitle: 'Algo correu mal',
 	emptyTitle: 'Nada aqui',
 	noPhoto: 'Sem fotografia',
@@ -45,5 +48,21 @@ export const KIT = {
 	// Unread: nobody has read these three yet.
 	screenNewer: 'Esta página foi criada com uma versão mais recente',
 	screenReload: 'Carregar de novo',
+	unknownColumns: (names: string) => `Esta lista pede uma coluna que este tipo de registo não tem: ${names}`,
+	/** Some parts of a page were refused (403); no part is named. */
+	searchNames: 'Pesquisa só nos nomes.',
+	searchAll: 'Pesquisa em todo o texto.',
+	pressRefused: 'Não foi feito.',
+	pressUnknown: 'Não foi possível saber se foi feito.',
+	pressDone: 'Está feito.',
+	pressClose: 'Fechar',
+	pressAgain: 'De novo',
+	searchAndQ: 'Esta lista tem uma pesquisa fixa e um campo de pesquisa.',
+	cannotFilter: (field: string) => `A lista não pode ser filtrada por: ${field}`,
+	allChoices: 'Tudo',
+	noneOfChoice: 'Nada com esta escolha',
+	partsHidden: 'Algumas partes não são mostradas com o seu acesso.',
+	noAccess: 'Sem acesso',
+	noAccessText: 'Esta página é só para pessoas com permissão.',
 	screenNotShown: (name: string) => `Não foi possível mostrar esta página (${name})`
 };

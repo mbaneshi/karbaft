@@ -1,5 +1,6 @@
 import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
 import { PLANS as EN_PLANS, PLAN_FIELD_ERRORS as EN_PLAN_FIELD_ERRORS } from './en/plans';
+import { beforeNegative } from './format';
 import { PLANS as PT_PLANS, PLAN_FIELD_ERRORS as PT_PLAN_FIELD_ERRORS } from './pt/plans';
 
 /** Copy for the plans screen (#92): plans end users buy, and their purchases. */
@@ -7,7 +8,7 @@ import type { PurchaseStatus } from '$lib/api/plans';
 
 /** Rials shown as toman, in Persian digits: «۱۵۰٬۰۰۰ تومان». */
 export function toman(rial: number): string {
-	return `${Math.trunc(rial / 10).toLocaleString(NUM)} ${resolve(LOCALE, 'تومان', 'toman')}`;
+	return `${LOCALE === 'fa' ? beforeNegative(rial) : ''}${Math.trunc(rial / 10).toLocaleString(NUM)} ${resolve(LOCALE, 'تومان', 'toman')}`;
 }
 
 const NUM = NUMBER_TAG;

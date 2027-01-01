@@ -10,7 +10,6 @@
 //! D7: a contact who said stop gets nothing, whatever the window; lifting
 //! it is the CRM contact form's business.
 
-use crate::guard;
 use crate::records::Thread;
 use crate::send::{
     SendOutput, author, chat_started, crm_on, no_contact, too_long, update, write_out,
@@ -60,10 +59,10 @@ impl Command for Reply {
         if too_long(&i.body) {
             return Ok(refused_bare("body_too_long"));
         }
-        let mut tx = self.db.write(Self::NAME).await?;
-        if !crm_on(tx.conn()).await? {
+        if !crm_on(&self.db).await? {
             return Ok(refused_bare("crm_unavailable"));
         }
+        let mut tx = self.db.write(Self::NAME).await?;
         let (thread, _) = load(&mut tx, &i.thread_id).await?;
         let answer = answer_window(
             ctx.actor.kind,
@@ -110,7 +109,6 @@ impl Command for Reply {
         if outbox_id.is_some() {
             reopen(&mut tx, ctx, &i.thread_id).await?;
         }
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(SendOutput {
             thread_id: Some(i.thread_id),

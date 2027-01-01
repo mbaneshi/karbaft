@@ -1,11 +1,15 @@
 //! A pack that uses the `slider` block applies like any other: its dry run
 //! lists what the apply then adds, and a second apply adds nothing.
 
-use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
+use karb_core::{
+    config::Config,
+    module::{Capabilities, Module},
+};
 use karb_server::{
     app::build_app_with,
     pack::{self, PackChange, PackVars},
 };
+use karb_site::SiteModule;
 use std::path::Path;
 
 #[tokio::test]

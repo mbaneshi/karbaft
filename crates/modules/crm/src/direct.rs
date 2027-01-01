@@ -175,16 +175,6 @@ fn only(mut ids: impl Iterator<Item = String>) -> Option<String> {
     ids.next().is_none().then_some(first)
 }
 
-/// The contact's name, or `None` when the contact is gone (`Some(None)`: it
-/// is there without a name). For another module's lists and views, so none
-/// names this module's tables.
-pub async fn contact_name(
-    conn: &mut SqliteConnection,
-    contact_id: &str,
-) -> Result<Option<Option<String>>, CommandError> {
-    Ok(contact_row(conn, contact_id).await?.map(|r| r.0))
-}
-
 /// A contact's name, phone, Bale chat id and two flags, as stored.
 type ContactRow = (
     Option<String>,

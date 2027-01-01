@@ -11,7 +11,8 @@
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, JobDecl, Lane, Module,
-    ModuleBuilder, Records, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
+    ModuleBuilder, RecordHook, Records, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
+    zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -233,13 +234,14 @@ pub struct Contact {
 /// the contact, every opportunity of its business and every activity on
 /// those opportunities have been unchanged since the cutoff (lost or idle
 /// for 24 months). Row alias `t`, `?1` = the cutoff; the sweep ANDs it
-/// with `t.created_at < ?1`.
+/// with `t.created_at < ?1`. The `+` lets SQLite find the activities by their
+/// opportunity: see `Entity::RETENTION_WHERE`.
 pub const CONTACT_RETENTION_WHERE: &str = "t.updated_at < ?1
   AND NOT EXISTS (SELECT 1 FROM crm_crm_opportunity o
       WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
         AND o.updated_at >= ?1)
   AND NOT EXISTS (SELECT 1 FROM crm_crm_activity a
-      JOIN crm_crm_opportunity o ON o.id = json_extract(a.data, '$.opportunity')
+      JOIN crm_crm_opportunity o ON +o.id = json_extract(a.data, '$.opportunity')
       WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
         AND a.updated_at >= ?1)";
 
@@ -550,26 +552,27 @@ impl Entity for Opportunity {
         "first_draft_at",
     ];
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(tx, id, data).await?;
-        history::record(tx, ctx, id, data).await
+        assess::hold(hook, data)?;
+        history::record(hook, ctx, id, data).await
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(tx, id, data).await?;
-        history::record(tx, ctx, id, data).await
+        assess::hold(hook, data)?;
+        history::record(hook, ctx, id, data).await
     }
 
+    /// Still with a connection: a deal's offers are no records yet.
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         assess::forget(tx, id).await?;
         offer::forget_deal(tx, id).await?;
@@ -851,34 +854,30 @@ impl Entity for OutreachDraft {
         "decided_at",
     ];
 
-    /// The outreach guard (`guard.rs`): created only undecided unless an
-    /// outreach command sealed the write.
-    async fn on_created(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    /// The outreach guard (`guard.rs`): created only undecided unless one of the
+    /// outreach commands writes it.
+    async fn created(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        guard::draft_created(tx, id, data).await
+        guard::draft_created(hook, id, data).await
     }
 
     /// Edited through the form only while it stays undecided.
-    async fn on_updated(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        guard::draft_updated(tx, id, data).await
+        guard::draft_updated(hook, id, data).await
     }
 
     /// A decided draft is kept.
-    async fn on_deleted(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
-        id: &str,
-    ) -> anyhow::Result<()> {
-        guard::draft_deleted(tx, id).await
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        guard::draft_deleted(hook, id).await
     }
 }
 
@@ -1063,30 +1062,26 @@ impl Entity for OutreachSettings {
     }
 
     /// Written only by `crm.outreach.settings_set` (the outreach guard).
-    async fn on_created(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn created(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+        guard::settings_written(hook)
     }
 
-    async fn on_updated(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+        guard::settings_written(hook)
     }
 
-    async fn on_deleted(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
-        _id: &str,
-    ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::settings_written(hook)
     }
 }
 
@@ -1323,22 +1318,10 @@ impl Command for OpenDemoLink {
         let cutoff = to_db(now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES));
         let (id, url, recent) = {
             let mut read = self.db.read().await?;
-            // SQL, because a visitor waits: only `!= ''` makes the unique
-            // index on the tag serve, and `Find` cannot say it (`ne` is `IS
-            // NOT`). With 5,000 deals 0.04 ms, against 7 ms by `find`.
-            let found: Option<(String, String)> = sqlx::query_as(
-                "SELECT id, data FROM crm_crm_opportunity
-                 WHERE json_extract(data, '$.demo_tag') = ?
-                   AND json_extract(data, '$.demo_tag') != ''",
-            )
-            .bind(&input.tag)
-            .fetch_optional(read.conn())
-            .await
-            .map_err(anyhow::Error::from)?;
+            let found = sql::demo_link::deal_of(&mut read, &input.tag).await?;
             let Some((id, data)) = found else {
                 return Err(CommandError::EntityNotFound);
             };
-            let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
             let url = data["demo_url"].as_str().unwrap_or("");
             if !valid_demo_url(url) {
                 return Err(CommandError::EntityNotFound);
@@ -1376,6 +1359,9 @@ const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_outreach_settings_key_uq
         ON crm_crm_outreach_settings (json_extract(data, '$.key'));";
 
+/// The id in the manifest: what the server reads this module's records by.
+pub const ID: &str = "crm";
+
 pub struct Crm;
 
 impl Module for Crm {
@@ -1383,6 +1369,7 @@ impl Module for Crm {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        reads::register(m);
         m.address(addresses::OfferPreview);
         m.address(addresses::DemoOpen);
         m.entity::<Business>();
@@ -1395,8 +1382,13 @@ impl Module for Crm {
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(guard::draft_guard());
+        m.setup(guard::pins());
+        m.setup(guard::old_reasons());
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
+        m.setup(history::change_table());
+        m.setup(history::seen_table());
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
         offer::register(m);
@@ -1411,6 +1403,7 @@ impl Module for Crm {
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
         m.command_with(|db| history::StageHistory { db });
+        sales_numbers::register(m);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1458,9 +1451,10 @@ mod nudge;
 mod offer;
 mod payments;
 pub use nudge::{NUDGE_TEXT, Nudge, nudge_target, unreminded_offers};
-pub use offer::{MAX_VALID_DAYS, OfferReply};
+pub use offer::{MAX_VALID_DAYS, OfferReply, REPLY_SETUP};
 mod prospect;
 mod said_no;
+mod sql;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.
@@ -1470,8 +1464,10 @@ pub use prospect::{AuditStatus, SiteAudit};
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;
+mod reads;
 mod referral;
 mod rows;
+mod sales_numbers;
 pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]

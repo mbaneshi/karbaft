@@ -18,23 +18,22 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
-use karb_server::fleet::{
-    Answer, DemoProbe, HttpProbe, MAX_LINKS, PROBE_BODY_LIMIT, ProbeFailed, check_demos,
-};
+use karb_server::fleet::{Answer, DemoProbe, HttpProbe, MAX_LINKS, PROBE_BODY_LIMIT, ProbeFailed};
 use karb_server::problem::Problem;
 use karb_server::sample_site;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 const ZONE: &str = "demo.example.test";
 const ADDRESS: &str = "https://dental.demo.example.test";
 
 struct World {
+    probe: Arc<Asked>,
     app: Router,
     state: AppState,
     owner: Ctx,
@@ -56,7 +55,13 @@ async fn site(sample: bool) -> World {
         sample_site::mark(dir.path(), "dental", Utc::now()).unwrap();
     }
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_modules::all());
+    // The room's parts, so that the zone is read; no `[control_room]` in the
+    // config, which would also start the real checker.
+    let probe = Arc::new(Asked::default());
+    modules.extend(karb_server::app::modules_with_probe(
+        dir.path(),
+        probe.clone(),
+    ));
     let (app, state) = build_app_with(
         Config::minimal(dir.path()),
         modules,
@@ -64,8 +69,14 @@ async fn site(sample: bool) -> World {
     )
     .await
     .unwrap();
+    // The job runs by hand here, at the time a test names.
+    sqlx::query("UPDATE job_state SET paused = 1 WHERE name = 'fleet.demo_check'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
     let owner = Ctx::system(actor(ActorKind::Human, &["*:*"]));
     World {
+        probe,
         app,
         state,
         owner,
@@ -77,8 +88,7 @@ async fn site(sample: bool) -> World {
 async fn world() -> World {
     let w = site(false).await;
     w.enable(true).await;
-    // The settings group exists only with `[control_room]`, which would also
-    // start the real poller; the value is stored as it would be.
+    // The value is stored as the settings page would store it.
     sqlx::query("INSERT INTO settings (\"group\", value, version) VALUES ('control_room', ?, 1)")
         .bind(json!({"provision_zone": ZONE}).to_string())
         .execute(&w.state.pool)
@@ -139,8 +149,19 @@ impl World {
         .unwrap();
     }
 
-    async fn check(&self, probe: &dyn DemoProbe, now: DateTime<Utc>) {
-        check_demos(&self.state, probe, now).await;
+    async fn check<P: DemoProbe + Clone + 'static>(&self, probe: &P, now: DateTime<Utc>) {
+        *self.probe.0.lock().unwrap() = Some(Arc::new(probe.clone()));
+        let mut ctx = Ctx::system(actor(ActorKind::System, &["fleet_demo:write"]));
+        ctx.clock = Arc::new(karb_core::clock::FixedClock(now));
+        match self
+            .state
+            .commands
+            .run(&ctx, "fleet.demo.check", json!({}))
+            .await
+        {
+            Ok(_) | Err(CommandError::ModuleDisabled) => {}
+            Err(e) => panic!("the check did not run: {e:?}"),
+        }
     }
 
     async fn get(&self, uri: &str) -> (StatusCode, HeaderMap, String) {
@@ -171,17 +192,33 @@ fn ready_page() -> String {
     format!("<p>{}</p>{PRIVACY}", sample_site::LINE_FA)
 }
 
+/// The probe the site was built with: it asks whichever a check names.
+#[derive(Default)]
+struct Asked(Mutex<Option<Arc<dyn DemoProbe>>>);
+
+#[async_trait]
+impl DemoProbe for Asked {
+    async fn get(&self, url: &str) -> Result<Answer, ProbeFailed> {
+        let probe = self.0.lock().unwrap().clone();
+        match probe {
+            Some(probe) => probe.get(url).await,
+            None => Err(ProbeFailed::Unreachable),
+        }
+    }
+}
+
 /// A demo answered in memory; it records what it was asked for.
+#[derive(Clone)]
 struct Fake {
     answer: Option<Answer>,
-    asked: Mutex<Vec<String>>,
+    asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Fake {
     fn new(answer: Option<Answer>) -> Fake {
         Fake {
             answer,
-            asked: Mutex::default(),
+            asked: Arc::default(),
         }
     }
     fn good() -> Fake {
@@ -210,6 +247,7 @@ impl DemoProbe for Fake {
 }
 
 /// The pages of a real site of this build, served in memory.
+#[derive(Clone)]
 struct Served(Router);
 
 #[async_trait]
@@ -235,10 +273,11 @@ impl DemoProbe for Served {
 }
 
 /// A front page, and what other paths answer (200 unless said otherwise).
+#[derive(Clone)]
 struct Pages {
     front: Answer,
     other: BTreeMap<&'static str, Result<(u16, &'static str), ProbeFailed>>,
-    asked: Mutex<Vec<String>>,
+    asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Pages {
@@ -252,7 +291,7 @@ impl Pages {
                 ..Answer::default()
             },
             other: BTreeMap::new(),
-            asked: Mutex::default(),
+            asked: Arc::default(),
         }
     }
     /// A ready page with `extra` after it.
@@ -441,6 +480,7 @@ async fn a_slow_or_oversized_answer_is_not_ready() {
     pages.front.truncated = true;
     fails_as(pages, "too_large").await;
 
+    #[derive(Clone)]
     struct Slow;
     #[async_trait]
     impl DemoProbe for Slow {
@@ -545,7 +585,7 @@ async fn the_door_opens_only_on_a_listed_demo_that_is_up() {
 
     // Listed and never checked, even with the result ticked by hand.
     w.set(&id, "listed", json!(true)).await.unwrap();
-    w.set(&id, "check_result", json!("up")).await.unwrap();
+    refused_as_the_programs(w.set(&id, "check_result", json!("up")).await);
     let (status, headers, body) = w.get("/demo/dental").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["x-robots-tag"], "noindex");
@@ -570,10 +610,6 @@ async fn the_door_opens_only_on_a_listed_demo_that_is_up() {
     // commands leads nowhere.
     sqlx::query("UPDATE fleet_fleet_demo SET data = json_set(data, '$.address', ?)")
         .bind("https://evil.example.com")
-        .execute(&w.state.pool)
-        .await
-        .unwrap();
-    sqlx::query("UPDATE fleet_demo_check SET address = 'https://evil.example.com'")
         .execute(&w.state.pool)
         .await
         .unwrap();
@@ -828,6 +864,16 @@ async fn a_ready_demo_without_the_intake_header_at_its_next_check_is_not_linked(
 }
 
 /// What a person might save to link a demo that never passed.
+#[track_caller]
+fn refused_as_the_programs<T: std::fmt::Debug>(out: Result<T, CommandError>) {
+    match out {
+        Err(CommandError::Invalid(e)) => {
+            assert!(e.codes.values().all(|c| c == "field.locked"), "{e:?}");
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
 fn forged(address: &str) -> Value {
     let mut data = demo("dental", address, true);
     data["check_result"] = json!("up");
@@ -849,7 +895,9 @@ fn unchecked(row: &Value) -> bool {
 #[tokio::test]
 async fn a_create_cannot_write_the_checks_fields() {
     let w = world().await;
-    let id = w.create(forged(ADDRESS)).await.unwrap();
+    let out = w.create(forged(ADDRESS)).await;
+    refused_as_the_programs(out);
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
     let row = w.row(&id).await.1;
     assert!(unchecked(&row), "{row}");
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
@@ -859,8 +907,9 @@ async fn a_create_cannot_write_the_checks_fields() {
 async fn an_update_keeps_the_checks_own_result() {
     let w = world().await;
     let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
-    // Before any check, nothing to keep.
-    w.set(&id, "check_result", json!("up")).await.unwrap();
+    // Before any check, nothing to change.
+    let out = w.set(&id, "check_result", json!("up")).await;
+    refused_as_the_programs(out);
     assert!(unchecked(&w.row(&id).await.1));
     w.check(&Fake::dead(), Utc::now()).await;
     let checked = w.row(&id).await.1;
@@ -871,7 +920,8 @@ async fn an_update_keeps_the_checks_own_result() {
         ("failed", json!("")),
         ("failures", json!(0)),
     ] {
-        w.set(&id, field, value).await.unwrap();
+        let out = w.set(&id, field, value).await;
+        refused_as_the_programs(out);
         assert_eq!(w.row(&id).await.1, checked, "{field}");
     }
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
@@ -892,4 +942,116 @@ async fn a_new_address_clears_the_result_for_good() {
     w.set(&id, "address", json!(ADDRESS)).await.unwrap();
     assert!(unchecked(&w.row(&id).await.1));
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+}
+
+/// What the check and a new address leave: the row, byte for byte, and the
+/// log's event names.
+#[tokio::test]
+async fn a_check_and_a_new_address_leave_these_rows() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
+    let text = async || {
+        sqlx::query_scalar::<_, String>("SELECT data FROM fleet_fleet_demo WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap()
+    };
+    let at = "2026-12-11T10:00:00Z".parse().unwrap();
+    w.check(&Fake::dead(), at).await;
+    let dead = "{\"address\":\"https://dental.demo.example.test\",\"advice\":\"سایت پاسخ نداد؛ روشن بودن سایت و درستی نشانی را بررسی کنید.\",\
+        \"check_result\":\"never\",\"checked_at\":\"2026-12-11T10:00:00.000Z\",\"failed\":\"unreachable\",\"failures\":1,\
+        \"listed\":true,\"still\":\"still-file-1\",\"title\":\"نمونهٔ دندان‌پزشکی\",\"trade\":\"dental\"}";
+    assert_eq!(text().await, dead);
+    w.set(&id, "address", json!(ADDRESS.replace("dental", "two")))
+        .await
+        .unwrap();
+    let moved = "{\"address\":\"https://two.demo.example.test\",\"advice\":\"\",\"check_result\":\"never\",\
+        \"checked_at\":null,\"failed\":\"\",\"failures\":0,\"listed\":true,\"still\":\"still-file-1\",\
+        \"title\":\"نمونهٔ دندان‌پزشکی\",\"trade\":\"dental\"}";
+    assert_eq!(text().await, moved);
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT event FROM event_log WHERE entity_id = ? ORDER BY seq")
+            .bind(&id)
+            .fetch_all(&w.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        events.join(" "),
+        "fleet_demo.created fleet_demo.updated fleet_demo.updated"
+    );
+}
+
+/// A question that cannot be read is no "nobody's": the listing is refused.
+#[tokio::test]
+async fn a_row_that_is_no_json_refuses_a_listing() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, false)).await.unwrap();
+    // The table's indexes read into a row and refuse such a one themselves;
+    // they go first, as on a database where one got in without them.
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master
+          WHERE type = 'index' AND tbl_name = 'fleet_fleet_customer_site' AND sql IS NOT NULL",
+    )
+    .fetch_all(&w.state.pool)
+    .await
+    .unwrap();
+    for name in indexes {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {name}")))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO fleet_fleet_customer_site (id, version, data, search_key, created_at, updated_at)
+         VALUES ('broken', 1, 'not json', '', '2026-12-01', '2026-12-01')",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    let refused = w.set(&id, "listed", json!(true)).await;
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(w.row(&id).await.1["listed"], false);
+}
+
+/// With the module off the door is like any address the site does not have:
+/// the owner's list of old addresses is asked.
+#[cfg(feature = "redirects")]
+#[tokio::test]
+async fn a_door_of_a_switched_off_module_follows_an_old_address() {
+    let w = world().await;
+    w.run(
+        "redirects_rule.create",
+        json!({"data": {"from": "/demo/dental", "to": "/about", "kind": "moved"}}),
+    )
+    .await
+    .unwrap();
+    w.enable(false).await;
+    let (status, headers, body) = w.get("/demo/dental").await;
+    assert_eq!(status, StatusCode::MOVED_PERMANENTLY, "{body}");
+    assert_eq!(headers[header::LOCATION], "/about");
+}
+
+/// The module's job is what runs the check on a control room.
+#[tokio::test]
+async fn the_modules_job_runs_the_check() {
+    let w = world().await;
+    sqlx::query(
+        "UPDATE job_state SET paused = 0, next_due_at = '2000-01-01T00:00:00.000Z'
+          WHERE name = 'fleet.demo_check'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    w.state
+        .jobs
+        .run_due_in(karb_core::jobs::Lane::Heavy)
+        .await
+        .unwrap();
+    let outcome: Option<String> =
+        sqlx::query_scalar("SELECT last_outcome FROM job_state WHERE name = 'fleet.demo_check'")
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(outcome.as_deref(), Some("ok"));
 }

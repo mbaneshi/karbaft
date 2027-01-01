@@ -9,6 +9,7 @@ use karb_core::clock::SystemClock;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
+use karb_core::module_db::Read;
 use karb_server::app::{AppState, build_app};
 use karb_server::home::{self, Change, RECORD_TYPES, SETTINGS_GROUPS};
 use serde_json::{Value, json};
@@ -285,6 +286,22 @@ async fn personal_data_and_withheld_settings_never_reach_the_tree() {
         for (n, planted) in planted.iter().enumerate() {
             assert!(!text.contains(*planted), "{path} holds planted value {n}");
         }
+    }
+}
+
+#[tokio::test]
+async fn a_key_the_build_does_not_have_reaches_no_file() {
+    let (state, _d) = site().await;
+    let page = json!({"title": "t", "slug": "about", "published": true, "later": "mark-1"});
+    put_row(&state, "page", "p1", page).await;
+    put_setting(&state, "site", json!({"name": "n", "later": "mark-2"})).await;
+
+    let tree = home::tree(&state).await.unwrap();
+    assert!(tree.contains_key("records/page/p1.json"));
+    assert!(tree.contains_key("settings/site.json"));
+    for (path, bytes) in &tree {
+        let text = String::from_utf8_lossy(bytes);
+        assert!(!text.contains("mark-"), "{path}");
     }
 }
 
@@ -654,7 +671,6 @@ async fn rows_that_point_at_something_unpublished_stay_home() {
         }
     }
     if has("seo_meta") {
-        let shop = has("shop_product");
         for (id, address, canonical, exported) in [
             ("s-live", "/live", "", true),
             ("s-home", "/", "", true),
@@ -667,7 +683,8 @@ async fn rows_that_point_at_something_unpublished_stay_home() {
             ("s-alias", "/old/secret", "", false),
             ("s-canonical", "/live-2", "/secret", false),
             ("s-full", "/live-3", "http://localhost:8080/secret", false),
-            ("s-product", "/products/draft", "", !shop),
+            // Without the shop nobody can say, and nothing new is written.
+            ("s-product", "/products/draft", "", false),
         ] {
             let mut data = json!({"address": address, "title": "t", "canonical": canonical});
             if id == "s-full" {
@@ -1119,4 +1136,121 @@ async fn a_link_at_the_manifest_is_refused() {
 
     assert!(err.to_string().contains("symbolic link"), "{err}");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
+}
+
+/// Without the shop in the build nobody can say whether a product is
+/// published: a file that names one, or leads to one, stays as it is, with the
+/// manifest's word for it, and no new one is written. With the shop, the
+/// product decides.
+#[tokio::test]
+async fn a_file_that_names_a_product_is_left_alone_without_the_shop() {
+    let (state, _d) = site().await;
+    let has = |t: &str| state.modules.entity(t).is_some();
+    if !has("redirects_rule") {
+        return;
+    }
+    let shop = has("shop_product");
+    let out = tempfile::tempdir().unwrap();
+    home::export(&state, out.path(), false).await.unwrap();
+    let at = |id: &str| out.path().join(format!("records/redirects_rule/{id}.json"));
+    let old = |id: &str, to: &str| {
+        let data = json!({"from": format!("/{id}"), "to": to, "kind": "gone"});
+        json!({"id": id, "type": "redirects_rule", "data": data}).to_string()
+    };
+    std::fs::create_dir_all(at("x").parent().unwrap()).unwrap();
+    // Written by another build: of a row still there, and of one deleted here.
+    std::fs::write(at("kept"), old("kept", "/products/teapot")).unwrap();
+    std::fs::write(at("deleted"), old("deleted", "/en/products/teapot")).unwrap();
+    std::fs::write(at("plain"), old("plain", "/live")).unwrap();
+    for (id, to) in [
+        ("kept", "/products/teapot"),
+        ("new", "/products/teapot"),
+        ("leads", "/kept"),
+        ("list", "/products"),
+        ("wild", "/products/*"),
+    ] {
+        let data = json!({"from": format!("/{id}"), "to": to, "kind": "moved"});
+        put_row(&state, "redirects_rule", id, data).await;
+    }
+    for _ in 0..2 {
+        home::export(&state, out.path(), false).await.unwrap();
+        for (id, there) in [
+            ("kept", true),
+            ("deleted", !shop),
+            ("plain", false),
+            ("new", shop),
+            ("leads", shop),
+            ("list", true),
+            ("wild", true),
+        ] {
+            assert_eq!(at(id).is_file(), there, "{id}, shop: {shop}");
+        }
+        let text = std::fs::read_to_string(at("kept")).unwrap();
+        assert_eq!(text == old("kept", "/products/teapot"), !shop, "{text}");
+        assert_manifest_matches(out.path());
+    }
+    assert!(
+        home::export(&state, out.path(), true)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The shop answers for its products whether it is switched on or off.
+#[tokio::test]
+async fn a_switched_off_shop_still_says_what_is_unpublished() {
+    let (state, _d) = site().await;
+    if state.modules.entity("shop_product").is_none() {
+        return;
+    }
+    for (id, published) in [("c1", true), ("c2", false)] {
+        let data = json!({"slug": id, "name": "n", "published": published});
+        put_row(&state, "shop_category", id, data).await;
+    }
+    for (id, category, published) in [
+        ("shown", "c1", true),
+        ("draft", "c1", false),
+        ("away", "c2", true),
+        ("alone", "gone", true),
+    ] {
+        let data = json!({"slug": id, "name": "n", "category": category, "published": published});
+        put_row(&state, "shop_product", id, data).await;
+    }
+    for on in [true, false] {
+        let switch = json!({"module": "shop", "enabled": on});
+        let ctx = Ctx::system(Actor::job(&["modules:write"]));
+        let done = state.commands.run(&ctx, "modules.set_enabled", switch);
+        done.await.unwrap();
+        let mut read = Read::begin(&state.read_pool).await.unwrap();
+        let reads = state.modules.screen_reads();
+        let told = reads
+            .ask_as_host(&mut read, "shop.unpublished", json!({}))
+            .await;
+        let told = told.unwrap().unwrap();
+        let mut told: Vec<(String, bool)> = told["products"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["slug"].as_str().unwrap().into(), p["unpublished"] == true))
+            .collect();
+        told.sort();
+        let want = [
+            ("alone", false),
+            ("away", true),
+            ("draft", true),
+            ("shown", false),
+        ];
+        assert_eq!(told, want.map(|(s, u)| (s.to_owned(), u)), "on: {on}");
+        let none = reads.ask_as_host(&mut read, "nobody.here", json!({})).await;
+        assert!(none.unwrap().is_none());
+        let narrowed = reads.ask_as_host(&mut read, "shop.unpublished", json!({"slug": "a"}));
+        assert!(narrowed.await.is_err());
+        assert!(
+            reads
+                .ask_as_host(&mut read, "shop.made_up", json!({}))
+                .await
+                .is_err()
+        );
+    }
 }

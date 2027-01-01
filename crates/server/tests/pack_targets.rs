@@ -5,12 +5,12 @@
 use karb_core::{
     config::Config,
     module::{Capabilities, Module},
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack,
 };
+use karb_site::SiteModule;
 #[cfg(feature = "leads")]
 use {
     axum::{
@@ -35,7 +35,7 @@ async fn site_with(modules: Vec<Box<dyn Module>>) -> (AppState, tempfile::TempDi
 async fn pack_with_a_form_for_a_missing_entity_is_refused_before_writing() {
     // No leads module: nothing can accept the professional pack's forms.
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
-    let pro = pack::by_name("professional").unwrap();
+    let pro = pack::by_name("professional").unwrap().unwrap();
     // The pack names the leads module, which this build lacks (#366); a
     // pack without a module list still meets its form's missing target.
     let mut unlisted = pro.clone();
@@ -64,7 +64,7 @@ async fn pack_with_forms_applies_when_the_target_exists() {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
     let (state, _d) = site_with(modules).await;
-    let pro = pack::by_name("professional").unwrap();
+    let pro = pack::by_name("professional").unwrap().unwrap();
     pack::apply(&state, &pro, &pack::PackVars::default(), false)
         .await
         .unwrap();
@@ -91,7 +91,7 @@ async fn karbaft_pack_applies_by_path() {
     modules.extend(karb_modules::all());
     let (state, _d) = site_with(modules).await;
     // Our own site is a customer (FD-24): its pack is not in the binary.
-    assert!(pack::by_name("karbaft").is_none());
+    assert!(pack::by_name("karbaft").unwrap().is_none());
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
     let kb = pack::load(dir).unwrap();
     let changes = pack::apply(&state, &kb, &pack::PackVars::default(), false)
@@ -126,9 +126,7 @@ async fn karbaft_pack_applies_by_path() {
         .unwrap();
         assert!(!published, "{slug} must be seeded as a draft");
     }
-    let all = karb_core::plans::list_plans(&state.pool, true)
-        .await
-        .unwrap();
+    let all = karb_plans::list_plans(&state.pool, true).await.unwrap();
     assert_eq!(all.len(), 6);
     assert!(all.iter().all(|p| !p.active), "seeded plans are archived");
     // No draft marker a visitor could ever see (FD row of 2026-12-14); the
@@ -150,7 +148,7 @@ async fn karbaft_pack_applies_by_path() {
         assert!(!published, "{slug} must be seeded as a draft");
     }
     assert!(
-        karb_core::plans::list_plans(&state.pool, false)
+        karb_plans::list_plans(&state.pool, false)
             .await
             .unwrap()
             .is_empty()
@@ -922,7 +920,7 @@ async fn fleet_is_on_only_on_the_control_room() {
     assert!(!state.modules.is_enabled(pack::FLEET_MODULE));
 
     // A pack may not name it.
-    let mut p = pack::by_name("professional").unwrap();
+    let mut p = pack::by_name("professional").unwrap().unwrap();
     p.modules = Some(vec!["leads".into(), "fleet".into()]);
     let err = pack::apply(&state, &p, &pack::PackVars::default(), true)
         .await
@@ -953,7 +951,7 @@ async fn fleet_is_on_only_on_the_control_room() {
     assert!(state.modules.is_enabled(pack::FLEET_MODULE));
     let changes = pack::apply(
         &state,
-        &pack::by_name("professional").unwrap(),
+        &pack::by_name("professional").unwrap().unwrap(),
         &pack::PackVars::default(),
         false,
     )
@@ -1051,13 +1049,15 @@ async fn pack_with_the_same_base_language_applies_again() {
 /// header, also when nobody ever saved the phone settings.
 #[tokio::test]
 async fn a_packs_phone_menu_is_for_a_new_site_only() {
+    karb_server::brand::install_own().unwrap();
     let d = language_pack("fa", "one");
     let plain = pack::load(d.path().to_str().unwrap()).unwrap();
     let mut folded = plain.clone();
-    folded.phone = Some(karb_server::phone_ui::PhoneSettings {
+    let phone = karb_pages::settings::phone::PhoneSettings {
         fold_menu: true,
         ..Default::default()
-    });
+    };
+    folded.phone = Some(serde_json::to_value(phone).unwrap());
     let vars = pack::PackVars::default();
 
     let (new, _d) = site_with(vec![Box::new(SiteModule)]).await;
@@ -1108,6 +1108,7 @@ async fn the_first_contact_texts_apply_and_name_no_price() {
 #[cfg(feature = "shop")]
 #[tokio::test]
 async fn a_pack_never_switches_ordering_on_for_a_shop_at_work() {
+    karb_server::brand::install_own().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/mobile-shop");

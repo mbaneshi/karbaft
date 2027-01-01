@@ -19,7 +19,6 @@
 		line-height: 1.6;
 		color: color-mix(in srgb, var(--tone) 85%, var(--color-text-default));
 		background: color-mix(in srgb, var(--tone) 13%, var(--color-surface-raised));
-		border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--color-surface-raised));
 		white-space: nowrap;
 	}
 	.info {

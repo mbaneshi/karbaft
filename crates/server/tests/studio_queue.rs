@@ -8,10 +8,10 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::{auth::create_user, config::Config, module::Capabilities, site::SiteModule};
-use karb_module_studio::Studio;
-use karb_server::api::studio::DrawQueue;
+use karb_core::{auth::create_user, config::Config, module::Capabilities};
+use karb_module_studio::{DrawQueue, Studio};
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

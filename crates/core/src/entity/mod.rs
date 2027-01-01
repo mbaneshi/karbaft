@@ -3,28 +3,35 @@
 
 mod agent_read;
 pub mod commands;
+mod only;
 pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
+pub use only::Only;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
-use crate::record_hook::RecordHook;
+use crate::record_hook::{Before, RecordHook};
 use crate::record_type::RecordType;
+use crate::record_type::{Commanded, Kin};
+use crate::record_type::{known_only, unknown_key};
+use crate::shape_change::Change;
+use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
-use anyhow::anyhow;
+use anyhow::{Context as _, anyhow};
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// Which rows of a record type a visitor may see ([`Entity::PUBLIC`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,20 +57,36 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Fields an anonymous visitor may set through `<type>.intake`; a
     /// non-empty list makes this an intake entity (e.g. a lead from a form).
     const INTAKE_FIELDS: &'static [&'static str] = &[];
+    /// Fields only the program writes, each with a serde default: the
+    /// kernel's create, update and intake refuse another value on the field,
+    /// and one not sent stays. A command of the type's module changes them.
+    const PROGRAM_FIELDS: &'static [&'static str] = &[];
     /// The assistant may propose creating and updating rows of this type:
     /// each change waits in the inbox with a preview until a person decides.
     /// Off by default; the reviewed list of types that opt in lives in
     /// `crates/server/tests/h0_safety.rs` (`AGENT_PROPOSED_TYPES`).
     const AGENT_PROPOSES: bool = false;
+    /// Fields this type had once and drops from a row at its next save. A
+    /// field is named here one version after it left the type: until then a
+    /// row keeps it, as it keeps any key the type does not have, so that the
+    /// version before finds it after a way back. A name here is never used
+    /// for a field again.
+    ///
+    /// Only first-level keys are kept: a new field inside a nested object or a
+    /// list is still dropped by the version before, so a new field stands at
+    /// the first level (or is a page's block, which has its own way). A
+    /// record's field gets no serde alias: the old name would be kept beside
+    /// the new one.
+    const RETIRED: &'static [&'static str] = &[];
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
     /// Narrows the retention rule: an SQL condition the sweep ANDs onto
     /// `t.created_at < ?1`, where `t` is this entity's row and `?1` the
-    /// cutoff (now minus `RETENTION_DAYS`, same text format as
-    /// `created_at`/`updated_at`). E.g. keep a contact while it has recent
-    /// activity:
+    /// cutoff (now minus `RETENTION_DAYS`, written as `created_at` is).
+    /// E.g. keep a contact while it has recent activity (without the `+`,
+    /// SQLite passes over the reference's index: every row for every row):
     /// `Some("t.updated_at < ?1 AND NOT EXISTS (SELECT 1 FROM crm_deal d
-    /// WHERE json_extract(d.data, '$.contact') = t.id AND d.updated_at >= ?1)")`.
+    /// WHERE json_extract(d.data, '$.contact') = +t.id AND d.updated_at >= ?1)")`.
     /// Needs `RETENTION_DAYS`; checked against the schema at boot.
     const RETENTION_WHERE: Option<&'static str> = None;
     /// Top-level fields whose *values* may be copied into the event log
@@ -75,6 +98,10 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// migration of stored rows; the migration hook arrives with the first
     /// record that needs one.
     const VERSION: u32 = 1;
+    /// The changes of this record's shape, oldest first
+    /// (`docs/architecture/change-of-shape.md`). The struct is the shape this
+    /// program writes; the kernel converts what is read and what is given.
+    const CHANGES: &'static [Change] = &[];
     /// Every saved change keeps a document version (stage 7, #725): kind
     /// `TYPE`, id the row's id, version the row's version, body the stored
     /// `data`. Written in the save's own transaction; a delete erases the
@@ -83,6 +110,8 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Which rows a visitor may see. `None`: none of them. Checked at boot;
     /// not for a record that holds personal data (intake or retention).
     const PUBLIC: Option<PublicRule> = None;
+    /// The record belongs to a signed-in customer ([`Customer`]).
+    const CUSTOMER: Option<Customer> = None;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -103,6 +132,18 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// Fills fields the program makes, before a create or an update is
+    /// written, so one write, one version and one event hold them;
+    /// `hook.before()` is `None` on a create. Changed data is checked again whole. An `Err`
+    /// writes nothing. A dry run does not call it.
+    fn fill(
+        _hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        _data: &mut Value,
     ) -> impl Future<Output = anyhow::Result<()>> + Send {
         async { Ok(()) }
     }
@@ -140,6 +181,17 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
+    /// [`Entity::on_deleted`] with a [`RecordHook`], run after it; a type
+    /// writes one. It gets the id alone, so that erasing a person never reads
+    /// their data back. Side rows that go with the record are gone by now.
+    fn deleted(
+        _hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        _id: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
     /// Deleting a row needs `<type>:delete`; `<type>:write` creates and
     /// updates only.
     const DELETE_APART: bool = false;
@@ -157,50 +209,98 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+type OnDeleted = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    &'a str,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
+type Fill = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    Option<&'a Before<'a>>,
+    &'a mut Value,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
 type OnCreated = for<'a> fn(
     &'a EntityDef,
     &'a mut SqliteConnection,
     &'a Ctx,
     &'a str,
+    &'a str,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
 
-type OnDeleted =
-    for<'a> fn(&'a mut SqliteConnection, &'a Ctx, &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
+type OnUpdated = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    &'a str,
+    Option<&'a Before<'a>>,
+    &'a Value,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
+fn fill_of<'a, E: Entity>(
+    def: &'a EntityDef,
+    tx: &'a mut SqliteConnection,
+    ctx: &'a Ctx,
+    command: &'a str,
+    before: Option<&'a Before<'a>>,
+    data: &'a mut Value,
+) -> BoxFuture<'a, anyhow::Result<()>> {
+    Box::pin(async move {
+        let mut hook = def.hook(tx, ctx, command);
+        hook.before = before;
+        E::fill(&mut hook, ctx, data).await
+    })
+}
 
 fn on_updated_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
+    before: Option<&'a Before<'a>>,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_updated(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::updated(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        let mut hook = def.hook(tx, ctx, command);
+        hook.before = before;
+        E::updated(&mut hook, ctx, id, data).await
     })
 }
 
 fn on_deleted_of<'a, E: Entity>(
+    def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
-    Box::pin(E::on_deleted(tx, ctx, id))
+    Box::pin(async move {
+        E::on_deleted(tx, ctx, id).await?;
+        E::deleted(&mut def.hook(tx, ctx, command), ctx, id).await
+    })
 }
 
 fn on_created_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::created(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::created(&mut def.hook(tx, ctx, command), ctx, id, data).await
     })
 }
 
@@ -212,12 +312,16 @@ pub struct EntityDef {
     pub label_plural: String,
     pub title_field: String,
     pub schema: Value,
+    /// See [`Entity::RETIRED`].
+    retired: &'static [&'static str],
     /// See [`Entity::VERSION`].
     pub version: u32,
     /// See [`Entity::VERSIONED`].
     pub versioned: bool,
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
+    /// See [`Entity::PROGRAM_FIELDS`].
+    program_fields: &'static [&'static str],
     /// See [`Entity::AGENT_PROPOSES`].
     pub agent_proposes: bool,
     /// See [`Entity::DELETE_APART`].
@@ -239,6 +343,8 @@ pub struct EntityDef {
     own_currency: bool,
     /// See [`Entity::PUBLIC`].
     pub public: Option<PublicRule>,
+    /// See [`Entity::CUSTOMER`].
+    pub customer: Option<Customer>,
     /// The rule as SQL, `{row}` standing for the row's table or alias. Set
     /// by the registry, which knows the tables `through` leads to.
     pub(crate) public_sql: Option<String>,
@@ -251,16 +357,23 @@ pub struct EntityDef {
     /// filled by the registry. A row they point at cannot be deleted.
     pub referenced_by: Vec<Backref>,
     held_by: &'static [(&'static str, &'static str)],
+    pub(crate) changes: &'static [Change],
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
     canonical: fn(Value) -> Result<Value, serde_json::Error>,
     check: fn(&Value) -> Vec<(String, String)>,
+    fill: Fill,
     on_created: OnCreated,
-    on_updated: OnCreated,
+    on_updated: OnUpdated,
     on_deleted: OnDeleted,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
+    /// The side tables its module declared, for its hooks.
+    pub(crate) tables: Vec<SideTable>,
+    /// Its module's record types and commands, for its hooks.
+    pub(crate) kin: Arc<[Kin]>,
+    pub(crate) commanded: Arc<Commanded>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -277,7 +390,86 @@ impl EntityDef {
             name: &self.type_,
             table: &self.table,
             schema: &self.schema,
+            changes: self.changes,
+            owner: self.customer.map(|Customer::GoesWith { field, .. }| field),
         }
+    }
+
+    pub(crate) fn hook<'a>(
+        &'a self,
+        conn: &'a mut SqliteConnection,
+        ctx: &'a Ctx,
+        command: &'a str,
+    ) -> RecordHook<'a> {
+        RecordHook {
+            conn,
+            ctx,
+            command,
+            before: None,
+            kin: &self.kin,
+            commanded: &self.commanded,
+            module: &self.module,
+            tables: &self.tables,
+        }
+    }
+
+    /// Panics on a chain the kernel cannot hold: a wiring bug. While two
+    /// shapes are stored, no key of either may be one that SQL or a rule
+    /// reads (the first version of a change).
+    fn assert_changes(&self) {
+        for key in crate::shape_change::keys(self.changes) {
+            let type_ = &self.type_;
+            assert!(!self.retired.contains(&key), "{type_}: {key} is retired");
+        }
+        crate::shape_change::assert_type(&self.type_, self.changes, &self.schema, |key| {
+            let condition = self.retention_where.as_deref();
+            key == self.title_field
+                || self.refs.iter().any(|r| r.field == key)
+                || self.phone_fields.iter().any(|f| f == key)
+                || self.intake_fields.iter().any(|f| f == key)
+                || self.agent_fields.iter().any(|f| f == key)
+                || self.money_fields.iter().any(|f| f == key)
+                || condition.is_some_and(|c| c.contains(key))
+                || self.public.as_ref().is_some_and(|p| {
+                    p.flag == Some(key) || p.through.contains(&key) || p.fields.contains(&key)
+                })
+        });
+    }
+
+    /// A stored or given value in the shape this program works in.
+    pub(crate) fn opened(&self, data: Value) -> Result<Value, CommandError> {
+        opened(&self.type_, self.changes, data)
+    }
+
+    /// A stored row in this program's shape, for a type that declares a
+    /// change; `None` for every other, which is read as it is, never copied.
+    fn converted(&self, row: Option<&Value>) -> Result<Option<Value>, CommandError> {
+        match row {
+            Some(row) if !self.changes.is_empty() => self.opened(row.clone()).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    /// No key of a shape this program does not write, and there and back.
+    fn may_store(&self, data: &Value) -> Result<(), CommandError> {
+        crate::shape_change::storable(self.changes, data).map_err(|(field, why)| {
+            let mut errors = FieldErrors::default();
+            errors.insert(
+                format!("/data/{field}"),
+                "shape".to_owned(),
+                format!("this cannot be stored in both shapes ({why:?})"),
+            );
+            CommandError::Invalid(errors)
+        })
+    }
+
+    /// The stamp of a changed type's row, after the write that dropped it.
+    async fn stamp(&self, tx: &mut SqliteConnection, id: &str) -> Result<(), CommandError> {
+        if !self.changes.is_empty() {
+            let shape = crate::shape_change::written(self.changes);
+            crate::shape_stamp::write(tx, &self.type_, id, shape).await?;
+        }
+        Ok(())
     }
 
     /// [`Entity::HELD_BY`]: the module tables whose rows hold one of these.
@@ -326,6 +518,10 @@ impl EntityDef {
         let phone_fields = fields_of_type(&schema, crate::types::PHONE);
         let agent_fields = agent_fields(&schema);
         let money_fields = money_fields(&schema);
+        for field in E::PROGRAM_FIELDS {
+            let known = schema["properties"].get(field).is_some();
+            assert!(known, "{}: {field}: not a field", E::TYPE);
+        }
         let own_currency = schema["properties"].get("currency").is_some();
         let refs = fields_with(&schema, "x-ref")
             .into_iter()
@@ -335,7 +531,16 @@ impl EntityDef {
                 target_table: String::new(),
             })
             .collect();
-        EntityDef {
+        if let Some(Customer::GoesWith { field, .. }) = E::CUSTOMER {
+            // Named in the index's SQL.
+            let ok = is_identifier(field);
+            assert!(ok, "{}: CUSTOMER field {field:?}", E::TYPE);
+        }
+        for name in E::RETIRED {
+            let used = schema["properties"].get(name).is_some();
+            assert!(!used, "{}: {name:?} is retired and a field", E::TYPE);
+        }
+        let def = EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
             table: format!("{module}_{}", E::TYPE),
@@ -343,9 +548,11 @@ impl EntityDef {
             label_plural: E::LABEL_PLURAL.to_owned(),
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
+            retired: E::RETIRED,
             version: E::VERSION,
             versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
+            program_fields: E::PROGRAM_FIELDS,
             agent_proposes: E::AGENT_PROPOSES,
             delete_apart: E::DELETE_APART,
             retention_days: E::RETENTION_DAYS,
@@ -355,19 +562,27 @@ impl EntityDef {
             money_fields,
             own_currency,
             public: E::PUBLIC,
+            customer: E::CUSTOMER,
             public_sql: None,
             phone_fields,
             refs,
             referenced_by: Vec::new(),
             held_by: E::HELD_BY,
+            changes: E::CHANGES,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
+            fill: fill_of::<E>,
             on_created: on_created_of::<E>,
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
             side: Vec::new(),
-        }
+            tables: Vec::new(),
+            kin: Arc::default(),
+            commanded: Arc::default(),
+        };
+        def.assert_changes();
+        def
     }
 
     /// Replaces each present, non-null phone field with its canonical form,
@@ -432,7 +647,7 @@ impl EntityDef {
     /// Normalizes strings, validates against the schema and returns the
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
-    pub(crate) fn validate(
+    pub fn validate(
         &self,
         data: Value,
         lang: Lang,
@@ -460,6 +675,64 @@ impl EntityDef {
             return Err(CommandError::Invalid(errors));
         }
         Ok(data)
+    }
+
+    /// A stored row as a copy that leaves the database holds it: in the shape
+    /// this program writes, without the keys the type does not have. A row of
+    /// a change that cannot be read keeps the keys of both shapes, so that the
+    /// copy loses neither.
+    pub fn known_only(&self, data: &mut Value) {
+        match crate::shape_change::read(self.changes, data.clone()) {
+            Ok(read) => {
+                *data = read;
+                known_only(&self.schema, data);
+            }
+            Err(_) => {
+                if let Some(data) = data.as_object_mut() {
+                    data.retain(|key, _| !self.unknown(key));
+                }
+            }
+        }
+    }
+
+    /// Whether `key` is neither a field of the type nor a key of either shape
+    /// of one of its changes: what a save keeps and nothing reads.
+    fn unknown(&self, key: &str) -> bool {
+        unknown_key(&self.schema, key) && !crate::shape_change::keys(self.changes).any(|k| k == key)
+    }
+
+    /// Takes the keys this type does not have off a stored row and off what
+    /// is about to replace it, and answers those the new row keeps: from the
+    /// stored row only, so nothing unknown comes in, and none that is retired.
+    fn set_aside(&self, stored: Option<&mut Value>, input: &mut Value) -> Map<String, Value> {
+        let mut kept = Map::new();
+        let Some(input) = input.as_object_mut() else {
+            return kept;
+        };
+        input.retain(|key, _| !self.retired.contains(&key.as_str()));
+        let Some(stored) = stored.and_then(Value::as_object_mut) else {
+            return kept;
+        };
+        stored.retain(|key, value| {
+            if !self.unknown(key) {
+                return true;
+            }
+            input.remove(key);
+            if !self.retired.contains(&key.as_str()) {
+                kept.insert(key.clone(), value.take());
+            }
+            false
+        });
+        kept
+    }
+
+    /// `stored` as the type reads it, for a row today's rules refuse: texts
+    /// and phones normalized, then through the type, without schema and check.
+    /// As stored only when the type cannot read it.
+    fn shaped(&self, stored: Value, lang: Lang, phones: (Country, bool)) -> Value {
+        let mut data = normalize_strings(stored.clone(), lang);
+        self.normalize_phones(&mut data, &mut FieldErrors::default(), phones);
+        (self.canonical)(data).unwrap_or(stored)
     }
 
     fn key_of(&self, data: &Value) -> String {
@@ -607,10 +880,24 @@ pub struct Revision {
     pub data: Option<Value>,
 }
 
-fn row_json(id: String, version: i64, data: String, updated_at: String) -> anyhow::Result<Value> {
+/// [`EntityDef::opened`], for who holds only the chain.
+pub(crate) fn opened(type_: &str, changes: &[Change], data: Value) -> Result<Value, CommandError> {
+    let read = crate::shape_change::read(changes, data);
+    Ok(read.with_context(|| format!("{type_}: a row this program cannot read"))?)
+}
+
+/// `Ok(None)`: a shape this program cannot read. The row stays as stored.
+fn row_json(
+    def: &EntityDef,
+    (id, version, data, updated_at): (String, i64, String, String),
+) -> anyhow::Result<Option<Value>> {
     let data: Value =
         serde_json::from_str(&data).map_err(|e| anyhow!("stored entity corrupt: {e}"))?;
-    Ok(json!({ "id": id, "version": version, "data": data, "updated_at": updated_at }))
+    let Ok(data) = crate::shape_change::read(def.changes, data) else {
+        return Ok(None);
+    };
+    let row = json!({ "id": id, "version": version, "data": data, "updated_at": updated_at });
+    Ok(Some(row))
 }
 
 /// The order of an entity list.
@@ -638,11 +925,11 @@ impl EntityStore {
         EntityStore { pool, bus }
     }
 
-    pub(crate) fn pool(&self) -> &SqlitePool {
+    pub fn pool(&self) -> &SqlitePool {
         &self.pool
     }
 
-    pub(crate) fn changed(&self, def: &EntityDef, id: &str, event: &str) {
+    pub fn changed(&self, def: &EntityDef, id: &str, event: &str) {
         self.bus.emit(Event::EntityChanged {
             type_: def.type_.clone(),
             id: id.to_owned(),
@@ -714,21 +1001,18 @@ impl EntityStore {
         )))
         .execute(&self.pool)
         .await?;
-        sqlx::query(AssertSqlSafe(format!(
-            "CREATE INDEX IF NOT EXISTS {t}_updated_at ON {t} (updated_at)"
-        )))
-        .execute(&self.pool)
-        .await?;
-        // Reference lookups (delete guard, titles) go through an expression index.
-        for r in &def.refs {
-            let f = &r.field;
+        crate::by_creation::indexes(&self.pool, t).await?;
+        // Reference lookups (delete guard, titles, a customer's records) go
+        // through an expression index.
+        let own = def.customer.map(|Customer::GoesWith { field, .. }| field);
+        for f in def.refs.iter().map(|r| r.field.as_str()).chain(own) {
             sqlx::query(AssertSqlSafe(format!(
                 "CREATE INDEX IF NOT EXISTS {t}_{f}_ref ON {t} (json_extract(data, '$.{f}'))"
             )))
             .execute(&self.pool)
             .await?;
         }
-        crate::shape_stamp::ensure(&self.pool, t, &def.type_).await
+        Ok(())
     }
 
     /// `{id: title}` of the rows that `items`' reference fields point at,
@@ -801,6 +1085,20 @@ impl EntityStore {
         limit: u32,
         order: ListOrder,
     ) -> anyhow::Result<Value> {
+        self.list_only(def, q, None, after, limit, order).await
+    }
+
+    /// Like `list_ordered`, narrowed to the rows `only` names (made by the
+    /// same `def`), inside the one query, so paging counts only those.
+    pub async fn list_only(
+        &self,
+        def: &EntityDef,
+        q: Option<&str>,
+        only: Option<&Only>,
+        after: Option<&str>,
+        limit: u32,
+        order: ListOrder,
+    ) -> anyhow::Result<Value> {
         let limit = limit.clamp(1, 200);
         let pattern = q
             .map(search_key)
@@ -829,18 +1127,35 @@ impl EntityStore {
                 }
             }
         };
+        // ?5 is the field's default, ?6 onwards the values asked for.
+        let narrowed = only.map_or_else(String::new, |o| {
+            let marks: Vec<String> = (0..o.values.len()).map(|i| format!("?{}", i + 6)).collect();
+            format!(
+                "AND COALESCE(json_extract(data, '$.\"{}\"'), ?5) IN ({})",
+                o.field,
+                marks.join(",")
+            )
+        });
         let sql = format!(
             "SELECT id, version, data, updated_at FROM {} WHERE (?1 IS NULL OR search_key LIKE ?1 ESCAPE '\\')
-             AND {keyset} ORDER BY {sort} LIMIT ?4",
+             {narrowed} AND {keyset} ORDER BY {sort} LIMIT ?4",
             def.table
         );
-        let mut rows: Vec<(String, i64, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
+        let mut query = sqlx::query_as(AssertSqlSafe(sql))
             .bind(pattern)
             .bind(cursor_at)
             .bind(cursor_id)
-            .bind(i64::from(limit) + 1)
-            .fetch_all(&self.pool)
-            .await?;
+            .bind(i64::from(limit) + 1);
+        if let Some(o) = only {
+            for value in std::iter::once(&o.default).chain(&o.values) {
+                // SQLite reads a stored true/false as 1/0.
+                query = match value {
+                    Value::Bool(b) => query.bind(i64::from(*b)),
+                    other => query.bind(other.as_str()),
+                };
+            }
+        }
+        let mut rows: Vec<(String, i64, String, String)> = query.fetch_all(&self.pool).await?;
         let next = if rows.len() > limit as usize {
             rows.truncate(limit as usize);
             rows.last().map(|r| match order {
@@ -850,11 +1165,30 @@ impl EntityStore {
         } else {
             None
         };
+        let mut unreadable: Vec<String> = Vec::new();
         let items = rows
             .into_iter()
-            .map(|(id, v, d, u)| row_json(id, v, d, u))
+            .filter_map(|row| {
+                let id = row.0.clone();
+                let read = row_json(def, row).transpose();
+                if read.is_none() {
+                    unreadable.push(id);
+                }
+                read
+            })
+            .map(|row| {
+                let mut row = row?;
+                known_only(&def.schema, &mut row["data"]);
+                Ok(row)
+            })
             .collect::<anyhow::Result<Vec<_>>>()?;
-        Ok(json!({ "items": items, "next": next }))
+        let mut list = json!({ "items": items, "next": next });
+        // Said, so that a short list is not taken for a whole one.
+        if !unreadable.is_empty() {
+            list["unreadable"] = unreadable.len().into();
+            list["unreadable_ids"] = unreadable.into();
+        }
+        Ok(list)
     }
 
     pub async fn get(&self, def: &EntityDef, id: &str) -> anyhow::Result<Option<Value>> {
@@ -865,7 +1199,72 @@ impl EntityStore {
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|(id, v, d, u)| row_json(id, v, d, u)).transpose()
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let mut row = row_json(def, row)?
+            .ok_or_else(|| anyhow!("{} {id}: a row this program cannot read", def.type_))?;
+        known_only(&def.schema, &mut row["data"]);
+        Ok(Some(row))
+    }
+
+    /// The way out for a row that holds both shapes of a change (a program
+    /// from before the change wrote beside what a newer one had stored).
+    /// Without `keep`, what each side holds and the row's version; with it,
+    /// that side is stored as any update, and the other is gone.
+    pub(crate) async fn settle(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        keep: Option<(Side, i64)>,
+    ) -> Result<Value, CommandError> {
+        let mut tx = self.begin().await?;
+        let row: Option<(String, i64)> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT data, version FROM {} WHERE id = ?",
+            def.table
+        )))
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        let (data, version) = row.ok_or(CommandError::EntityNotFound)?;
+        let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let Some((older, newer)) = crate::shape_change::sides(def.changes, &data) else {
+            let mut errors = FieldErrors::default();
+            errors.insert(
+                "/id".to_owned(),
+                "settled".to_owned(),
+                "this row holds one shape".to_owned(),
+            );
+            return Err(CommandError::Invalid(errors));
+        };
+        // As this program holds it; `null` for a side it cannot read.
+        let read = |side: Value| {
+            crate::shape_change::read(def.changes, side).map(|mut side| {
+                known_only(&def.schema, &mut side);
+                side
+            })
+        };
+        let Some((side, expected)) = keep else {
+            let (older, newer) = (read(older).ok(), read(newer).ok());
+            return Ok(json!({"older": older, "newer": newer, "version": version}));
+        };
+        let chosen = match side {
+            Side::Older => older,
+            Side::Newer => newer,
+        };
+        let chosen = def.opened(chosen).map(|mut c| {
+            known_only(&def.schema, &mut c);
+            c
+        })?;
+        let command = format!("{}.settle", def.type_);
+        let how = (true, true);
+        let version =
+            write_update(&mut tx, ctx, def, id, chosen, expected, None, &command, how).await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        self.changed(def, id, "updated");
+        Ok(json!({"version": version}))
     }
 
     /// `op` is the command verb recorded in the log (`create` or `intake`).
@@ -885,7 +1284,7 @@ impl EntityStore {
         Ok(out)
     }
 
-    pub(crate) async fn update(
+    pub async fn update(
         &self,
         ctx: &Ctx,
         def: &EntityDef,
@@ -948,7 +1347,7 @@ impl EntityStore {
         )
         .await?;
         crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
-        (def.on_deleted)(&mut tx, ctx, id).await?;
+        (def.on_deleted)(def, &mut tx, ctx, command, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
         Ok(true)
@@ -979,7 +1378,10 @@ impl EntityStore {
         data: Value,
     ) -> Result<Value, CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        Ok(checked_new(&mut conn, ctx, def, data).await?.0)
+        let fields = guarded_fields(def, "", &data);
+        let mut data = checked_new(&mut conn, ctx, def, data).await?.0;
+        keep_program_fields(def, &fields, &mut data, None)?;
+        Ok(data)
     }
 
     /// What `update` would replace and store, without writing.
@@ -992,9 +1394,18 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
+        let fields = guarded_fields(def, "", &data);
+        let checked = checked_update(&mut conn, ctx, def, id, data, false).await?;
+        let mut after = checked.data;
+        let (lang, phones) = (checked.lang, checked.phones);
+        if let Some(old) = checked.before.clone().filter(|_| !fields.is_empty()) {
+            let was = def.validate(old.clone(), lang, phones);
+            let was = was.unwrap_or_else(|_| def.shaped(old, lang, phones));
+            keep_program_fields(def, &fields, &mut after, Some(&was))?;
+        }
         check_version(&mut conn, def, id, expected_version).await?;
-        Ok((before.ok_or(CommandError::EntityNotFound)?, after))
+        let before = def.opened(checked.before.ok_or(CommandError::EntityNotFound)?)?;
+        Ok((before, after))
     }
 
     /// What `delete` would remove, without writing.
@@ -1018,7 +1429,7 @@ impl EntityStore {
     /// avoids SQLITE_BUSY_SNAPSHOT).
     /// Every write of the entity store (and `Db::write`) begins here, in the
     /// write queue (`db::begin_write`, #608).
-    pub(crate) async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
+    pub async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
         crate::db::begin_write(&self.pool).await
     }
 }
@@ -1077,7 +1488,7 @@ fn refuse_language_slug(
 /// The place style keys of a page or a saved piece, while this release only
 /// reads them ([`crate::stored_shapes::WRITES_PLACE_KEYS`]). `before`: the data
 /// whose keys may be carried over.
-pub(crate) fn refuse_place_keys(
+pub fn refuse_place_keys(
     def_type: &str,
     data: &Value,
     before: &[Value],
@@ -1104,7 +1515,7 @@ pub(crate) fn refuse_place_keys(
 
 /// The stored versions of the saved piece `data` names. A new version of a
 /// piece is a new row, so what it may carry over is what those rows hold.
-pub(crate) async fn piece_versions(
+pub async fn piece_versions(
     tx: &mut SqliteConnection,
     def: &EntityDef,
     data: &Value,
@@ -1138,7 +1549,8 @@ async fn checked_new(
     let base = crate::settings::base_lang_in(tx).await?;
     let lang = ctx.lang.unwrap_or(base);
     let phones = phones_in(tx).await?;
-    let data = def.validate(data, lang, phones)?;
+    let data = def.validate(def.opened(data)?, lang, phones)?;
+    def.may_store(&data)?;
     refuse_language_slug(def, &data, None)?;
     let carried = piece_versions(tx, def, &data).await?;
     refuse_place_keys(&def.type_, &data, &carried)?;
@@ -1146,26 +1558,117 @@ async fn checked_new(
     Ok((data, lang, base))
 }
 
-/// What an update would store, with the stored data it replaces (`None`:
-/// no such row). The write and its dry run both call this.
+/// Which of the two a person keeps of a row that holds both shapes.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Side {
+    /// What the program from before the change wrote.
+    Older,
+    /// What a program of the change had stored.
+    Newer,
+}
+
+/// An update that passed its checks.
+struct Checked {
+    /// The stored row it replaces, as this build knows it (`None`: no row).
+    before: Option<Value>,
+    data: Value,
+    /// Keys of the stored row that stay on it and that nothing reads.
+    kept: Map<String, Value>,
+    lang: Lang,
+    phones: (Country, bool),
+}
+
+/// The program fields `sent` names, when `command` is no command of the
+/// type's module (its `create`, `update` and `intake` are the kernel's).
+fn guarded_fields(def: &EntityDef, command: &str, sent: &Value) -> Vec<(&'static str, bool)> {
+    let own = def.commanded.get().is_some_and(|(_, mine)| {
+        let kernels = ["create", "update", "intake"]
+            .iter()
+            .any(|verb| command == format!("{}.{verb}", def.type_));
+        !kernels && mine.iter().any(|c| c == command)
+    });
+    let fields = if own { &[] } else { def.program_fields };
+    let named = |f: &&'static str| (*f, sent.get(*f).is_some());
+    fields.iter().map(named).collect()
+}
+
+/// Refuses a program field sent with another value than the one it has: in
+/// `was`, or for a new row its default. One not sent keeps it.
+fn keep_program_fields(
+    def: &EntityDef,
+    fields: &[(&'static str, bool)],
+    data: &mut Value,
+    was: Option<&Value>,
+) -> Result<(), CommandError> {
+    let mut errors = FieldErrors::default();
+    for &(field, sent) in fields {
+        let kept = match was {
+            Some(was) => was.get(field).cloned(),
+            None => {
+                let mut bare = data.clone();
+                bare.as_object_mut().map(|o| o.remove(field));
+                (def.canonical)(bare)
+                    .ok()
+                    .and_then(|d| d.get(field).cloned())
+            }
+        };
+        let kept = kept.unwrap_or(Value::Null);
+        if sent && data[field] != kept {
+            errors.insert(
+                format!("/data/{field}"),
+                "field.locked".to_owned(),
+                "the program fills this field".to_owned(),
+            );
+        } else if !sent {
+            data[field] = kept;
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CommandError::Invalid(errors))
+    }
+}
+
+/// What an update would store ([`EntityDef::set_aside`] first). The write
+/// and its dry run both call this.
 async fn checked_update(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
     id: &str,
     data: Value,
-) -> Result<(Option<Value>, Value), CommandError> {
+    over_unreadable: bool,
+) -> Result<Checked, CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
     let phones = phones_in(tx).await?;
-    let data = def.validate(data, lang, phones)?;
-    let before = fetch_data(tx, def, id).await?;
-    refuse_language_slug(def, &data, before.as_ref())?;
-    refuse_place_keys(&def.type_, &data, before.as_slice())?;
-    check_refs(tx, def, &data, before.as_ref()).await?;
-    Ok((before, data))
+    let mut before = fetch_data(tx, def, id).await?;
+    let mut data = data;
+    let kept = def.set_aside(before.as_mut(), &mut data);
+    let data = def.validate(def.opened(data)?, lang, phones)?;
+    def.may_store(&data)?;
+    // A row this program cannot read is not saved over. Erasing and settling
+    // it need no conversion: nothing of the stored values is carried on.
+    let was = match def.converted(before.as_ref()) {
+        Ok(was) => was,
+        Err(_) if over_unreadable => None,
+        Err(e) => return Err(e),
+    };
+    let was = was.as_ref().or(before.as_ref());
+    refuse_language_slug(def, &data, was)?;
+    refuse_place_keys(&def.type_, &data, was.map_or(&[], std::slice::from_ref))?;
+    check_refs(tx, def, &data, was).await?;
+    Ok(Checked {
+        before,
+        data,
+        kept,
+        lang,
+        phones,
+    })
 }
 
 /// Refuses a version that is not the stored one, as the guarded write does.
@@ -1183,14 +1686,21 @@ async fn check_version(
 
 /// The create on the caller's transaction (which holds the write lock):
 /// validation, reference check, row, event (as `command`), `on_created`.
-pub(crate) async fn create_in(
+pub async fn create_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    let (data, lang, base) = checked_new(tx, ctx, def, data).await?;
+    let fields = guarded_fields(def, command, &data);
+    let (mut data, lang, base) = checked_new(tx, ctx, def, data).await?;
+    keep_program_fields(def, &fields, &mut data, None)?;
+    let mut filled = data.clone();
+    (def.fill)(def, tx, ctx, command, None, &mut filled).await?;
+    if filled != data {
+        data = checked_new(tx, ctx, def, filled).await?.0;
+    }
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
@@ -1229,14 +1739,15 @@ pub(crate) async fn create_in(
     )
     .await?;
     record_version(tx, ctx, def, &id, 1, &data, None).await?;
-    (def.on_created)(def, tx, ctx, &id, &data).await?;
+    (def.on_created)(def, tx, ctx, command, &id, &data).await?;
+    def.stamp(tx, &id).await?;
     Ok((id, 1))
 }
 
 /// The update on the caller's transaction; `on_updated` runs last. `ops`
 /// are the change's operations, kept with a versioned entity's version.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn update_in(
+pub async fn update_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
@@ -1246,8 +1757,89 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let (before, data) = checked_update(tx, ctx, def, id, data).await?;
-    let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
+    let how = (true, false);
+    write_update(tx, ctx, def, id, data, expected_version, ops, command, how).await
+}
+
+/// [`update_in`] for erasing: the row keeps no key that the type does not
+/// have, since one that a newer version wrote may name a person, and a
+/// versioned row loses the versions stored before.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn forget_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    command: &str,
+) -> Result<i64, CommandError> {
+    write_update(
+        tx,
+        ctx,
+        def,
+        id,
+        data,
+        expected_version,
+        None,
+        command,
+        (false, false),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn write_update(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    ops: Option<&Value>,
+    command: &str,
+    // Whether unknown keys stay, and whether a person is settling the row.
+    (keep, settling): (bool, bool),
+) -> Result<i64, CommandError> {
+    // Neither an erase nor a settling carries the stored row's values on.
+    let over = !keep || settling;
+    let fields = guarded_fields(def, command, &data);
+    let Checked {
+        before,
+        mut data,
+        kept,
+        lang,
+        phones,
+    } = checked_update(tx, ctx, def, id, data, over).await?;
+    // For the hooks: as it was, shaped as `data` is, so an untouched field is
+    // equal.
+    // A row erased may be one this program cannot read: then it is as stored.
+    let old = def.converted(before.as_ref()).ok().flatten();
+    let was = old.or_else(|| before.clone()).map(|old| {
+        let shape = move || {
+            let valid = def.validate(old.clone(), lang, phones);
+            valid.unwrap_or_else(|_| def.shaped(old, lang, phones))
+        };
+        LazyLock::new(Box::new(shape) as Box<dyn FnOnce() -> Value + Send + '_>)
+    });
+    let was = was.as_ref().map(|w| w as &Before);
+    if let Some(was) = was.filter(|_| !fields.is_empty()) {
+        keep_program_fields(def, &fields, &mut data, Some(was))?;
+    }
+    let mut filled = data.clone();
+    (def.fill)(def, tx, ctx, command, was, &mut filled).await?;
+    if filled != data {
+        data = checked_update(tx, ctx, def, id, filled, over).await?.data;
+    }
+    // The row and its version hold the kept keys; the event, the hooks and
+    // the checks above do not see them.
+    let mut whole = data.clone();
+    if let Some(whole) = whole.as_object_mut() {
+        for (key, value) in kept.into_iter().filter(|_| keep) {
+            whole.entry(key).or_insert(value);
+        }
+    }
+    let text = serde_json::to_string(&whole).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
     let affected = sqlx::query(AssertSqlSafe(format!(
@@ -1280,14 +1872,18 @@ pub(crate) async fn update_in(
         command,
     )
     .await?;
-    record_version(tx, ctx, def, id, new_version, &data, ops).await?;
-    (def.on_updated)(def, tx, ctx, id, &data).await?;
+    if !keep && def.versioned {
+        crate::document::erase_in(tx, &def.type_, id).await?;
+    }
+    record_version(tx, ctx, def, id, new_version, &whole, ops).await?;
+    (def.on_updated)(def, tx, ctx, command, id, was, &data).await?;
+    def.stamp(tx, id).await?;
     Ok(new_version)
 }
 
 /// The delete on the caller's transaction; refused while referenced;
 /// `on_deleted` runs last.
-pub(crate) async fn delete_in(
+pub async fn delete_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
@@ -1318,7 +1914,7 @@ pub(crate) async fn delete_in(
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     crate::side_rows::drop_of(tx, &def.side, id).await?;
-    (def.on_deleted)(tx, ctx, id).await?;
+    (def.on_deleted)(def, tx, ctx, command, id).await?;
     Ok(())
 }
 
@@ -1431,7 +2027,12 @@ async fn append(
     command: &str,
 ) -> Result<(), CommandError> {
     // The data write above already holds the write lock, so the chain cannot fork.
+    // `before` is logged as it was stored; what changed is told between two
+    // values of one shape, or a first save would name what nobody changed.
+    let was = def.converted(before.as_ref()).ok().flatten();
+    let told = was.map(|w| eventlog::safe_payload(&def.audit_values, Some(w), after.clone()).2);
     let (before, after, changed) = eventlog::safe_payload(&def.audit_values, before, after);
+    let changed = told.unwrap_or(changed);
     let event = format!("{}.{verb}", def.type_);
     eventlog::append(
         tx,

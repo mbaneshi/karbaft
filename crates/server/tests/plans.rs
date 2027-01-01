@@ -15,7 +15,7 @@ use axum::{
     Json, Router,
     body::Body,
     extract::State,
-    http::{HeaderMap, Request, Response, StatusCode, header},
+    http::{Request, Response, StatusCode, header},
     routing::post,
 };
 use http_body_util::BodyExt;
@@ -24,11 +24,10 @@ use karb_core::{
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
     module::Module,
-    site::SiteModule,
 };
 use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
 use karb_server::app::{AppState, build_app_with};
-use karb_server::plans::SubjectSource;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -147,24 +146,13 @@ async fn sandbox() -> (url::Url, Sandbox) {
 
 // ------------------------------------------------- the site
 
-/// Test stand-in for end-user sign-in (#91): the subject is a header.
-struct HeaderSubject;
-
-#[async_trait]
-impl SubjectSource for HeaderSubject {
-    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
-        headers
-            .get("x-test-subject")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
-    }
-}
-
 struct T {
     app: Router,
     state: AppState,
     gateway: Sandbox,
     cookie: String,
+    /// Whether buyers sign in by code; else `send` signs them in itself.
+    by_code: bool,
     _dir: tempfile::TempDir,
 }
 
@@ -190,26 +178,20 @@ async fn setup() -> T {
     setup_with(None).await
 }
 
-/// With `sms`, `[end_users]` is on and the buyer is whoever signs in;
-/// without it, the stub header source stands in for sign-in.
+/// With `sms`, the buyer signs in by code; without it, a request that names a
+/// subject in `x-test-subject` is given that customer's session.
 async fn setup_with(sms: Option<Arc<Sms>>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let (base, gateway) = sandbox().await;
     let zibal = Zibal::new(SANDBOX_MERCHANT.into(), base, Duration::from_secs(5)).unwrap();
     let mut caps = Capabilities::default().with_payments(Arc::new(zibal));
     let mut config = Config::minimal(dir.path());
+    config.end_users = Some(EndUsersConfig::default());
     if let Some(sms) = &sms {
         caps = caps.with_sms(sms.clone());
-        config.end_users = Some(EndUsersConfig::default());
     }
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();
-    if sms.is_none() {
-        assert!(state.plans.set_subjects(Arc::new(HeaderSubject)));
-    } else {
-        // Sign-in is attached already; a second source is refused.
-        assert!(!state.plans.set_subjects(Arc::new(HeaderSubject)));
-    }
     create_user(&state.pool, "admin", "pw-123456", "admin")
         .await
         .unwrap();
@@ -218,6 +200,7 @@ async fn setup_with(sms: Option<Arc<Sms>>) -> T {
         state,
         gateway,
         cookie: String::new(),
+        by_code: sms.is_some(),
         _dir: dir,
     };
     let res = send(
@@ -239,6 +222,32 @@ async fn setup_with(sms: Option<Arc<Sms>>) -> T {
     t
 }
 
+/// The cookie of `subject`, a customer of the site with a live session.
+async fn session(t: &T, subject: &str) -> String {
+    let token = format!("session-of-{subject}");
+    let at = "2026-12-07T09:00:00.000Z";
+    sqlx::query(
+        "INSERT OR IGNORE INTO end_user (id, phone, created_at, last_seen_at)
+         VALUES (?1, ?1, ?2, ?2)",
+    )
+    .bind(subject)
+    .bind(at)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT OR IGNORE INTO end_user_session (token_hash, end_user_id, created_at, expires_at)
+         VALUES (?, ?, ?, '2099-01-01T00:00:00.000Z')",
+    )
+    .bind(karb_core::sdk::Secret::hash_of(&token))
+    .bind(subject)
+    .bind(at)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    format!("karb_member={token}")
+}
+
 async fn send(
     t: &T,
     method: &str,
@@ -248,7 +257,10 @@ async fn send(
 ) -> Response<Body> {
     let mut b = Request::builder().method(method).uri(uri);
     for (k, v) in headers {
-        b = b.header(*k, *v);
+        b = match *k {
+            "x-test-subject" if !t.by_code => b.header(header::COOKIE, session(t, v).await),
+            _ => b.header(*k, *v),
+        };
     }
     let req = match body {
         Some(v) => b
@@ -308,6 +320,8 @@ async fn buy(t: &T, subject: &str) -> String {
     )
     .await;
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // The gateway may ask where the buyer comes from.
+    assert!(!res.headers().contains_key(header::REFERRER_POLICY));
     let to = location(&res);
     let track = to.rsplit('/').next().unwrap().to_owned();
     assert!(to.ends_with(&format!("/start/{track}")), "{to}");
@@ -400,11 +414,11 @@ async fn an_end_user_buys_a_plan_and_replays_grant_once() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
     // What other capabilities read.
-    let held = karb_core::plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
+    let held = karb_plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
         .await
         .unwrap();
     assert_eq!(
-        held.quota(karb_core::plans::quota::STORAGE_BYTES),
+        held.quota(karb_plans::quota::STORAGE_BYTES),
         Some(10_000_000_000)
     );
 }
@@ -634,6 +648,8 @@ async fn member_buy(t: &T, cookie: &str) -> String {
     )
     .await;
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // The gateway may ask where the buyer comes from.
+    assert!(!res.headers().contains_key(header::REFERRER_POLICY));
     let to = location(&res);
     let track = to.rsplit('/').next().unwrap().to_owned();
     // The amount asked of the gateway is the plan's, from the server.
@@ -757,4 +773,74 @@ async fn a_signed_in_member_buys_end_to_end() {
 
 fn urlencode(s: &str) -> String {
     s.replace(':', "%3A").replace('~', "%7E")
+}
+
+#[tokio::test]
+async fn a_receipt_says_confirmed_only_of_a_purchase_that_is_paid() {
+    let sms = Arc::new(Sms::default());
+    let t = setup_with(Some(sms.clone())).await;
+    create_plan(&t).await;
+    let me = member_sign_in(&t, &sms, "09121234567").await;
+    let track = member_buy(&t, &me).await;
+    t.gateway.pay(&track);
+    let called = format!("trackId={track}&success=1&status=2");
+    let receipt = callback_with(&t, &called).await;
+    let shown = async || text(send(&t, "GET", &receipt, &[("cookie", &me)], None).await).await;
+    let confirmed = "خرید شما ثبت و فعال شد";
+    assert!(shown().await.contains(confirmed));
+
+    let (purchase, _) = receipt.split_once('?').unwrap();
+    let id = purchase.rsplit('/').next().unwrap();
+    let (s, out) = owner(
+        &t,
+        "POST",
+        &format!("/v1/plans/purchases/{id}/refund"),
+        Some(json!({"amount_rial": 1_500_000, "note": "x"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{out}");
+
+    // The gateway's address opened again leads to the same receipt.
+    assert_eq!(callback_with(&t, &called).await, receipt);
+    let html = shown().await;
+    assert!(html.contains(r#"data-status="refunded""#), "{html}");
+    assert!(!html.contains(confirmed), "{html}");
+}
+
+#[tokio::test]
+async fn a_receipt_says_only_what_fits_the_purchase() {
+    let sms = Arc::new(Sms::default());
+    let t = setup_with(Some(sms.clone())).await;
+    create_plan(&t).await;
+    let me = member_sign_in(&t, &sms, "09121234567").await;
+    let shown = async |path: &str, said: &str| {
+        let uri = format!("{path}?pay={said}");
+        text(send(&t, "GET", &uri, &[("cookie", &me)], None).await).await
+    };
+    let sentences = [
+        ("ok", "خرید شما ثبت و فعال شد"),
+        ("pending", "خودکار بررسی می‌شود"),
+        ("failed", "مبلغی کسر نشده است"),
+        ("mismatch", "با این سفارش جور نبود"),
+    ];
+    let fit = async |path: &str, fits: &[&str]| {
+        for (said, sentence) in sentences {
+            let html = shown(path, said).await;
+            assert_eq!(
+                html.contains(sentence),
+                fits.contains(&said),
+                "{said}: {html}"
+            );
+        }
+    };
+
+    let track = member_buy(&t, &me).await;
+    t.gateway.pay(&track);
+    let receipt = callback_with(&t, &format!("trackId={track}&success=1&status=2")).await;
+    fit(receipt.split('?').next().unwrap(), &["ok"]).await;
+
+    let cancelled = member_buy(&t, &me).await;
+    t.gateway.with(&cancelled, |p| p.status = 3);
+    let receipt = callback_with(&t, &format!("trackId={cancelled}&success=0&status=3")).await;
+    fit(receipt.split('?').next().unwrap(), &["failed", "mismatch"]).await;
 }

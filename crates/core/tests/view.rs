@@ -83,6 +83,7 @@ fn card_named(type_: &str, reads: Option<&str>) -> ViewDecl {
         }),
         variants: vec![variant("plain")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: reads.map(str::to_owned),
         fixtures: vec![ViewFixture {
             id: "one".into(),
@@ -109,6 +110,7 @@ fn pile() -> ViewDecl {
         }),
         variants: vec![variant("stack")],
         accepts: ViewAccepts::Views,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![ViewFixture {
             id: "two".into(),
@@ -138,6 +140,7 @@ fn list() -> ViewDecl {
         }),
         variants: vec![variant("plain")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![ViewFixture {
             id: "one".into(),
@@ -152,6 +155,7 @@ fn fits(prop: &str, field: &str) -> Offer {
     Offer {
         facts: [(prop.to_owned(), vec![field.to_owned()])].into(),
         read: None,
+        ..Offer::default()
     }
 }
 
@@ -493,6 +497,35 @@ fn a_bind_names_the_definition_s_read() {
     assert_eq!(person(vec![plain]), at(p, "node.bind"));
 }
 
+/// A read with one item and one list: a card names its fields, a table takes
+/// its rows and names none.
+#[test]
+fn a_listed_read_fits_a_card_and_a_table() {
+    let _one = one();
+    setup();
+    let both = ReadDecl {
+        shape: Shape::Listed,
+        ..totals_named("both.month")
+    };
+    view::register_read("both", both).unwrap();
+    view::register("both", card_named("both-card", Some("any"))).unwrap();
+    view::register("both", card_named("both-table", Some("records"))).unwrap();
+    let on = |type_: &str, from: &str, value: Value| {
+        let props = json!({"label": "الف", "value": value});
+        codes(person(vec![
+            json!({"id": "a", "type": type_, "props": props, "bind": {"from": from}}),
+        ]))
+    };
+    let count = json!("{{item.count}}");
+    assert!(on("both-card", "both.month", count.clone()).is_empty());
+    assert!(on("both-table", "both.month", json!(3)).is_empty());
+    assert_eq!(on("both-table", "both.month", count), ["view.path"]);
+    // A read of one shape stays with the views of that shape.
+    assert_eq!(on("both-card", "test.rows", json!(3)), ["bind.source"]);
+    assert_eq!(on("both-table", "test.totals", json!(3)), ["bind.source"]);
+    assert_eq!((view::remove("both"), view::remove_reads("both")), (2, 1));
+}
+
 #[test]
 fn a_path_names_a_declared_field() {
     let p = "/view/children/0/props";
@@ -695,6 +728,7 @@ fn an_offer_names_fact_props_and_declared_fields() {
     let none = Offer {
         facts: [("value".to_owned(), vec![])].into(),
         read: None,
+        ..Offer::default()
     };
     refused("t", "test-bare", none);
     assert!(view::offered("test-closed").is_none());
@@ -846,7 +880,7 @@ fn a_prefix_is_shown_only_when_every_op_in_it_applies() {
     let by = Writer::Assistant;
     let add = |parent: &str, after: Option<&str>, node: Value| json!({"op": "add", "parent": parent, "after": after, "node": node});
     let applied = |ops: &[Value], by: Writer| {
-        let ops: Vec<karb_core::site::change::ChangeOp> = ops
+        let ops: Vec<karb_site::change::ChangeOp> = ops
             .iter()
             .cloned()
             .map(|o| serde_json::from_value(o).unwrap())
@@ -974,4 +1008,152 @@ fn a_view_that_reads_any_takes_one_answer_reads_and_the_assistant_only_its_offer
         .find(|(d, _)| d.type_ == "any-card");
     assert_eq!(shown.unwrap().0.reads.as_deref(), Some("any.totals"));
     view::remove("any");
+}
+
+/// The same for a view of rows: any read of rows for a person, one named read
+/// for the assistant, and an offer that forgets it stops the start.
+#[test]
+fn a_view_that_reads_records_takes_reads_of_rows_and_the_assistant_only_its_offered_one() {
+    let _one = one();
+    for name in ["recs.masked", "recs.stored"] {
+        view::register_read("recs", ReadDecl { name, ..rows() }).unwrap();
+    }
+    view::register_read("recs", totals_named("recs.totals")).unwrap();
+    for t in ["recs-table", "recs-form"] {
+        view::register("recs", card_named(t, Some("records"))).unwrap();
+    }
+    let bound = |t: &str, from: &str| {
+        let props = json!({"label": "x"});
+        json!({"id": "a", "type": t, "props": props, "bind": {"from": from}})
+    };
+    let refused = at("/view/children/0/bind/from", "bind.source");
+    for t in ["recs-table", "recs-form"] {
+        assert!(person(vec![bound(t, "recs.masked")]).is_empty());
+        assert!(person(vec![bound(t, "recs.stored")]).is_empty());
+        for from in ["recs.totals", "recs.nothing", "site.posts"] {
+            assert_eq!(person(vec![bound(t, from)]), refused, "{from}");
+        }
+    }
+    let offer = |read: Option<&str>| Offer {
+        read: read.map(str::to_owned),
+        ..Offer::default()
+    };
+    for forgotten in [None, Some("recs.totals"), Some("recs.nothing")] {
+        assert!(view::offer("recs", "recs-table", offer(forgotten)).is_err());
+    }
+    view::offer("recs", "recs-table", offer(Some("recs.masked"))).unwrap();
+    let assistant = |t: &str, from: &str| check(vec![bound(t, from)], Writer::Assistant);
+    assert!(assistant("recs-table", "recs.masked").is_empty());
+    assert_eq!(assistant("recs-table", "recs.stored"), refused);
+    // One that is not offered is not the assistant's at all.
+    assert!(!assistant("recs-form", "recs.stored").is_empty());
+    assert!(!assistant("recs-form", "recs.masked").is_empty());
+    view::remove("recs");
+}
+
+#[test]
+fn a_head_is_first_and_holds_only_actions() {
+    let _g = one();
+    setup();
+    let leaf = |t: &str| {
+        let mut d = card_named(t, None);
+        d.fixtures[0].node = node(json!({"id": "c", "type": t, "props": {"label": "الف"}}));
+        d
+    };
+    view::register("test", leaf("view-action")).expect("registers");
+    let mut head = pile();
+    head.type_ = "view-head".into();
+    head.accepts = ViewAccepts::Actions;
+    head.fixtures[0].node = node(json!({"id": "h", "type": "view-head", "props": {"gap": "m"}}));
+    view::register("test", head).expect("registers");
+
+    let action = json!({"id": "a", "type": "view-action", "props": {"label": "تازه"}});
+    let head =
+        |child: Value| json!({"id": "h", "type": "view-head", "props": {}, "children": [child]});
+    let card = card_node("c", json!({"label": "الف"}));
+    assert!(person(vec![head(action.clone()), card.clone()]).is_empty());
+    assert_eq!(
+        person(vec![head(card.clone())]),
+        at("/view/children/0/children/0", "node.parent")
+    );
+    let goes = |href: &str| json!({"id": "a", "type": "view-action", "props": {"label": "x", "href": href}});
+    assert_eq!(
+        person(vec![head(goes("/a/{{item.id}}"))]),
+        at("/view/children/0/children/0/props/href", "view.path")
+    );
+    let stack =
+        json!({"id": "s", "type": "test-pile", "props": {}, "children": [goes("/a/{{item.id}}")]});
+    assert_eq!(
+        person(vec![stack]),
+        at("/view/children/0/children/0/props/href", "view.path")
+    );
+    assert_eq!(
+        person(vec![head(goes("/a/new"))]),
+        at("/view/children/0/children/0/props/may", "required")
+    );
+    assert_eq!(
+        person(vec![card, head(action)]),
+        at("/view/children/1", "node.parent")
+    );
+}
+
+#[test]
+fn the_offer_may_hold_the_assistant_to_some_values_of_a_prop() {
+    let decl = json!({
+        "type": "narrow-grid", "label": "g", "hint": "", "description": "g",
+        "group": "layout", "accepts": "nothing",
+        "fixtures": [{"id": "g", "label": "g", "node": {"id": "g", "type": "narrow-grid", "props": {}}}],
+        "variants": [{"id": "g", "label": "g", "hint": "", "description": ""}],
+        "schema": {"type": "object", "additionalProperties": false, "properties": {
+            "min": {"type": "string", "enum": ["card", "figure", "wide"], "x-labels": ["a", "b", "c"]}
+        }}
+    });
+    view::register("narrow", serde_json::from_value(decl).unwrap()).unwrap();
+    let only = |values: Value| -> Offer {
+        serde_json::from_value(json!({"only": {"min": values}})).unwrap()
+    };
+    assert!(view::offer("narrow", "narrow-grid", only(json!(["huge"]))).is_err());
+    view::offer("narrow", "narrow-grid", only(json!(["card", "wide"]))).unwrap();
+
+    let shown = view::offers()
+        .into_iter()
+        .find(|(d, _)| d.type_ == "narrow-grid")
+        .unwrap()
+        .0;
+    assert_eq!(
+        shown.schema["properties"]["min"]["enum"],
+        json!(["card", "wide"])
+    );
+    assert_eq!(
+        shown.schema["properties"]["min"]["x-labels"],
+        json!(["a", "c"])
+    );
+
+    let tree = |min: &str| -> Node {
+        serde_json::from_value(json!({"id": "", "type": "view", "props": {}, "children": [
+            {"id": "g", "type": "narrow-grid", "props": {"min": min}}
+        ]}))
+        .unwrap()
+    };
+    assert_eq!(view::check_view(&tree("figure"), Writer::Person), vec![]);
+    assert_eq!(
+        view::check_view(&tree("figure"), Writer::Assistant),
+        vec![("/view/children/0/props/min".to_owned(), "enum".to_owned())]
+    );
+    assert_eq!(view::check_view(&tree("wide"), Writer::Assistant), vec![]);
+    // Chosen, not met by chance: a tree in which a person took a value the
+    // assistant is not offered stays refused to the assistant as a whole, at
+    // that prop, whatever else it changed. Not for good: the day a person's
+    // document reaches the assistant, the rule becomes "don't make worse what
+    // was there".
+}
+
+/// A view says what it answers with the asks a head's button has, or it is
+/// not registered.
+#[test]
+fn a_view_that_answers_no_such_ask_is_not_registered() {
+    let mut v = card_named("test-answers", None);
+    v.answers = vec!["print".into()];
+    let e = view::register("t", v).unwrap_err().to_string();
+    assert!(e.contains("is not something a button asks"), "{e}");
 }

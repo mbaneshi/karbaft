@@ -10,26 +10,40 @@
 //! `appointment.remind`, which go through the same code as the pass, and
 //! `appointment.low_slots`, the owner's alert, every five minutes.
 
-use crate::messages::{location_tz, queue_reminder, reminder_note};
+use crate::hold::drop_code;
+use crate::messages::{queue_reminder, reminder_note};
 use crate::occupancy::db_time;
+use crate::own::zone_of_place;
 use crate::schedule::{self, REMINDED};
+use crate::sql::due::{to_forget, to_remind, wants_a_job};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Lang, SqliteConnection, Tx, Value, anyhow,
-    async_trait, base_lang_in, sqlx,
+    Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, Tx, Value, anyhow,
+    async_trait, base_lang_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// Rows handled per run; the rest wait for the next run.
-const BATCH: i64 = 500;
+const BATCH: u32 = 500;
 /// Bookings the hourly pass checks for a missing job per run, nearest first.
-const BACKFILL: i64 = 5_000;
+const BACKFILL: u32 = 5_000;
+/// How many more are looked at, at least, when some were left out.
+const AT_LEAST: usize = 100;
 
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
 pub const SETUP: &str = "CREATE TABLE IF NOT EXISTS appointments_slot_alert (day TEXT PRIMARY KEY, sent_at TEXT NOT NULL);";
+
+/// The same table, declared.
+pub(crate) fn alerts() -> SideTable {
+    SideTable::new("appointments_slot_alert")
+        .key("day", Column::Day)
+        .required("sent_at", Column::Moment)
+        .kept_for_ever("one day and one moment for each day with an alert, nobody's data")
+}
 
 /// Defaults of the low-slots alert.
 const LOW_THRESHOLD: u32 = 6;
@@ -47,6 +61,14 @@ pub struct RunDueOut {
     pub reminded: u32,
     /// "Slots running short" owner alerts queued by this run (0 or 1).
     pub slot_alerts: u32,
+    /// Bookings this run could not write and left as they are; the log says
+    /// which and why. Absent when there are none.
+    #[serde(default, skip_serializing_if = "none")]
+    pub skipped: u32,
+}
+
+fn none(n: &u32) -> bool {
+    *n == 0
 }
 
 pub struct RunDue {
@@ -67,101 +89,274 @@ impl Command for RunDue {
     type Output = RunDueOut;
 
     async fn execute(&self, ctx: &Ctx, _input: RunDueInput) -> Result<RunDueOut, CommandError> {
-        let now = ctx.clock.now();
-        let now_db = db_time(now);
-        let mut tx = self.db.write(Self::NAME).await?;
-
+        let mut tally = Tally::default();
         // 1. Lapsed holds → expired (the update hook frees the cells).
-        let held: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT id, data, version FROM appointments_booking
-             WHERE json_extract(data, '$.status') = 'held'
-               AND json_extract(data, '$.hold_expires_at') <= ?
-             ORDER BY id LIMIT ?",
-        )
-        .bind(&now_db)
-        .bind(BATCH)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
-        let mut expired = 0;
-        for (id, text, version) in held {
-            let data: Value = serde_json::from_str(&text).map_err(other)?;
-            expire_one(&mut tx, ctx, &id, data, version).await?;
-            expired += 1;
-        }
-
-        // 2. Reminders. Candidates: not yet reminded, still ahead, and on a
-        // date that is tomorrow somewhere near UTC; each is then checked in
-        // its location's own timezone.
-        let utc_today = now.date_naive();
-        let (lo, hi) = (utc_today, utc_today + Duration::days(2));
-        let due: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT id, data, version FROM appointments_booking
-             WHERE json_extract(data, '$.status') IN ('booked', 'confirmed')
-               AND json_extract(data, '$.reminded_at') IS NULL
-               AND json_extract(data, '$.start_at') > ?
-               AND json_extract(data, '$.local_date') BETWEEN ? AND ?
-             ORDER BY id LIMIT ?",
-        )
-        .bind(&now_db)
-        .bind(lo.format("%Y-%m-%d").to_string())
-        .bind(hi.format("%Y-%m-%d").to_string())
-        .bind(BATCH)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
-        let mut reminded = 0;
-        for (id, text, version) in due {
-            let data: Value = serde_json::from_str(&text).map_err(other)?;
-            if remind_one(&mut tx, ctx, now, &id, data, version).await? {
-                reminded += 1;
+        let expired = self.each(ctx, Step::Expire, BATCH, &mut tally).await?;
+        // 2. Reminders, each checked in its location's own timezone.
+        let reminded = self.each(ctx, Step::Remind, BATCH, &mut tally).await?;
+        // Kept here as well: the alert goes out at most once a local day. It
+        // has a job of its own, which fails aloud when it can't be made.
+        let mut tx = self.db.write(Self::NAME).await?;
+        let slot_alerts = match low_slots(&mut tx, ctx, ctx.clock.now()).await {
+            Ok(sent) => {
+                tx.commit().await?;
+                sent
             }
-        }
-        // 3. Backfill: every booking that still wants a job gets one, at
+            Err(e) => {
+                drop(tx);
+                let Some(reason) = e.row_fault() else {
+                    return Err(e);
+                };
+                tracing::warn!(%reason, "the low-slots alert was left out of the pass");
+                0
+            }
+        };
+        // 3. The records of jobs that no booking wants any more.
+        self.each(ctx, Step::Forget, BACKFILL, &mut tally).await?;
+        // 4. Backfill: every booking that still wants a job gets one, at
         // whatever hour this pass runs (a reminder is sent by its own job at
-        // its own time); then the records of finished keys go.
-        let live: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, data FROM appointments_booking
-             WHERE (json_extract(data, '$.status') = 'held'
-                    AND json_extract(data, '$.hold_expires_at') > ?1)
-                OR (json_extract(data, '$.status') IN ('booked', 'confirmed')
-                    AND json_extract(data, '$.reminded_at') IS NULL
-                    AND json_extract(data, '$.start_at') > ?1)
-             ORDER BY json_extract(data, '$.start_at'), id LIMIT ?2",
-        )
-        .bind(&now_db)
-        .bind(BACKFILL)
-        .fetch_all(tx.conn())
-        .await
-        .map_err(other)?;
-        let mut scheduled = false;
-        for (id, text) in live {
-            let data: Value = serde_json::from_str(&text).map_err(other)?;
-            scheduled |= schedule::sync(tx.conn(), ctx, &id, &data)
-                .await
-                .map_err(other)?;
+        // its own time).
+        self.each(ctx, Step::Schedule, BACKFILL, &mut tally).await?;
+
+        let skipped = tally.skipped.len();
+        if !tally.failed.is_empty() {
+            // Not one of a step's went: that is no odd booking, the job failed.
+            return Err(other(anyhow::anyhow!(
+                "none of the bookings of {:?} could be written; left out: {skipped}",
+                tally.failed
+            )));
         }
-        let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
-        if scheduled || forgot > 0 {
-            tx.audit(
-                ctx,
-                karb_core::sdk::Audit {
-                    entity_type: "booking_jobs",
-                    entity_id: "daily",
-                    event: "booking_jobs.synced",
-                    changed: &["jobs"],
-                },
-            )
-            .await?;
-        }
-        // Kept here as well: the alert goes out at most once a local day.
-        let slot_alerts = low_slots(&mut tx, ctx, now).await?;
-        tx.commit().await?;
         Ok(RunDueOut {
             expired,
             reminded,
             slot_alerts,
+            skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
         })
+    }
+}
+
+/// What the pass does with one booking.
+#[derive(Debug, Clone, Copy)]
+enum Step {
+    Expire,
+    Remind,
+    /// Of a job record's key, not of a booking's id.
+    Forget,
+    Schedule,
+}
+
+impl Step {
+    /// How many go in one write. A hold or a reminder goes by itself. The jobs
+    /// go in groups: each write of them adds an event, and the log is never
+    /// shortened.
+    fn at_once(self) -> usize {
+        match self {
+            Step::Expire | Step::Remind => 1,
+            Step::Forget | Step::Schedule => 25,
+        }
+    }
+}
+
+/// How a pass went.
+#[derive(Default)]
+struct Tally {
+    /// The steps of which none went, though there were some to do.
+    failed: Vec<Step>,
+    /// The ids of those left out.
+    skipped: BTreeSet<String>,
+}
+
+impl RunDue {
+    /// Does `step` with every booking that may need it, at most `limit`; how
+    /// many it did something with. In small writes ([`Step::at_once`]): there
+    /// may be thousands, and somebody who books meanwhile gets their turn in
+    /// between.
+    ///
+    /// One that fails is left out, its own writes with it, said in the log and
+    /// put into `tally`; the others go on. It takes nobody's place: for those
+    /// left out as many more are looked at, however many odd ones stand first.
+    /// An error that isn't the booking's ([`CommandError::row_fault`]) stops
+    /// the pass.
+    async fn each(
+        &self,
+        ctx: &Ctx,
+        step: Step,
+        limit: u32,
+        tally: &mut Tally,
+    ) -> Result<u32, CommandError> {
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut places = limit as usize;
+        let (mut done, mut went, mut left) = (0, 0, 0);
+        while places > 0 {
+            let known = u32::try_from(seen.len()).unwrap_or(u32::MAX);
+            let mut ids = self
+                .candidates(ctx, step, limit.saturating_add(known))
+                .await?;
+            // One just left out gets no new job: that would do the same, and fail.
+            ids.retain(|id| !seen.contains(id) && !tally.skipped.contains(booking_of(id)));
+            ids.truncate(places);
+            places = 0;
+            for some in ids.chunks(step.at_once()) {
+                // A group that breaks goes back whole, and again one by one.
+                let whole = self.together(ctx, step, some).await?;
+                let mut each = Vec::new();
+                if whole.is_ok() || some.len() == 1 {
+                    each.push((some, whole));
+                } else {
+                    for id in some.chunks(1) {
+                        each.push((id, self.together(ctx, step, id).await?));
+                    }
+                }
+                for (ids, went_or_why) in each {
+                    match went_or_why {
+                        Ok(did) => {
+                            done += did;
+                            went += ids.len();
+                        }
+                        Err(reason) => {
+                            let booking = booking_of(&ids[0]);
+                            tracing::warn!(%booking, ?step, %reason, "left out of the hourly pass");
+                            tally.skipped.insert(booking.to_owned());
+                            left += 1;
+                            // A few at a time: the list is read again for them.
+                            places = AT_LEAST;
+                        }
+                    }
+                }
+            }
+            seen.extend(ids);
+        }
+        if left > 0 && went == 0 {
+            tally.failed.push(step);
+        }
+        Ok(done)
+    }
+
+    /// Who may need `step`: read before a write is opened, so that nobody
+    /// waits for it. By then a booking may have changed, so each is read and
+    /// checked again in its write.
+    async fn candidates(
+        &self,
+        ctx: &Ctx,
+        step: Step,
+        limit: u32,
+    ) -> Result<Vec<String>, CommandError> {
+        let now = ctx.clock.now();
+        let now_db = db_time(now);
+        let mut read = self.db.read().await?;
+        match step {
+            Step::Expire => {
+                let over = Find::all()
+                    .eq("status", "held")
+                    .le("hold_expires_at", now_db.as_str())
+                    .order_by("id")
+                    .limit(limit);
+                let over = read.records().find("booking", &over).await?;
+                let id = |row: &Value| row["id"].as_str().map(str::to_owned);
+                Ok(over.iter().filter_map(id).collect())
+            }
+            Step::Remind => {
+                // On a date that is tomorrow somewhere near UTC.
+                let day = |n| (now.date_naive() + Duration::days(n)).to_string();
+                to_remind(&mut read, &now_db, [day(0), day(2)], limit).await
+            }
+            Step::Forget => to_forget(&mut read, &now_db, limit).await,
+            Step::Schedule => wants_a_job(&mut read, &now_db, limit).await,
+        }
+    }
+
+    /// Does `step` with these in one write; how many it did something with.
+    /// The inner error is a booking's, in words, and nothing of the write is
+    /// kept then.
+    async fn together(
+        &self,
+        ctx: &Ctx,
+        step: Step,
+        ids: &[String],
+    ) -> Result<Result<u32, String>, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let mut done = 0;
+        for id in ids {
+            match one(&mut tx, ctx, step, id).await {
+                Ok(did) => done += u32::from(did),
+                Err(e) => {
+                    drop(tx);
+                    return e.row_fault().map(Err).ok_or(e);
+                }
+            }
+        }
+        if done > 0 && matches!(step, Step::Forget | Step::Schedule) {
+            synced(&mut tx, ctx).await?;
+        }
+        tx.commit().await?;
+        Ok(Ok(done))
+    }
+}
+
+/// The booking's id, of itself or of a job record's key (`hold:<id>`).
+fn booking_of(id: &str) -> &str {
+    id.rsplit(':').next().unwrap_or(id)
+}
+
+/// Does `step` with one booking, read again and checked again in this write;
+/// whether there was anything to do.
+async fn one(tx: &mut Tx, ctx: &Ctx, step: Step, id: &str) -> Result<bool, CommandError> {
+    let now = ctx.clock.now();
+    let now_db = db_time(now);
+    if let Step::Forget = step {
+        return schedule::forget(tx, id, &now_db).await;
+    }
+    let Some((data, version)) = load(tx, id).await? else {
+        return Ok(false);
+    };
+    match step {
+        Step::Expire if lapsed(&data, &now_db) => {
+            expire_one(tx, ctx, id, data, version).await?;
+            Ok(true)
+        }
+        Step::Remind => remind_one(tx, ctx, now, id, data, version).await,
+        Step::Schedule if still_wants_a_job(&data, &now_db) => {
+            let mut hook = tx.hook(ctx, "booking")?;
+            let synced = schedule::sync(&mut hook, id, &data, now).await;
+            synced.map_err(other)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// Logs that the bookings' own jobs were brought in line.
+async fn synced(tx: &mut Tx, ctx: &Ctx) -> Result<(), CommandError> {
+    let what = karb_core::sdk::Audit {
+        entity_type: "booking_jobs",
+        entity_id: "daily",
+        event: "booking_jobs.synced",
+        changed: &["jobs"],
+    };
+    tx.audit(ctx, what).await
+}
+
+/// Whether `at` in a booking's data is after `now`; texts of one form.
+fn after(at: &Value, now: &str) -> bool {
+    at.as_str().is_some_and(|at| at > now)
+}
+
+/// A hold whose time is over at `now`.
+fn lapsed(data: &Value, now: &str) -> bool {
+    let until = data["hold_expires_at"].as_str();
+    data["status"] == "held" && until.is_some_and(|until| until <= now)
+}
+
+/// Whether the booking wants a job at `now`: a hold its end, a booking its
+/// reminder.
+fn still_wants_a_job(data: &Value, now: &str) -> bool {
+    match data["status"].as_str() {
+        Some("held") => after(&data["hold_expires_at"], now),
+        Some(status) => {
+            REMINDED.contains(&status)
+                && data["reminded_at"].is_null()
+                && after(&data["start_at"], now)
+        }
+        None => false,
     }
 }
 
@@ -177,21 +372,13 @@ async fn expire_one(
 ) -> Result<(), CommandError> {
     data["status"] = Value::from("expired");
     tx.update(ctx, "booking", id, data, version).await?;
-    sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
-        .bind(id)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+    drop_code(tx, id).await?;
     Ok(())
 }
 
 /// Whether the booking's day is tomorrow in its location's timezone.
-pub(crate) async fn is_eve(
-    conn: &mut SqliteConnection,
-    booking: &Value,
-    now: DateTime<Utc>,
-) -> bool {
-    let tz = location_tz(conn, booking["location"].as_str().unwrap_or_default()).await;
+pub(crate) async fn is_eve(tx: &mut Tx, booking: &Value, now: DateTime<Utc>) -> bool {
+    let tz = zone_of_place(tx, booking["location"].as_str().unwrap_or_default()).await;
     let tomorrow = now.with_timezone(&tz).date_naive() + Duration::days(1);
     booking["local_date"]
         .as_str()
@@ -224,9 +411,7 @@ async fn remind_one(
         .as_str()
         .is_some_and(|s| REMINDED.contains(&s))
         || !data["reminded_at"].is_null()
-        || !data["start_at"]
-            .as_str()
-            .is_some_and(|t| t > now_db.as_str())
+        || !after(&data["start_at"], &now_db)
     {
         return Ok(false);
     }
@@ -236,9 +421,8 @@ async fn remind_one(
     if !eff.reminder {
         return Ok(false);
     }
-    let tz = location_tz(tx.conn(), data["location"].as_str().unwrap_or_default()).await;
-    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour)
-        || !is_eve(tx.conn(), &data, now).await
+    let tz = zone_of_place(tx, data["location"].as_str().unwrap_or_default()).await;
+    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour) || !is_eve(tx, &data, now).await
     {
         return Ok(false);
     }
@@ -251,14 +435,7 @@ async fn remind_one(
 
 /// The booking `id`'s data and version, if it still exists.
 pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
-    let Some(mut row) = tx.records().get("booking", id).await? else {
-        return Ok(None);
-    };
-    let version = row["version"].as_i64().unwrap_or_default();
-    match row["data"].take() {
-        Value::Null => Err(other(anyhow::anyhow!("booking {id}: its data is not JSON"))),
-        data => Ok(Some((data, version))),
-    }
+    crate::own::booking(&mut tx.records(), id).await
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -297,10 +474,7 @@ impl Command for HoldExpire {
         let Some((data, version)) = load(&mut tx, input.booking.trim()).await? else {
             return Ok(HoldExpired { expired: false });
         };
-        let lapsed = data["status"].as_str() == Some("held")
-            && data["hold_expires_at"]
-                .as_str()
-                .is_some_and(|t| t <= now_db.as_str());
+        let lapsed = lapsed(&data, &now_db);
         if lapsed {
             expire_one(&mut tx, ctx, input.booking.trim(), data, version).await?;
         }
@@ -376,7 +550,7 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     use crate::browse::{Calendars, service_ctx_as};
     use crate::model::Service;
     use crate::switches::{OwnerAlert, resolve};
-    let site = crate::own::settings(&mut tx.records()).await?;
+    let site = crate::own::stored_settings(&mut tx.records()).await?;
     if site.low_slots_alert != Some(true) {
         return Ok(0);
     }
@@ -386,16 +560,14 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
         OwnerAlert::Both => (true, true),
         OwnerAlert::None => return Ok(0),
     };
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, data FROM appointments_service ORDER BY id")
-            .fetch_all(tx.conn())
-            .await
-            .map_err(other)?;
+    let by_id = Find::all().order_by("id");
+    let rows = tx.records().find("service", &by_id).await?;
     let mut shortest: Option<(u32, String, String)> = None;
-    for (id, text) in rows {
-        let Ok(svc) = serde_json::from_str::<Service>(&text) else {
+    for mut row in rows {
+        let Ok(svc) = serde_json::from_value::<Service>(row["data"].take()) else {
             continue;
         };
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
         let eff = resolve(&site, &svc.switches, None, svc.duration_min);
         if !svc.active || !eff.online {
             continue;
@@ -410,16 +582,10 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     let Some((_, service, location)) = shortest else {
         return Ok(0);
     };
-    let tz = crate::own::location_tz(tx, &location).await;
+    let tz = zone_of_place(tx, &location).await;
     let today = now.with_timezone(&tz).date_naive();
     let key = today.format("%Y-%m-%d").to_string();
-    let sent: Option<String> =
-        sqlx::query_scalar("SELECT day FROM appointments_slot_alert WHERE day = ?")
-            .bind(&key)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(other)?;
-    if sent.is_some() {
+    if tx.row(&alerts(), &key).await?.is_some() {
         return Ok(0);
     }
     let Some(cx) = service_ctx_as(tx.conn(), &service, false).await? else {
@@ -448,12 +614,10 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     karb_core::sdk::notify::owner_via(tx.conn(), ctx, &text, bale, sms)
         .await
         .map_err(other)?;
-    sqlx::query("INSERT INTO appointments_slot_alert (day, sent_at) VALUES (?, ?)")
-        .bind(&key)
-        .bind(db_time(now))
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+    let sent = [("sent_at", db_time(now).into())];
+    if !tx.add_row(&alerts(), &key, &sent).await? {
+        return Err(other(anyhow::anyhow!("today's alert is sent already")));
+    }
     tx.audit(
         ctx,
         karb_core::sdk::Audit {

@@ -18,9 +18,9 @@ use karb_core::{
     entity::Entity,
     module::Module,
     sdk::ModuleBuilder,
-    site::SiteModule,
 };
-use karb_server::app::{AppState, build_app_with};
+use karb_server::app::{AppState, build_app_with, build_state};
+use karb_site::SiteModule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -332,7 +332,11 @@ impl Module for AtStart {
 #[tokio::test]
 async fn the_start_of_a_site_counts_no_module() {
     let dir = tempfile::tempdir().unwrap();
-    let state = brief_site(dir.path(), vec![Box::new(AtStart)]).await;
+    let (config, all, caps) = brief_parts(dir.path(), vec![Box::new(AtStart)]);
+    let (_app, state) = build_app_with(config, all, caps)
+        .await
+        .expect("the site starts");
+    switch_the_brief_on(&state).await;
     assert!(state.modules.is_enabled("atstart"));
     assert_eq!(COUNTED_AT_START.load(Ordering::SeqCst), 0);
 }
@@ -361,14 +365,29 @@ fn owner_at(now: &str) -> Ctx {
     }
 }
 
-async fn brief_site(data: &Path, modules: Vec<Box<dyn Module>>) -> AppState {
+fn brief_parts(
+    data: &Path,
+    modules: Vec<Box<dyn Module>>,
+) -> (Config, Vec<Box<dyn Module>>, Capabilities) {
     let mut all: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     all.extend(modules);
     let caps = Capabilities::default()
         .with_messenger(Arc::new(karb_core::capability::FakeMessenger::default()));
-    let (_app, state) = build_app_with(Config::minimal(data.to_path_buf()), all, caps)
+    (Config::minimal(data.to_path_buf()), all, caps)
+}
+
+/// No background jobs: `outbox.send` runs every 5 s by the real clock and
+/// drops a brief of an earlier day, which the one of [`EIGHT`] always is.
+async fn brief_site(data: &Path, modules: Vec<Box<dyn Module>>) -> AppState {
+    let (config, all, caps) = brief_parts(data, modules);
+    let state = build_state(config, all, caps)
         .await
-        .expect("the site starts");
+        .expect("the site is built");
+    switch_the_brief_on(&state).await;
+    state
+}
+
+async fn switch_the_brief_on(state: &AppState) {
     for (group, value) in [
         ("notify", json!({"bale_chat_id": "777"})),
         (
@@ -386,31 +405,18 @@ async fn brief_site(data: &Path, modules: Vec<Box<dyn Module>>) -> AppState {
             .await
             .unwrap();
     }
-    state
 }
 
-/// The brief as it was queued. Its text is kept aside the moment it is written:
-/// `outbox.send` runs every 5 s by the real clock and deletes a waiting brief
-/// of an earlier day, which the one of [`EIGHT`] always is.
 async fn the_brief(state: &AppState) -> String {
-    for sql in [
-        "CREATE TABLE kept_text (body TEXT NOT NULL)",
-        "CREATE TRIGGER keep_text AFTER INSERT ON outbox
-         BEGIN INSERT INTO kept_text (body) VALUES (NEW.body); END",
-    ] {
-        sqlx::query(sql).execute(&state.pool).await.unwrap();
-    }
     state
         .commands
         .run(&owner_at(EIGHT), "brief.send", json!({}))
         .await
         .unwrap();
-    sqlx::query_scalar(
-        "SELECT body FROM kept_text WHERE body LIKE 'گزارش صبح%' ORDER BY rowid DESC",
-    )
-    .fetch_one(&state.pool)
-    .await
-    .unwrap()
+    sqlx::query_scalar("SELECT body FROM outbox WHERE body LIKE 'گزارش صبح%' ORDER BY rowid DESC")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

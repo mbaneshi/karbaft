@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, EmptyState, Select, TextField } from '$lib/components';
+	import { Earlier, NotKnown, tellEarlier } from '$lib/once';
+	import { Button, DatePicker, Dialog, EmptyState, Select, Skeleton, TextField, toasts } from '$lib/components';
 	import { CHARGES } from './messages';
 	import { siteToday } from '$lib/siteDay';
-	import { day, message, money, requestId, rials, run } from './logic';
+	import { day, message, money, rials, run } from './logic';
+	import { runOnce } from './once';
 	import MoneyField from './MoneyField.svelte';
 
 	interface Expense {
@@ -17,7 +19,8 @@
 
 	let { building }: { building: string } = $props();
 
-	let list = $state<Expense[]>([]);
+	/** Null until this building has answered: neither another's amounts nor "none" stand here meanwhile. */
+	let list = $state<Expense[] | null>(null);
 	let total = $state(0);
 	let error = $state('');
 	let open = $state(false);
@@ -26,7 +29,6 @@
 	let typed = $state('');
 	let spentOn = $state<string | null>(null);
 	let busy = $state(false);
-	let once = '';
 	let back = $state<Expense | null>(null);
 	let reason = $state('');
 	let reversing = $state(false);
@@ -41,24 +43,29 @@
 	];
 	const kind = (value: string) => kinds.find((k) => k.value === value)?.label ?? value;
 
-	async function load() {
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
+	/** `quiet`: it is only read again, and what stands stays if that fails. */
+	async function load(quiet = false) {
+		const mine = ++latest;
 		try {
 			const got = await run<{ total_rial: number; expenses: Expense[] }>('charges.expense.list', { building });
+			if (mine !== latest) return;
 			list = got.expenses;
 			total = got.total_rial;
 		} catch (e) {
-			error = message(e);
+			if (mine === latest && !quiet) error = message(e);
 		}
 	}
 	$effect(() => {
 		void building;
+		list = null;
 		void load();
 	});
 
 	function add() {
 		category = 'cleaning';
 		title = typed = error = '';
-		once = requestId();
 		// The site's day; a day the person has picked meanwhile stays.
 		spentOn = null;
 		void siteToday().then((d) => (spentOn ??= d));
@@ -78,11 +85,16 @@
 		busy = true;
 		error = '';
 		try {
-			await run('charges.expense.add', { building, category, title, amount_rial: amount, spent_on: spentOn, request_id: once });
+			await runOnce('charges.expense.add', building, { building, category, title, amount_rial: amount, spent_on: spentOn }, true);
 			open = false;
+			toasts.show(CHARGES.amountRecorded(money(amount)), 'success');
 			await load();
 		} catch (e) {
-			error = message(e);
+			if (e instanceof Earlier) {
+				open = false;
+				tellEarlier(e, `${title} · ${money(amount)}`);
+			} else error = message(e);
+			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
 			busy = false;
 		}
@@ -104,10 +116,12 @@
 </script>
 
 <div class="head">
-	<p>{CHARGES.total}: <strong>{money(total)}</strong></p>
+	<p>{CHARGES.total}: <strong>{list ? money(total) : '…'}</strong></p>
 	<Button variant="primary" onclick={add}>{CHARGES.addExpense}</Button>
 </div>
-{#if list.length === 0}
+{#if list === null}
+	{#if !error}<Skeleton lines={3} />{/if}
+{:else if list.length === 0}
 	<EmptyState title={CHARGES.noExpenses} icon="empty" />
 {:else}
 	<ul>

@@ -19,9 +19,9 @@ use karb_core::{
         BlockData, BlockDef, BlockRead, Entity, Layout, ModuleBlock, ModuleBuilder, PageError,
         PageFuture, Read, Slot, SourceDecl, SourceQuery, Variant,
     },
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -101,6 +101,7 @@ fn bat_block(type_: &'static str, source: &'static str) -> ModuleBlock {
                     where_props: &[],
                 }),
                 acts: None,
+                asks: None,
             },
         },
         group_label: "آزمون",
@@ -269,8 +270,21 @@ fn block(id: &str, type_: &str, props: Value) -> Value {
 // ---- Task 5: one way to read ----
 
 #[tokio::test]
-async fn render_names_no_block_type_but_booking() {
-    let public = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public.rs"));
+async fn render_names_no_block_type() {
+    let public = concat!(
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public.rs")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/blog.rs")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/draw.rs")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/frame.rs")),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../site/src/store/stored.rs"
+        )),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../public/src/draw.rs"
+        )),
+    );
     assert!(
         !public.contains("\"posts\""),
         "public.rs names the posts block"
@@ -279,14 +293,7 @@ async fn render_names_no_block_type_but_booking() {
         !public.contains("\"shop_products\""),
         "public.rs names the shop's block"
     );
-    assert_eq!(public.matches("\"booking\"").count(), 1, "booking once");
-    let start = public.find("pub(crate) async fn render_page_in").unwrap();
-    let end = start + public[start..].find("\n}\n").unwrap();
-    let at = public.find("\"booking\"").unwrap();
-    assert!(
-        (start..end).contains(&at),
-        "booking is named in render_page_in only"
-    );
+    assert!(!public.contains("\"booking\""), "public.rs names booking");
 }
 
 #[tokio::test]

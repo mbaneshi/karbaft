@@ -106,6 +106,13 @@ export const CLOSED = bilingual({
 	pickDay: 'روز را انتخاب کنید.',
 	times: 'برای روز باز، ساعت شروع و پایان را بنویسید.',
 	booked: (n: string) => `در روز اول ${n} نوبت ثبت شده است. بستن روز آن‌ها را لغو نمی‌کند؛ خودتان خبر دهید.`,
+	removeName: 'برداشتنِ ثبت',
+	removeSure: 'این ثبت برداشته می‌شود و روزهایش دوباره طبقِ برنامهٔ همیشگی است.',
+	removeYes: 'برداشته شود',
+	colFrom: 'از',
+	colUntil: 'تا',
+	removeNamed: 'برداشتن {name}',
+	colName: 'نام',
 	range: (a: string, b: string) => `${a} تا ${b}`
 }, EN_CLOSED, PT_CLOSED);
 

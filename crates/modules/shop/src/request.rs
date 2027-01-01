@@ -49,7 +49,7 @@ pub struct Request {
 }
 
 /// The actor `karb pack apply --demo` creates sample rows as. The same text
-/// as `DEMO_ACTOR` in `crates/server/src/pack_demo.rs` and in
+/// as `DEMO_ACTOR` in `crates/packs/src/pack_demo.rs` and in
 /// `crates/modules/leads/src/lib.rs`; change all three together.
 const DEMO_ACTOR: &str = "system:pack-demo";
 

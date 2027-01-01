@@ -2,17 +2,20 @@
 //! marks the business rejected so it is not filed again, and stops what is
 //! waiting; choosing any other step takes back that rejection, and only that.
 //!
-//! The choice is also kept in a side table only this module's commands write.
-//! The record's update hook holds the two equal, so a generic create or
-//! update cannot choose a step. The table also remembers which deal's choice
+//! The record's hook lets the step change only in the commands that choose,
+//! so a generic create or update cannot. The choice is also kept in a side
+//! table: the version before asks it, and it remembers which deal's choice
 //! rejected a business.
 
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, fetch, withdraw_waiting};
+use crate::first_contact::Sent as FirstContactSent;
+use crate::offer::Sent as OfferSent;
+use crate::outreach::withdraw_waiting;
 use crate::payments::person;
+use crate::rows;
 use crate::{Business, NextStep, Opportunity, Verification};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value, anyhow,
-    async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, RecordHook, SqliteConnection, Tx, Value,
+    anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -27,21 +30,21 @@ pub const SETUP: &str = "
     );
 ";
 
-/// Refuses a record whose step or reason is not what a command last wrote.
-pub(crate) async fn hold(
-    conn: &mut SqliteConnection,
-    id: &str,
-    data: &Value,
-) -> anyhow::Result<()> {
-    let chosen: Option<(String, String)> =
-        sqlx::query_as("SELECT step, reason FROM crm_next_step WHERE opportunity_id = ?")
-            .bind(id)
-            .fetch_optional(conn)
-            .await?;
-    let (step, reason) = chosen.unwrap_or_else(|| ("none".to_owned(), String::new()));
+/// The commands that choose a deal's next step, all through [`choose`].
+const CHOOSES: [&str; 3] = [SetNextStep::NAME, FirstContactSent::NAME, OfferSent::NAME];
+
+/// Refuses a write that changes a deal's step or its reason, unless it belongs
+/// to a command that chooses. A new deal has none chosen.
+pub(crate) fn hold(hook: &RecordHook<'_>, data: &Value) -> anyhow::Result<()> {
+    if CHOOSES.contains(&hook.command()) {
+        return Ok(());
+    }
+    let before = hook.before().unwrap_or(&Value::Null);
+    let same = |field: &str, none: &str| {
+        data[field].as_str().unwrap_or(none) == before[field].as_str().unwrap_or(none)
+    };
     anyhow::ensure!(
-        data["next_step"].as_str().unwrap_or("none") == step
-            && data["next_step_reason"].as_str().unwrap_or("") == reason,
+        same("next_step", "none") && same("next_step_reason", ""),
         "the next step is chosen only through crm.next_step.set"
     );
     Ok(())
@@ -81,7 +84,7 @@ pub(crate) async fn choose(
     reason: &str,
     also: &[(&str, Value)],
 ) -> Result<String, CommandError> {
-    let (mut deal, version) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity)
+    let (mut deal, version) = rows::record(&mut tx.records(), Opportunity::TYPE, opportunity)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     let business = deal["business"].as_str().unwrap_or("").to_owned();
@@ -114,7 +117,9 @@ async fn set_verification(
     business: &str,
     to: impl FnOnce(&Value) -> Option<Verification>,
 ) -> Result<bool, CommandError> {
-    let Some((mut data, version)) = fetch(tx.conn(), SQL_BUSINESS, business).await? else {
+    let Some((mut data, version)) =
+        rows::record(&mut tx.records(), Business::TYPE, business).await?
+    else {
         return Ok(false);
     };
     let Some(to) = to(&data) else {

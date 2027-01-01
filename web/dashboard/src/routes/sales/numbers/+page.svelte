@@ -1,340 +1,144 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import type { ViewNode } from '$lib/api/views';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, ErrorPanel, PageHeader, Skeleton } from '$lib/components';
-	import { faDigits } from '$lib/components/digits';
-	import { jalali, jalaliDay } from '$lib/jalali';
+	import { screenRead } from '$lib/api/reads';
+	import { EmptyState, ErrorPanel, Skeleton } from '$lib/components';
+	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
+	import { KIT } from '$lib/messages/kit';
+	import { draws, fill, SCREENS } from '$lib/screens';
+	import type { Item, ReadProvider } from '$lib/view/reads';
+	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
+	import { isForbidden } from '$lib/view/screenState.svelte';
+	import ViewTree from '$lib/view/ViewTree.svelte';
+	import type { EntityInfo } from '$lib/types';
+	import { crmInfo } from '../../crm/data';
 	import { SALES } from '../messages';
-	import type { EntityInfo, EntityRow } from '$lib/types';
-	import { crmInfo, enumLabels, listAll, siteTz } from '../../crm/data';
-	import { shownStages, stageLabel } from '../../crm/logic';
-	import { CRM } from '../../crm/messages';
-	import { listPayments, stageHistory, type Payment, type StageChange } from '$lib/api/crm';
-	import { DAYS, WEEKS, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekly, type Known } from './logic';
-	import { toman } from '../money';
+	import { activityParts, dealParts } from './parts';
+	import type { ActivityNumbers, DealNumbers } from './reads';
 
 	/**
-	 * The sales numbers (#377): read-only counts from the CRM's activities and
-	 * opportunities, worked out in the browser. Fine for hundreds of deals; past
-	 * that it needs a read on the server.
+	 * The sales numbers (#377) from their screen document: two reads the CRM
+	 * makes on the server, one by the right on deals and one by the right on
+	 * activities. A part whose read is refused is left to the view tree, which
+	 * says once that something is hidden. A read that broke feeds many parts, so
+	 * it is said once here: what is missing, why, and "again". They are left out
+	 * until it answers, and what did answer stays where it is meanwhile.
 	 */
-	let info = $state<Record<string, EntityInfo> | null>(null);
-	let off = $state(false);
-	let failure = $state('');
-	let noActivities = $state(false);
-	let rows = $state<{ opps: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null; history: { since: string; changes: StageChange[] } | null } | null>(null);
-	let attempt = $state(0);
+	const DEALS = 'crm.sales_numbers';
+	const ACTS = 'crm.sales_activity';
+	type Asked<T> = { data?: T; error?: unknown };
 
+	let info = $state.raw<Record<string, EntityInfo> | null>();
+	/** The site's modules could not be asked: nothing else was. */
+	let failure = $state.raw<unknown>();
+	/** Asked once more after a failure: what is on the screen stays, the error's place says it reads. */
+	let again = $state(false);
+	let deals = $state.raw<Asked<DealNumbers>>({});
+	let acts = $state.raw<Asked<ActivityNumbers>>({});
+
+	const ask = <T,>(name: string): Promise<Asked<T>> => screenRead<T>(name).then((data) => ({ data }), (error: unknown) => ({ error }));
+	const broken = (a: Asked<unknown>) => a.error !== undefined && !isForbidden(a.error);
+	const waits = (a: Asked<unknown>) => a.data === undefined && a.error === undefined;
+
+	/** Asks what has not answered yet or broke; what is on the screen stays. */
 	async function load() {
-		failure = '';
+		const [askDeals, askActs] = [waits(deals) || broken(deals), waits(acts) || broken(acts)];
+		failure = undefined;
+		if (askDeals) deals = {};
+		if (askActs) acts = {};
 		try {
-			const i = await crmInfo();
-			if (!i) {
-				off = true;
-				return;
-			}
-			info = i;
-			let missing = false;
-			const [opps, activities, payments, history] = await Promise.all([
-				listAll('crm_opportunity'),
-				listAll('crm_activity').catch(() => {
-					missing = true;
-					return { items: [] as EntityRow[] };
-				}),
-				listPayments().then(
-					(r) => r.payments,
-					() => null
-				),
-				stageHistory().catch(() => null)
-			]);
-			rows = { opps: opps.items, activities: activities.items, payments, history };
-			noActivities = missing;
+			info ??= await crmInfo();
 		} catch (e) {
-			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			failure = e;
+			return;
 		}
+		if (!info) return;
+		if (askDeals) void ask<DealNumbers>(DEALS).then((a) => (deals = a));
+		if (askActs) void ask<ActivityNumbers>(ACTS).then((a) => (acts = a));
+	}
+	void load();
+	function retry() {
+		again = true;
+		void load();
 	}
 
-	$effect(() => {
-		void attempt;
-		void load();
-	});
+	const off = $derived(info === null);
+	const errors = $derived(failure !== undefined ? [failure] : [deals, acts].filter(broken).map((a) => a.error));
+	const why = $derived([...new Set(errors.map((e) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR)))].join(' '));
+	const missing = $derived(failure !== undefined || errors.length > 1 ? SALES.bothUnread : broken(deals) ? SALES.dealsUnread : SALES.actsUnread);
+	const waiting = $derived(!off && failure === undefined && (waits(deals) || waits(acts)));
 
-	const now = new Date();
-	const tz = $derived(siteTz(info?.crm_opportunity));
-	const days = $derived(rows ? daily(rows.activities, lastDays(now, tz, DAYS), tz) : []);
-	const weeks = $derived(rows ? weekly(rows.activities, rows.opps, now, tz, WEEKS) : []);
-	const sum = $derived(rows ? totals(rows.opps, days) : null);
-	const com = $derived(rows ? commercial(rows.opps, noActivities ? null : rows.activities, rows.payments) : null);
-	const nowAt = $derived(rows ? atStage(rows.opps) : null);
-	const conv = $derived(rows?.history ? conversions(rows.history.changes) : null);
-	const sources = $derived(rows ? bySource(rows.opps, rows.payments) : []);
-	const sourceLabels = $derived(enumLabels(info?.crm_opportunity, 'acquisition_source'));
-	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
-	const known = (v: Known) => (v === null ? SALES.unknown : faDigits(v));
-	const n = (v: number) => faDigits(v);
+	const items = $derived<Record<string, Item | undefined>>({
+		[DEALS]: deals.data && dealParts(deals.data, info?.crm_opportunity, !!acts.data),
+		[ACTS]: acts.data && activityParts(acts.data)
+	});
+	const refused = $derived<Record<string, unknown>>({ [DEALS]: broken(deals) ? undefined : deals.error, [ACTS]: broken(acts) ? undefined : acts.error });
+	const reads: ReadProvider = {
+		// A promise either way: the tree counts the parts that read by their promises,
+		// and tells "some hidden" from "no access" by that count.
+		item: ({ from }) => (items[from] ? Promise.resolve(items[from]) : Promise.reject(refused[from])),
+		records: () => {
+			throw new Error('the sales numbers list no records');
+		},
+		items: () => []
+	};
+
+	/** Parts that go with the deals though they read nothing, or read the activities, themselves. */
+	const WITH_DEALS = ['commercial', 'basis'];
+	const gone = (n: ViewNode): boolean =>
+		(!!n.bind && !items[n.bind.from] && !refused[n.bind.from]) ||
+		(WITH_DEALS.includes(n.id) && !deals.data) ||
+		(n.id === 'sources' && !info?.crm_opportunity?.schema.properties?.acquisition_source);
+	/** The node without the parts that cannot be drawn, nor the frames left empty by that. */
+	const kept = (n: ViewNode): ViewNode | undefined => {
+		if (gone(n)) return undefined;
+		if (!n.children?.length) return n;
+		const children = n.children.flatMap((c) => kept(c) ?? []);
+		return children.length ? { ...n, children } : undefined;
+	};
+
+	const doc = $derived(
+		fill(SCREENS['sales-numbers'], {
+			goal: deals.data && SALES.ofGoal(deals.data.numbers.goal),
+			since: deals.data && SALES.conversionBasis(jalali(deals.data.numbers.since)),
+			noMessages: acts.data?.activity.reply_rate === null ? SALES.noMessages : undefined
+		})
+	);
+	const head = $derived(doc.children!.filter((n) => n.type === 'view-head'));
+	const parts = $derived(doc.children!.filter((n) => n.type !== 'view-head').flatMap((n) => kept(n) ?? []));
+	/** Whole, so that the tree can say "no access" for the page; in two where something stands between. */
+	const whole = $derived(!off && !waiting && errors.length === 0);
+	const some = $derived(!!deals.data || !!acts.data);
 </script>
 
-<PageHeader title={SALES.numbersTitle} description={SALES.numbersIntro}>
-	{#snippet actions()}
-		<Button icon="phone" onclick={() => goto(`${base}/sales`)}>{SALES.backToDesk}</Button>
-	{/snippet}
-</PageHeader>
-
-{#if off}
-	<p class="note">{SALES.off}</p>
-{:else if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !sum || !com}
-	<Skeleton lines={8} />
-{:else}
-	{#if noActivities}<p class="note" role="status">{SALES.numbersNoActivities}</p>{/if}
-
-	<section aria-labelledby="sales-commercial">
-		<h2 id="sales-commercial">{SALES.commercialTitle}</h2>
-		<dl class="tiles" data-testid="commercial">
-			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{com.paying === null ? SALES.unknown : SALES.tileWonOf(com.paying, com.goal)}</dd></div>
-			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{com.collectedRial === null ? SALES.unknown : toman(com.collectedRial)}</dd></div>
-			<div data-tile="unverified"><dt>{SALES.paymentUnverified}</dt><dd>{known(com.unverified)}</dd></div>
-			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(com.qualified)}</dd></div>
-			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(com.conversations)}</dd></div>
-			<div data-tile="demos-prepared"><dt>{SALES.cDemosPrepared}</dt><dd>{n(com.demosPrepared)}</dd></div>
-			<div data-tile="demos-presented"><dt>{SALES.cDemosPresented}</dt><dd>{known(com.demosPresented)}</dd></div>
-			<div data-tile="proposals"><dt>{SALES.cProposals}</dt><dd>{n(com.proposals)}</dd></div>
-			<div data-tile="negotiations"><dt>{SALES.cNegotiations}</dt><dd>{n(com.negotiations)}</dd></div>
-			<div data-tile="lost-count"><dt>{SALES.cLost}</dt><dd>{n(com.lost)}</dd></div>
-		</dl>
-		<h3 id="sales-lost-reasons">{SALES.lostReasonsTitle}</h3>
-		{#if com.lostReasons.length === 0}
-			<p class="note">{SALES.noLost}</p>
+<ScreenRefused screen="sales-numbers" ok={draws(SCREENS['sales-numbers'])}>
+	{#if whole}
+		<ViewTree root={{ ...doc, children: [...head, ...parts] }} {reads} />
+	{:else}
+		<ViewTree root={{ ...doc, children: head }} {reads} />
+		{#if off}
+			<EmptyState title={SALES.off} icon="power" />
+		{:else if waiting && !again}
+			<Skeleton lines={8} />
 		{:else}
-			<ul class="reasons" aria-labelledby="sales-lost-reasons" data-testid="lost-reasons">
-				{#each com.lostReasons as r (r.reason)}
-					<li><span class="count">{n(r.count)}</span> {r.reason || SALES.noReason}</li>
-				{/each}
-			</ul>
+			<div class="broken">
+				{#if waiting}
+					<div role="status" aria-busy="true">
+						<span class="kit-visually-hidden">{KIT.loading}</span>
+						<Skeleton lines={3} />
+					</div>
+				{:else}
+					<ErrorPanel title={missing} message={why} onretry={retry} />
+				{/if}
+			</div>
+			{#if some}<ViewTree root={{ ...doc, children: parts }} {reads} />{/if}
 		{/if}
-		<p class="note">{SALES.commercialBasis}</p>
-		<h3 id="sales-legacy">{SALES.legacyTitle}</h3>
-		{#if com.legacy.length === 0}
-			<p class="note" data-testid="legacy-none">{SALES.legacyNone}</p>
-		{:else}
-			<ul class="reasons" aria-labelledby="sales-legacy" data-testid="legacy">
-				{#each com.legacy as l (l.stage)}
-					<li data-stage={l.stage}><span class="count">{n(l.count)}</span> {stageLabel(stageLabels, l.stage, CRM.legacyMark)}</li>
-				{/each}
-			</ul>
-			<p class="note">{SALES.legacyBasis}</p>
-		{/if}
-	</section>
-
-	{#if nowAt}
-		<section aria-labelledby="sales-now">
-			<h2 id="sales-now">{SALES.nowTitle}</h2>
-			<ul class="reasons" data-testid="now-at">
-				{#each shownStages((s) => nowAt[s]) as s (s)}
-					<li data-stage={s}><span class="count">{n(nowAt[s])}</span> {stageLabel(stageLabels, s, CRM.legacyMark)}</li>
-				{/each}
-			</ul>
-		</section>
 	{/if}
-
-	<section aria-labelledby="sales-conversion">
-		<h2 id="sales-conversion">{SALES.conversionTitle}</h2>
-		{#if !conv || !rows?.history}
-			<p class="note" data-testid="conversion-unknown">{SALES.unknown}</p>
-		{:else}
-			<p class="note">{SALES.conversionBasis(jalali(rows.history.since))}</p>
-			<ul class="reasons" data-testid="conversion">
-				{#each conv as c (c.from)}
-					<li data-step={c.from}>
-						{stageLabel(stageLabels, c.from, CRM.legacyMark)} ← {stageLabel(stageLabels, c.to, CRM.legacyMark)}:
-						<span class="count">{c.entered === 0 ? SALES.unknown : SALES.conversionOf(c.moved, c.entered)}</span>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</section>
-
-	{#if info?.crm_opportunity?.schema.properties?.acquisition_source}
-		<section aria-labelledby="sales-sources">
-			<h2 id="sales-sources">{SALES.sourceTitle}</h2>
-			<ul class="reasons" data-testid="sources">
-				{#each sources as r (r.source)}
-					<li data-source={r.source}>{sourceLabels[r.source] ?? r.source}: {SALES.sourceLine(r.deals, r.paying)}</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
-
-	<h2>{SALES.activityTitle}</h2>
-	<dl class="tiles" data-testid="tiles">
-		<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{n(sum.won)}</dd></div>
-		<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{toman(sum.wonValueRial)}</dd></div>
-		<div data-tile="open"><dt>{SALES.tileOpen}</dt><dd>{n(sum.open)}</dd></div>
-		<div data-tile="demo"><dt>{SALES.tileDemo}</dt><dd>{n(sum.withDemo)}</dd></div>
-		<div data-tile="lost"><dt>{SALES.tileLost}</dt><dd>{n(sum.lost)}</dd></div>
-		<div data-tile="contacts"><dt>{SALES.tileContacts(DAYS)}</dt><dd>{noActivities ? SALES.unknown : n(sum.contacts)}</dd></div>
-		<div data-tile="reply-rate">
-			<dt>{SALES.tileReplyRate(DAYS)}</dt>
-			<dd>{noActivities ? SALES.unknown : sum.replyRate === null ? SALES.noMessages : SALES.percent(sum.replyRate)}</dd>
-		</div>
-	</dl>
-
-	<section aria-labelledby="sales-daily">
-		<h2 id="sales-daily">{SALES.dailyTitle(DAYS)}</h2>
-		<div class="table-wrap">
-			<table data-testid="daily">
-				<thead>
-					<tr>
-						<th scope="col">{SALES.colDay}</th>
-						<th scope="col">{SALES.colCalls}</th>
-						<th scope="col">{SALES.colMessages}</th>
-						<th scope="col">{SALES.colReplies}</th>
-						<th scope="col">{SALES.colDemos}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each [...days].reverse() as d (d.day)}
-						<tr data-day={d.day}>
-							<th scope="row">{jalaliDay(d.day)}</th>
-							<td>{n(d.calls)}</td>
-							<td>{n(d.messages)}</td>
-							<td>{n(d.replies)}</td>
-							<td>{n(d.demos)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	</section>
-
-	<section aria-labelledby="sales-weekly">
-		<h2 id="sales-weekly">{SALES.weeklyTitle(WEEKS)}</h2>
-		<!-- Scrolls inside itself on a phone, so it must be reachable by keyboard. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div class="table-wrap scrolls" role="region" aria-label={SALES.weeklyTable} tabindex="0">
-			<table data-testid="weekly">
-				<thead>
-					<tr>
-						<th scope="col">{SALES.colWeek}</th>
-						<th scope="col">{SALES.colCalls}</th>
-						<th scope="col">{SALES.colMessages}</th>
-						<th scope="col">{SALES.colReplies}</th>
-						<th scope="col">{SALES.colDemos}</th>
-						<th scope="col">{SALES.colWon}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each [...weeks].reverse() as w (w.week)}
-						<tr data-week={w.week}>
-							<th scope="row">{jalaliDay(w.week)}</th>
-							<td>{n(w.calls)}</td>
-							<td>{n(w.messages)}</td>
-							<td>{n(w.replies)}</td>
-							<td>{n(w.demos)}</td>
-							<td>{n(w.won)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	</section>
-
-	<p class="note">{SALES.numbersLimit}</p>
-{/if}
+</ScreenRefused>
 
 <style>
-	.note {
-		font-size: var(--font-size-sm);
-		color: var(--color-text-muted);
-	}
-	.tiles {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-		gap: var(--space-gap-stack);
-		margin: 0 0 var(--space-gap-section);
-	}
-	.tiles div {
-		padding: 0.6rem var(--space-inset-card);
-		background: var(--color-surface-raised);
-		border: 1px solid var(--color-border-default);
-		border-radius: var(--radius-card);
-	}
-	.tiles dt {
-		font-size: var(--font-size-sm);
-		color: var(--color-text-muted);
-	}
-	.tiles dd {
-		margin: 0;
-		font-size: var(--font-size-lg);
-		font-weight: 600;
-	}
-	section {
+	.broken {
 		margin-block-end: var(--space-gap-section);
-	}
-	h2 {
-		margin: 0 0 var(--space-gap-stack);
-		font-size: var(--font-size-lg);
-	}
-	h3 {
-		margin: 0 0 0.4rem;
-		font-size: var(--font-size-md);
-	}
-	.reasons {
-		margin: 0 0 var(--space-gap-stack);
-		padding: 0;
-		list-style: none;
-		display: grid;
-		gap: 0.3rem;
-	}
-	.reasons .count {
-		display: inline-block;
-		min-inline-size: 2rem;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-	}
-	.table-wrap {
-		overflow-x: auto;
-	}
-	/* A shadow at an edge says there is more that way; the cover at each end
-	   of the content hides it once that end is reached. */
-	.scrolls {
-		background:
-			linear-gradient(to right, var(--color-surface-default) 30%, transparent) left / 2.5rem 100% local no-repeat,
-			linear-gradient(to left, var(--color-surface-default) 30%, transparent) right / 2.5rem 100% local no-repeat,
-			radial-gradient(farthest-side at left, var(--color-border-strong), transparent) left / 0.9rem 100% scroll no-repeat,
-			radial-gradient(farthest-side at right, var(--color-border-strong), transparent) right / 0.9rem 100% scroll no-repeat;
-	}
-	.scrolls:focus-visible {
-		outline: 2px solid var(--color-focus-ring);
-		outline-offset: 2px;
-	}
-	.scrolls tbody th,
-	.scrolls thead th:first-child {
-		position: sticky;
-		inset-inline-start: 0;
-		background: var(--color-surface-default);
-	}
-	table {
-		inline-size: 100%;
-		border-collapse: collapse;
-		font-size: var(--font-size-sm);
-		font-variant-numeric: tabular-nums;
-	}
-	th,
-	td {
-		padding: 0.45rem 0.6rem;
-		text-align: start;
-		white-space: nowrap;
-		border-block-end: 1px solid var(--color-border-default);
-	}
-	thead th {
-		color: var(--color-text-muted);
-		font-weight: 600;
-	}
-	tbody th {
-		font-weight: 400;
 	}
 </style>

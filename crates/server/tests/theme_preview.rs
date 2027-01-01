@@ -8,11 +8,11 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
-    changeset::Op,
     config::Config,
     ctx::Ctx,
 };
 use karb_server::app::{AppState, build_app};
+use karb_site::changeset::Op;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -355,6 +355,40 @@ async fn the_settings_preview_draws_a_real_page_with_drafts_and_writes_nothing()
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let (status, _, _) = call(&t.app, "POST", "/v1/theme/preview", None, Some(json!({}))).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// The `header` setting is the site's, not the draft theme's: a preview with a
+/// draft theme keeps the header where the site has it.
+#[tokio::test]
+async fn a_draft_theme_preview_keeps_the_header_in_view() {
+    let t = setup().await;
+    let admin = Ctx::system(Actor {
+        sub: "test".into(),
+        username: "test".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let input = json!({"group": "header", "value": {"stay": true}, "version": 0});
+    t.state
+        .commands
+        .run(&admin, "settings.update", input)
+        .await
+        .unwrap();
+    let (status, _, body) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(json!({"theme": theme("#2E7D32", "#C8553D")})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    let html = v["html"].as_str().unwrap();
+    assert!(
+        html.contains("<nav class=\"site-nav\" data-stay aria-label="),
+        "the header stays in the preview"
+    );
 }
 
 /// The dashboard's Playwright suite answers `/v1/theme/preview` from a

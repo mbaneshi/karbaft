@@ -501,6 +501,20 @@ pub async fn charged_for_hold(pool: &SqlitePool, hold: HoldId) -> Result<i64, Wa
     .await?)
 }
 
+/// What was captured from `since` on.
+pub async fn captured_since(
+    pool: &SqlitePool,
+    since: chrono::DateTime<chrono::Utc>,
+) -> Result<i64, WalletError> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount_rial), 0) FROM ledger_entry
+         WHERE kind = 'capture' AND at >= ?",
+    )
+    .bind(to_db(since))
+    .fetch_one(pool)
+    .await?)
+}
+
 /// Returns an open hold's amount to the available balance. Releasing a
 /// hold that is already settled is a no-op.
 pub async fn release(w: &WalletCtx<'_>, hold: HoldId) -> Result<(), WalletError> {
@@ -849,22 +863,31 @@ impl Command for SweepHolds {
 
 // ---- reading -------------------------------------------------------------
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Serialize)]
 pub struct HoldView {
+    #[schemars(extend("x-label" = "شماره"))]
     pub id: i64,
+    #[schemars(extend("x-label" = "زمان"))]
     pub at: String,
+    #[schemars(extend("x-label" = "مبلغ (ریال)"))]
     pub amount_rial: i64,
+    #[schemars(extend("x-label" = "خدمت"))]
     pub capability: String,
+    #[schemars(extend("x-label" = "تا"))]
     pub expires_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Serialize)]
 pub struct CapabilityTotal {
+    #[schemars(extend("x-label" = "خدمت"))]
     pub capability: String,
     /// Captured plus adjusted rials.
+    #[schemars(extend("x-label" = "هزینه (ریال)"))]
     pub spent_rial: i64,
     /// Sum of captured quantities (e.g. tokens).
+    #[schemars(extend("x-label" = "مقدار"))]
     pub quantity: f64,
+    #[schemars(extend("x-label" = "دفعات"))]
     pub uses: i64,
 }
 
@@ -928,21 +951,33 @@ pub async fn status(pool: &SqlitePool) -> anyhow::Result<WalletStatus> {
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
 pub struct LedgerEntry {
+    #[schemars(extend("x-label" = "شماره"))]
     pub id: i64,
+    #[schemars(extend("x-label" = "زمان"))]
     pub at: String,
+    #[schemars(extend("x-label" = "نوع"))]
     pub kind: String,
+    #[schemars(extend("x-label" = "مبلغ (ریال)"))]
     pub amount_rial: i64,
+    #[schemars(extend("x-label" = "خدمت"))]
     pub capability: Option<String>,
+    #[schemars(extend("x-label" = "فراهم‌کننده"))]
     pub provider: Option<String>,
+    #[schemars(extend("x-label" = "واحد"))]
     pub unit: Option<String>,
+    #[schemars(extend("x-label" = "مقدار"))]
     pub quantity: Option<f64>,
+    #[schemars(extend("x-label" = "مرجع"))]
     #[sqlx(rename = "ref")]
     #[serde(rename = "ref")]
     pub reference: Option<String>,
+    #[schemars(extend("x-label" = "شمارهٔ رزرو"))]
     pub hold_id: Option<i64>,
+    #[schemars(extend("x-label" = "انجام‌دهنده"))]
     pub actor: String,
+    #[schemars(extend("x-label" = "یادداشت"))]
     pub note: Option<String>,
 }
 
@@ -967,20 +1002,26 @@ pub async fn ledger(
 
 /// Rials per 1k tokens for models whose name starts with `model`
 /// (`*` matches every model).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AiModelPrice {
+    #[schemars(extend("x-label" = "مدل"))]
     pub model: String,
+    #[schemars(extend("x-label" = "هزار توکن ورودی (ریال)"))]
     pub prompt_per_1k_rial: i64,
+    #[schemars(extend("x-label" = "هزار توکن خروجی (ریال)"))]
     pub completion_per_1k_rial: i64,
 }
 
 /// Rials per unit of a metered capability (per SMS, per GB-month, ...).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(JsonSchema, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitPrice {
+    #[schemars(extend("x-label" = "خدمت"))]
     pub capability: String,
+    #[schemars(extend("x-label" = "واحد"))]
     pub unit: String,
+    #[schemars(extend("x-label" = "هر واحد (ریال)"))]
     pub rial_per_unit: i64,
 }
 

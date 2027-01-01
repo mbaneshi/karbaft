@@ -121,6 +121,55 @@ async fn staff_book_inside_notice_is_allowed() {
     assert_eq!(s.list("booking").await.len(), 1);
 }
 
+/// What the dashboard stands on after an answer that never came
+/// (`routes/appointments/data.ts`): the same key makes no second booking though
+/// another doctor is free; it answers with the first even when another time is
+/// asked, and does not say so; and the day's list writes a time as the picker does.
+#[tokio::test]
+async fn the_same_key_is_one_booking_and_the_day_tells_which() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let first = book(&s, book_input(&c, None, &at(16, "10:00"), "k1"))
+        .await
+        .unwrap();
+    let same = book(&s, book_input(&c, None, &at(16, "10:00"), "k1"))
+        .await
+        .unwrap();
+    let other_time = book(&s, book_input(&c, None, &at(16, "11:00"), "k1"))
+        .await
+        .unwrap();
+    assert_eq!(same["booking"], first["booking"]);
+    assert_eq!(other_time["booking"], first["booking"]);
+    assert_eq!(s.list("booking").await.len(), 1);
+
+    let ask = async |name: &str, input: Value| s.run_at(s.owner(), name, input, now()).await;
+    let day = ask("appointment.day", json!({"date": "2026-12-16"}))
+        .await
+        .unwrap();
+    let rows: Vec<&Value> = day["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|p| p["bookings"].as_array().unwrap())
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], first["booking"]);
+    assert_eq!(rows[0]["service_id"], c.svc.as_str());
+    assert_eq!(rows[0]["name"], NAME);
+    let slots = ask(
+        "appointment.find_slots",
+        json!({"service": c.svc, "provider": c.p2, "day": "2026-12-16", "staff": true}),
+    )
+    .await
+    .unwrap();
+    let ten: DateTime<Utc> = at(16, "10:00").parse().unwrap();
+    let shown = slots["slots"].as_array().unwrap().iter().find(|x| {
+        let start: DateTime<Utc> = x["start"].as_str().unwrap().parse().unwrap();
+        start == ten
+    });
+    assert_eq!(rows[0]["start_label"], shown.unwrap()["label"]);
+}
+
 #[tokio::test]
 async fn staff_book_still_refuses_overlap() {
     let s = site().await;
@@ -386,6 +435,29 @@ async fn upcoming_is_soonest_first_and_an_agent_sees_no_name() {
 
 fn day_in(date: &str) -> Value {
     json!({"date": date})
+}
+
+/// A stored record without a field it should have reads as an empty one: the
+/// day still opens, the hour is in the site's own zone.
+#[tokio::test]
+async fn day_view_opens_with_a_place_without_a_zone_and_a_service_without_a_name() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    book(&s, book_input(&c, Some(&c.p1), &at(16, "09:00"), "a"))
+        .await
+        .unwrap();
+    for (table, field) in [("location", "timezone"), ("service", "name")] {
+        let sql = format!("UPDATE appointments_{table} SET data = json_remove(data, '$.{field}')");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql));
+        sql.execute(s.pool()).await.unwrap();
+    }
+    let out = s
+        .run_at(s.owner(), "appointment.day", day_in("2026-12-16"), now())
+        .await
+        .unwrap();
+    let row = &out["providers"][0]["bookings"][0];
+    assert_eq!(row["service"], "");
+    assert_eq!(row["start_label"], "۰۹:۰۰");
 }
 
 #[tokio::test]

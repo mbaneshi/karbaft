@@ -8,7 +8,8 @@
 //! no contact data, and a deal that holds one, voided or not, is not deleted
 //! (`Opportunity::HELD_BY`).
 
-use crate::outreach::{SQL_OPPORTUNITY, fetch, no_visitors};
+use crate::outreach::no_visitors;
+use crate::rows;
 use crate::{CUSTOMER_STAGES, Opportunity};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -105,7 +106,7 @@ impl Command for RecordPayment {
         {
             return refused("currency_closed");
         }
-        let found = fetch(tx.conn(), SQL_OPPORTUNITY, &input.opportunity).await?;
+        let found = rows::record(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
         let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };
@@ -248,26 +249,32 @@ impl Command for Payments {
     type Output = Value;
 
     async fn execute(&self, _ctx: &Ctx, _input: PaymentsInput) -> Result<Value, CommandError> {
-        type Row = (i64, String, String, i64, String, String, String, String);
         let mut read = self.db.read().await?;
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, opportunity_id, business_id, amount_rial, paid_on, reference,
-                    verified_by, verified_at
-             FROM crm_payment WHERE voided_at IS NULL ORDER BY id",
-        )
-        .fetch_all(read.conn())
-        .await
-        .map_err(other)?;
-        let payments: Vec<Value> = rows
-            .into_iter()
-            .map(
-                |(id, opportunity, business, amount_rial, paid_on, reference, by, at)| {
-                    json!({ "id": id, "opportunity": opportunity, "business": business,
-                        "amount_rial": amount_rial, "paid_on": paid_on,
-                        "reference": reference, "verified_by": by, "verified_at": at })
-                },
-            )
-            .collect();
+        let payments = verified(&mut read).await?;
         Ok(json!({ "payments": payments }))
     }
+}
+
+/// The verified payments without the voided ones, oldest first.
+pub(crate) async fn verified(read: &mut karb_core::sdk::Read) -> Result<Vec<Value>, CommandError> {
+    type Row = (i64, String, String, i64, String, String, String, String);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, opportunity_id, business_id, amount_rial, paid_on, reference,
+                    verified_by, verified_at
+             FROM crm_payment WHERE voided_at IS NULL ORDER BY id",
+    )
+    .fetch_all(read.conn())
+    .await
+    .map_err(other)?;
+    let payments: Vec<Value> = rows
+        .into_iter()
+        .map(
+            |(id, opportunity, business, amount_rial, paid_on, reference, by, at)| {
+                json!({ "id": id, "opportunity": opportunity, "business": business,
+                        "amount_rial": amount_rial, "paid_on": paid_on,
+                        "reference": reference, "verified_by": by, "verified_at": at })
+            },
+        )
+        .collect();
+    Ok(payments)
 }

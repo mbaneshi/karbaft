@@ -11,7 +11,8 @@
 		label,
 		links,
 		current,
-		query = ''
+		query = '',
+		look = 'tabs'
 	}: {
 		/** What the row is called to a screen reader. */
 		label: string;
@@ -19,10 +20,12 @@
 		/** The screen that is open. */
 		current?: string;
 		query?: string;
+		/** As tabs over a line, or as buttons with the open one filled; links either way. */
+		look?: 'tabs' | 'buttons';
 	} = $props();
 </script>
 
-<nav class="sections" aria-label={label}>
+<nav class="sections" class:buttons={look === 'buttons'} aria-label={label}>
 	<ul>
 		{#each links as item (item.to)}
 			<li><a href="{base}{address(item.to)}{query}" aria-current={current === item.to ? 'page' : undefined}>{item.label}</a></li>
@@ -64,5 +67,29 @@
 		color: var(--color-text-brand);
 		font-weight: 700;
 		border-block-end-color: var(--color-accent-edge);
+	}
+	.buttons ul {
+		gap: var(--space-gap-inline);
+		border: 0;
+	}
+	.buttons a {
+		padding-inline: 1rem;
+		font-weight: 400;
+		color: var(--color-text-brand);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+	}
+	.buttons a:hover {
+		color: var(--color-text-brand);
+	}
+	.buttons a:focus-visible {
+		outline-offset: -2px;
+	}
+	.buttons a[aria-current='page'] {
+		color: var(--color-text-on-inverse);
+		font-weight: 400;
+		background: var(--color-surface-inverse);
+		border-color: transparent;
 	}
 </style>

@@ -19,11 +19,12 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     proposal::{NewProposal, Provenance},
-    site::SiteModule,
 };
 use karb_fleet_proto::StatusReport;
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_app_with};
+use karb_server::fleet::ReportStore;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -40,7 +41,7 @@ const ROUTES: [&str; 4] = [
     "/v1/inbox",
     "/v1/fleet/status",
     "/v1/entities/fleet_site_request?sort=updated_at&desc=true&limit=100",
-    "/v1/wallet",
+    "/v1/reads/kernel.wallet",
 ];
 
 /// A password made at run time from the process id and the clock.
@@ -74,9 +75,10 @@ fn host(id: &str) -> FleetHost {
     }
 }
 
-/// The API as a control room serving `h1` would: the same state with a
-/// `[control_room]` section, and no poller writing behind the test's back.
-fn control_room_api(state: &AppState) -> Router {
+/// The API as a control room serving `h1` would: the site's database again,
+/// with the room's modules and a `[control_room]` section, and no poller
+/// writing behind the test's back.
+async fn control_room_api(dir: &std::path::Path) -> Router {
     let config = Config {
         control_room: Some(ControlRoomConfig {
             signing_key_file: PathBuf::from("/unused/fleet.key"),
@@ -84,13 +86,29 @@ fn control_room_api(state: &AppState) -> Router {
             stale_after_secs: 900,
             hosts: vec![host("h1")],
         }),
-        ..(*state.config).clone()
+        ..Config::minimal(dir)
     };
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_server::app::modules(&config));
+    let built = build_app_with(Config::minimal(dir), modules, Capabilities::default());
+    let (_, state) = built.await.unwrap();
     let state = AppState {
         config: Arc::new(config),
-        ..state.clone()
+        ..state
     };
-    karb_server::api::api_router().with_state(state)
+    karb_server::addresses::mount(&state, karb_server::api::api_router())
+        .unwrap()
+        .with_state(state)
+}
+
+/// The inbox and the wallet's read are parts' addresses, which the built site
+/// serves and the API routes alone do not; neither asks `[control_room]`.
+fn serving<'a>(t: &'a T, uri: &str) -> &'a Router {
+    if uri == ROUTES[0] || uri == ROUTES[3] {
+        &t.site
+    } else {
+        &t.control_room
+    }
 }
 
 async fn sign_in(app: &Router, username: &str, password: &str) -> String {
@@ -134,7 +152,7 @@ async fn setup() -> T {
     // One session store behind both routers: a cookie made on one is good on the other.
     let owner = sign_in(&site, "owner", &owner_pw).await;
     let editor = sign_in(&site, "editor", &editor_pw).await;
-    let control_room = control_room_api(&state);
+    let control_room = control_room_api(dir.path()).await;
     T {
         site,
         control_room,
@@ -190,7 +208,7 @@ async fn a_host_report(t: &T) {
         "offsite": null
     }))
     .unwrap();
-    SqliteFleetStore::new(t.state.pool.clone())
+    ReportStore::new(t.state.pool.clone(), t.state.commands.clone())
         .record_ok("h1", REPORTED_AT, &report)
         .await
         .unwrap();
@@ -254,11 +272,10 @@ async fn a_person_without_the_permissions_reads_none_of_the_home() {
     a_host_report(&t).await;
     a_proposal(&t).await;
     a_site_request(&t).await;
-    let app = &t.control_room;
 
     // Signed out, each of the four asks for a session first.
     for uri in ROUTES {
-        let (status, _) = get(app, uri, None).await;
+        let (status, _) = get(serving(&t, uri), uri, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
     }
 
@@ -266,23 +283,23 @@ async fn a_person_without_the_permissions_reads_none_of_the_home() {
     // only what this person may read, which is nothing.
     let editor = Some(t.editor.as_str());
     for uri in [ROUTES[1], ROUTES[2], ROUTES[3]] {
-        let (status, body) = get(app, uri, editor).await;
+        let (status, body) = get(serving(&t, uri), uri, editor).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {body}");
         let text = body.to_string();
         for held in ["alpha", "demo-one", "کلینیک لبخند", "09121234567"] {
             assert!(!text.contains(held), "{uri}: {text}");
         }
     }
-    let (status, inbox) = get(app, ROUTES[0], editor).await;
+    let (status, inbox) = get(serving(&t, ROUTES[0]), ROUTES[0], editor).await;
     assert_eq!(status, StatusCode::OK, "{inbox}");
     assert_eq!(inbox, json!({"items": [], "failed": []}));
 
     // The same four answer the owner, so the refusals above are about the person.
     for uri in ROUTES {
-        let (status, body) = get(app, uri, Some(&t.owner)).await;
+        let (status, body) = get(serving(&t, uri), uri, Some(&t.owner)).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     }
-    let (_, inbox) = get(app, ROUTES[0], Some(&t.owner)).await;
+    let (_, inbox) = get(serving(&t, ROUTES[0]), ROUTES[0], Some(&t.owner)).await;
     assert_eq!(inbox["items"].as_array().map(Vec::len), Some(1), "{inbox}");
 }
 
@@ -313,7 +330,7 @@ async fn the_operator_reads_all_four_with_the_fields_the_screen_uses() {
     assert_eq!(status, StatusCode::OK, "{info}");
     assert_eq!(info["control_room"], true, "{info}");
 
-    let (status, inbox) = get(app, ROUTES[0], owner).await;
+    let (status, inbox) = get(serving(&t, ROUTES[0]), ROUTES[0], owner).await;
     assert_eq!(status, StatusCode::OK, "{inbox}");
     assert!(inbox["failed"].is_array(), "{inbox}");
     let item = &inbox["items"][0];
@@ -360,10 +377,10 @@ async fn the_operator_reads_all_four_with_the_fields_the_screen_uses() {
     assert_eq!(r["data"]["business_name"], "کلینیک لبخند", "{requests}");
     assert_eq!(r["data"]["state"], "requested", "{requests}");
 
-    let (status, wallet) = get(app, ROUTES[3], owner).await;
+    let (status, wallet) = get(serving(&t, ROUTES[3]), ROUTES[3], owner).await;
     assert_eq!(status, StatusCode::OK, "{wallet}");
-    assert!(wallet["mode"].is_string(), "{wallet}");
-    assert!(wallet["available_rial"].is_number(), "{wallet}");
-    assert!(wallet["held_rial"].is_number(), "{wallet}");
+    assert!(wallet["wallet"]["mode"].is_string(), "{wallet}");
+    assert!(wallet["wallet"]["available_rial"].is_number(), "{wallet}");
+    assert!(wallet["wallet"]["held_rial"].is_number(), "{wallet}");
     assert!(wallet["totals"].is_array(), "{wallet}");
 }

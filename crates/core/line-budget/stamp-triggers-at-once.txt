@@ -1,0 +1,4 @@
+# The shape stamp's triggers are made in one write at the start (shape_stamp.rs).
+# The change adds 133 lines, most of them its two tests, which need the private
+# `ensure`. 107 is what the joined kernel lacked: 45,524 allowed, 45,631 counted.
+107

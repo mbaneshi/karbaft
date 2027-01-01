@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect, MODES, open, SIZES, test } from './fixtures';
+import READS from './sales-reads.json' with { type: 'json' };
 
 /**
  * The sales desk, a deal's "why, and what next", its payment fields and the numbers board (#377):
@@ -73,6 +74,11 @@ async function mock(page: Page) {
 		const type = new URL(route.request().url()).pathname.split('/').pop() ?? '';
 		return route.fulfill({ json: { items: ENTITIES[type] ?? [], next: null, ref_titles: {} } });
 	});
+	// Made from the data above by `routes/sales/numbers/answer.ts`.
+	await page.route('**/v1/reads/*', (route) => {
+		const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+		return route.fulfill({ json: READS[name as keyof typeof READS] });
+	});
 	await page.route('**/v1/commands/crm.*', (route) => {
 		const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
 		return name in COMMANDS ? route.fulfill({ json: COMMANDS[name] }) : route.fulfill({ status: 204 });
@@ -97,7 +103,7 @@ const views = {
 		await box.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 	},
 	numbers: async (page: Page) => {
-		await page.getByTestId('commercial').waitFor();
+		await page.getByRole('heading', { level: 2 }).first().waitFor();
 	},
 	/** The dialog of the customer-stage deal with no payment, its evidence filled in. */
 	payment: async (page: Page) => {
@@ -189,7 +195,7 @@ test('sales numbers at 360: the week stays put while the figures scroll', async 
 	void external;
 	await page.setViewportSize(SIZES[0]);
 	await show(page, 'numbers', 'light');
-	const region = page.getByRole('region', { name: 'جدول هفته‌ها' });
+	const region = page.getByRole('group', { name: '۸ هفتهٔ گذشته' });
 	const week = region.locator('tbody th').first();
 	const before = await rect(week);
 	await region.focus();

@@ -1,5 +1,5 @@
 //! The boundary between the kernel, the server and the modules can only get
-//! better. Seven leaks are counted here; none may grow, and when one shrinks the
+//! better. Eight leaks are counted here; none may grow, and when one shrinks the
 //! same pull request must write the smaller number into `boundary_ratchet.json`.
 //!
 //! Why the rule exists (the sentence a failure prints): a module that is
@@ -7,12 +7,13 @@
 //! be added, switched off or replaced on its own, so every such line makes the
 //! next module harder to build.
 //!
-//! The seven counts (all line counts, reproducible with a text search):
-//! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
-//!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
-//!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
+//! The eight counts (all line counts, reproducible with a text search):
+//! - L1  server SQL naming a table of a module, of files, packs or the engine
+//!   (`crates/server/src`, `crates/packs/src`): after `FROM|INTO|UPDATE|JOIN|TABLE`,
+//!   or a module's table as a quoted name handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
-//! - L3  `sqlx::` in module source (`crates/modules/*/src`)
+//! - L3  `sqlx::` in module source (`crates/modules/*/src`, its `src/sql` apart, and the
+//!   shared programs beside them, `crates/core/tests/support/shared_programs.rs`)
 //! - L4  a module id as a string literal in server source, outside test code;
 //!   a JSON key or an index that spells an id is not counted
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
@@ -28,11 +29,18 @@
 //!   code: after `FROM|INTO|UPDATE|JOIN|TABLE` (so `DELETE FROM` too), with or
 //!   without a quote, or as a quoted entity table (`"crm_crm_…"`). Zero since
 //!   channels reads a contact through the CRM: its limit is 0.
+//! - L8  the fields of the server's `AppState` (`crates/server/src/app.rs`):
+//!   each is one more thing every address can reach. A row that leaves takes
+//!   its own fields with it in the same commit (`docs/architecture/LEAVES.md`).
 //!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
 //! is not a proof. The first real reduction (L1, booking) is its own change.
 
+#[path = "../../core/tests/support/shared_programs.rs"]
+mod programs;
+
+use programs::shared_programs;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -41,10 +49,10 @@ const BASELINE: &str = include_str!("boundary_ratchet.json");
 
 const WHY: &str = "Why this test exists: a module that the server names, or that holds a raw database connection, cannot be added, switched off or replaced on its own, so every such line makes the next module harder to build.";
 
-/// Bookkeeping the server writes by design (visit counts, idempotency keys,
-/// the heartbeat); L5 does not count these. Paths are relative to
+/// Bookkeeping the server writes by design (idempotency keys, the
+/// heartbeat); L5 does not count these. Paths are relative to
 /// `crates/server/src`.
-const BOOKKEEPING: &[&str] = &["bazdid/", "analytics.rs", "api/keyed.rs", "health.rs"];
+const BOOKKEEPING: &[&str] = &["api/keyed.rs", "health.rs"];
 
 /// What one leak found: file key -> line numbers.
 type Found = BTreeMap<String, Vec<usize>>;
@@ -102,6 +110,17 @@ fn module_dirs() -> Vec<String> {
     names
 }
 
+/// The directories whose code is held as a module's: every module, and the
+/// shared programs beside them. The files service brought its own SQL along;
+/// `debt_guard.rs` counts it apart (`FILES_HOLD`), its `sqlx::` lines too.
+fn held_dirs() -> Vec<PathBuf> {
+    let modules = root().join("crates/modules");
+    let mut dirs: Vec<PathBuf> = module_dirs().iter().map(|m| modules.join(m)).collect();
+    dirs.extend(shared_programs(&root()));
+    dirs.retain(|dir| !dir.ends_with("crates/files"));
+    dirs
+}
+
 /// The id each module declares in its `module.toml` (first `id = "..."`).
 fn module_ids() -> Vec<String> {
     let mut ids = Vec::new();
@@ -132,55 +151,151 @@ fn module_ids() -> Vec<String> {
 fn server_files() -> Vec<PathBuf> {
     let mut files = Vec::new();
     rust_files(&root().join("crates/server/src"), &mut files);
+    // Left the server on 31 December; held to the same lists.
+    rust_files(&root().join("crates/packs/src"), &mut files);
     files
 }
 
-/// L1: `FROM|INTO|UPDATE|JOIN|TABLE`, spaces, then a booking, shop or CRM table;
-/// or such a table's name as a quoted string (passed into SQL built elsewhere).
-fn l1() -> Found {
-    const KEYWORDS: [&str; 5] = ["FROM", "INTO", "UPDATE", "JOIN", "TABLE"];
-    const TABLES: [&str; 4] = ["appointments_", "appointment_", "shop_", "crm_"];
-    const QUOTED: [&str; 3] = ["\"appointments_", "\"shop_shop_", "\"crm_crm_"];
-    let mut found = Found::new();
-    for file in server_files() {
-        for (i, line) in lines_of(&file).iter().enumerate() {
-            let mut hit = QUOTED.iter().any(|q| line.contains(q));
-            for kw in KEYWORDS {
-                let needle = format!("{kw} ");
-                let mut from = 0;
-                while let Some(at) = line[from..].find(&needle) {
-                    let after = from + at + kw.len();
-                    let rest = line[after..].trim_start_matches(' ');
-                    if TABLES.iter().any(|t| rest.starts_with(t)) {
-                        hit = true;
-                    }
-                    from += at + 1;
-                }
+/// Tables of files and of packs, which no module id begins:
+/// `(table, the owner's crate)`.
+const OWNED: &[(&str, &str)] = &[
+    ("storage_object", "crates/files"),
+    ("storage_quota", "crates/files"),
+    ("storage_share", "crates/files"),
+    ("storage_variant", "crates/files"),
+    ("pack_seed", "crates/packs"),
+];
+
+/// The tables of the modules and of the engine, by their lines in
+/// `docs/architecture/TABLES.md`, which `h0_safety.rs` holds to a fresh site.
+fn owners_tables() -> Vec<String> {
+    let ids = module_ids();
+    let page = std::fs::read_to_string(root().join("docs/architecture/TABLES.md")).unwrap();
+    page.lines()
+        .filter_map(|line| {
+            let mut cells = line.strip_prefix('|')?.split('|').map(str::trim);
+            let table = cells.next()?.trim_matches('`');
+            let owner = cells.next()?;
+            (owner == "engine" || ids.iter().any(|id| id == owner)).then(|| table.to_owned())
+        })
+        .collect()
+}
+
+/// The lines of `text` (lower case) where a table `theirs` says yes to is
+/// named after `FROM|INTO|UPDATE|JOIN|TABLE`, across line ends, and the
+/// tables that follow it after commas.
+fn named_after_a_keyword(text: &str, theirs: &dyn Fn(&str) -> bool) -> Vec<usize> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let gap = |c: char| c.is_whitespace() || "\\\"`'".contains(c);
+    let mut lines = Vec::new();
+    for kw in ["from", "into", "update", "join", "table"] {
+        for (at, _) in text.match_indices(kw) {
+            let mut rest = &text[at + kw.len()..];
+            if text[..at].ends_with(word) || !rest.starts_with(gap) {
+                continue;
             }
-            if hit {
-                add(&mut found, rel(&file), i + 1);
+            loop {
+                rest = rest.trim_start_matches(gap);
+                let name = &rest[..rest.find(|c| !word(c)).unwrap_or(rest.len())];
+                if theirs(name) {
+                    lines.push(text[..text.len() - rest.len()].matches('\n').count() + 1);
+                }
+                // One alias, `AS` or not, may stand before the comma.
+                rest = rest[name.len()..].trim_start();
+                rest = rest.strip_prefix("as ").unwrap_or(rest);
+                rest = rest.trim_start().trim_start_matches(word).trim_start();
+                match rest.strip_prefix(',') {
+                    Some(more) if !name.is_empty() => rest = more,
+                    _ => break,
+                }
             }
         }
     }
+    lines
+}
+
+/// L1: a table of a module (`<its id>_…`, ADR 0022), of the engine, or of
+/// [`OWNED`], outside the owner's own crate: after a keyword, in any case and
+/// over a line's end, or its whole name in quotes, since a name that reaches
+/// SQL through a variable is found by no other search.
+///
+/// Each line in the baseline is a debt with an owner:
+/// - leads: `api/brief.rs` (who gets the morning card) and `proactive.rs` (the
+///   unanswered enquiries). No named read for them: they go with
+///   `m.follow_ups`, in the assistant's row, which asks for the same two.
+/// - fleet: `api/fleet.rs`. Shop: `home_links.rs`. CRM: `problem.rs`, which knows its payments'
+///   table by name to word a refused deletion.
+/// - files: `storage.rs`, `api/storage_small.rs`, `end_users.rs`.
+/// - packs: `api/studio.rs`. The engine: two lines of `proactive.rs`.
+fn l1() -> Found {
+    let ids = module_ids();
+    let mut prefixes: Vec<String> = ids.iter().map(|id| format!("{id}_")).collect();
+    prefixes.extend(["appointment_".to_owned(), "engine_".to_owned()]);
+    let tables = owners_tables();
+    let mut found = Found::new();
+    for file in server_files() {
+        let path = rel(&file);
+        let others: Vec<&str> = OWNED
+            .iter()
+            .filter(|(_, owner)| !path.starts_with(&format!("{owner}/")))
+            .map(|(table, _)| *table)
+            .collect();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let theirs = |name: &str| {
+            prefixes.iter().any(|p| name.starts_with(p.as_str())) || others.contains(&name)
+        };
+        let mut lines = named_after_a_keyword(&text.to_ascii_lowercase(), &theirs);
+        let quoted: Vec<String> = tables
+            .iter()
+            .map(String::as_str)
+            .chain(others.iter().copied())
+            .map(|t| format!("\"{t}\""))
+            .collect();
+        for (i, line) in text.split('\n').enumerate() {
+            // Also the start of a quoted name, for one made by `format!`.
+            if quoted.iter().any(|q| line.contains(q.as_str()))
+                || ids.iter().any(|id| line.contains(&format!("\"{id}_{id}_")))
+                || line.contains("\"appointments_")
+            {
+                lines.push(i + 1);
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        for line in lines {
+            add(&mut found, path.clone(), line);
+        }
+    }
     found
+}
+
+/// The ways of writing that once passed.
+#[test]
+fn l1_reads_over_line_ends_small_letters_and_commas() {
+    let theirs = |name: &str| name.starts_with("leads_");
+    let found = |sql: &str| named_after_a_keyword(&sql.to_ascii_lowercase(), &theirs);
+    assert_eq!(found("SELECT id FROM\n    leads_lead"), [2]);
+    assert_eq!(found("SELECT id FROM \\\n leads_lead"), [2]);
+    assert_eq!(found("select id from leads_lead"), [1]);
+    assert_eq!(found("FROM users u, leads_lead AS l"), [1]);
+    assert_eq!(found("FROM users WHERE a = 1, leads_lead"), [0; 0]);
+    assert_eq!(found("wherefrom leads_lead"), [0; 0]);
 }
 
 /// L2: a line in a module's `Cargo.toml` that starts with another module's crate name.
 fn l2() -> Found {
     let modules = module_dirs();
     let mut found = Found::new();
-    for own in &modules {
-        let manifest = root().join("crates/modules").join(own).join("Cargo.toml");
+    for dir in held_dirs() {
+        let manifest = dir.join("Cargo.toml");
+        let own = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let is_module = dir.starts_with(root().join("crates/modules"));
         for (i, line) in lines_of(&manifest).iter().enumerate() {
             let t = line.trim();
-            for other in modules.iter().filter(|o| *o != own) {
+            for other in modules.iter().filter(|o| !is_module || **o != own) {
                 let name = format!("karb-module-{other}");
                 if t.starts_with(&format!("{name} ")) || t.starts_with(&format!("{name}=")) {
-                    add(
-                        &mut found,
-                        format!("crates/modules/{own}/Cargo.toml -> {name}"),
-                        i + 1,
-                    );
+                    add(&mut found, format!("{} -> {name}", rel(&manifest)), i + 1);
                 }
             }
         }
@@ -191,12 +306,12 @@ fn l2() -> Found {
 /// L3: `sqlx::` in a module's source.
 fn l3() -> Found {
     let mut found = Found::new();
-    for own in module_dirs() {
+    for dir in held_dirs() {
         let mut files = Vec::new();
-        rust_files(
-            &root().join("crates/modules").join(own).join("src"),
-            &mut files,
-        );
+        rust_files(&dir.join("src"), &mut files);
+        // A module's `src/sql` holds the reads that may stay SQL; their rules and
+        // their number are in `core/tests/debt_guard.rs`.
+        files.retain(|file| !file.parent().is_some_and(|dir| dir.ends_with("src/sql")));
         for file in files {
             for (i, line) in lines_of(&file).iter().enumerate() {
                 if line.contains("sqlx::") {
@@ -232,15 +347,12 @@ fn l7() -> Found {
     const KEYWORDS: [&str; 5] = ["FROM", "INTO", "UPDATE", "JOIN", "TABLE"];
     let ids = module_ids();
     let mut found = Found::new();
-    for dir in module_dirs() {
-        let own_file = root().join("crates/modules").join(&dir).join("module.toml");
+    for dir in held_dirs() {
+        let own_file = dir.join("module.toml");
         let own = module_ids_in(&own_file);
         let others: Vec<&String> = ids.iter().filter(|id| Some(*id) != own.as_ref()).collect();
         let mut files = Vec::new();
-        rust_files(
-            &root().join("crates/modules").join(&dir).join("src"),
-            &mut files,
-        );
+        rust_files(&dir.join("src"), &mut files);
         for file in files {
             if file.file_name().is_some_and(|n| n == "tests.rs") {
                 continue;
@@ -325,7 +437,10 @@ fn l5() -> Found {
     for file in server_files() {
         let inside = file
             .strip_prefix(&src)
-            .unwrap()
+            .unwrap_or(
+                file.strip_prefix(root().join("crates/packs/src"))
+                    .unwrap_or(&file),
+            )
             .to_string_lossy()
             .replace('\\', "/");
         if BOOKKEEPING
@@ -388,6 +503,28 @@ fn l6() -> Found {
     found
 }
 
+/// L8: the lines of `struct AppState` that declare a field. Comments and
+/// attributes are skipped; a field behind a feature is counted.
+fn l8() -> Found {
+    let file = root().join("crates/server/src/app.rs");
+    let mut found = Found::new();
+    let mut inside = false;
+    for (i, line) in lines_of(&file).iter().enumerate() {
+        if line.starts_with("pub struct AppState {") {
+            inside = true;
+        } else if inside && line.starts_with('}') {
+            break;
+        } else if let Some(rest) = line.strip_prefix("    ")
+            && inside
+            && rest.starts_with(|c: char| c.is_ascii_lowercase())
+            && rest.contains(':')
+        {
+            add(&mut found, format!("{} AppState", rel(&file)), i + 1);
+        }
+    }
+    found
+}
+
 fn baseline(leak: &str) -> BTreeMap<String, usize> {
     let all: Value = serde_json::from_str(BASELINE).expect("boundary_ratchet.json is valid JSON");
     all[leak]
@@ -442,7 +579,7 @@ fn check(leak: &str, what: &str, found: &Found) {
 
 #[test]
 fn l1_server_sql_naming_module_tables() {
-    check("L1", "server SQL naming booking, shop or CRM tables", &l1());
+    check("L1", "server SQL naming another owner's table", &l1());
 }
 
 #[test]
@@ -497,6 +634,11 @@ fn l7_module_sql_naming_another_modules_table() {
         "SQL in module source naming another module's table",
         &l7(),
     );
+}
+
+#[test]
+fn l8_fields_of_the_servers_state() {
+    check("L8", "fields of the server's `AppState`", &l8());
 }
 
 #[test]

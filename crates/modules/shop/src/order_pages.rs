@@ -12,9 +12,10 @@ use crate::order::{
     is_token, real_card,
 };
 use karb_core::sdk::{
-    Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow,
-    country_in, json, sqlx,
+    Address, Answer, Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read,
+    Refuse, Request, Value, Who, anyhow, async_trait, country_in, json, sqlx,
 };
+use serde_json::Map;
 
 /// The order pages' fixed wording, by language code.
 const WORDING: &[(&str, &[(&str, &str)])] = &[
@@ -581,18 +582,8 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         template: "shop/cart.html",
         intake: None,
     });
-    m.address(PublicPage {
-        path: "/checkout",
-        load: checkout_page,
-        template: "shop/checkout.html",
-        intake: None,
-    });
-    m.address(PublicPage {
-        path: "/checkout/{key}/{items}",
-        load: checkout_form_page,
-        template: "shop/checkout.html",
-        intake: Some("shop_order"),
-    });
+    m.address(Checkout);
+    m.address(OrderForm);
     m.address(PublicPage {
         path: "/orders/{token}",
         load: order_page,
@@ -751,7 +742,8 @@ async fn form(
     data["ordering"] = json!(cart::ordering(read.conn()).await.map_err(failed)?);
     data["action"] = json!(format!("/checkout/{key}/{}", items_in_path(&wanted)));
     data["key"] = json!(key);
-    let rule = address::of(country_in(read.conn()).await.map_err(failed)?);
+    let country = country_in(read.conn()).await.map_err(failed)?;
+    let rule = address::of(country).map_err(failed)?;
     data["provinces"] = json!(rule.regions);
     data["postal_bad"] = json!(rule.postal_bad);
     Ok(data)
@@ -773,21 +765,52 @@ fn form_key() -> String {
         .collect()
 }
 
-fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
-    Box::pin(async move {
-        let key = form_key();
-        let items = input.query.get("items").map_or("", String::as_str);
-        let delivery = input.query.get("delivery").map(String::as_str);
-        let wanted = cart::read_items(items);
+static CHECKOUT: PublicPage = PublicPage {
+    path: "/checkout",
+    load: checkout_page,
+    template: "shop/checkout.html",
+    intake: None,
+};
+
+/// Where a cart becomes an order: it leads on to a form with a key of its own.
+struct Checkout;
+
+#[async_trait]
+impl Address for Checkout {
+    fn path(&self) -> &'static str {
+        CHECKOUT.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&CHECKOUT)
+    }
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let query = |name: &str| req.query.get(name).map(String::as_str);
+        let wanted = cart::read_items(query("items").unwrap_or(""));
+        let failed = |e: anyhow::Error| Refuse::Failed(e.to_string());
+        let mut read = req.read().await?;
         if wanted.is_empty() || !cart::ordering(read.conn()).await.map_err(failed)? {
-            return form(read, key, items, delivery).await;
+            drop(read);
+            return CHECKOUT.answer(req).await;
         }
         // The form lives at an address that holds its key, so Back returns to
         // the same key and a second send is recognised.
-        let chosen = delivery
+        let chosen = query("delivery")
             .filter(|id| id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
             .map_or_else(String::new, |id| format!("?delivery={id}"));
-        Ok(json!({"see_other": format!("/checkout/{key}/{}{chosen}", items_in_path(&wanted))}))
+        let (key, items) = (form_key(), items_in_path(&wanted));
+        Ok(Answer::Go(format!("/checkout/{key}/{items}{chosen}")))
+    }
+}
+
+/// The checkout of an empty cart, or of a shop that takes no orders.
+fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let items = input.query.get("items").map_or("", String::as_str);
+        let delivery = input.query.get("delivery").map(String::as_str);
+        form(read, form_key(), items, delivery).await
     })
 }
 
@@ -806,6 +829,45 @@ async fn by_token(read: &mut Read, token: &str) -> Result<Option<Order>, PageErr
 }
 
 /// The form's own address. It shows the form and nothing of any order.
+static ORDER_FORM: PublicPage = PublicPage {
+    path: "/checkout/{key}/{items}",
+    load: checkout_form_page,
+    template: "shop/checkout.html",
+    intake: Some("shop_order"),
+};
+
+/// The checkout with the buyer's form: a stored order has an address only its
+/// token opens.
+struct OrderForm;
+
+#[async_trait]
+impl Address for OrderForm {
+    fn path(&self) -> &'static str {
+        ORDER_FORM.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&ORDER_FORM)
+    }
+    fn fill(&self, sent: &mut Map<String, Value>, _path: &str, key: &str) {
+        // The server's own: whatever was posted here is written over. The
+        // record keeps only a hash of it.
+        sent.insert("token".to_owned(), json!(key));
+        // A way to pay is the buyer's to name: a send without one is refused
+        // under its field rather than given the record's default.
+        sent.entry("payment_method").or_insert_with(|| json!(""));
+    }
+    fn then(&self, sent: &Map<String, Value>, _path: &str) -> String {
+        let token = sent.get("token").and_then(Value::as_str).unwrap_or("");
+        format!("/orders/{token}?placed=1")
+    }
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        ORDER_FORM.answer(req).await
+    }
+}
+
 fn checkout_form_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let key = input.params.get("key").cloned().unwrap_or_default();

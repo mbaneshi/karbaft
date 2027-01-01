@@ -1,0 +1,32 @@
+{
+  "type": "wallet-topup",
+  "label": "افزایش اعتبار",
+  "hint": "",
+  "description": "The form that opens a payment for the wallet, and what became of the one a person comes back from. A whole piece: it asks for the payment and leaves for the gateway by itself, and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "form",
+      "label": "افزایش اعتبار",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "wallet-topup",
+        "props": {}
+      }
+    }
+  ]
+}

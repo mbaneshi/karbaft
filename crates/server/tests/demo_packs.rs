@@ -4,11 +4,15 @@
 //! apply adds nothing, so re-running a demo job is safe.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
-use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
+use karb_core::{
+    config::Config,
+    module::{Capabilities, Module},
+};
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackChange, PackVars},
 };
+use karb_site::SiteModule;
 use std::path::{Path, PathBuf};
 
 #[path = "common/thin_packs.rs"]
@@ -99,6 +103,7 @@ async fn seeded(state: &AppState, pack_id: &str, entity_type: &str) -> i64 {
 
 #[tokio::test]
 async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
+    karb_server::brand::install_own().unwrap();
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
@@ -263,6 +268,7 @@ async fn html(app: &axum::Router, slug: &str) -> (u16, String) {
 /// only seeds the page builder switch, which a version 1 site never saved.
 #[tokio::test]
 async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
+    karb_server::brand::install_own().unwrap();
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
@@ -351,6 +357,7 @@ fn strings(v: &serde_json::Value, out: &mut Vec<String>) {
 /// booking page, no booking rows and no link to one.
 #[test]
 fn dental_leads_is_the_dental_pack_without_booking() {
+    karb_server::brand::install_own().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let full = from_path(&root.join("dental")).unwrap();
     let leads = from_path(&root.join("dental-leads")).unwrap();
@@ -401,6 +408,7 @@ fn dental_leads_is_the_dental_pack_without_booking() {
 /// packs each ship two beside `default`.
 #[tokio::test]
 async fn every_direction_of_every_pack_applies() {
+    karb_server::brand::install_own().unwrap();
     let mut shipped = std::collections::BTreeMap::new();
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
@@ -453,6 +461,7 @@ async fn every_direction_of_every_pack_applies() {
 /// switched off, and never switches one off.
 #[tokio::test]
 async fn a_second_apply_keeps_the_modules_the_owner_switched_on() {
+    karb_server::brand::install_own().unwrap();
     use karb_core::{
         auth::{Actor, ActorKind},
         ctx::Ctx,

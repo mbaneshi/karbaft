@@ -286,7 +286,14 @@ describe('apiReads and the operator home', () => {
 		'/v1/inbox': INBOX_VIEW,
 		'/v1/fleet/status': FLEET_STATUS,
 		'/v1/entities/fleet_site_request?sort=updated_at&desc=true&limit=100': { ...REQUEST_LIST, next: null },
-		'/v1/wallet': WALLET
+		'/v1/reads/kernel.wallet': {
+			wallet: { mode: WALLET.mode, balance_rial: WALLET.balance_rial, held_rial: WALLET.held_rial, available_rial: WALLET.available_rial },
+			holds: WALLET.holds,
+			totals: WALLET.totals,
+			ai_models: [],
+			units: []
+		},
+		'/v1/reads/kernel.wallet_features': { features: [] }
 	};
 	const READS = ['inbox.waiting', 'fleet.status', 'fleet.requests', 'wallet.status'];
 
@@ -339,6 +346,7 @@ describe('apiReads and the operator home', () => {
 		for (const from of ['fleet.customers', 'wallet.ledger', 'constructor', '__proto__', 'toString']) {
 			await expect(Promise.resolve(reads.item({ from })), from).rejects.toThrow(`no read ${from}`);
 		}
-		expect(urls).toEqual([]);
+		// Only the list of declared reads is asked for, never a read.
+		expect(urls).toEqual(['/v1/views']);
 	});
 });

@@ -1,0 +1,32 @@
+{
+  "type": "sales-board",
+  "label": "میز فروش",
+  "hint": "",
+  "description": "The sales desk: today's list, stages, filters and every deal. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "میز فروش",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "sales-board",
+        "props": {}
+      }
+    }
+  ]
+}

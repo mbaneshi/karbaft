@@ -1,5 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ t("bk_your_appt") }} · {{ site.name }}{% endblock %}
-{% block main %}<main class="centered" data-code="booking.{{ status }}"><div><p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ status_label }}</p>
-<ul class="price-list">{% if service %}<li><span>{{ t("bk_service") }}</span><strong>{{ service }}</strong></li>{% endif %}{% if day %}<li><span>{{ t("bk_day") }}</span><strong>{{ day }}</strong></li>{% endif %}{% if time %}<li><span>{{ t("bk_time") }}</span><strong>{{ time }}</strong></li>{% endif %}<li><span>{{ t("bk_tracking") }}</span><strong><bdi dir="ltr">{{ tracking_code }}</bdi></strong></li></ul>
-<p class="note muted">{{ t("bk_track_note") }}</p><p><a href="{{ ticket }}">{{ t("bk_ticket_link") }}</a></p><p><a href="{{ home }}">{{ t("bk_back") }}</a></p></div></main>{% endblock %}

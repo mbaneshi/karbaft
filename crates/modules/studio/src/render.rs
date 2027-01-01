@@ -6,6 +6,7 @@
 //! the composition: no file, no address, no network.
 
 use crate::{Brand, Composition, Issue};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenderError {
@@ -171,4 +172,17 @@ pub fn render_all(
     (0..pages)
         .map(|page| renderer.render_page(composition, page))
         .collect()
+}
+
+impl Composition {
+    /// The tag of one page's picture: a hash of everything the page draws (not
+    /// of the record's version) and the renderer's revision.
+    pub fn page_tag(&self, page: u32, brand: &Brand) -> Result<String, RenderError> {
+        let hash: String = Sha256::digest(self.page_stamp(page, brand)?)
+            .iter()
+            .take(16)
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        Ok(format!("r{RENDER_REVISION}-{hash}"))
+    }
 }

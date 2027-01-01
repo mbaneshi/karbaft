@@ -1,0 +1,130 @@
+{
+  "type": "view-tabs",
+  "label": "زبانه‌های صفحه",
+  "hint": "",
+  "description": "The screens of one area as a row of links by screen name, the current one marked; the address's query is carried to every link.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "label",
+      "links",
+      "current",
+      "query",
+      "look"
+    ],
+    "required": [
+      "label",
+      "links"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "label": {
+        "type": "string",
+        "x-label": "نام ردیف"
+      },
+      "links": {
+        "type": "array",
+        "x-label": "صفحه‌ها",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": [
+            "label",
+            "to"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "x-label": "متن پیوند"
+            },
+            "to": {
+              "type": "string",
+              "x-label": "صفحه",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            }
+          }
+        }
+      },
+      "current": {
+        "type": "string",
+        "x-label": "صفحهٔ جاری",
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "query": {
+        "default": "",
+        "type": "string",
+        "x-label": "پرسش نشانی"
+      },
+      "look": {
+        "type": "string",
+        "x-label": "شکل",
+        "default": "tabs",
+        "enum": [
+          "tabs",
+          "buttons"
+        ],
+        "x-labels": [
+          "زبانه",
+          "دکمه"
+        ],
+        "x-description": "Drawn as tabs over a line, or as buttons with the open one filled: for two or three sides of one list. Links either way."
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "tabs",
+      "label": "زبانه‌های صفحه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "current",
+      "label": "با صفحهٔ جاری",
+      "node": {
+        "id": "current",
+        "type": "view-tabs",
+        "props": {
+          "label": "بخش‌های بازدید",
+          "links": [
+            {
+              "label": "نمای کلی",
+              "to": "bazdid-overview"
+            },
+            {
+              "label": "صفحه‌ها",
+              "to": "bazdid-pages"
+            }
+          ],
+          "current": "bazdid-overview"
+        }
+      }
+    },
+    {
+      "id": "plain",
+      "label": "بدون صفحهٔ جاری",
+      "node": {
+        "id": "plain",
+        "type": "view-tabs",
+        "props": {
+          "label": "بخش‌های دیگر",
+          "links": [
+            {
+              "label": "نمای کلی",
+              "to": "bazdid-overview"
+            },
+            {
+              "label": "صفحه‌ها",
+              "to": "bazdid-pages"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

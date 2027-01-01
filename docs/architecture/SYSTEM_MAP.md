@@ -22,7 +22,7 @@
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 | `work` | کارها | 0.1.0 |  | tasks |
 
-## Commands (228)
+## Commands (234)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -135,6 +135,10 @@
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
+| `fleet.demo.check` | `fleet_demo:write` | never | Check the listed demos that are due. |
+| `fleet.follow` | `fleet_site_request:write` | never | System only: look after the site requests with a host job. |
+| `fleet.poll` | `fleet_report:write` | never | System only: ask every host for its status. |
+| `fleet.report.keep` | `fleet_report:write` | never | System only: keep what a host's agent answered. |
 | `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
 | `fleet.site.check_certificate` | `fleet:lifecycle` | ask | Check a connected domain's certificate again after the checks stopped. |
 | `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours, whether it is a sample or a real customer's site, and, for a sample only, made-up data; optionally the lead it is made from, once per lead); nothing is built until the founder accepts it. |
@@ -246,10 +250,12 @@
 | `studio_composition.change` | `studio_composition:write` | ask | Edit a stored composition (a carousel) with a list of ops applied as a whole on the version you last saw. Either every op applies and the result is valid, or nothing changes. |
 | `studio_composition.create` | `studio_composition:write` | ask | Create a studio_composition (کاروسل); returns its id and version. |
 | `studio_composition.delete` | `studio_composition:write` | ask | Delete a studio_composition (کاروسل); optimistic lock by version, needs approval for agents. |
+| `studio_composition.export` | `studio_composition:write` | never | Store every page of a composition (a carousel) as a PNG file of the site. Either every page is stored or none. |
 | `studio_composition.update` | `studio_composition:write` | ask | Update a studio_composition (کاروسل); optimistic lock by version. |
 | `subscription.scan` | `subscription:system` | never | System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them. |
 | `work.close` | `work:system` | never | Close the task a rule kept for one thing |
 | `work.ensure` | `work:system` | never | Make or refresh the task a rule keeps for one thing |
+| `work.rules` | `work:system` | never | Makes and closes the tasks of the rules the owner has switched on. |
 | `work_task.create` | `work_task:write` | ask | Create a work_task (کار); returns its id and version. |
 | `work_task.delete` | `work_task:write` | ask | Delete a work_task (کار); optimistic lock by version, needs approval for agents. |
 | `work_task.erase` | `work_task:erase` | never | Erase a work_task (کار); erases personal data on request; people only, never agents. |

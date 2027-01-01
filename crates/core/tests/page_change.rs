@@ -4,14 +4,14 @@
 
 use karb_core::command::FieldErrors;
 use karb_core::sdk::{PageFuture, Read};
-use karb_core::site::change::{
-    ApplyRules, ChangeOp, KINDS, PageFields, TreeRules, apply, apply_tree, apply_tree_with,
-    apply_with,
-};
 use karb_core::site::node::{self, Node, ROOT_ID};
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::site::{Page, PageDoc};
 use karb_core::site::{action, composition};
+use karb_site::change::{
+    ApplyRules, ChangeOp, KINDS, PageFields, TreeRules, apply, apply_tree, apply_tree_with,
+    apply_with,
+};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -384,7 +384,7 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::site::SiteModule;
+use karb_site::SiteModule;
 use std::sync::Arc;
 
 struct T {
@@ -615,7 +615,7 @@ fn style_ops_set_and_clear_steps() {
     let set = apply(&h, &style("section-1", json!({"gap": "l"})), None).unwrap();
     assert_eq!(
         set.doc.sections[0].gap,
-        Some(karb_core::theme::scale::SpaceStep::L)
+        Some(karb_theme::scale::SpaceStep::L)
     );
     let cleared = apply(&set, &style("section-1", json!({"gap": null})), None).unwrap();
     assert_eq!(cleared.doc.sections[0].gap, None);
@@ -710,7 +710,7 @@ fn a_full_width_is_set_and_cleared_by_a_style_op() {
     let full = apply(&h, &style("section-1", json!({"width": "full"})), None).unwrap();
     assert_eq!(
         full.doc.sections[0].width,
-        Some(karb_core::theme::scale::WidthStep::Full)
+        Some(karb_theme::scale::WidthStep::Full)
     );
     let v = serde_json::to_value(&full).unwrap();
     assert_eq!(v["doc"]["sections"][0]["width"], "full");
@@ -1271,6 +1271,7 @@ fn pc_views() {
             "label": {"type": "string"}, "value": {"type": "number", "x-fact": true}}}),
         variants: vec![variant("plain"), variant("trend")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: Some("pc.totals".into()),
         fixtures: vec![fixture(
             json!({"id": "c", "type": "pc-card", "props": {"label": "x"}}),
@@ -1286,6 +1287,7 @@ fn pc_views() {
         schema: json!({"type": "object", "properties": {"gap": {"type": "string"}}}),
         variants: vec![variant("stack")],
         accepts: ViewAccepts::Views,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![fixture(json!({"id": "p", "type": "pc-pile", "props": {}}))],
     };

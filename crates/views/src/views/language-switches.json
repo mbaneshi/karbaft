@@ -1,0 +1,32 @@
+{
+  "type": "language-switches",
+  "label": "زبان‌های سایت",
+  "hint": "",
+  "description": "The site's languages as switches. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "زبان‌های سایت",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "language-switches",
+        "props": {}
+      }
+    }
+  ]
+}

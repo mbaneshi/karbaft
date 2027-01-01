@@ -16,24 +16,46 @@
 //!
 //! A [`Demo`] is one public demo of a trade (see `demo`).
 
+mod addresses;
+mod check;
+mod checkin;
 mod demo;
+mod door;
+mod follow;
+mod front;
+mod poll;
 mod request;
+mod room;
+mod settings;
+mod sql;
+mod status;
 mod store;
 mod usage;
 
-pub use demo::{
-    CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
-    listed_demos, made_for_a_prospect, own_host, provision_zone,
+pub use demo::{CHECK_CAUSE, CheckResult, Demo, DemoRefused, code as demo_code, own_host};
+/// How often a listed demo is asked.
+pub const CHECK_EVERY_SECS: i64 = 600;
+
+pub use checkin::{
+    COMMAND_TTL_SECS, NoSigner, Outbound, QUEUE_CAP, RATE_PER_MINUTE, READ_VERBS, Signer,
 };
+pub use front::{MAX_LINKS, Sample};
+pub use poll::{MISMATCH, STATUS_PATH, poll_once};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
-pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
-pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
+pub use room::Room;
+pub use settings::{ControlRoomSettings, OutboundHost, valid_zone};
+pub use status::{BLOCKER_SMS, BLOCKER_ZONE, provision_blockers};
+pub use store::{FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore};
+pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of};
+
+use std::time::Duration;
 
 use karb_core::sdk::{
-    CommandError, Entity, Module, ModuleBuilder, SqliteConnection, Value, anyhow, sqlx,
+    CommandError, Entity, JobDecl, Lane, Module, ModuleBuilder, SqliteConnection, Value, anyhow,
+    sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -420,7 +442,11 @@ impl Entity for SiteRequest {
         if !before["job_id"].is_null()
             && (before["purpose"] != data["purpose"] || data["job_id"].is_null())
         {
-            anyhow::bail!("fleet request guard: what a request is for is fixed once it has a job");
+            let why = "what a request is for is fixed once it has a job".to_owned();
+            let no = karb_core::sdk::FieldErrors::root("fleet.purpose_fixed", why);
+            return Err(anyhow::Error::new(karb_core::sdk::CommandError::Invalid(
+                no,
+            )));
         }
         Ok(())
     }
@@ -518,7 +544,17 @@ impl Entity for SiteRequest {
     }
 }
 
-pub struct Fleet;
+#[derive(Default)]
+pub struct Fleet {
+    room: Option<Room>,
+}
+
+impl Fleet {
+    /// With the room's parts on a control room; `None` anywhere else.
+    pub fn new(room: Option<Room>) -> Fleet {
+        Fleet { room }
+    }
+}
 
 impl Module for Fleet {
     fn manifest(&self) -> &'static str {
@@ -528,9 +564,25 @@ impl Module for Fleet {
         m.entity::<CustomerSite>();
         m.entity::<SiteRequest>();
         m.entity::<Demo>();
-        m.setup(store::SETUP);
-        m.setup(usage::SETUP);
+        m.setup(store::report_table());
+        m.setup(usage::days_table());
         m.setup(demo::SETUP);
+        let room_of_check = self.room.clone();
+        m.command_with(move |db| {
+            // Fixed at start, as the providers are; the status address has no
+            // `Db` of its own to ask.
+            if let Some(room) = &room_of_check {
+                let _ = room.sms_ready.set(db.has("sms"));
+            }
+            check::Check {
+                db,
+                room: room_of_check.clone(),
+            }
+        });
+        m.address(door::Door {
+            room: self.room.is_some(),
+        });
+        m.command_with(|db| store::KeepReport { db });
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
         m.command_with(|db| Retry { db });
@@ -539,6 +591,46 @@ impl Module for Fleet {
         m.command_with(|db| SetHost { db });
         m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
+        let of_poll = self.room.clone();
+        m.command_with(move |db| poll::Poll {
+            db,
+            room: of_poll.clone(),
+        });
+        let (of_follow, turn) = (self.room.clone(), std::sync::Arc::default());
+        m.command_with(move |db| follow::Follow {
+            db,
+            room: of_follow.clone(),
+            one_at_a_time: std::sync::Arc::clone(&turn),
+        });
+        if let Some(room) = &self.room {
+            m.settings::<ControlRoomSettings>();
+            m.job(JobDecl {
+                name: "fleet.demo_check",
+                command: "fleet.demo.check",
+                every: Duration::from_secs(60),
+                perms: &["fleet_demo:write"],
+                lane: Lane::Heavy,
+            });
+            let every = Duration::from_secs(room.poll_secs);
+            m.job(JobDecl {
+                name: "fleet.poll",
+                command: "fleet.poll",
+                every,
+                perms: &["fleet_report:write"],
+                lane: Lane::Heavy,
+            });
+            m.job(JobDecl {
+                name: "fleet.follow",
+                command: "fleet.follow",
+                every,
+                perms: &["fleet_site_request:write"],
+                lane: Lane::Heavy,
+            });
+            m.address(status::Status(room.clone()));
+            m.address(addresses::Usage);
+            m.address(addresses::Domain(room.clone()));
+            m.address(checkin::Checkin(room.clone()));
+        }
     }
 }
 

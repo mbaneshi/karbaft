@@ -1,7 +1,7 @@
 //! Access keys for the MCP door (#459). An outside agent (a desktop
 //! assistant, a phone app, another site's agent) reaches a site through
 //! `POST /v1/mcp` with `Authorization: Bearer <key>`. This module owns the
-//! keys; the server owns the protocol.
+//! keys and speaks the protocol ([`door`]).
 //!
 //! A key belongs to the person who made it and acts as that person's agent:
 //! it never holds more than they do, and it is offered only what records
@@ -14,15 +14,21 @@
 //! ADR 0049).
 
 use chrono::{DateTime, Duration, Utc};
-use karb_core::sdk::sqlx::SqlitePool;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, Secret, SubscriptionDecl, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, FieldErrors, Find, JobDecl,
+    Lane, Module, ModuleBuilder, Read, Secret, SideTable, SubscriptionDecl, Value, anyhow,
+    async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
+mod door;
+mod http;
+mod screen;
+
+pub use http::{API_VERSION, Grantable, ORIGIN as API_ORIGIN, also as api_also, surface};
 #[cfg(test)]
 mod tests;
 
@@ -55,28 +61,60 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
--- The keys whose maker chose to show them unpublished records too. A key
--- without a row here sees published records only.
-CREATE TABLE IF NOT EXISTS mcp_key_unpublished (key_id TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS mcp_api_grant (
-    key_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    PRIMARY KEY (key_id, name)
-);
-CREATE TABLE IF NOT EXISTS mcp_api_request (
-    proposal_id TEXT PRIMARY KEY,
-    key_id TEXT NOT NULL,
-    command TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
-    key_id TEXT NOT NULL,
-    idempotency_key TEXT NOT NULL,
-    request_hash TEXT NOT NULL,
-    proposal_id TEXT,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (key_id, idempotency_key)
-);
 ";
+
+/// The keys whose maker chose to show them unpublished records too. A key
+/// without a row here sees published records only.
+fn unpublished_table() -> SideTable {
+    SideTable::new("mcp_key_unpublished")
+        .key("key_id", Column::Id)
+        .kept_for_ever("a key is revoked, never deleted")
+}
+
+/// The commands a key for programs may call.
+fn grant_table() -> SideTable {
+    SideTable::new("mcp_api_grant")
+        .key("key_id", Column::Id)
+        .key("name", Column::Id)
+        .kept_for_ever("a key is revoked, never deleted")
+}
+
+/// Which key filed which proposal; the server's HTTP door writes and reads it.
+fn request_table() -> SideTable {
+    SideTable::new("mcp_api_request")
+        .key("proposal_id", Column::Id)
+        .required("key_id", Column::Id)
+        .required("command", Column::Id)
+        .unlogged("The proposal itself has its own event.")
+        .kept_for_ever("a key asks after its proposals")
+}
+
+/// When each key was last used. A key without a row was last used when the
+/// column `mcp_key.last_used_at` says.
+fn used_table() -> SideTable {
+    SideTable::new("mcp_key_used")
+        .key("key_id", Column::Id)
+        .required("at", Column::Moment)
+        .unlogged("The last use: once an hour a key; what the key does has its own events.")
+        .kept_for_ever("asked after a key is revoked; a key is never deleted")
+}
+
+/// Each `Idempotency-Key` a key sent. The HTTP door claims and settles them;
+/// the sweep forgets the old.
+fn repeat_table() -> SideTable {
+    let sent = Column::Machine {
+        max: 200,
+        made_by: "The calling program sends it.",
+    };
+    SideTable::new("mcp_api_idempotency")
+        .key("key_id", Column::Id)
+        .key("idempotency_key", sent)
+        .required("request_hash", Column::Hash)
+        .optional("proposal_id", Column::Id)
+        .required("created_at", Column::Moment)
+        .unlogged("The proposal itself has its own event.")
+        .kept_for_ever("the sweep forgets each after a day")
+}
 
 fn token_hash(token: &str) -> String {
     Secret::hash_of(token)
@@ -91,8 +129,8 @@ fn other(e: impl Into<anyhow::Error>) -> CommandError {
 }
 
 /// `id, user_id, label, last_used_at, types, unpublished` of one key.
-type KeyRow = (String, String, String, Option<String>, Option<String>, bool);
-/// `id, label, created_at, expires_at, last_used_at, types, unpublished` of
+type KeyRow = (String, String, String, Option<String>, Option<String>);
+/// `id, label, created_at, expires_at, last_used_at, types` of
 /// one key.
 type ListRow = (
     String,
@@ -101,7 +139,6 @@ type ListRow = (
     String,
     Option<String>,
     Option<String>,
-    bool,
 );
 
 /// An active key: which one, whose it is, and what its person called it.
@@ -119,11 +156,12 @@ pub struct KeyOwner {
     pub api: Vec<String>,
 }
 
-async fn grants(pool: &SqlitePool, key_id: &str) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT name FROM mcp_api_grant WHERE key_id = ? ORDER BY name")
-        .bind(key_id)
-        .fetch_all(pool)
-        .await
+/// The key's commands, by name.
+async fn grants(read: &mut Read, key_id: &str) -> Result<Vec<String>, CommandError> {
+    let of = Find::all().eq("key_id", key_id);
+    let rows = read.rows(&grant_table(), &of).await?;
+    let name = |row: &Value| row["name"].as_str().map(str::to_owned);
+    Ok(rows.iter().filter_map(name).collect())
 }
 
 /// The stored list of record types: `Ok(None)` when the key has no limit,
@@ -132,50 +170,112 @@ fn stored_types(json: Option<String>) -> Result<Option<Vec<String>>, serde_json:
     json.map(|t| serde_json::from_str(&t)).transpose()
 }
 
-/// The key behind `token`, when it is active. Records the use, at most once
-/// an hour. Unknown, expired or revoked: `None`. The caller loads the person
-/// with their current permissions.
-pub async fn resolve(
-    pool: &SqlitePool,
+/// The key behind `token`, when it is active, and when it was last used.
+/// Unknown, expired or revoked: `None`.
+async fn lookup(
+    read: &mut Read,
     now: DateTime<Utc>,
     token: &str,
-) -> anyhow::Result<Option<KeyOwner>> {
+) -> anyhow::Result<Option<(KeyOwner, Option<String>)>> {
     if !token.starts_with(KEY_PREFIX) {
         return Ok(None);
     }
-    let at = to_db(now);
     let row: Option<KeyRow> = sqlx::query_as(
-        "SELECT id, user_id, label, last_used_at, types, \
-         EXISTS(SELECT 1 FROM mcp_key_unpublished u WHERE u.key_id = mcp_key.id) FROM mcp_key \
+        "SELECT id, user_id, label, last_used_at, types FROM mcp_key \
          WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
     )
     .bind(token_hash(token))
-    .bind(&at)
-    .fetch_optional(pool)
+    .bind(to_db(now))
+    .fetch_optional(read.conn())
     .await?;
-    let Some((key_id, user_id, label, last_used, types, unpublished)) = row else {
+    let Some((key_id, user_id, label, old, types)) = row else {
         return Ok(None);
     };
     let Ok(types) = stored_types(types) else {
         return Ok(None);
     };
-    let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
-    if last_used.is_none_or(|t| t < stale) {
-        sqlx::query("UPDATE mcp_key SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
-            .bind(&at)
-            .bind(&key_id)
-            .execute(pool)
-            .await?;
-    }
-    let api = grants(pool, &key_id).await?;
-    Ok(Some(KeyOwner {
+    let unpublished = read.row(&unpublished_table(), &key_id).await?.is_some();
+    let api = grants(read, &key_id).await?;
+    let used = newer(read, &key_id, old).await?;
+    let owner = KeyOwner {
         api,
         key_id,
         user_id,
         label,
         types,
         unpublished,
-    }))
+    };
+    Ok(Some((owner, used)))
+}
+
+/// The newer of the key's row of last use and the column that held it before,
+/// which is no longer written.
+async fn newer(
+    read: &mut Read,
+    key_id: &str,
+    old: Option<String>,
+) -> Result<Option<String>, CommandError> {
+    let row = read.row(&used_table(), key_id).await?;
+    let at = row.and_then(|r| r["at"].as_str().map(str::to_owned));
+    Ok(at.max(old))
+}
+
+/// The facts of an active key. Writes nothing: a use is noted as the key
+/// comes in.
+pub async fn resolve(
+    now: DateTime<Utc>,
+    token: &str,
+    read: impl Future<Output = Result<Read, CommandError>> + Send,
+) -> anyhow::Result<Option<KeyOwner>> {
+    if !token.starts_with(KEY_PREFIX) {
+        return Ok(None);
+    }
+    let mut read = read.await?;
+    Ok(lookup(&mut read, now, token).await?.map(|found| found.0))
+}
+
+/// Which key `token` is, and what its person called it: for a call already
+/// let in.
+async fn named(read: &mut Read, token: &str) -> Result<(String, String), CommandError> {
+    let found = sqlx::query_as("SELECT id, label FROM mcp_key WHERE token_hash = ?")
+        .bind(token_hash(token))
+        .fetch_one(read.conn())
+        .await;
+    found.map_err(other)
+}
+
+/// Notes that a checked key was used, at most once an hour. Of two calls at
+/// the same moment one writes.
+async fn used(db: &Db, now: DateTime<Utc>, key_id: &str) -> Result<(), CommandError> {
+    let at = [("at", json!(to_db(now)))];
+    let mut tx = db.write("mcp.key.use").await?;
+    if !tx.add_row(&used_table(), key_id, &at).await? {
+        let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
+        let old = Find::all().eq("key_id", key_id).lt("at", stale);
+        tx.set_rows(&used_table(), &old, &at).await?;
+    }
+    tx.commit().await
+}
+
+/// What a call with `token` is let in as; its use is noted.
+pub(crate) async fn let_in(
+    db: &Db,
+    now: DateTime<Utc>,
+    token: &str,
+) -> Result<Option<(KeyOwner, Option<String>)>, CommandError> {
+    let mut read = db.read().await?;
+    let found = lookup(&mut read, now, token).await.map_err(other)?;
+    drop(read);
+    let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
+    if let Some((key, last)) = &found
+        && last.as_ref().is_none_or(|t| *t < stale)
+    {
+        // A busy database is no reason to turn a right key away.
+        if let Err(e) = used(db, now, &key.key_id).await {
+            tracing::warn!(error = %e, "a key's last use was not noted");
+        }
+    }
+    Ok(found)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -280,6 +380,20 @@ impl Command for CreateKey {
                 reason: "only a signed-in person makes an access key".to_owned(),
             });
         }
+        // A type with no public rule is read only by a key that also sees
+        // what is not published: refused as the key is made, and at the call.
+        let never = |name: &String| {
+            name.split_once('.')
+                .filter(|(_, verb)| matches!(*verb, "read" | "find"))
+                .is_some_and(|(type_, _)| self.db.agent().published(type_) == Some(false))
+        };
+        if !input.unpublished && input.api.iter().flatten().any(never) {
+            return Err(invalid(
+                "/api",
+                "mcp.api_unpublished",
+                "a read of a record type with no published state needs unpublished".to_owned(),
+            ));
+        }
         let label = input.label.trim();
         if label.is_empty() || label.chars().count() > MAX_LABEL_CHARS {
             return Err(invalid(
@@ -342,19 +456,11 @@ impl Command for CreateKey {
         .await
         .map_err(other)?;
         if input.unpublished {
-            sqlx::query("INSERT INTO mcp_key_unpublished (key_id) VALUES (?)")
-                .bind(&id)
-                .execute(tx.conn())
-                .await
-                .map_err(other)?;
+            tx.add_row(&unpublished_table(), &id, &[]).await?;
         }
         for name in api.iter().flatten() {
-            sqlx::query("INSERT INTO mcp_api_grant (key_id, name) VALUES (?, ?)")
-                .bind(&id)
-                .bind(name)
-                .execute(tx.conn())
-                .await
-                .map_err(other)?;
+            let name = [("name", json!(name))];
+            tx.add_row(&grant_table(), &id, &name).await?;
         }
         tx.audit(
             ctx,
@@ -400,6 +506,58 @@ pub struct Keys {
     pub keys: Vec<KeyInfo>,
 }
 
+/// The keys `user` holds that are neither revoked nor past their end, newest
+/// first.
+pub(crate) async fn own_keys(
+    read: &mut Read,
+    user: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Vec<KeyInfo>, CommandError> {
+    let rows: Vec<ListRow> = sqlx::query_as(
+        "SELECT id, label, created_at, expires_at, last_used_at, types \
+         FROM mcp_key WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
+         ORDER BY created_at DESC, id DESC",
+    )
+    .bind(user)
+    .bind(to_db(now))
+    .fetch_all(read.conn())
+    .await
+    .map_err(other)?;
+    let mut unpublished = Vec::new();
+    let mut api_of = HashMap::new();
+    for row in &rows {
+        if read.row(&unpublished_table(), &row.0).await?.is_some() {
+            unpublished.push(row.0.clone());
+        }
+        let names = grants(read, &row.0).await?;
+        if !names.is_empty() {
+            api_of.insert(row.0.clone(), names);
+        }
+    }
+    let mut last = HashMap::new();
+    for row in &rows {
+        if let Some(at) = newer(read, &row.0, row.4.clone()).await? {
+            last.insert(row.0.clone(), at);
+        }
+    }
+    let keys = rows
+        .into_iter()
+        .map(|(id, label, created_at, expires_at, _, types)| KeyInfo {
+            api: api_of.remove(&id),
+            unpublished: unpublished.contains(&id),
+            last_used_at: last.remove(&id),
+            id,
+            label,
+            created_at,
+            expires_at,
+            // Unreadable: the key is refused, so it reaches
+            // nothing. Listed all the same, to be revoked.
+            types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
+        })
+        .collect();
+    Ok(keys)
+}
+
 pub struct ListKeys {
     db: Db,
 }
@@ -416,50 +574,7 @@ impl Command for ListKeys {
 
     async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Keys, CommandError> {
         let mut read = self.db.read().await?;
-        let rows: Vec<ListRow> = sqlx::query_as(
-            "SELECT id, label, created_at, expires_at, last_used_at, types, \
-             EXISTS(SELECT 1 FROM mcp_key_unpublished u WHERE u.key_id = mcp_key.id) \
-             FROM mcp_key WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
-             ORDER BY created_at DESC, id DESC",
-        )
-        .bind(&ctx.actor.sub)
-        .bind(to_db(ctx.clock.now()))
-        .fetch_all(read.conn())
-        .await
-        .map_err(other)?;
-        let granted: Vec<(String, String)> = sqlx::query_as(
-            "SELECT g.key_id, g.name FROM mcp_api_grant g JOIN mcp_key k ON k.id = g.key_id \
-             WHERE k.user_id = ? ORDER BY g.name",
-        )
-        .bind(&ctx.actor.sub)
-        .fetch_all(read.conn())
-        .await
-        .map_err(other)?;
-        let api_of = |id: &str| {
-            let names: Vec<String> = granted
-                .iter()
-                .filter(|(k, _)| k == id)
-                .map(|(_, n)| n.clone())
-                .collect();
-            (!names.is_empty()).then_some(names)
-        };
-        let keys = rows
-            .into_iter()
-            .map(
-                |(id, label, created_at, expires_at, last_used_at, types, unpublished)| KeyInfo {
-                    api: api_of(&id),
-                    id,
-                    label,
-                    created_at,
-                    expires_at,
-                    last_used_at,
-                    // Unreadable: the key is refused, so it reaches
-                    // nothing. Listed all the same, to be revoked.
-                    types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
-                    unpublished,
-                },
-            )
-            .collect();
+        let keys = own_keys(&mut read, &ctx.actor.sub, ctx.clock.now()).await?;
         Ok(Keys { keys })
     }
 }
@@ -611,12 +726,9 @@ impl Command for SweepRepeats {
 
     async fn execute(&self, ctx: &Ctx, _input: SweepInput) -> Result<Swept, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let removed = sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
-            .bind(to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS)))
-            .execute(tx.conn())
-            .await
-            .map_err(other)?
-            .rows_affected();
+        let old = to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS));
+        let old = Find::all().lt("created_at", old);
+        let removed = tx.drop_rows(&repeat_table(), &old).await?;
         if removed > 0 {
             tx.audit(
                 ctx,
@@ -642,6 +754,12 @@ impl Module for Mcp {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.setup(SETUP);
+        m.setup(unpublished_table());
+        m.setup(grant_table());
+        m.setup(request_table());
+        m.setup(repeat_table());
+        m.setup(used_table());
+        door::register(m);
         m.command_with(|db| CreateKey { db });
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });

@@ -1,0 +1,16 @@
+[package]
+name = "karb-views"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+# The dashboard's view descriptions and reads. Of the kernel: `karb_core::view`.
+[dependencies]
+anyhow = "1.0.105"
+karb-core = { path = "../core" }
+karb-tree = { path = "../tree" }
+serde_json = "1.0.154"
+
+[lints.rust]
+unsafe_code = "forbid"

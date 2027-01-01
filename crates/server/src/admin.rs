@@ -202,7 +202,7 @@ fn manifest(brand: &Brand) -> String {
         "name": "پنل مدیریت", "lang": "fa", "dir": "rtl",
         "id": "/admin/", "start_url": "/admin/", "scope": "/admin/",
         "display": "standalone", "theme_color": brand.primary(),
-        "background_color": "#fff8ed", "icons": icons,
+        "background_color": Brand::PAGE, "icons": icons,
     });
     if !name.is_empty() {
         manifest["name"] = json!(name);

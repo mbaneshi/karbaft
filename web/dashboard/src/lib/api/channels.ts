@@ -40,8 +40,10 @@ export interface ThreadDetail {
 }
 export interface ThreadView {
 	thread: ThreadDetail;
-	/** Null when the thread has no contact or its contact is gone; a contact may have no name. */
+	/** Null when the thread has no contact, its contact is gone or the CRM is off; a contact may have no name. */
 	contact: { id: string; name: string | null } | null;
+	/** Whether the CRM answers for contacts; off, a missing contact is not a removed one. */
+	contacts_on: boolean;
 	messages: ThreadMessage[];
 }
 /** The longest message a person may write, in characters (the CRM's SMS limit). */

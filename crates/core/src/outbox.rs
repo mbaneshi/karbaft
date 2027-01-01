@@ -13,9 +13,10 @@
 //! and only [`record_reports`] moves on. A message that did not arrive is never
 //! sent again by itself.
 //!
-//! Delivery is at-least-once: a send that the provider accepted but whose
-//! answer was lost (timeout), or whose `sent` update didn't land, is retried.
+//! A send without an answer may have arrived: it is not repeated by itself, and
+//! its channel pauses. One whose `sent` update didn't land goes out again.
 
+use crate::asked::Asked;
 use crate::capability::{Accepted, Capabilities, CapabilityError, Delivery, Report, SmsProvider};
 use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
@@ -30,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Channels the outbox can deliver, and the capability each one needs.
 const CHANNELS: &[(&str, &str)] = &[("bale", "messenger"), ("sms", "sms")];
@@ -38,6 +39,8 @@ const CHANNELS: &[(&str, &str)] = &[("bale", "messenger"), ("sms", "sms")];
 /// Wait after failed attempt n (1-based); after `MAX_ATTEMPTS` the row fails.
 const BACKOFF_SECS: [i64; 5] = [30, 120, 600, 3600, 21600];
 const MAX_ATTEMPTS: i64 = 6;
+/// A channel's pause after its nth send in a row without an answer; the last repeats.
+const PAUSE_MINUTES: [i64; 6] = [1, 2, 4, 8, 16, 30];
 const LAST_ERROR_CHARS: usize = 300;
 /// After the provider rejects our credentials, the next try (a fixed token
 /// takes a config change and a restart, so there is no hurry).
@@ -75,26 +78,92 @@ pub async fn enqueue(
     Ok(id)
 }
 
+/// Takes back messages that wait or failed: a waiting one is removed and a
+/// failed one loses its text, so nobody can send it again. A sent one stays.
+/// A waiting one that may be in a sender's hands right now (its next turn is
+/// within the lease) stays too, or it would leave with no trace; a retry that
+/// waits that briefly looks the same and is taken by a later call. One whose
+/// sender was killed between sending and noting may have gone already.
+/// Returns how many were changed. Which ids are out of date is the caller's
+/// to say. The caller's `tx` holds the write lock already.
+pub async fn withdraw(tx: &mut SqliteConnection, ctx: &Ctx, ids: &[String]) -> anyhow::Result<u64> {
+    let ids = serde_json::to_string(ids)?;
+    let now = ctx.clock.now();
+    let removed = sqlx::query(
+        "DELETE FROM outbox
+         WHERE status = 'pending' AND id IN (SELECT value FROM json_each(?1))
+           AND (next_at <= ?2 OR next_at > ?3)",
+    )
+    .bind(&ids)
+    .bind(to_db(now))
+    .bind(to_db(now + Duration::seconds(LEASE_SECS)))
+    .execute(&mut *tx)
+    .await?;
+    let blanked = sqlx::query(
+        "UPDATE outbox SET body = ''
+         WHERE status = 'failed' AND body != '' AND id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
+    Ok(removed.rows_affected() + blanked.rows_affected())
+}
+
+/// Per channel: sends in a row without an answer, and until when nothing more goes
+/// out. In memory, so "send again" cannot shorten it; a restart costs one message.
+#[derive(Default)]
+struct Pauses(Mutex<HashMap<&'static str, (usize, DateTime<Utc>)>>);
+
+impl Pauses {
+    fn holds(&self, channel: &str, now: DateTime<Utc>) -> bool {
+        let map = self.0.lock().expect("outbox pauses");
+        // More than the longest pause left: the clock went back, as in `jobs`.
+        let longest = now + Duration::minutes(PAUSE_MINUTES[PAUSE_MINUTES.len() - 1]);
+        map.get(channel)
+            .is_some_and(|(_, until)| now < *until && *until <= longest)
+    }
+
+    /// Any clear answer ends it, a refusal too; no connection leaves the count.
+    fn note<T>(&self, channel: &'static str, r: &Result<T, CapabilityError>, now: DateTime<Utc>) {
+        let mut map = self.0.lock().expect("outbox pauses");
+        match r {
+            Err(CapabilityError::Unknown(_)) => {
+                let (n, until) = map.entry(channel).or_insert((0, now));
+                *until = now + Duration::minutes(PAUSE_MINUTES[(*n).min(PAUSE_MINUTES.len() - 1)]);
+                *n += 1;
+            }
+            Err(CapabilityError::Unavailable(_)) => {}
+            _ => drop(map.remove(channel)),
+        }
+    }
+}
+
 /// Attempts up to `limit` due rows whose channel has a configured
 /// capability; returns how many were sent. Rows for a channel without a
-/// provider stay pending, untouched.
+/// provider stay pending, untouched. Knows of no pause: the job does.
 pub async fn run_due(
     pool: &SqlitePool,
     caps: &Capabilities,
     clock: &dyn Clock,
     limit: u32,
 ) -> anyhow::Result<usize> {
-    let channels: Vec<&str> = CHANNELS
+    pass(&SendDue::new(pool.clone(), caps.clone(), limit), clock).await
+}
+
+async fn pass(job: &SendDue, clock: &dyn Clock) -> anyhow::Result<usize> {
+    let (pool, caps, limit, pauses) = (&job.pool, &job.caps, job.batch, &job.pauses);
+    let channels: Vec<&'static str> = CHANNELS
         .iter()
-        .filter(|(_, cap)| caps.has(cap))
+        .filter(|(c, cap)| caps.has(cap) && !pauses.holds(c, clock.now()))
         .map(|(c, _)| *c)
         .collect();
     if channels.is_empty() || limit == 0 {
         return Ok(0);
     }
     let mut sent = 0;
+    // Once for the whole pass: a slow channel must not make another's due.
+    let due_at = to_db(clock.now());
     for channel in channels {
-        let due_at = to_db(clock.now());
         let rows: Vec<(String, String, String, i64, String)> = sqlx::query_as(
             "SELECT id, recipient, body, attempts, next_at FROM outbox
              WHERE status = 'pending' AND channel = ? AND next_at <= ?
@@ -139,6 +208,7 @@ pub async fn run_due(
             // Results are recorded at the time the attempt finished, and only
             // while this run still holds the lease.
             let done = clock.now();
+            pauses.note(channel, &result, done);
             let (outcome, stop) = match &result {
                 Ok(taken) => (Outcome::Sent(taken), false),
                 Err(CapabilityError::InvalidRecipient | CapabilityError::Other(_)) => {
@@ -756,10 +826,11 @@ pub struct NotGoneOut {
 /// The owner's read of what did not go out, of ALL modules (a message does not
 /// keep which module queued it): it asks for `outbox:retry`. No message text.
 pub async fn not_gone_out(
-    ctx: &Ctx,
+    asker: &impl Asked,
     read: &mut Read,
     limit: i64,
 ) -> Result<NotGoneOut, CommandError> {
+    let ctx = asker.asked();
     if let Decision::Deny { reason } = RolePolicy.check(&ctx.actor, Retry::PERMISSION) {
         return Err(CommandError::Forbidden { reason });
     }
@@ -863,18 +934,24 @@ impl Command for Retry {
     }
 }
 
-/// `outbox.send`: one delivery pass, [`run_due`] over up to `batch` rows per
-/// channel. Run by the kernel's `outbox.send` job; the per-message lease and
-/// back-off stay in [`run_due`]. Writes only outbox rows, no event (S1-R2).
+/// `outbox.send`: one delivery pass over up to `batch` rows per channel. Run by
+/// the kernel's `outbox.send` job; it alone knows the channels' pauses. Writes
+/// only outbox rows, no event (S1-R2).
 pub struct SendDue {
     pool: SqlitePool,
     caps: Capabilities,
     batch: u32,
+    pauses: Pauses,
 }
 
 impl SendDue {
     pub fn new(pool: SqlitePool, caps: Capabilities, batch: u32) -> SendDue {
-        SendDue { pool, caps, batch }
+        SendDue {
+            pool,
+            caps,
+            batch,
+            pauses: Pauses::default(),
+        }
     }
 }
 
@@ -892,7 +969,7 @@ impl Command for SendDue {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: SendDueInput) -> Result<Value, CommandError> {
-        let sent = run_due(&self.pool, &self.caps, ctx.clock.as_ref(), self.batch).await?;
+        let sent = pass(self, ctx.clock.as_ref()).await?;
         Ok(json!({ "sent": sent }))
     }
 }

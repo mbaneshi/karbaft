@@ -1,5 +1,5 @@
 import { render, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CATALOG } from '$lib/components/catalog';
 import { axisLabel } from '$lib/components/data/format';
 import { BAZDID } from '$lib/messages/bazdid';
@@ -11,6 +11,40 @@ import { apiReads } from './apiReads';
 import { galleryReads, OVERVIEW } from './galleryReads';
 import { bazdidItem, givenReads, type ReadProvider, type RecordsSource } from './reads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
+
+// A whole piece asks the server by itself: while the conformance test draws, it
+// gets the gallery's answers; every other test gets the real functions.
+const gallery = vi.hoisted(() => ({ on: false }));
+const sampled = vi.hoisted(() => async (orig: () => Promise<object>, ...names: string[]) => {
+	const real = (await orig()) as Record<string, (...a: unknown[]) => unknown>;
+	const { SAMPLE } = (await import('./pieceSamples')) as unknown as { SAMPLE: Record<string, () => unknown> };
+	const made = names.map((name) => [name, (...a: unknown[]) => (gallery.on ? (SAMPLE[name] as (...a: unknown[]) => unknown)(...a) : real[name](...a))]);
+	return { ...real, ...Object.fromEntries(made) };
+});
+vi.mock('../../routes/crm/data', (orig) => sampled(orig as () => Promise<object>, 'crmInfo', 'listAll'));
+vi.mock('$lib/api/colleagues', (orig) => sampled(orig as () => Promise<object>, 'colleagues'));
+vi.mock('../../routes/appointments/data', (orig) => sampled(orig as () => Promise<object>, 'apptInfo', 'loadDay', 'loadUpcoming', 'loadSettings', 'saveSettings'));
+vi.mock('$lib/api/overview', (orig) => sampled(orig as () => Promise<object>, 'siteOverview'));
+vi.mock('$lib/api/commands', (orig) => sampled(orig as () => Promise<object>, 'runCommand'));
+vi.mock('../../routes/content/week/logic', (orig) => sampled(orig as () => Promise<object>, 'loadWeek'));
+vi.mock('$lib/api/site', (orig) => sampled(orig as () => Promise<object>, 'siteInfo'));
+vi.mock('../../routes/shop/data', (orig) => sampled(orig as () => Promise<object>, 'listUpTo', 'shopInfo'));
+vi.mock('../../routes/modules/parts', (orig) => sampled(orig as () => Promise<object>, 'listParts'));
+vi.mock('../../routes/shop/waiting.svelte', (orig) => sampled(orig as () => Promise<object>, 'refreshWaiting'));
+vi.mock('$lib/api/crm', (orig) => sampled(orig as () => Promise<object>, 'checkOutreach', 'reconcileOutreach', 'closedBusinesses', 'attachDemo'));
+vi.mock('$lib/api/modules', (orig) => sampled(orig as () => Promise<object>, 'modules'));
+vi.mock('$lib/api/outbox', (orig) => sampled(orig as () => Promise<object>, 'outboxFailures'));
+vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'getSettings', 'putSettings'));
+vi.mock('$lib/api/wallet', (orig) => sampled(orig as () => Promise<object>, 'wallet', 'walletLedger'));
+vi.mock('$lib/api/aiUsage', (orig) => sampled(orig as () => Promise<object>, 'aiInvocations'));
+vi.mock('$lib/api/endUsers', (orig) => sampled(orig as () => Promise<object>, 'endUsers', 'eraseEndUser'));
+vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities', 'createEntity', 'getEntity', 'updateEntity'));
+vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
+vi.mock('$lib/api/plans', (orig) => sampled(orig as () => Promise<object>, 'plans', 'purchases', 'savePlan', 'refundPurchase'));
+vi.mock('$lib/api/fleet', (orig) => sampled(orig as () => Promise<object>, 'fleetStatus', 'listSiteRequests', 'requestSite', 'siteAction'));
+vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
+vi.mock('$lib/api/mcp', (orig) => sampled(orig as () => Promise<object>, 'mcpTypes'));
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {
@@ -25,8 +59,8 @@ const root = (...children: ViewNode[]): ViewNode => ({ id: '', type: 'view', chi
 
 /**
  * The drawing without Svelte's block markers, with the ids `$props.id()`
- * makes (`c1`, `c2`, …, a count over the whole test) numbered in order of
- * appearance.
+ * makes (`c1`, `c2`, …, a count over the whole test; `bits-c1` from the
+ * component library) numbered in order of appearance.
  */
 function html(el: HTMLElement): string {
 	const seen = new Map<string, number>();
@@ -37,7 +71,7 @@ function html(el: HTMLElement): string {
 	const comments: Node[] = [];
 	while (walker.nextNode()) comments.push(walker.currentNode);
 	for (const c of comments) c.parentNode?.removeChild(c);
-	return copy.innerHTML.replace(/(["\s#])c(\d+)(?=[-"\s])/g, (_, before: string, n: string) => {
+	return copy.innerHTML.replace(/(["\s#]|bits-)c(\d+)(?=[-"\s])/g, (_, before: string, n: string) => {
 		if (!seen.has(n)) seen.set(n, seen.size + 1);
 		return `${before}id${seen.get(n)}`;
 	});
@@ -48,9 +82,13 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
+
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
-		expect(VIEW_DEFS.length).toBe(18);
+		gallery.on = true;
+		expect(VIEW_DEFS.length).toBe(52);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();
@@ -70,7 +108,8 @@ describe('ViewTree', () => {
 				expect(got, `${def.type} ${f.id}`).toBe(want);
 			}
 		}
-		// Every fixture is drawn twice and left to settle, so the time grows with the catalogue.
+		gallery.on = false;
+	// Every fixture is drawn twice and left to settle, so the time grows with the catalogue.
 	}, 30_000);
 
 	it('an unknown type renders nothing and logs', () => {

@@ -28,12 +28,13 @@ use karb_core::{
     auth::create_user,
     config::Config,
     module::{Capabilities, Module},
-    site::{SiteModule, builtin_blocks, translatable::page_fields},
+    site::{builtin_blocks, translatable::page_fields},
 };
 use karb_server::{
     app::{build_app, build_app_with},
     pack::{self, PackVars},
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -293,6 +294,7 @@ async fn every_block_layout_renders_unchanged() {
 
 #[tokio::test]
 async fn every_pack_page_renders_unchanged() {
+    karb_server::brand::install_own().unwrap();
     let mut lines = vec![];
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
@@ -330,6 +332,7 @@ async fn every_pack_page_renders_unchanged() {
 
 #[tokio::test]
 async fn every_pack_page_translates_to_the_same_paths() {
+    karb_server::brand::install_own().unwrap();
     // The block table is read here: install it rather than rely on another
     // test of this binary having booted a site first (stage 5d).
     karb_modules::install_catalogue();
@@ -400,6 +403,7 @@ async fn every_pack_page_s_motion_stops_under_reduced_motion() {
 /// Every page of a pack applied to a fresh demo site: `(slug, status,
 /// HTML)`, slugs sorted.
 async fn render_pack(dir: &Path) -> Vec<(String, StatusCode, String)> {
+    karb_server::brand::install_own().unwrap();
     let name = dir.file_name().unwrap().to_string_lossy().into_owned();
     let p = from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
     let (app, _d, state) = demo_site().await;
@@ -450,6 +454,7 @@ async fn every_pack_v2_page_renders_stable() {
 /// Translatable `(path, value)` of every page of a pack, by slug, filled
 /// with the test's vars.
 fn pack_fields_of(dir: &Path) -> Vec<(String, Vec<(String, String)>)> {
+    karb_server::brand::install_own().unwrap();
     let name = dir.file_name().unwrap().to_string_lossy().into_owned();
     let p = from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
     let p = pack::fill(&p, &vars()).unwrap_or_else(|e| panic!("{name}: {e:#}"));

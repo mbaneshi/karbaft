@@ -1,0 +1,4 @@
+# The disk adapter and the picture work leave the kernel: crates/providers/disk
+# (beside s3) and crates/media (karb-media, which the kernel depends on). Moved
+# word for word but for their use lines.
+-950

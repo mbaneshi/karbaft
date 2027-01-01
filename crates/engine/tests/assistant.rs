@@ -1,29 +1,30 @@
 //! The assistant as runs of the engine (issue #834, package G). Each test
-//! with a name from `crates/core/tests/agent_turn.rs` is its twin.
+//! with a name from `agent_turn.rs`, beside this file, is its twin.
 
-use karb_core::agent::{Brain, RecordProposals};
 use karb_core::auth::{Actor, create_user};
 use karb_core::capability::{
     AiGate, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Picture,
     RequestRefused, Role, ToolCall,
 };
-use karb_core::changeset::Changesets;
 use karb_core::clock::Clock;
 use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
+use karb_core::db;
 use karb_core::entity::EntityStore;
 use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
-use karb_core::site::SiteModule;
-use karb_core::{agent, db};
+use karb_engine::agent;
+use karb_engine::agent::{Brain, RecordProposals};
 use karb_engine::{
     ASSISTANT_ROLE, ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, Budgets,
     ChatError, ConfigError, Control, EngineConfig, FakeAlertSink, MAX_DOCUMENT_CHARS, TurnDocument,
     TurnOutcome, assistant_role, load_dir, schema,
 };
+use karb_site::SiteModule;
+use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -204,7 +205,7 @@ async fn setup_with(script: Vec<Result<AiResponse, CapabilityError>>, records: b
     let mut registry = Registry::new();
     registry.register::<Brain>();
     registry.register::<AiSettings>();
-    registry.register::<karb_core::settings::layout::LayoutSettings>();
+    registry.register::<karb_pages::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut list: Vec<Box<dyn karb_core::module::Module>> = vec![];
     if records {
@@ -836,7 +837,7 @@ async fn config_prices_take_precedence_in_the_turn() {
 
 // --- AI invocation telemetry ---
 
-use karb_core::agent::telemetry::{self, ErrorCategory, InvStatus, InvocationFilter};
+use karb_engine::agent::telemetry::{self, ErrorCategory, InvStatus, InvocationFilter};
 
 fn usage_with_calls(
     cost_rial: i64,
@@ -1659,7 +1660,7 @@ async fn the_assistant_can_set_a_section_gap() {
     assert_eq!(view.ops[0].command, "page.change");
     assert_eq!(
         view.changes[0].after.doc.sections[0].gap,
-        Some(karb_core::theme::scale::SpaceStep::L)
+        Some(karb_theme::scale::SpaceStep::L)
     );
 }
 
@@ -1820,7 +1821,7 @@ async fn the_assistant_is_refused_containers_while_the_switch_is_off() {
 static LIB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn builder_on(t: &T) {
-    karb_core::site::library::load(&t.pool).await.unwrap();
+    karb_site::library::load(&t.pool).await.unwrap();
     t.deps
         .commands
         .run(
@@ -2954,8 +2955,8 @@ async fn a_slow_model_call_keeps_its_run_leased() {
 }
 
 /// What the kernel's own turn works with, on the same site.
-fn kernel_deps(t: &T) -> karb_core::agent::AgentDeps {
-    let kernel = karb_core::agent::AgentDeps::new(
+fn kernel_deps(t: &T) -> karb_engine::agent::AgentDeps {
+    let kernel = karb_engine::agent::AgentDeps::new(
         t.pool.clone(),
         t.deps.gate.clone(),
         t.deps.commands.clone(),

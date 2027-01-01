@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import type { TableColumn } from '$lib/components/data';
 	import { UI } from '$lib/messages/ui';
 	import { requestRow } from '../logic';
@@ -18,14 +21,33 @@
 		{ key: 'status', label: SHOP.colStatus, kind: 'text' },
 		{ key: 'updated_at', label: SHOP.colChanged, kind: 'datetime', sortable: true }
 	];
+	const tree = useTree('shop-requests');
 </script>
 
-<Records
-	type="shop_request"
-	title={SHOP.requests}
-	path="/shop/requests"
-	{columns}
-	toRow={(r, refs, info) => requestRow(r, refs, info.schema?.properties?.status, UI.refRemoved)}
-	rowLabel={SHOP.openRequest}
-	empty={{ title: SHOP.requestsEmptyTitle, text: SHOP.requestsEmptyText, icon: 'envelope' }}
-/>
+{#snippet hand()}
+	<Records
+		type="shop_request"
+		title={SHOP.requests}
+		path="/shop/requests"
+		{columns}
+		toRow={(r, refs, info) => requestRow(r, refs, info.schema?.properties?.status, UI.refRemoved)}
+		rowLabel={SHOP.openRequest}
+		empty={{ title: SHOP.requestsEmptyTitle, text: SHOP.requestsEmptyText, icon: 'envelope' }}
+	/>
+{/snippet}
+
+{#if tree}
+	{#await loadTree()}
+		<Skeleton lines={6} />
+	{:then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['shop-requests'])}
+			<ViewTree root={fill(SCREENS['shop-requests'])} reads={apiReads()} />
+		{:else}
+			{@render hand()}
+		{/if}
+	{:catch}
+		{@render hand()}
+	{/await}
+{:else}
+	{@render hand()}
+{/if}

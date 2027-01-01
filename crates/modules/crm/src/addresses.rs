@@ -30,6 +30,7 @@ impl Address for OfferPreview {
         // The button is shown and does nothing: it has no address yet.
         data["path"] = json!("");
         Ok(Answer::Page {
+            status: 200,
             template: "crm/offer.html",
             data,
             path: "/proposal",
@@ -79,7 +80,10 @@ impl Address for DemoOpen {
         let input = json!({ "tag": tag, "record": record });
         match req.run("crm.demo_link.open", input).await {
             Ok(v) => match v["demo_url"].as_str() {
-                Some(url) => Ok(Answer::Leave(url.to_owned())),
+                Some(url) => Ok(Answer::Leave {
+                    to: url.to_owned(),
+                    keep: None,
+                }),
                 None => Err(Refuse::Failed("no demo_url".to_owned())),
             },
             // Whatever is not there answers alike.

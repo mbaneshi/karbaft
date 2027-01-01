@@ -15,8 +15,8 @@
 //!
 //! **Other capabilities get the current end user with [`Subject`]** (401
 //! when nobody is signed in) or [`MaybeSubject`]: the value is the opaque
-//! `subject_id` to key rows by. It never comes from the admin cookie, and the
-//! member cookie never opens the dashboard or `/v1`.
+//! `subject_id` to key rows by. It never comes from the admin cookie; the member
+//! cookie opens no dashboard, and under `/v1` only a `Who::Member` address.
 //!
 //! Throttles (in memory, like admin sign-in): codes per phone and per
 //! client address per hour, a site-wide hourly cap from the config, one code
@@ -24,10 +24,10 @@
 //! [`end_user::MAX_ATTEMPTS`] tries. Phone numbers never reach the logs.
 
 use crate::app::AppState;
-use crate::forms::{ClientKey, RateLimiter};
+use crate::limiter::{ClientKey, RateLimiter};
 use crate::problem::Problem;
 use crate::public::{base_ctx, server_error};
-use crate::storage::{MemberLimits, SubjectResolver};
+use crate::storage::SubjectResolver;
 use crate::wording::t;
 use axum::{
     Form, Json, Router,
@@ -37,16 +37,17 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Datelike, Duration};
+use chrono::{DateTime, Duration};
 use karb_core::{
     auth::Actor,
     capability::{CapabilityError, SmsSender},
     config::EndUsersConfig,
     ctx::Ctx,
     end_user::{self, CodeError},
-    storage::{BlobError, Scope, Storage, StorageError},
     text::Lang,
 };
+use karb_files::Scope;
+use karb_words::fa;
 use minijinja::context;
 use serde::Deserialize;
 
@@ -130,10 +131,9 @@ async fn subject_of(parts: &Parts, state: &AppState) -> Result<Option<String>, P
         .map_err(|e| Problem::internal(&e))
 }
 
-/// End-user sign-in as the plans' [`SubjectSource`](crate::plans::SubjectSource)
-/// and file storage's [`SubjectResolver`]: whoever holds a live `karb_member`
-/// session. `build_app_with` attaches it to plans when `[end_users]` is
-/// configured, and to storage when `[apps]` names a mounted module too.
+/// End-user sign-in as file storage's [`SubjectResolver`]: whoever holds a
+/// live `karb_member` session. `build_app_with` attaches it when `[apps]`
+/// names a mounted module too.
 pub struct MemberSubjects {
     pub pool: sqlx::SqlitePool,
     pub clock: std::sync::Arc<dyn karb_core::clock::Clock>,
@@ -154,24 +154,9 @@ impl MemberSubjects {
 }
 
 #[async_trait::async_trait]
-impl crate::plans::SubjectSource for MemberSubjects {
-    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
-        self.signed_in(headers).await
-    }
-}
-
-#[async_trait::async_trait]
 impl SubjectResolver for MemberSubjects {
     async fn subject(&self, parts: &Parts) -> Option<String> {
         self.signed_in(&parts.headers).await
-    }
-
-    fn limits(&self) -> Option<MemberLimits> {
-        Some(MemberLimits {
-            quota_bytes: 104_857_600,
-            max_files: 1000,
-            uploads_per_hour: 120,
-        })
     }
 }
 
@@ -190,26 +175,21 @@ pub async fn erase_account(
         return Ok(false);
     }
     delete_files(state, subject_id, by, cause).await?;
-    let erased =
-        end_user::erase(&state.pool, subject_id, by, now, cause, "end_user.erased").await?;
+    let erased = end_user::erase(
+        &state.pool,
+        &state.modules.customer_entities(),
+        subject_id,
+        by,
+        now,
+        cause,
+        "end_user.erased",
+    )
+    .await?;
     // An upload may have finished since the first pass.
     if let Err(e) = delete_files(state, subject_id, by, cause).await {
         tracing::warn!(error = %e, "files of an erased account remain");
     }
     Ok(erased)
-}
-
-/// Deletes a file; one that is already gone is what was wanted.
-pub(crate) async fn delete_if_there(
-    storage: &Storage,
-    ctx: &Ctx,
-    id: &str,
-    scope: Scope<'_>,
-) -> Result<(), StorageError> {
-    match storage.delete(ctx, id, scope).await {
-        Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
-        done => done,
-    }
 }
 
 /// Deletes every file of `subject_id`, unfinished uploads included.
@@ -219,12 +199,6 @@ async fn delete_files(
     by: &Actor,
     cause: Option<&str>,
 ) -> anyhow::Result<()> {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
-    )
-    .bind(subject_id)
-    .fetch_all(&state.pool)
-    .await?;
     let ctx = Ctx {
         actor: by.clone(),
         clock: state.clock.clone(),
@@ -233,8 +207,8 @@ async fn delete_files(
         lang: None,
     };
     let storage = &state.files.storage;
-    for id in ids {
-        delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
+    for id in storage.ids_of(subject_id).await? {
+        karb_files::delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
     }
     Ok(())
 }
@@ -296,7 +270,7 @@ impl Msg {
 /// Latin digits on the others (as the rest of the public site does).
 fn number(lang: Lang, n: i64) -> String {
     match lang {
-        Lang::Fa => fa_digits(&n.to_string()),
+        Lang::Fa => fa::digits(&n.to_string()),
         Lang::Ar | Lang::En | Lang::Pt => n.to_string(),
     }
 }
@@ -437,19 +411,13 @@ pub(crate) fn query_encode(s: &str) -> String {
         .collect()
 }
 
-fn fa_digits(s: &str) -> String {
-    s.chars()
-        .map(|c| match c.to_digit(10) {
-            Some(d) => char::from_u32('۰' as u32 + d).unwrap_or(c),
-            None => c,
-        })
-        .collect()
-}
-
 /// A stored UTC timestamp as a day in the site's zone: the Persian Jalali
 /// day on a Persian site (`۱۷ آذر ۱۴۰۵`), the plain day on the others
 /// (`2026-12-08`, as the blog and booking pages show it).
 fn day(state: &AppState, lang: Lang, stored: &str) -> String {
+    if lang == Lang::Fa {
+        return fa::jalali_day(stored, state.config.tz());
+    }
     let Ok(at) = DateTime::parse_from_rfc3339(stored) else {
         return String::new();
     };
@@ -457,14 +425,7 @@ fn day(state: &AppState, lang: Lang, stored: &str) -> String {
     if lang == Lang::Pt {
         return crate::dates::full(local.date_naive());
     }
-    if lang != Lang::Fa {
-        return local.format("%Y-%m-%d").to_string();
-    }
-    let (y, m, d) = karb_core::jalali::to_jalali(local.year(), local.month(), local.day());
-    fa_digits(&format!(
-        "{d} {} {y}",
-        karb_core::jalali::MONTHS[(m - 1) as usize]
-    ))
+    local.format("%Y-%m-%d").to_string()
 }
 
 // ------------------------------------------------------------- handlers
@@ -785,7 +746,8 @@ async fn export(State(state): State<AppState>, MaybeSubject(who): MaybeSubject) 
     let Some(subject) = who else {
         return see_other("/u/sign-in");
     };
-    match end_user::export(&state.pool, &subject, state.clock.now()).await {
+    let records = state.modules.customer_entities();
+    match end_user::export(&state.pool, &records, &subject, state.clock.now()).await {
         Ok(Some(data)) => (
             [
                 (
@@ -822,7 +784,14 @@ async fn erase(
     if f.confirm != "yes" {
         return see_other("/u/account?erase_error=1");
     }
-    match erase_account(&state, &subject, &end_user::actor(&subject), None).await {
+    match erase_account(
+        &state,
+        &subject,
+        &end_user::actor(&subject, Vec::new()),
+        None,
+    )
+    .await
+    {
         Ok(_) => {
             let mut res = render(
                 &state,
@@ -876,11 +845,6 @@ async fn me(State(state): State<AppState>, who: Result<Subject, Problem>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fa_digits_map() {
-        assert_eq!(fa_digits("12 x"), "۱۲ x");
-    }
 
     #[test]
     fn next_stays_on_the_site() {

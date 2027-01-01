@@ -8,7 +8,7 @@ use karb_core::site::node::{
 };
 use karb_core::site::translatable::page_fields;
 use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
-use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -446,7 +446,7 @@ fn no_walker_knows_the_two_levels_by_hand() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
     for p in [
-        "src/site/translatable.rs",
+        "../tree/src/translatable.rs",
         "../server/src/language.rs",
         "../server/src/booking.rs",
         "../server/src/forms.rs",
@@ -459,7 +459,16 @@ fn no_walker_knows_the_two_levels_by_hand() {
         );
         assert!(!text.contains(".sections"), "{p} walks .sections by hand");
     }
-    let public = read("../server/src/public.rs");
+    let public = [
+        "../server/src/public.rs",
+        "../server/src/public/blog.rs",
+        "../server/src/public/draw.rs",
+        "../server/src/public/frame.rs",
+        "../site/src/store/stored.rs",
+        "../public/src/draw.rs",
+    ]
+    .map(read)
+    .concat();
     assert!(
         !public.contains("\"sections\""),
         "public.rs walks \"sections\""
@@ -1066,7 +1075,7 @@ fn a_stored_piece_loses_only_the_style_key_it_cannot_read() {
     v["variants"][0]["body"]["children"][0]["style"] = json!({"nonsense": 1});
     let raw = v.to_string();
     assert!(serde_json::from_str::<karb_core::site::composition::PieceDef>(&raw).is_err());
-    let p = karb_core::site::library::read_stored(&raw).unwrap();
+    let p = karb_site::library::read_stored(&raw).unwrap();
     let body = &p.variants[0].body;
     assert_eq!(body.style.unwrap().gap, Some(SpaceStep::M));
     assert!(body.children[0].style.is_none());

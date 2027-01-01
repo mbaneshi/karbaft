@@ -1,0 +1,51 @@
+{
+	"shape": 1,
+	"screen": "shop-settings",
+	"arguments": {
+		"recordKey": {
+			"node": "record",
+			"where": "key",
+			"example": "r1"
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "head",
+				"type": "view-head",
+				"props": {
+					"title": "text:ORDERS.settings",
+					"description": "text:ORDERS.settingsIntro"
+				},
+				"children": [
+					{
+						"id": "back",
+						"type": "view-action",
+						"props": {
+							"label": "text:back",
+							"href": "/shop/orders",
+							"look": "link"
+						}
+					}
+				]
+			},
+			{
+				"id": "record",
+				"type": "record-view",
+				"props": {
+					"keep": true,
+					"offText": "text:SHOP.off"
+				},
+				"bind": {
+					"from": "entities.row",
+					"where": {
+						"type": "shop_settings"
+					}
+				}
+			}
+		]
+	}
+}

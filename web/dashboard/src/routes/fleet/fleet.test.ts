@@ -1,10 +1,14 @@
+import { WORDS } from './words';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Problem } from '$lib/api';
+import { modules } from '$lib/api/modules';
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
 	return { ...real, fleetStatus: vi.fn(), siteUsageDays: vi.fn() };
 });
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn(), createEntity: vi.fn() }));
 
 import * as api from '$lib/api/fleet';
@@ -54,6 +58,13 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('customer sites page', () => {
+	it('says loudly when the module is off', async () => {
+		vi.mocked(api.fleetStatus).mockRejectedValue(new Problem({ status: 404, title: 'Not Found', detail: 'not found', code: 'not_found' }));
+		vi.mocked(modules).mockResolvedValue([{ id: 'fleet', enabled: false } as Awaited<ReturnType<typeof modules>>[number]]);
+		render(Page);
+		expect(await screen.findByTestId('module-off')).toHaveTextContent(WORDS.moduleOff);
+	});
+
 	it('renders sites per host', async () => {
 		set([host()]);
 		render(Page);

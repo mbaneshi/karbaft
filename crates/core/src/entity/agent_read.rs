@@ -226,7 +226,7 @@ impl ReadCommand {
                     .fetch_optional(&self.store.pool)
                     .await
                     .map_err(anyhow::Error::from)?
-                    .map(|data| stored(&data))
+                    .map(|data| stored(&data).and_then(|d| self.def.opened(d)))
                     .transpose()?
             }
         }
@@ -280,7 +280,8 @@ impl ReadCommand {
             // (checked above), and those are plain identifiers.
             sql.push_str(&format!(" AND json_extract(data, '$.\"{field}\"') = ?"));
         }
-        sql.push_str(" ORDER BY created_at DESC, id DESC LIMIT ?");
+        let by = crate::by_creation::by_creation(i.filter.is_empty());
+        sql.push_str(&format!(" ORDER BY {by} DESC, id DESC LIMIT ?"));
         let mut q = sqlx::query_as::<_, (String, String)>(AssertSqlSafe(sql));
         for value in i.filter.values() {
             q = match value {
@@ -305,7 +306,9 @@ impl ReadCommand {
             None
         };
         for (id, data) in rows {
-            let data = stored(&data)?;
+            let Ok(data) = self.def.opened(stored(&data)?) else {
+                continue;
+            };
             let mut shown = self.project(&data, &fields);
             if let Some(site) = &site {
                 self.stamp(&mut shown, &data, site.as_deref());

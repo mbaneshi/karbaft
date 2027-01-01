@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/reads', () => ({ screenRead: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 import * as commands from '$lib/api/commands';
 import type { Payment } from '$lib/api/crm';
@@ -13,10 +14,20 @@ vi.mock('$lib/api/entities', async (orig) => {
 
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
+import * as reads from '$lib/api/reads';
+import { Problem } from '$lib/api';
+import { answer, served } from './answer';
+import { jalaliDay } from '$lib/jalali';
+import { KIT_DATA } from '$lib/messages/kit-data';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import { SALES } from '../messages';
 import type { EntityRow, ModuleInfo } from '$lib/types';
 import { DAYS, GOAL_WON, WEEKS, addDays, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekStart, weekly } from './logic';
 import Numbers from './+page.svelte';
+import { warmViews } from '$lib/view/registry';
+
+beforeAll(async () => void (await warmViews()));
 
 const TZ = 'Asia/Tehran';
 // A Tuesday; the Iranian week it is in started on Saturday 2026-12-19.
@@ -164,23 +175,27 @@ const pay = (id: number, opportunity: string, business: string): Payment => ({
 // Three payments on two businesses; p10 and p18 hold them, the other customer stages have none.
 const PAID = [pay(1, 'p10', 'b1'), pay(2, 'p10', 'b1'), pay(3, 'p18', 'b2'), pay(4, 'p18', 'b2')];
 
-const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
-function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] | Error = [pay(1, 'o3', 'b1'), pay(2, 'o4', 'b2')]) {
-	vi.mocked(commands.runCommand).mockImplementation((async () => {
-		if (paid instanceof Error) throw paid;
-		return { payments: paid, since: '2026-12-22T00:00:00.000Z', changes: [] };
-	}) as never);
+// What the two reads answer for these records: the browser's counting, which
+// `sales_numbers_cases.json` holds equal to the server's.
+function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] = [pay(1, 'o3', 'b1'), pay(2, 'o4', 'b2')]) {
 	vi.mocked(mods.modules).mockResolvedValue([
 		{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
 	]);
 	const sets: Record<string, unknown[] | Error> = { crm_opportunity: OPPS, crm_activity: ACTIVITIES, ...data };
-	vi.mocked(entities.listEntities).mockImplementation((async (t: string) => {
-		const v = sets[t] ?? [];
-		if (v instanceof Error) throw v;
-		return page(v);
+	vi.mocked(reads.screenRead).mockImplementation((async (name: string) => {
+		const set = sets[name === 'crm.sales_numbers' ? 'crm_opportunity' : 'crm_activity'];
+		if (set instanceof Error) throw set;
+		const deals = sets.crm_opportunity instanceof Error ? [] : (sets.crm_opportunity as typeof OPPS);
+		// The server counts activities whatever the person may read.
+		const activities = sets.crm_activity instanceof Error ? ACTIVITIES : (sets.crm_activity as typeof ACTIVITIES);
+		return served(name, answer({ name, deals, activities, payments: paid, changes: [] }, NOW, TZ));
 	}) as never);
 }
-const tile = (root: HTMLElement, name: string) => root.querySelector<HTMLElement>(`[data-tile="${name}"]`)!;
+const refused = () => new Problem({ status: 403, title: 't', detail: 'd' });
+const part = (name: string) => screen.getByRole('region', { name });
+const rows = (name: string) => within(part(name)).getAllByRole('row').slice(1);
+const card = (label: string) => screen.getByText(label).closest('article')!;
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
 describe('conversion and sources', () => {
 	const change = (opportunity: string, to: string) => ({ opportunity, from: null, to, at: '2026-12-20T09:00:00.000Z', actor: 'u', actor_kind: 'human' });
@@ -216,56 +231,99 @@ describe('conversion and sources', () => {
 		expect(bySource(opps, paid)).toEqual([{ source: 'unknown', deals: 2, paying: 1 }]);
 	});
 
-	it('shows unknown, not a rate, when the history cannot be read', async () => {
-		setup({}, new Error('down'));
-		render(Numbers);
-		expect(await screen.findByTestId('conversion-unknown')).toHaveTextContent(SALES.unknown);
-		expect(screen.getByTestId('now-at')).toBeInTheDocument();
-	});
 });
 
 describe('sales numbers screen', () => {
+	/** As the page's text is compared: every space alike. */
+	const plain = (s: string) => s.replace(/\s+/g, ' ').trim();
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(NOW);
+		session.currency = 'IRR';
 	});
 
 	it('shows the headline numbers, the days and the weeks', async () => {
 		setup();
 		render(Numbers);
-		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'won')).toHaveTextContent('۳');
-		expect(tile(tiles, 'open')).toHaveTextContent('۲');
-		expect(tile(tiles, 'contacts')).toHaveTextContent('۵');
-		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.percent(50));
-		expect(tile(tiles, 'won-value')).toHaveTextContent('۱۵٬۰۰۰٬۰۰۰');
-		expect(within(screen.getByTestId('daily')).getAllByRole('row')).toHaveLength(DAYS + 1);
-		expect(within(screen.getByTestId('weekly')).getAllByRole('row')).toHaveLength(WEEKS + 1);
-		const com = screen.getByTestId('commercial');
-		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(2, GOAL_WON));
-		expect(tile(com, 'unverified')).toHaveTextContent('۱');
-		expect(tile(com, 'collected')).toHaveTextContent('۲٬۰۰۰٬۰۰۰');
-		expect(tile(com, 'qualified')).toHaveTextContent('۵');
-		expect(tile(com, 'demos-prepared')).toHaveTextContent('۱');
-		expect(tile(com, 'lost-count')).toHaveTextContent('۱');
-		expect(within(screen.getByTestId('lost-reasons')).getByText(SALES.noReason)).toBeInTheDocument();
-		const today = screen.getByTestId('daily').querySelector('[data-day="2026-12-22"]')!;
-		expect([...today.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['۲', '۱', '۰', '۰']);
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		expect(card(SALES.tileWon)).toHaveTextContent('۳');
+		expect(card(SALES.tileOpen)).toHaveTextContent('۲');
+		expect(card(SALES.tileContacts(DAYS))).toHaveTextContent('۵');
+		expect(card(SALES.tileReplyRate(DAYS))).toHaveTextContent(SALES.percent(50));
+		// The site's own money, tenfold smaller than the rial the read gives, with its unit.
+		expect(card(SALES.tileWonValue)).toHaveTextContent(/(^|[^۰-۹٬])۱۵٬۰۰۰٬۰۰۰ تومان/);
+		expect(rows(SALES.dailyTitle(DAYS))).toHaveLength(DAYS);
+		expect(rows(SALES.weeklyTitle(WEEKS))).toHaveLength(WEEKS);
+		expect(rows(SALES.colWon)).toHaveLength(WEEKS);
+		expect(card(SALES.cPaying)).toHaveTextContent('۲');
+		expect(card(SALES.cPaying)).toHaveTextContent(SALES.ofGoal(GOAL_WON));
+		expect(card(SALES.paymentUnverified)).toHaveTextContent('۱');
+		expect(card(SALES.collected)).toHaveTextContent(/(^|[^۰-۹٬])۲٬۰۰۰٬۰۰۰ تومان/);
+		expect(card(SALES.cQualified)).toHaveTextContent('۵');
+		expect(card(SALES.cDemosPrepared)).toHaveTextContent('۱');
+		expect(within(within(part(SALES.commercialTitle)).getByText(SALES.cLost).closest('article')!).getByText('۱')).toBeInTheDocument();
+		expect(within(part(SALES.lostReasonsTitle)).getByText(SALES.noReason)).toBeInTheDocument();
+		const today = rows(SALES.dailyTitle(DAYS))[0];
+		expect(within(today).getByRole('rowheader')).toHaveTextContent(jalaliDay('2026-12-22'));
+		expect([...today.querySelectorAll('td')].map((c) => c.textContent?.trim())).toEqual(['۲', '۱', '۰', '۰']);
+	});
+
+	it.each(['EUR', 'IRR'])("writes what was won and collected in the site's currency (%s), and as unknown until it is known", async (currency) => {
+		setup();
+		session.currency = '';
+		render(Numbers);
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		for (const label of [SALES.tileWonValue, SALES.collected]) expect(card(label)).toHaveTextContent(KIT_DATA.unknown);
+		session.currency = currency;
+		await vi.waitFor(() => expect(card(SALES.tileWonValue)).toHaveTextContent(plain(showAmount(150_000_000, currency))));
+		expect(card(SALES.collected)).toHaveTextContent(plain(showAmount(20_000_000, currency)));
 	});
 
 	it('still shows deal numbers when activities cannot be read, and says so', async () => {
 		setup({ crm_activity: new Error('down') });
 		render(Numbers);
-		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'won')).toHaveTextContent('۳');
-		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.unknown);
-		expect(tile(tiles, 'contacts')).toHaveTextContent(SALES.unknown);
-		const com = screen.getByTestId('commercial');
-		expect(tile(com, 'conversations')).toHaveTextContent(SALES.unknown);
-		expect(tile(com, 'demos-presented')).toHaveTextContent(SALES.unknown);
-		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(2, GOAL_WON));
-		expect(screen.getByText(SALES.numbersNoActivities)).toBeInTheDocument();
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		expect(card(SALES.tileWon)).toHaveTextContent('۳');
+		expect(card(SALES.cConversations)).toHaveTextContent(SALES.unknown);
+		expect(card(SALES.cPaying)).toHaveTextContent('۲');
+		for (const label of [SALES.tileReplyRate(DAYS), SALES.tileContacts(DAYS), SALES.cDemosPresented]) expect(screen.queryByText(label)).toBeNull();
+		expect(screen.getAllByRole('alert')).toHaveLength(1);
+	});
+
+	it('shows the deals to a person who may not read activities, with no error', async () => {
+		setup({ crm_activity: refused() });
+		render(Numbers);
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		expect(card(SALES.tileWon)).toHaveTextContent('۳');
+		expect(card(SALES.cConversations)).toHaveTextContent(SALES.unknown);
+		await vi.waitFor(() => expect(screen.queryByText(SALES.tileContacts(DAYS))).toBeNull());
+		expect(screen.queryByRole('region', { name: SALES.dailyTitle(DAYS) })).toBeNull();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('shows the activities to a person who may not read deals, with no error', async () => {
+		setup({ crm_opportunity: refused() });
+		render(Numbers);
+		await screen.findByRole('region', { name: SALES.dailyTitle(DAYS) });
+		expect(card(SALES.tileContacts(DAYS))).toHaveTextContent('۵');
+		expect(screen.queryByText(SALES.tileWon)).toBeNull();
+		expect(screen.queryByRole('region', { name: SALES.commercialTitle })).toBeNull();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('shows an error with a retry for the deals and keeps the activities, when the deals read fails', async () => {
+		setup({ crm_opportunity: new Error('down') });
+		render(Numbers);
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(card(SALES.tileContacts(DAYS))).toHaveTextContent('۵');
+		expect(screen.getByRole('region', { name: SALES.dailyTitle(DAYS) })).toBeInTheDocument();
+		expect(screen.queryByRole('region', { name: SALES.commercialTitle })).toBeNull();
+		setup();
+		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
+		expect(await screen.findByRole('region', { name: SALES.commercialTitle })).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows the off note when the CRM is not enabled', async () => {

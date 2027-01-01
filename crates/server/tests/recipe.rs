@@ -7,11 +7,15 @@
 use assert_cmd::Command;
 use axum::{Router, body::Body, http::Request, http::StatusCode};
 use http_body_util::BodyExt;
-use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
+use karb_core::{
+    config::Config,
+    module::{Capabilities, Module},
+};
 use karb_server::{
     app::{AppState, build_app_with},
     recipe::Recipe,
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::Path;
 use tower::ServiceExt;

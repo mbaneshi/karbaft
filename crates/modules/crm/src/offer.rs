@@ -16,6 +16,7 @@ use crate::first_contact::ContactWay;
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
+use crate::rows;
 use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use karb_core::sdk::to_db;
@@ -57,6 +58,16 @@ pub const SETUP: &str = "
     );
 ";
 
+/// Replies of an earlier version: their key follows their data too. A second
+/// start finds none.
+pub const REPLY_SETUP: &str = "
+    UPDATE crm_crm_offer_reply SET search_key = json_extract(data, '$.page')
+    WHERE CASE WHEN json_valid(data)
+          THEN json_extract(data, '$.page') = 'پیشنهاد ' || json_extract(data, '$.offer')
+               AND search_key <> json_extract(data, '$.page')
+          ELSE 0 END;
+";
+
 /// What the client reads, as it was when the offer was made ready. It holds
 /// the business's name and no phone, person or address of theirs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,7 +91,7 @@ pub struct Page {
 /// arrives with the address it was pressed on; the row keeps the offer's
 /// number instead.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(extend("x-menu" = false, "x-icon" = "chat-text", "x-section" = "audience"))]
+#[schemars(extend("x-menu" = false, "x-icon" = "chat-text", "x-section" = "audience", "x-description" = "علاقهٔ بازدیدکننده‌ها به هر پیشنهاد؛ یک ردیف برای هر پیشنهاد، با شمارهٔ آن."))]
 pub struct OfferReply {
     #[serde(default)]
     #[schemars(length(max = 200), extend("x-label" = "نشانی", "x-hidden" = true))]
@@ -149,10 +160,12 @@ impl Entity for OfferReply {
         if counted > 0 {
             return drop_reply(tx, id).await;
         }
-        let kept =
-            json!({"page": format!("پیشنهاد {}", offer.id), "offer": offer.id, "presses": 1});
-        sqlx::query("UPDATE crm_crm_offer_reply SET data = ? WHERE id = ?")
+        // The reply's key is the offer's number, as its data.
+        let page = format!("پیشنهاد {}", offer.id);
+        let kept = json!({"page": page, "offer": offer.id, "presses": 1});
+        sqlx::query("UPDATE crm_crm_offer_reply SET data = ?, search_key = ? WHERE id = ?")
             .bind(kept.to_string())
+            .bind(page)
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -349,11 +362,10 @@ async fn deal(
 async fn compose(
     conn: &mut SqliteConnection,
     draft: &Row,
+    (deal, biz): (&Value, &Value),
+    finding: Option<&'static str>,
     now: DateTime<Utc>,
-) -> Result<(Page, Option<&'static str>), CommandError> {
-    let (deal, biz, business, refused) = deal(conn, &draft.opportunity_id).await?;
-    let website = biz["website"].as_str().unwrap_or("");
-    let finding = current_sentence(conn, &business, website, now).await?;
+) -> Result<Page, CommandError> {
     let demo = deal["demo_url"].as_str().unwrap_or("").trim();
     let days = u64::try_from(draft.valid_days.clamp(1, MAX_VALID_DAYS)).unwrap_or(1);
     let until = today(conn, now)
@@ -373,7 +385,7 @@ async fn compose(
             .then(|| demo.to_owned()),
         picture: Some(draft.picture.clone()).filter(|p| !p.is_empty()),
     };
-    Ok((page, refused))
+    Ok(page)
 }
 
 fn address(token: &str) -> String {
@@ -551,7 +563,14 @@ impl Command for Preview {
         let draft = row(snapshot.conn(), input.id).await?;
         let page = match (&draft.page, draft.state.as_str()) {
             (Some(frozen), _) => serde_json::from_str(frozen).map_err(anyhow::Error::from)?,
-            (None, _) => compose(snapshot.conn(), &draft, ctx.clock.now()).await?.0,
+            (None, _) => {
+                let now = ctx.clock.now();
+                let (deal, biz, business, _) = deal(snapshot.conn(), &draft.opportunity_id).await?;
+                let website = biz["website"].as_str().unwrap_or("");
+                let finding =
+                    current_sentence(&mut snapshot.records(), &business, website, now).await?;
+                compose(snapshot.conn(), &draft, (&deal, &biz), finding, now).await?
+            }
         };
         Ok(serde_json::to_value(page).map_err(anyhow::Error::from)?)
     }
@@ -578,7 +597,10 @@ impl Command for Ready {
             return Ok(json!({"refused": "not_a_draft"}));
         }
         let now = ctx.clock.now();
-        let (page, refused) = compose(tx.conn(), &draft, now).await?;
+        let (deal, biz, business, refused) = deal(tx.conn(), &draft.opportunity_id).await?;
+        let website = biz["website"].as_str().unwrap_or("");
+        let finding = current_sentence(&mut tx.records(), &business, website, now).await?;
+        let page = compose(tx.conn(), &draft, (&deal, &biz), finding, now).await?;
         if let Some(code) = refused {
             return Ok(json!({"refused": code}));
         }
@@ -935,7 +957,8 @@ impl Command for FollowUp {
         if !may_offer(tx.conn(), &opportunity).await? {
             return Ok(json!({"tasked": false}));
         }
-        let Some((mut deal, version)) = fetch(tx.conn(), SQL_OPPORTUNITY, &opportunity).await?
+        let Some((mut deal, version)) =
+            rows::record(&mut tx.records(), Opportunity::TYPE, &opportunity).await?
         else {
             return Ok(json!({"tasked": false}));
         };
@@ -1006,7 +1029,9 @@ fn load(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.entity::<OfferReply>();
     m.setup(SETUP);
+    m.setup(REPLY_SETUP);
     m.setup(crate::nudge::SETUP);
+    m.setup(crate::nudge::seen_table());
     m.command_with(|db| crate::nudge::Opened { db });
     m.command_with(|db| crate::nudge::SendNudge { db });
     m.command_with(|db| Save { db });

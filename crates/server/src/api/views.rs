@@ -1,7 +1,6 @@
-//! The dashboard's views (UI primitives stage 6b-1, ADR 0047): their
-//! Definitions and reads, and the public sources a view may repeat, read by
-//! a signed-in person. Descriptions only: no row value is served here
-//! except a public source's items, which any visitor of the site sees.
+//! `/v1/sources/{name}`: the public sources a view may repeat (ADR 0047), read
+//! by a signed-in person: a public source's items, which any visitor of the
+//! site sees. The views themselves and the dashboard reads are `karb-views`.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
@@ -12,20 +11,12 @@ use axum::{
 };
 use karb_core::command::FieldErrors;
 use karb_core::site::source::{self, Bind};
-use karb_core::view;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/views", get(list))
-        .route("/sources/{name}", get(items))
-}
-
-/// `{views, reads}`: every view Definition and every dashboard read.
-async fn list(CurrentUser(_): CurrentUser) -> Json<Value> {
-    Json(json!({"views": view::views_json(), "reads": view::reads_json()}))
+    Router::new().route("/sources/{name}", get(items))
 }
 
 #[derive(Deserialize)]

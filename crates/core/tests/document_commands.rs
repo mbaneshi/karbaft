@@ -13,8 +13,9 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::{Registry, SettingsStore};
-use karb_core::site::SiteModule;
 use karb_core::site::theme::ThemeSettings;
+use karb_pages::settings::theme::ThemeGroup;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -52,7 +53,7 @@ async fn setup() -> T {
     let policy = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());
     let mut registry = Registry::new();
-    registry.register::<ThemeSettings>();
+    registry.register::<ThemeGroup>();
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],
         vec![],

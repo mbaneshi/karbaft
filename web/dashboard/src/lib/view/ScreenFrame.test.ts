@@ -1,11 +1,15 @@
 import { render, screen } from '@testing-library/svelte';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { SCREENS } from '$lib/screens';
 import ScreenFrame from './ScreenFrame.svelte';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 // The frame's blocks (tabs, footnote) are the layout's to draw, not the page's.
 const all = SCREENS['bazdid-overview'].root;
-const root = { ...all, children: all.children!.filter((n) => n.type !== 'view-tabs' && n.type !== 'view-footnote') };
+const root = { ...all, children: all.children!.filter((n) => !['view-tabs', 'view-range', 'view-footnote'].includes(n.type)) };
 const failed = { root, status: 'error' as const, error: 'x', onretry: () => {} };
 
 it('a failed screen says so in each block, with a retry', () => {

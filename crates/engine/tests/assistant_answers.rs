@@ -1,20 +1,15 @@
-//! The engine's twins of `crates/core/tests/agent_answer.rs`: the assistant
+//! The engine's twins of `agent_answer.rs`: the assistant
 //! answers with a view on a run of the engine, and every test with a name
 //! from that file holds there too. The view registry is process-wide: the
 //! test views belong to owner `aa` and are never removed, a test that needs a
 //! view to disappear uses an owner of its own, and every test holds the
 //! file's one lock.
 
-use karb_core::agent::answer::{
-    self, MAX_OPS, MAX_VIEW_BYTES, MAX_VIEW_TRIES, NO_VIEW_REPLY, OPS, VIEW_REPLY,
-};
-use karb_core::agent::{self, Brain, Choice, Choices, TurnOptions};
 use karb_core::auth::{Actor, create_user};
 use karb_core::capability::{
     AiGate, AiRequest, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Role,
     ToolCall,
 };
-use karb_core::changeset::Changesets;
 use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
 use karb_core::db;
@@ -25,17 +20,22 @@ use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_core::sdk::{PageFuture, Read};
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
-use karb_core::site::SiteModule;
-use karb_core::site::change::{ChangeOp, KINDS};
 use karb_core::site::node::Node;
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::view::{
     self, Offer, ReadDecl, Shape, ViewAccepts, ViewDecl, ViewFixture, ViewVariant, Writer,
 };
+use karb_engine::agent::answer::{
+    self, MAX_OPS, MAX_VIEW_BYTES, MAX_VIEW_TRIES, NO_VIEW_REPLY, OPS, VIEW_REPLY,
+};
+use karb_engine::agent::{self, Brain, Choice, Choices, TurnOptions};
 use karb_engine::{
     ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, Budgets, ChatError,
     Control, FakeAlertSink, MAX_MODEL_CALLS, TurnOutcome, schema,
 };
+use karb_site::SiteModule;
+use karb_site::change::{ChangeOp, KINDS};
+use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
@@ -87,6 +87,7 @@ fn fits(prop: &str, field: &str) -> Offer {
     Offer {
         facts: [(prop.to_owned(), vec![field.to_owned()])].into(),
         read: None,
+        ..Offer::default()
     }
 }
 
@@ -110,6 +111,7 @@ fn leaf(type_: &str, fact: Option<(&str, &str)>, reads: Option<&str>) -> ViewDec
         }),
         variants: vec![variant("plain"), variant("wide")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: reads.map(str::to_owned),
         fixtures: vec![ViewFixture {
             id: "one".into(),
@@ -136,6 +138,7 @@ fn pile() -> ViewDecl {
         }),
         variants: vec![variant("stack")],
         accepts: ViewAccepts::Views,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![ViewFixture {
             id: "empty".into(),
@@ -214,7 +217,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let mut registry = Registry::new();
     registry.register::<Brain>();
     registry.register::<AiSettings>();
-    registry.register::<karb_core::settings::layout::LayoutSettings>();
+    registry.register::<karb_pages::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],

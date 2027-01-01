@@ -5,8 +5,10 @@
 //!
 //! Not here: `OR`, `IN`, a free `LIKE`, a join, a sum, chosen columns, any write.
 
+use crate::by_creation::by_creation;
 use crate::command::CommandError;
-use crate::record_type::RecordType;
+use crate::record_type::known_only;
+use crate::record_type::{RecordType, Sees};
 use anyhow::{anyhow, ensure};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -14,6 +16,7 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 
 /// The one condition that is not an operator of the database.
 const PHONE_ENDS: &str = "phone ends";
+const EMPTY: &str = "IS NULL";
 
 /// Conditions joined by AND, one order, at most so many rows.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,6 +44,13 @@ impl Find {
 
     // `ne` holds for a row without the field too; the four others do not.
     conditions!(eq "IS", ne "IS NOT", lt "<", le "<=", gt ">", ge ">=");
+
+    /// `field` holds nothing: null, or not there at all. An empty text is
+    /// something.
+    pub fn empty(mut self, field: &'static str) -> Find {
+        self.conditions.push((field, EMPTY, Value::Null));
+        self
+    }
 
     /// A phone number in `field` that ends with `digits`, whatever spaces and
     /// hyphens it was stored with. A narrowing: the caller still compares the
@@ -77,9 +87,14 @@ impl Find {
         let mut sql = "1".to_owned();
         for (field, op, value) in &self.conditions {
             let plain = value.is_string() || value.is_number() || value.is_boolean();
-            ensure!(plain, "find: {field}: a text, a number or yes/no");
+            ensure!(
+                plain || *op == EMPTY,
+                "find: {field}: a text, a number or yes/no"
+            );
             let column = of(field)?;
-            if *op == PHONE_ENDS {
+            if *op == EMPTY {
+                sql += &format!(" AND {column} IS NULL");
+            } else if *op == PHONE_ENDS {
                 let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
                 ensure!(value.as_str().is_some_and(digits), "find: {field}: digits");
                 sql += &format!(
@@ -118,7 +133,8 @@ impl Find {
 
     /// The values the `?` of [`Find::condition`] take, in order.
     pub(crate) fn values(&self) -> impl Iterator<Item = &Value> {
-        self.conditions.iter().map(|c| &c.2)
+        let taken = self.conditions.iter().filter(|c| c.1 != EMPTY);
+        taken.map(|c| &c.2)
     }
 }
 
@@ -127,6 +143,13 @@ fn column(def: &RecordType<'_>, field: &str) -> anyhow::Result<String> {
     if ["id", "created_at", "updated_at"].contains(&field) {
         return Ok(field.to_owned());
     }
+    // The rows of one shape would drop out of the answer, the count and the
+    // order, and nothing would say so.
+    ensure!(
+        !crate::shape_change::keys(def.changes).any(|k| k == field),
+        "find: {}: {field:?} is changing its shape",
+        def.name
+    );
     let plain = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_';
     ensure!(
         field.bytes().all(plain) && def.schema["properties"].get(field).is_some(),
@@ -156,15 +179,32 @@ pub(crate) use bind;
 pub struct Records<'a> {
     conn: &'a mut SqliteConnection,
     own: Vec<RecordType<'a>>,
+    sees: Sees,
 }
 
 impl<'a> Records<'a> {
     pub(crate) fn new(
         conn: &'a mut SqliteConnection,
         own: impl IntoIterator<Item = RecordType<'a>>,
+        sees: Sees,
     ) -> Records<'a> {
         let own = own.into_iter().collect();
-        Records { conn, own }
+        Records { conn, own, sees }
+    }
+
+    /// `find`, narrowed to the rows of `type_` this reader may see.
+    fn narrowed(&self, type_: &str, find: &Find) -> Result<Find, CommandError> {
+        let find = find.clone();
+        let Some(owner) = self.def(type_)?.owner else {
+            return Ok(find);
+        };
+        match &self.sees {
+            Sees::All => Ok(find),
+            Sees::Own(id) => Ok(find.eq(owner, id.as_str())),
+            // No row has an empty id.
+            Sees::Nothing => Ok(find.eq("id", "")),
+            Sees::Unsaid => Err(Sees::unsaid(type_).into()),
+        }
     }
 
     fn def(&self, type_: &str) -> Result<RecordType<'a>, CommandError> {
@@ -184,7 +224,10 @@ impl<'a> Records<'a> {
             "SELECT {what} FROM {} WHERE {} ORDER BY {} {way}, id {way} LIMIT {}",
             def.table,
             find.condition(|f| column(&def, f))?,
-            column(&def, find.order.unwrap_or("created_at"))?,
+            match find.order {
+                Some(field) => column(&def, field)?,
+                None => by_creation(find.conditions.iter().all(|c| c.0 == "created_at")).to_owned(),
+            },
             find.limit.map_or(-1, i64::from),
         ))
     }
@@ -193,11 +236,19 @@ impl<'a> Records<'a> {
     /// know which row it is.
     pub async fn find(&mut self, type_: &str, find: &Find) -> Result<Vec<Value>, CommandError> {
         type Row = (String, i64, String, String, String);
+        let RecordType {
+            schema, changes, ..
+        } = self.def(type_)?;
+        // `null`, as for a row that is not JSON, when this program cannot read it.
         let row = |(id, version, data, created_at, updated_at): Row| {
-            let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+            let data = serde_json::from_str(&data).ok();
+            let data = data.and_then(|d| crate::shape_change::read(changes, d).ok());
+            let mut data: Value = data.unwrap_or(Value::Null);
+            known_only(schema, &mut data);
             json!({"id": id, "version": version, "data": data,
                    "created_at": created_at, "updated_at": updated_at})
         };
+        let find = &self.narrowed(type_, find)?;
         let sql = self.select("id, version, data, created_at, updated_at", type_, find)?;
         let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
         let rows = bind!(query, find.values())
@@ -215,16 +266,28 @@ impl<'a> Records<'a> {
         type_: &str,
         find: &Find,
     ) -> Result<Vec<serde_json::Result<T>>, CommandError> {
+        let find = &self.narrowed(type_, find)?;
         let sql = self.select("data", type_, find)?;
         let query = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql));
         let query = bind!(query, find.values());
         let rows = query.fetch_all(&mut *self.conn).await;
         let rows = rows.map_err(anyhow::Error::from)?;
-        Ok(rows.iter().map(|d| serde_json::from_str(d)).collect())
+        let changes = self.def(type_)?.changes;
+        let one = |d: &String| {
+            if changes.is_empty() {
+                return serde_json::from_str(d);
+            }
+            let data = serde_json::from_str(d)?;
+            let data = crate::shape_change::read(changes, data)
+                .map_err(|why| serde::de::Error::custom(format!("{why:?}")))?;
+            serde_json::from_value(data)
+        };
+        Ok(rows.iter().map(one).collect())
     }
 
     /// How many rows the conditions match; order and limit play no part.
     pub async fn count(&mut self, type_: &str, find: &Find) -> Result<i64, CommandError> {
+        let find = &self.narrowed(type_, find)?;
         let def = self.def(type_)?;
         let sql = format!(
             "SELECT COUNT(*) FROM {} WHERE {}",

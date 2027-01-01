@@ -3,8 +3,6 @@
 
 pub mod commands;
 pub mod languages;
-pub mod layout;
-pub mod site;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -12,14 +10,17 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::money::Currency;
 use crate::text::Lang;
-use crate::types::phone::{Country, local_mobile};
+use crate::types::phone::Country;
 use crate::validate::{keyword_code, normalize_strings};
-use anyhow::{Context, anyhow};
+use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::any::TypeId;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 pub trait SettingsGroup:
     Serialize + DeserializeOwned + JsonSchema + Default + Send + Sync + 'static
@@ -36,6 +37,10 @@ pub trait SettingsGroup:
     /// warning, and read the rest; writing stays strict. A group that a
     /// later release will give a new key says `true` one release earlier.
     const TOLERANT_READ: bool = false;
+    /// Keys this group had once and drops at its next save, as
+    /// [`crate::entity::Entity::RETIRED`]: named one version after the field
+    /// left the type.
+    const RETIRED: &'static [&'static str] = &[];
 
     /// Brings a value stored or sent in an older shape of this group to the
     /// current one (identity by default). Applied on read and before
@@ -100,9 +105,19 @@ struct Entry {
     typed_check: fn(&Value, Country) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
     tolerant_read: bool,
+    /// See [`SettingsGroup::RETIRED`].
+    retired: &'static [&'static str],
+    /// A module's group says here whether its module is on.
+    on: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    /// The type whose registration takes this entry's place (`keep_place`).
+    held: Option<TypeId>,
 }
 
 impl Entry {
+    fn shown(&self) -> bool {
+        self.on.as_ref().is_none_or(|on| on())
+    }
+
     /// A stored value as read here: when the group is tolerant, the top-level
     /// keys the schema does not know are left out (and named in the log);
     /// the rest is kept.
@@ -113,6 +128,37 @@ impl Entry {
         }
         v
     }
+
+    /// Takes the keys the type does not have off the stored value and off
+    /// what is about to replace it, and answers those the new row keeps: as
+    /// [`crate::entity::EntityDef`] does for a record.
+    fn set_aside(&self, stored: &mut Value, input: &mut Value) -> serde_json::Map<String, Value> {
+        let mut kept = serde_json::Map::new();
+        let closed = matches!(
+            self.schema.get("additionalProperties"),
+            None | Some(Value::Bool(false))
+        );
+        let (true, Some(known), Some(stored), Some(input)) = (
+            closed,
+            self.schema["properties"].as_object(),
+            stored.as_object_mut(),
+            input.as_object_mut(),
+        ) else {
+            return kept;
+        };
+        input.retain(|key, _| !self.retired.contains(&key.as_str()));
+        stored.retain(|key, value| {
+            if known.contains_key(key) {
+                return true;
+            }
+            input.remove(key);
+            if !self.retired.contains(&key.as_str()) {
+                kept.insert(key.clone(), value.take());
+            }
+            false
+        });
+        kept
+    }
 }
 
 fn warn_left_out(group: &str, key: &str) -> bool {
@@ -120,9 +166,44 @@ fn warn_left_out(group: &str, key: &str) -> bool {
     false
 }
 
+/// The schema of a group, built once: building it costs more than
+/// reading the group's row, and every public page reads one.
+fn schema_of<G: SettingsGroup>() -> anyhow::Result<Arc<Value>> {
+    static BUILT: LazyLock<Mutex<HashMap<TypeId, Arc<Value>>>> = LazyLock::new(Default::default);
+    // A poisoned lock still holds whole entries: each is put in one call.
+    let mut built = BUILT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(schema) = built.get(&TypeId::of::<G>()) {
+        return Ok(schema.clone());
+    }
+    let schema = Arc::new(serde_json::to_value(schemars::schema_for!(G))?);
+    built.insert(TypeId::of::<G>(), schema.clone());
+    Ok(schema)
+}
+
+/// A stored group as its type reads it: a key the type does not have, which
+/// a save keeps for a newer version, is left out, so a type that refuses one
+/// still reads.
+pub fn typed_group<G: SettingsGroup>(value: Value) -> anyhow::Result<G> {
+    let mut value = G::upgrade(value);
+    if let Some(row) = value.as_object_mut() {
+        let schema = schema_of::<G>()?;
+        let known = |key: &str| schema["properties"].get(key).is_some();
+        // A newer version's row still holds fields this one has. A value with
+        // none of them is something else: it is read as it stands, so a group
+        // that refuses unknown keys says it cannot read it instead of taking
+        // its defaults for the site's choice.
+        if row.keys().any(|key| known(key)) {
+            row.retain(|key, _| known(key));
+        }
+    }
+    Ok(serde_json::from_value(value)?)
+}
+
 #[derive(Default)]
 pub struct Registry {
     entries: Vec<Entry>,
+    /// The entry registered last: the one `owned` speaks of.
+    last: usize,
     /// The config's `country`, for the groups that check a phone number.
     pub country: Country,
 }
@@ -132,11 +213,25 @@ impl Registry {
         Registry::default()
     }
 
+    /// Says where a program's group stands in the list: the module that declares `G`
+    /// registers it into this place.
+    pub fn keep_place<G: SettingsGroup>(&mut self) {
+        self.register::<G>();
+        self.entries[self.last].held = Some(TypeId::of::<G>());
+    }
+
     pub fn register<G: SettingsGroup>(&mut self) {
+        let at = self.entries.iter().position(|e| e.group == G::GROUP);
+        let free = at.is_none_or(|i| self.entries[i].held == Some(TypeId::of::<G>()));
+        assert!(free, "two settings groups named {}", G::GROUP);
         let schema = serde_json::to_value(schemars::schema_for!(G)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let default = serde_json::to_value(G::default()).expect("default serializes");
-        self.entries.push(Entry {
+        for name in G::RETIRED {
+            let used = schema["properties"].get(name).is_some();
+            assert!(!used, "{}: {name:?} is retired and a field", G::GROUP);
+        }
+        let entry = Entry {
             group: G::GROUP,
             label: G::LABEL,
             schema,
@@ -150,7 +245,28 @@ impl Registry {
             },
             upgrade: G::upgrade,
             tolerant_read: G::TOLERANT_READ,
-        });
+            retired: G::RETIRED,
+            on: None,
+            held: None,
+        };
+        self.last = at.unwrap_or(self.entries.len());
+        match at {
+            Some(i) => self.entries[i] = entry,
+            None => self.entries.push(entry),
+        }
+    }
+
+    /// A group whose place is kept and that no part has declared since.
+    pub(crate) fn unfilled(&self) -> Option<&'static str> {
+        let held = self.entries.iter().find(|e| e.held.is_some());
+        held.map(|e| e.group)
+    }
+
+    /// The last group is a module's: closed while `on` says no; its row stays.
+    pub(crate) fn owned(&mut self, on: impl Fn() -> bool + Send + Sync + 'static) {
+        if let Some(e) = self.entries.get_mut(self.last) {
+            e.on = Some(Box::new(on));
+        }
     }
 
     /// `{ "groups": [ { "group", "label", "schema" } ] }` in registration order.
@@ -158,18 +274,30 @@ impl Registry {
         let groups: Vec<Value> = self
             .entries
             .iter()
-            .filter(|e| e.listed)
+            .filter(|e| e.listed && e.shown())
             .map(|e| json!({ "group": e.group, "label": e.label, "schema": e.schema }))
             .collect();
         json!({ "groups": groups })
     }
 
+    /// A stored value as a copy of the site gives it: upgraded, and without
+    /// the keys this build's type does not have.
+    pub fn known_only(&self, group: &str, value: Value) -> Value {
+        let Some(e) = self.entries.iter().find(|e| e.group == group) else {
+            return value;
+        };
+        let mut value = (e.upgrade)(value);
+        crate::record_type::known_only(&e.schema, &mut value);
+        value
+    }
+
     fn entry(&self, group: &str) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.group == group)
+        self.entries.iter().find(|e| e.group == group && e.shown())
     }
 }
 
 pub use crate::base_lang::base_lang_in;
+pub use crate::site_facts::{country_in, currency_in, messages_go_out, mobile_in, zone_in};
 
 /// Whether the page builder is on (the `layout` group, UI primitives stage
 /// 5b-2): false without a row or when it cannot be read.
@@ -217,21 +345,6 @@ pub async fn store_country(pool: &SqlitePool, country: Country, sms: bool) -> an
     Ok(())
 }
 
-async fn country_row(conn: &mut SqliteConnection) -> anyhow::Result<Option<Value>> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row.map(|v| serde_json::from_str(&v).unwrap_or_default()))
-}
-
-pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> {
-    Ok(match country_row(conn).await? {
-        Some(v) => serde_json::from_value(v["code"].clone()).context("unknown stored country")?,
-        None => Country::Ir,
-    })
-}
-
 /// The config's `timezone`, copied into the database at start like the
 /// country. No row means Tehran, the config's own default.
 pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Result<()> {
@@ -251,18 +364,6 @@ pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Resul
     Ok(())
 }
 
-/// The site's time zone: what a record that names none of its own is read in.
-pub async fn zone_in(conn: &mut SqliteConnection) -> anyhow::Result<chrono_tz::Tz> {
-    let row: Option<String> = sqlx::query_scalar(
-        r#"SELECT json_extract(value, '$.name') FROM settings WHERE "group" = 'timezone'"#,
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(row
-        .and_then(|z| z.parse().ok())
-        .unwrap_or(chrono_tz::Asia::Tehran))
-}
-
 /// What [`store_currency`] did, for the caller to log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CurrencyNote {
@@ -278,21 +379,6 @@ pub enum CurrencyNote {
         stored: Currency,
         wanted: Option<Currency>,
     },
-}
-
-async fn stored_currency(conn: &mut SqliteConnection) -> anyhow::Result<Option<Currency>> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'currency'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row
-        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
-        .and_then(|v| v["code"].as_str()?.parse().ok()))
-}
-
-/// The site's currency: the stored one, rial while there is no row.
-pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency> {
-    Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
 }
 
 /// [`crate::site_facts::Site::ensure_rial`], reading the currency itself.
@@ -330,7 +416,7 @@ pub async fn store_currency(
     wanted: Option<Currency>,
 ) -> anyhow::Result<CurrencyNote> {
     let mut conn = pool.acquire().await?;
-    let stored = match stored_currency(&mut conn).await? {
+    let stored = match crate::site_facts::stored_currency(&mut conn).await? {
         Some(stored) => stored,
         None if database_is_new(&mut conn).await? => {
             let value = wanted.unwrap_or(Currency::IRR);
@@ -356,18 +442,6 @@ pub async fn store_currency(
         },
         _ => CurrencyNote::Unchanged,
     })
-}
-
-/// [`local_mobile`] under the site's country.
-pub async fn mobile_in(conn: &mut SqliteConnection, s: &str) -> anyhow::Result<Option<String>> {
-    Ok(local_mobile(s, country_in(conn).await?))
-}
-
-/// Whether a confirmation or reminder is worth queueing. An Iranian site
-/// queues with or without a provider, as it always has; elsewhere a site
-/// without one queues nothing.
-pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
-    Ok(country_row(conn).await?.is_none_or(|v| v["sms"] == true))
 }
 
 #[derive(Clone)]
@@ -527,7 +601,7 @@ impl SettingsStore {
 
     pub async fn get_typed<G: SettingsGroup>(&self) -> anyhow::Result<G> {
         let (value, _) = self.get(G::GROUP).await?;
-        Ok(serde_json::from_value(value)?)
+        typed_group(value)
     }
 
     /// Only `settings.update` calls this; `Commands` owns the permission check.
@@ -538,9 +612,6 @@ impl SettingsStore {
         value: Value,
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
-        // Validate before taking the write lock.
-        let lang = self.base_lang().await?;
-        self.validated(group, value.clone(), lang)?;
         // IMMEDIATE takes the write lock up front: reading `before` first in a
         // deferred transaction could fail with SQLITE_BUSY_SNAPSHOT, which
         // busy_timeout does not retry.
@@ -577,23 +648,49 @@ impl SettingsStore {
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
         let lang = base_lang_in(&mut *tx).await?;
-        let (value, audit_values) = self.validated(group, value, lang)?;
-        let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
-        let now = crate::clock::to_db(ctx.clock.now());
-        let new_version = expected_version + 1;
-
+        let entry = self
+            .registry
+            .entry(group)
+            .ok_or(SettingsError::UnknownGroup)?;
         let before: Option<String> =
             sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = ?"#)
                 .bind(group)
                 .fetch_optional(&mut *tx)
                 .await?;
+        let mut before = before
+            .map(|t| serde_json::from_str::<Value>(&t))
+            .transpose()
+            .map_err(|e| anyhow!("stored settings corrupt: {e}"))?;
+        // Keys of the stored value that the type, after its own upgrade, does
+        // not have stay on the row; history, the check and the event do not
+        // see them.
+        let mut value = value;
+        let kept = match &before {
+            Some(row) => entry.set_aside(&mut (entry.upgrade)(row.clone()), &mut value),
+            None => serde_json::Map::new(),
+        };
+        if let Some(row) = before.as_mut().and_then(Value::as_object_mut) {
+            row.retain(|key, _| !kept.contains_key(key));
+        }
+        let (value, audit_values) = self.validated(group, value, lang)?;
+        let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
+        let mut whole = value.clone();
+        if let Some(whole) = whole.as_object_mut() {
+            for (key, value) in kept {
+                whole.entry(key).or_insert(value);
+            }
+        }
+        let whole = serde_json::to_string(&whole).map_err(|e| anyhow!(e))?;
+        let now = crate::clock::to_db(ctx.clock.now());
+        let new_version = expected_version + 1;
+
         let affected = if expected_version == 0 {
             sqlx::query(
                 r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
                    VALUES (?, ?, 1, ?, ?) ON CONFLICT("group") DO NOTHING"#,
             )
             .bind(group)
-            .bind(&text)
+            .bind(&whole)
             .bind(&ctx.actor.sub)
             .bind(&now)
             .execute(&mut *tx)
@@ -604,7 +701,7 @@ impl SettingsStore {
                 r#"UPDATE settings SET value = ?, version = ?, updated_by = ?, updated_at = ?
                    WHERE "group" = ? AND version = ?"#,
             )
-            .bind(&text)
+            .bind(&whole)
             .bind(new_version)
             .bind(&ctx.actor.sub)
             .bind(&now)
@@ -649,10 +746,6 @@ impl SettingsStore {
         }
         // The settings write above already holds the write lock, so the
         // chain cannot fork between reading its tip and appending.
-        let before = before
-            .map(|t| serde_json::from_str::<Value>(&t))
-            .transpose()
-            .map_err(|e| anyhow!("stored settings corrupt: {e}"))?;
         eventlog::append(tx, ctx, command, {
             let (before, after, changed) =
                 eventlog::safe_payload(audit_values, before, Some(value));

@@ -21,7 +21,7 @@ const SHIPPED: [&str; 6] = [
 const PATHS: [&str; 3] = [
     // The built-in brand's own reader and its app manifest, which a site with
     // another brand is never sent.
-    "crates/server/src/brand.rs",
+    "crates/brand/src/lib.rs",
     "web/dashboard/static/manifest.webmanifest",
     // How to write a release note: not shown to anyone.
     "docs/releases/README.md",
@@ -40,7 +40,7 @@ const LINES: [(&str, &str); 3] = [
 /// who runs their own clients needs it under their brand. Each entry is a
 /// file, the line it was on when written, and what that line holds. Take an
 /// entry out when its line is done; a new mention fails the test.
-const TODO: [(&str, u32, &str); 22] = [
+const TODO: [(&str, u32, &str); 20] = [
     (
         "crates/modules/fleet/src/tests.rs",
         53,
@@ -57,30 +57,24 @@ const TODO: [(&str, u32, &str); 22] = [
         142,
         "\"x-label\" = \"نام سایت\"",
     ),
-    ("crates/server/src/fleet/settings.rs", 26, "PROVISION_ZONE"),
-    (
-        "crates/server/src/fleet/settings.rs",
-        74,
-        "a lower-case domain such as karbaft.ir",
-    ),
     (
         "web/dashboard/src/routes/fleet/requests/form.ts",
         124,
         "export const RESERVED",
     ),
     (
-        "web/dashboard/src/routes/fleet/+page.svelte",
-        40,
+        "web/dashboard/src/lib/view/SiteFleet.svelte",
+        72,
         "d.brand ?? 'karbaft'",
     ),
     (
-        "web/dashboard/src/routes/fleet/+page.svelte",
-        52,
+        "web/dashboard/src/lib/view/SiteFleet.svelte",
+        114,
         "The brand starts as karbaft",
     ),
     (
-        "web/dashboard/src/routes/fleet/+page.svelte",
-        57,
+        "web/dashboard/src/lib/view/SiteFleet.svelte",
+        119,
         "brand: 'karbaft', domain",
     ),
     ("web/dashboard/src/lib/messages/shell.ts", 25, "control: '"),

@@ -19,9 +19,9 @@ use karb_core::{
     capability::{AiRequest, AiResponse, CapabilityError, FakeAi, Role, ToolCall},
     config::Config,
     module::Capabilities,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -454,6 +454,88 @@ async fn a_view_shows_a_person_only_what_the_read_s_route_allows() {
     assert!(!body.to_string().contains("stat-card"), "{body}");
     let (status, _) = conversation(&t, &t.owner, id).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// `entities.*` give a value as stored, a phone among them: the assistant is
+/// not told of them, and an answer that names one is refused, in each of the
+/// three blocks that draw rows.
+#[tokio::test]
+async fn the_assistant_is_never_given_a_record_as_stored() {
+    let t = setup().await;
+    let blocks = [
+        ("data-table", "entities.list", "bind.source"),
+        ("list-detail", "entities.list", "view.not_offered"),
+        ("entity-form", "entities.row", "view.not_offered"),
+    ];
+    let mut script_ = vec![tool("read__views", json!({}))];
+    for (type_, from, _) in blocks {
+        let label = json!({"label": "نوشته‌ها"});
+        let props = if type_ == "data-table" {
+            label
+        } else {
+            json!({})
+        };
+        let node = json!({"id": "a", "type": type_, "props": props,
+            "bind": {"from": from, "where": {"type": "post"}}});
+        script_.push(show(&json!({ "children": [node] })));
+    }
+    script_.push(text("نشد."));
+    script(&t, script_);
+    let said = json!({"text": "نوشته‌ها را نشان بده", "views": true});
+    let reply = chat(&t, &t.owner, said).await;
+    assert!(reply["view"].is_null(), "{reply}");
+    let results = tool_results(&t.ai);
+    let catalogue = results[0].to_string();
+    assert!(catalogue.contains("daftar.browse"), "{catalogue}");
+    assert!(!catalogue.contains("entities."), "{catalogue}");
+    for ((type_, _, why), result) in blocks.iter().zip(&results[1..]) {
+        assert_ne!(result["shown"], true, "{type_}: {result}");
+        assert!(result.to_string().contains(why), "{type_}: {result}");
+    }
+}
+
+/// What a screen document alone may say on a table: the assistant is not told
+/// of it, and an answer that says it is refused.
+#[tokio::test]
+async fn a_table_s_document_props_are_closed_to_the_assistant() {
+    let t = setup().await;
+    let closed = [
+        ("columns", json!(["title"])),
+        ("emptyTitle", json!("هیچ")),
+        ("emptyText", json!("هیچ")),
+        ("emptyIcon", json!("folder")),
+        ("offText", json!("هیچ")),
+        ("search", json!(true)),
+        ("filter", json!("published")),
+    ];
+    let mut script_ = vec![tool("read__views", json!({}))];
+    for (key, value) in &closed {
+        let mut props = json!({"label": "نوشته‌ها"});
+        props[*key] = value.clone();
+        let node = json!({"id": "a", "type": "data-table", "props": props,
+            "bind": {"from": "daftar.browse", "where": {"table": "site_post"}}});
+        script_.push(show(&json!({ "children": [node] })));
+    }
+    script_.push(text("نشد."));
+    script(&t, script_);
+    let said = json!({"text": "نوشته‌ها را نشان بده", "views": true});
+    let reply = chat(&t, &t.owner, said).await;
+    assert!(reply["view"].is_null(), "{reply}");
+    let results = tool_results(&t.ai);
+    let views = results[0]["views"].as_array().expect("the catalogue");
+    let table = views.iter().find(|v| v["type"] == "data-table").unwrap();
+    for (key, _) in &closed {
+        assert!(table["props"]["properties"].get(key).is_none(), "{key}");
+    }
+    assert!(table["props"]["properties"].get("label").is_some());
+    // Only three answers are tried in one turn; each names its own prop.
+    for ((key, _), result) in closed.iter().zip(&results[1..4]) {
+        assert_ne!(result["shown"], true, "{key}: {result}");
+        assert!(
+            result.to_string().contains(&format!("props/{key}")),
+            "{key}: {result}"
+        );
+    }
 }
 
 #[tokio::test]

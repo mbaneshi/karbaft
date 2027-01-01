@@ -6,7 +6,6 @@
 //! contact, no number, no Bale id, the CRM off) is the code returned without
 //! a row.
 
-use crate::guard;
 use crate::records::{Message, Thread};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -69,10 +68,10 @@ impl Command for Send {
         if too_long(&i.body) {
             return Ok(refused_bare("body_too_long"));
         }
-        let mut tx = self.db.write(Self::NAME).await?;
-        if !crm_on(tx.conn()).await? {
+        if !crm_on(&self.db).await? {
             return Ok(refused_bare("crm_unavailable"));
         }
+        let mut tx = self.db.write(Self::NAME).await?;
         let Some(flags) = direct::contact_flags(tx.conn(), &i.contact_id).await? else {
             return Ok(refused_bare("no_contact"));
         };
@@ -117,7 +116,6 @@ impl Command for Send {
             sent,
         )
         .await?;
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(SendOutput {
             thread_id: Some(thread_id),
@@ -230,16 +228,12 @@ pub(crate) fn address_key(channel: &str, address: &str) -> String {
     }
 }
 
-/// Whether the CRM is switched on for this site (not off by the owner, not
-/// locked by an entitlement). The SDK gives a module no view of another
-/// module's switch, so this reads the kernel's own `site_modules` row.
-pub(crate) async fn crm_on(conn: &mut SqliteConnection) -> Result<bool, CommandError> {
-    let row: Option<(i64,)> =
-        sqlx::query_as("SELECT enabled FROM site_modules WHERE module = 'crm'")
-            .fetch_optional(conn)
-            .await
-            .map_err(anyhow::Error::from)?;
-    Ok(row.is_some_and(|(e,)| e != 0))
+/// Whether the CRM is there and switched on (not off by the owner, not locked
+/// by an entitlement): somebody answers for a contact, known or not.
+pub(crate) async fn crm_on(db: &Db) -> Result<bool, CommandError> {
+    let mut read = db.read().await?;
+    let answer = read.ask("crm.contact", json!({"id": ""})).await?;
+    Ok(answer.is_some())
 }
 
 /// Whether the person has written into this thread: the Bale rule (spec
@@ -249,7 +243,7 @@ pub(crate) async fn chat_started(tx: &mut Tx, thread_id: &str) -> Result<bool, C
     Ok(tx.records().count(Message::TYPE, &inbound).await? > 0)
 }
 
-/// The thread of `(channel, account, normalized address)`, created (sealed)
+/// The thread of `(channel, account, normalized address)`, created
 /// when there is none. A found thread without a contact takes `contact_id`.
 pub(crate) async fn open_thread(
     tx: &mut Tx,
@@ -290,13 +284,12 @@ pub(crate) async fn open_thread(
         unread: 0,
         assignee: None,
     };
-    guard::sealed(tx.conn(), Thread::TYPE).await?;
     let data = serde_json::to_value(&thread).map_err(anyhow::Error::from)?;
     let (id, _) = tx.create(ctx, Thread::TYPE, data).await?;
     Ok(id)
 }
 
-/// Writes one outbound message (sealed): queued with its `outbox_id`, or
+/// Writes one outbound message: queued with its `outbox_id`, or
 /// refused with the code. A queued message sets the thread's `last_out_at`.
 pub(crate) async fn write_out(
     tx: &mut Tx,
@@ -324,7 +317,6 @@ pub(crate) async fn write_out(
         outbox_id,
         refused,
     };
-    guard::sealed(tx.conn(), Message::TYPE).await?;
     let data = serde_json::to_value(&message).map_err(anyhow::Error::from)?;
     let (id, _) = tx.create(ctx, Message::TYPE, data).await?;
     if queued {
@@ -343,7 +335,6 @@ pub(crate) async fn update<T: Serialize>(
     data: &T,
     version: i64,
 ) -> Result<(), CommandError> {
-    guard::sealed(tx.conn(), type_).await?;
     let data = json!(data);
     tx.update(ctx, type_, id, data, version).await?;
     Ok(())

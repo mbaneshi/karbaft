@@ -9,8 +9,10 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
+use karb_core::module::{Module, ModuleBuilder};
+use karb_core::sdk::PublicPage;
 use karb_core::{auth::create_user, config::Config};
-use karb_server::app::{AppState, build_app};
+use karb_server::app::{AppState, build_app, build_app_with};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -21,7 +23,14 @@ async fn site() -> (Router, String, tempfile::TempDir) {
 
 async fn site_and_state() -> (Router, AppState, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let built = build_app(Config::minimal(dir.path())).await.unwrap();
+    signed_in(built, dir).await
+}
+
+async fn signed_in(
+    (app, state): (Router, AppState),
+    dir: tempfile::TempDir,
+) -> (Router, AppState, String, tempfile::TempDir) {
     // Built at run time so no secret-looking literal sits in the source.
     let pw = format!("pw-{}-seo", std::process::id());
     create_user(&state.pool, "admin", &pw, "admin")
@@ -476,9 +485,9 @@ async fn a_row_is_found_in_whatever_spelling_it_was_saved() {
     let (app, state, cookie, _dir) = site_and_state().await;
     const BARE: &str = "<html><head><title>x</title></head><body></body></html>";
     let head = async |path: &str| {
-        let origin = "https://example.test";
-        let html = BARE.to_owned();
-        karb_modules::seo_inject(&state.modules, &state.pool, origin, path, None, html).await
+        let mut read = state.modules.read("public", &state.pool).await.unwrap();
+        let head = karb_public::page_head(&mut read, path).await.unwrap();
+        head.unwrap().put_in(BARE)
     };
     let before = head("/plain").await;
     for (i, (stored, asked)) in [
@@ -498,4 +507,61 @@ async fn a_row_is_found_in_whatever_spelling_it_was_saved() {
     }
     let after = head("/plain").await;
     assert_eq!(before, after, "an address without a row keeps its head");
+}
+
+/// One page at two addresses: one anybody finds, one only its token opens.
+struct Two;
+
+const fn two(path: &'static str) -> PublicPage {
+    PublicPage {
+        path,
+        load: |_, _| Box::pin(async { Ok(json!({})) }),
+        template: "two/page.html",
+        intake: None,
+    }
+}
+
+impl Module for Two {
+    fn manifest(&self) -> &'static str {
+        "id = \"two\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(two("/two"));
+        m.address(two("/two/{token}"));
+        m.templates(&[(
+            "two/page.html",
+            "<html><head><title>x</title></head><body>two</body></html>",
+        )]);
+    }
+}
+
+/// A page that asks not to be indexed is sent as it was drawn: the owner's SEO
+/// adds nothing to it, whatever the owner has set.
+#[tokio::test]
+async fn a_page_with_a_robots_tag_gets_no_head_of_the_owners() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules = karb_modules::all();
+    modules.push(Box::new(Two));
+    let config = Config::minimal(dir.path());
+    let built = build_app_with(config, modules, Default::default());
+    let built = built.await.unwrap();
+    let (app, _, cookie, _dir) = signed_in(built, dir).await;
+    let site = json!({"name": "شرکت نمونه", "defaults": true});
+    let tag = json!({"name": "google-site-verification", "content": "abc"});
+    let row = json!({"address": "/two/t0ken", "title": "عنوان"});
+    for (ty, data) in [("seo_site", site), ("seo_tag", tag), ("seo_meta", row)] {
+        let (s, b) = entity(&app, &cookie, ty, data).await;
+        assert!(s.is_success(), "{ty}: {s} {b}");
+    }
+    let (status, _, found) = get(&app, "GET", "/two").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(found.contains("rel=\"canonical\"") && found.contains("og:title"));
+
+    let req = Request::get("/two/t0ken").body(Body::empty()).unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["x-robots-tag"], "noindex");
+    let html = res.into_body().collect().await.unwrap().to_bytes();
+    let drawn = "<html><head><title>x</title></head><body>two</body></html>";
+    assert_eq!(String::from_utf8_lossy(&html), drawn);
 }

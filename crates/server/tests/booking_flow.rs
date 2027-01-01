@@ -4,8 +4,9 @@
 //! SMS (with per-phone, site-wide and wrong-code limits). The done page is
 //! shareable, so it shows no name or mobile.
 
-use karb_core::{config::Config, module::Module, site::SiteModule};
+use karb_core::{config::Config, module::Module};
 use karb_server::{app::build_app_with, pack};
+use karb_site::SiteModule;
 use serde_json::json;
 
 /// A pack may not seed a booking block that this build cannot serve, the
@@ -22,7 +23,7 @@ async fn pack_with_booking_block_refused_without_appointments_module() {
     )
     .await
     .unwrap();
-    let mut p = pack::by_name("professional").unwrap();
+    let mut p = pack::by_name("professional").unwrap().unwrap();
     p.posts.clear();
     p.plans.clear();
     // This build has no modules at all; the booking block is what is refused.
@@ -143,10 +144,10 @@ mod flow {
             (format!("notice.{id}"), "from:unknown"),
         ] {
             let mut t = setup(Setup::default()).await;
-            t.app = t
-                .app
-                .clone()
-                .layer(axum::middleware::from_fn(karb_server::carried::keep));
+            t.app = t.app.clone().layer(axum::middleware::from_fn_with_state(
+                karb_core::came_from::word as karb_visits::carried::Knows,
+                karb_visits::carried::keep,
+            ));
             let (_, _, html) = get(&t, &format!("/book?from={link}")).await;
             let hidden = format!(r#"<input type="hidden" name="from" value="{link}">"#);
             assert_eq!(main_of(&html).contains(&hidden), link == "search", "{html}");
@@ -436,13 +437,16 @@ mod flow {
         .await
         .unwrap();
         assert!(rows.iter().all(|r| !r.contains("evil.example")), "{rows:?}");
-        // Structurally: every `cancel_base` the route sends is the config's.
-        let src = include_str!("../src/booking.rs");
-        let uses: Vec<&str> = src.split("\"cancel_base\"").skip(1).collect();
-        assert_eq!(uses.len(), 2, "hold and confirm");
-        for u in uses {
-            assert!(u.starts_with(": state.config.base_url"), "{u:.60}");
+        // Structurally: every `cancel_base` that is sent is the config's, which
+        // a module reads as the site's address.
+        let hold = include_str!("../src/booking.rs");
+        let confirm = include_str!("../../modules/appointments/src/code_page.rs");
+        for (src, own) in [(hold, ": state.config.base_url"), (confirm, ": base}")] {
+            let uses: Vec<&str> = src.split("\"cancel_base\"").skip(1).collect();
+            assert_eq!(uses.len(), 1, "hold and confirm");
+            assert!(uses[0].starts_with(own), "{:.60}", uses[0]);
         }
+        assert!(confirm.contains("let base = read.site().await?.address"));
     }
 
     #[tokio::test]
@@ -790,6 +794,14 @@ mod flow {
         let rows = booking_rows(&t).await;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["status"], "booked");
+        // The patient's message has the site's own cancel link.
+        let queued: Vec<String> = sqlx::query_scalar("SELECT body FROM outbox")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+        let base = t.state.config.base_url.as_str().trim_end_matches('/');
+        let link = format!("{base}/b/cancel/");
+        assert!(queued.iter().any(|body| body.contains(&link)), "{queued:?}");
     }
 
     #[tokio::test]
@@ -935,7 +947,10 @@ mod flow {
         let ip = "203.0.113.7";
         // 19 wrong codes already came from this address (20 per 15 minutes).
         for _ in 0..19 {
-            t.state.booking_limits.wrong_by_ip.record(ip, now());
+            let all = t.state.modules.addresses();
+            let (_, at) = all.iter().find(|(m, _)| *m == "appointments").unwrap();
+            let key = karb_core::limits::opaque(ip);
+            assert!(at.limits().take(&[("wrong_codes", &key)], now()).is_ok());
         }
         // The 20th is a real one: answered, and counted.
         let (s, _, html) = post(
@@ -964,6 +979,56 @@ mod flow {
         )
         .await;
         assert_eq!(s, StatusCode::SEE_OTHER);
+    }
+
+    /// One use of the count is left and three are sent at once: two are told to
+    /// wait. A right code, an unknown booking and a second press give it back.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn wrong_codes_at_once_do_not_pass_the_limit_and_others_do_not_count() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (_, to, _) = hold(&t, &token, MOBILE, &[]).await;
+        let booking = booking_of(&to.unwrap());
+        let right = t.sms.last_code();
+        let bad = format!("{:06}", (right.parse::<u32>().unwrap() + 1) % 1_000_000);
+        let all = t.state.modules.addresses();
+        let (_, at) = all.iter().find(|(m, _)| *m == "appointments").unwrap();
+        let key = karb_core::limits::opaque("203.0.113.7");
+        let ask = [("wrong_codes", key.as_str())];
+        for _ in 0..19 {
+            assert!(at.limits().take(&ask, now()).is_ok());
+        }
+        let room = || at.limits().take(&ask, now()).map(|u| u.give_back()).is_ok();
+        let send = |id: &str, code: &str| {
+            let sent = [("booking", id.to_owned()), ("code", code.to_owned())];
+            let t = &t;
+            async move {
+                let sent: Vec<_> = sent.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                post(t, "/b/book/bk/confirm", &sent).await.0
+            }
+        };
+        assert_eq!(send("nope", &bad).await, StatusCode::NOT_FOUND);
+        assert!(room(), "an unknown booking does not count");
+        let three = (0..3).map(|_| send(&booking, &bad));
+        let three = futures_util::future::join_all(three).await;
+        let told = |s| three.iter().filter(|got| **got == s).count();
+        assert_eq!(told(StatusCode::OK), 1, "{three:?}");
+        assert_eq!(told(StatusCode::TOO_MANY_REQUESTS), 2, "{three:?}");
+        assert!(!room());
+
+        // Another address confirms, and presses twice.
+        let key = karb_core::limits::opaque("198.51.100.9");
+        for _ in 0..2 {
+            let sent = [("booking", booking.as_str()), ("code", right.as_str())];
+            let (s, to, _) = post_from(&t, "198.51.100.9", "/b/book/bk/confirm", &sent).await;
+            assert_eq!(s, StatusCode::SEE_OTHER);
+            assert_eq!(to.unwrap(), format!("/b/book/bk/done/{booking}"));
+        }
+        let ask = [("wrong_codes", key.as_str())];
+        for n in 0..20 {
+            assert!(at.limits().take(&ask, now()).is_ok(), "{n} counted");
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1017,6 +1082,47 @@ mod flow {
     }
 }
 
+/// A caller who goes away while the code is on its way.
+#[cfg(feature = "appointments")]
+mod caller_gone {
+    use crate::booking_common::*;
+    use serde_json::json;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_held_time_still_gets_its_code() {
+        let t = setup(Setup {
+            settings: json!({"sms_code": true}),
+            ..Setup::default()
+        })
+        .await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        t.sms.slow.store(true, Ordering::SeqCst);
+        {
+            let call = hold(&t, &token, MOBILE, &[]);
+            let sending = async {
+                while !t.sms.asked.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            tokio::select! {
+                _ = call => panic!("answered before the message was taken"),
+                () = sending => {}
+            }
+        }
+        assert_eq!(booking_rows(&t).await[0]["status"], "held");
+        t.sms.slow.store(false, Ordering::SeqCst);
+        for _ in 0..200 {
+            if t.sms.count() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(t.sms.count(), 1, "the time is held and no code was sent");
+    }
+}
+
 /// Task 13: the patient's cancel link, `/b/cancel/{token}`.
 #[cfg(feature = "appointments")]
 mod cancel_link {
@@ -1044,6 +1150,40 @@ mod cancel_link {
         format!("/b/cancel/{token}")
     }
 
+    /// At the limit whoever pressed "cancel" learns that nothing happened, and
+    /// whom to call where the site says a number.
+    #[tokio::test]
+    async fn at_the_limit_the_page_says_that_nothing_changed() {
+        let t = setup(Setup::default()).await;
+        let path = booked_link(&t).await;
+        let at_limit = async || {
+            loop {
+                let (s, _, html) = post(&t, "/b/cancel/made-up", &[]).await;
+                if s == StatusCode::TOO_MANY_REQUESTS {
+                    return html;
+                }
+            }
+        };
+        let html = at_limit().await;
+        let same = "این بار چیزی در نوبت شما تغییر نکرد.";
+        assert!(main_of(&html).contains(same), "{html}");
+        assert!(!main_of(&html).contains("tel:"), "no number is written");
+        let (s, _, _) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(booking_rows(&t).await[0]["status"], "booked");
+
+        let contact =
+            serde_json::json!({"id": "c1", "type": "contact", "props": {"phone": "02112345678"}});
+        let page = serde_json::json!({"slug": "contact", "title": "تماس", "published": true,
+                          "doc": {"sections": [{"blocks": [contact]}]}});
+        create(&t.state, "page", page).await;
+        let html = at_limit().await;
+        assert!(
+            main_of(&html).contains(r#"<a href="tel:02112345678"#),
+            "{html}"
+        );
+    }
+
     #[tokio::test]
     async fn cancel_page_has_no_script_and_no_name() {
         let t = setup(Setup::default()).await;
@@ -1066,10 +1206,24 @@ mod cancel_link {
         // Looking never cancels.
         assert_eq!(booking_rows(&t).await[0]["status"], "booked");
 
-        let (s, _, html) = post(&t, &path, &[]).await;
-        assert_eq!(s, StatusCode::OK);
-        assert!(main_of(&html).contains("نوبت لغو شد"), "{html}");
+        // The send leads to the result (the founder, 31 December 2026), which
+        // a reload shows again without sending anything.
+        let (s, to, _) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        let to = to.expect("where the result is");
+        assert!(to.starts_with(&format!("{path}?sent=")), "{to}");
         assert_eq!(booking_rows(&t).await[0]["status"], "cancelled");
+        for _ in 0..2 {
+            let (s, _, html) = get(&t, &to).await;
+            assert_eq!(s, StatusCode::OK);
+            let main = main_of(&html);
+            assert!(main.contains("نوبت لغو شد"), "{html}");
+            assert!(main.contains("ویزیت دندان") && !main.contains("<form"));
+        }
+        // Sent twice, it finds the link used.
+        let (s, _, html) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        assert!(main_of(&html).contains("این پیوند معتبر نیست"), "{html}");
 
         // The link works once.
         let (s, _, html) = get(&t, &path).await;
@@ -1111,6 +1265,212 @@ mod cancel_link {
         assert!(main.contains(">۰۷۱-۳۲۲۲ ۲۲۲۲</bdi>"), "{main}");
         let (_, _, _) = post(&t, &path, &[]).await;
         assert_eq!(booking_rows(&t).await[0]["status"], "booked");
+    }
+}
+
+/// The module's switch: no new booking while it is off, and an appointment
+/// already booked is still shown.
+#[cfg(feature = "appointments")]
+mod switched_off {
+    use crate::booking_common::*;
+    use axum::http::StatusCode;
+    use serde_json::json;
+
+    async fn switch(t: &T, enabled: bool) {
+        let input = json!({"module": "appointments", "enabled": enabled});
+        t.state
+            .commands
+            .run(&owner(), "modules.set_enabled", input)
+            .await
+            .unwrap();
+    }
+
+    /// "switched off: no new booking": the block, hold, code and confirm steps.
+    #[tokio::test]
+    async fn no_new_booking() {
+        let t = setup(Setup {
+            settings: json!({"sms_code": true}),
+            ..Setup::default()
+        })
+        .await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        let (_, code, _) = hold(&t, &token, MOBILE, &[]).await;
+        let code = code.expect("the code page");
+        let before = get(&t, &code).await;
+        assert_eq!(before.0, StatusCode::OK);
+
+        switch(&t, false).await;
+        let (_, _, html) = get(&t, &format!("/book?s={}", t.svc)).await;
+        assert!(!main_of(&html).contains(r#"<button name="p""#), "{html}");
+        let closed = post(&t, "/b/book/bk/confirm", &[]).await;
+        assert_eq!(closed.0, StatusCode::NOT_FOUND);
+        assert_eq!(hold(&t, &token, MOBILE, &[]).await, closed);
+        assert_eq!(get(&t, &code).await, closed);
+        assert_eq!(booking_rows(&t).await.len(), 1);
+
+        switch(&t, true).await;
+        assert_eq!(get(&t, &code).await, before);
+    }
+
+    /// What the brief, the cards, the first steps and `karb pack` ask by name
+    /// is what the module's own functions say, with booking on or off.
+    #[tokio::test]
+    async fn what_the_program_asks_by_name_is_the_modules_own_answer() {
+        use karb_module_appointments as booking;
+        let t = setup(Setup::default()).await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        hold(&t, &token, MOBILE, &[]).await;
+        let row = "SELECT id, json_extract(data, '$.local_date') FROM appointments_booking";
+        let (id, day): (String, String) =
+            sqlx::query_as(row).fetch_one(&t.state.pool).await.unwrap();
+        sqlx::query(
+            "UPDATE appointments_booking SET data = json_set(data, '$.status', 'pending_approval')",
+        )
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+        for on in [true, false] {
+            switch(&t, on).await;
+            let state = &t.state;
+            let ask = |name: &'static str, narrow| async move {
+                let got = state.modules.ask(&state.pool, name, narrow).await;
+                got.unwrap().expect("booking is in the build")
+            };
+            let read = t.state.modules.read(booking::ID, &t.state.pool).await;
+            let mut read = read.unwrap();
+
+            let (any, seeded, providers) = booking::hours_as_seeded(&mut read).await.unwrap();
+            assert!(any && providers);
+            assert_eq!(
+                booking::has_any_hours(&mut read.records()).await.unwrap(),
+                any
+            );
+            assert_eq!(
+                ask("appointments.seeded", json!({})).await["hours"],
+                json!({"any": any, "as_seeded": seeded, "providers": providers})
+            );
+
+            let hours = booking::provider_hours(&mut read.records()).await.unwrap();
+            assert!(!hours.is_empty());
+            let hours: Vec<serde_json::Value> = hours
+                .into_iter()
+                .map(|(d, a, b)| json!({"weekday": d, "start": a, "end": b}))
+                .collect();
+            assert_eq!(
+                ask("appointments.written_hours", json!({})).await["ranges"],
+                json!(hours)
+            );
+
+            assert_eq!(
+                ask("appointments.addressee", json!({"id": id})).await["to"],
+                json!({"mobile": MOBILE, "at": day})
+            );
+            assert_eq!(
+                ask("appointments.addressee", json!({"id": "x"})).await["to"],
+                serde_json::Value::Null
+            );
+
+            let mut records = read.records();
+            let waiting = booking::pending_approvals(&mut records, &day);
+            let (_, data) = waiting.await.unwrap().remove(0);
+            let body = booking::approval_text(&mut read, &data).await.unwrap();
+            assert_eq!(
+                ask("appointments.to_approve", json!({"day": day})).await["bookings"],
+                json!([{"id": id, "start_at": data["start_at"], "mobile": MOBILE, "body": body}])
+            );
+        }
+    }
+
+    /// An owner's page called `b` and the steps of a booking under `/b/…` are
+    /// both reached, booking on or off.
+    #[tokio::test]
+    async fn a_page_called_b_stands_beside_the_steps_of_a_booking() {
+        let t = setup(Setup::default()).await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        let (_, done, _) = hold(&t, &token, MOBILE, &[]).await;
+        let done = done.expect("the done page");
+        let text =
+            serde_json::json!({"id": "t", "type": "text", "props": {"markdown": "own words"}});
+        let page = serde_json::json!({"slug": "b", "title": "B", "published": true,
+                                      "doc": {"sections": [{"blocks": [text]}]}});
+        create(&t.state, "page", page).await;
+        for on in [true, false] {
+            switch(&t, on).await;
+            let (s, _, html) = get(&t, "/b").await;
+            assert_eq!(s, StatusCode::OK);
+            assert!(main_of(&html).contains("own words"), "{html}");
+            let (s, _, html) = get(&t, &done).await;
+            assert_eq!(s, StatusCode::OK);
+            assert!(!main_of(&html).contains("own words"), "{html}");
+        }
+    }
+
+    /// A page with the block is made for one visitor: nobody keeps it, on, off
+    /// or with a refused form; a page without one says nothing of the kind.
+    #[tokio::test]
+    async fn nobody_keeps_a_page_with_the_block() {
+        let t = setup(Setup::default()).await;
+        let kept = async |uri: &str| {
+            let asked = axum::http::Request::get(uri).body(axum::body::Body::empty());
+            let res = tower::ServiceExt::oneshot(t.app.clone(), asked.unwrap()).await;
+            let res = res.unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{uri}");
+            let said = res.headers().get("cache-control").cloned();
+            said.map(|v| v.to_str().unwrap().to_owned())
+        };
+        let text = serde_json::json!({"id": "t", "type": "text", "props": {"markdown": "x"}});
+        let page = serde_json::json!({"slug": "plain", "title": "x", "published": true,
+                                      "doc": {"sections": [{"blocks": [text]}]}});
+        create(&t.state, "page", page).await;
+        let no_store = Some("no-store".to_owned());
+        for on in [true, false] {
+            switch(&t, on).await;
+            assert_eq!(kept("/book").await, no_store);
+            assert_eq!(kept("/plain").await, None);
+        }
+    }
+
+    /// A read that fails leaves the block's own closed sentence and the rest of
+    /// the page.
+    #[tokio::test]
+    async fn a_failed_question_closes_the_block_alone() {
+        let t = setup(Setup::default()).await;
+        sqlx::query("DROP TABLE appointments_availability_override")
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
+        let (s, _, html) = get(&t, &format!("/book?s={}&p={}", t.svc, t.p1)).await;
+        assert_eq!(s, StatusCode::OK);
+        let main = main_of(&html);
+        assert!(
+            main.contains(r#"id="bk""#) && !main.contains("<form"),
+            "{main}"
+        );
+    }
+
+    /// "switched off: a held appointment is still shown": the done page and
+    /// the ticket. The cancel link answers closed.
+    #[tokio::test]
+    async fn a_held_appointment_is_still_shown() {
+        let t = setup(Setup::default()).await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        let (_, done, _) = hold(&t, &token, MOBILE, &[]).await;
+        let done = done.expect("the done page");
+        let pages = [done.clone(), done.replace("/done/", "/ticket/")];
+        let mut before = vec![];
+        for uri in &pages {
+            let page = get(&t, uri).await;
+            assert_eq!(page.0, StatusCode::OK, "{uri}");
+            before.push(page);
+        }
+
+        switch(&t, false).await;
+        for (uri, was) in pages.iter().zip(&before) {
+            assert_eq!(&get(&t, uri).await, was, "{uri}");
+        }
+        let closed = post(&t, "/b/book/bk/confirm", &[]).await;
+        assert_eq!(get(&t, "/b/cancel/made-up").await, closed);
+        assert_eq!(post(&t, "/b/cancel/made-up", &[]).await, closed);
     }
 }
 

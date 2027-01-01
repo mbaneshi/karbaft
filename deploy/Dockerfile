@@ -72,12 +72,14 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY themes ./themes
 COPY packs ./packs
+# The country files, made into constants at compile time (crates/countries).
+COPY countries ./countries
 COPY design ./design
 # The What's new page embeds the release notes at compile time (#456); without this the build fails (v0.18.9).
 COPY docs/releases ./docs/releases
-# Read into the program at compile time (crates/server/src/fleet/domain.rs).
+# Read into the program at compile time (crates/fleet-net/src/domain.rs).
 COPY deploy/cdn-ranges.txt ./deploy/cdn-ranges.txt
-# The built-in brand (crates/server/src/brand.rs).
+# The built-in brand (crates/brand/src/lib.rs).
 COPY brand ./brand
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 ARG FEATURES=leads

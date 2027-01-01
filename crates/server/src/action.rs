@@ -7,119 +7,44 @@
 
 use crate::app::AppState;
 use crate::forms::{closed, rate_limited};
+use crate::module_pages::on_this_site;
 use crate::public::server_error;
+use crate::render::HOST;
 use crate::wording::t;
 use axum::response::Response;
+use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
-use karb_core::site::action::{action_of, default_input, intake};
-use karb_core::site::{Page, acts_of};
+use karb_core::address::Declared;
+use karb_core::limits::{Limits, Refused, Used};
 use karb_core::{
     auth::Actor,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
     text::Lang,
 };
+use karb_public::visitor;
+pub use karb_public::visitor::{FIELD_CODES, FIELD_FALLBACK};
+pub(crate) use karb_public::visitor::{VisitorAction, mark_of_block, of_block, of_module_page};
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
-
-/// What a visitor's submit runs.
-pub(crate) struct VisitorAction {
-    /// The intake record; the command is `<target>.intake`.
-    pub target: String,
-    /// Intake field -> posted field.
-    pub input: BTreeMap<String, String>,
-    /// Whether the block asks for consent (a form's consent variants).
-    pub asks_consent: bool,
-    /// Whether `consent` is recorded, ticked or not (a form block).
-    pub records_consent: bool,
-    /// The value of `page`, when it is sent.
-    pub page: Option<String>,
-    /// The form's own questions, in the base language; posted as `q0`…`q3`.
-    pub questions: Vec<Question>,
-    /// A module page's own form, which a buyer's limits apply to.
-    pub module_page: bool,
-}
-
-pub(crate) struct Question {
-    pub label: String,
-    /// Empty: the visitor writes; otherwise they post a choice's position.
-    pub options: Vec<String>,
-    pub required: bool,
-}
+use std::sync::{Arc, LazyLock};
 
 /// The longest written answer, in characters (the record's own limit).
 const ANSWER_MAX: usize = 200;
-
-fn questions_of(props: &Value) -> Vec<Question> {
-    let list = props["questions"].as_array().into_iter().flatten();
-    list.take(4)
-        .filter_map(|q| {
-            let options = q["options"].as_str().filter(|_| q["kind"] == "choice");
-            let mut question = Question {
-                label: q["label"].as_str()?.to_owned(),
-                // The same lines the form offers, in the same order; fewer
-                // than two is nothing to choose, so the visitor writes.
-                options: options
-                    .into_iter()
-                    .flat_map(str::lines)
-                    .filter(|o| !o.trim().is_empty())
-                    .take(8)
-                    .map(|o| o.trim().to_owned())
-                    .collect(),
-                required: q["required"] == true,
-            };
-            if question.options.len() < 2 {
-                question.options.clear();
-            }
-            Some(question)
-        })
-        .collect()
-}
-
-/// A short mark of the question list as a visitor was shown it: the form sends
-/// it back, so no answer is filed under a question that moved or changed.
-/// Empty when the form asks nothing of its own.
-pub(crate) fn questions_mark(props: &Value) -> String {
-    let asked = questions_of(props);
-    if asked.is_empty() {
-        return String::new();
-    }
-    let mut hash = Sha256::new();
-    for q in &asked {
-        for part in std::iter::once(&q.label).chain(&q.options) {
-            hash.update(part.as_bytes());
-            hash.update([0]);
-        }
-        hash.update([1]);
-    }
-    hash.finalize()[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-/// The mark of the form `block_id` on the page as shown.
-pub(crate) fn mark_of_block(page: &Page, block_id: &str) -> String {
-    let tree = karb_core::site::expand::expanded(page).doc.to_node();
-    tree.find(block_id)
-        .map(|(_, node)| questions_mark(&node.props))
-        .unwrap_or_default()
-}
 
 pub(crate) enum Outcome {
     /// The honeypot was filled: answer as if it worked.
     Pretend,
     /// Stored. `next` is the record's own address, for a record that has
-    /// one ([`ADDRESSED`]).
+    /// one (`Address::then`).
     Created { next: Option<String> },
     /// Field errors and the posted values, both by posted field.
     Fields {
         errors: BTreeMap<String, String>,
         values: BTreeMap<String, String>,
     },
-    /// A buyer's send over a bound ([`crate::forms::BuyerLimits`]): nothing
+    /// A buyer's send over a bound ([`admit`]): nothing
     /// ran; `values` is what was typed, to be shown again.
     Limited { values: BTreeMap<String, String> },
     /// No turn at the database's write lock in time (`CommandError::Busy`):
@@ -130,69 +55,15 @@ pub(crate) enum Outcome {
     Answer(Response),
 }
 
-/// The action of the block `block_id` on a published page, found at any
-/// depth: `None` (closed) when no block acts there, its own action is not
-/// valid, or its record is not an intake record.
-pub(crate) fn of_block(page: &Page, block_id: &str) -> Option<VisitorAction> {
-    // A form inside a piece posts to its expanded id (UI primitives stage 5c).
-    let tree = karb_core::site::expand::expanded(page).doc.to_node();
-    let (_, node) = tree.find(block_id)?;
-    let acts = acts_of(&node.type_)?;
-    let (target, input) = action_of(&node.props, node.on.as_ref(), Some(&acts))?;
-    let variant = node.variant.as_deref();
-    Some(VisitorAction {
-        target,
-        input,
-        asks_consent: variant.is_some_and(|v| acts.consent_variants.contains(&v)),
-        records_consent: true,
-        page: Some(page.slug.clone()),
-        questions: questions_of(&node.props),
-        module_page: false,
-    })
-}
-
-/// A module page's request form (ADR 0026): every intake field of the
-/// record, and `page` (its address) when the record takes one.
-pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> {
-    let (_, fields) = intake(target)?;
-    Some(VisitorAction {
-        target: target.to_owned(),
-        input: default_input(target)?,
-        asks_consent: false,
-        records_consent: false,
-        questions: Vec::new(),
-        page: fields
-            .iter()
-            .any(|f| f == "page")
-            .then(|| path.trim_start_matches('/').to_owned()),
-        module_page: true,
-    })
-}
-
-/// Records that get an address of their own when a visitor sends one:
-/// `(type, address prefix)`. The token in the address is made by the server
-/// and is not stored.
-///
-/// The server puts it into the data as `token`, whatever was posted there.
-/// The record's create hook keeps only a hash of it. It is derived from
-/// everything sent, so the same form sent twice has the same token: a hook
-/// that finds it has already stored that one refuses with the code `again`
-/// on `/data/token`, and the visitor lands where the first send did. A
-/// record without an address refuses a repeat the same way and the visitor
-/// sees what a sent form shows.
-const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
-
 /// The records that say where their sender came from, by name: any other
 /// intake says nothing until it is added here (a booking's hold says it in
 /// `booking.rs`).
 const SAYS_WHERE_FROM: &[&str] = &["lead"];
 
-/// Fields a visitor must choose: one that was not posted is sent empty.
-const CHOSEN: &[&str] = &["payment_method"];
-
 /// What a buyer sends on a module page: `(type, the field that names what it
 /// is about, whether it makes a new order or request)`. These are limited by
-/// [`crate::forms::BuyerLimits`] instead of the one limit of every other form.
+/// the limits their module declares instead of the one limit of every other
+/// form.
 const BUYER: &[(&str, &str, bool)] = &[
     ("shop_order", "items", true),
     ("shop_request", "product", true),
@@ -202,8 +73,11 @@ const BUYER: &[(&str, &str, bool)] = &[
 /// Made at process start and kept in memory only.
 static SECRET: LazyLock<[u8; 32]> = LazyLock::new(rand::random);
 
-/// 48 hex letters from everything in `data` but `token` itself.
-fn address_token(data: &Map<String, Value>) -> String {
+/// The key a page's `fill` is given: 48 hex letters from everything in `data`
+/// but `token`, a field the server writes. The same form sent twice has the
+/// same key, so a record that keeps it from being stored twice says `again`
+/// on `/data/token`, and the visitor lands where the first send did.
+pub(crate) fn address_key(data: &Map<String, Value>) -> String {
     let sent: BTreeMap<&String, &Value> = data.iter().filter(|(k, _)| *k != "token").collect();
     let mut mac = <Hmac<Sha256>>::new_from_slice(SECRET.as_slice()).expect("any key length");
     mac.update(json!(sent).to_string().as_bytes());
@@ -219,10 +93,44 @@ fn first(fields: &[(String, String)], name: &str) -> Option<String> {
     Some(v.trim().to_owned())
 }
 
-/// The steps, in this order. `lang` is the language the page was shown in.
+/// A buyer's send against the store's limits: `sends` counts it whatever
+/// follows; what comes back is given back when nothing was stored. `purchase`:
+/// the send makes a new order or request, not a note on one.
+fn admit<'a>(
+    limits: &Arc<Limits>,
+    client: &str,
+    subject: &str,
+    purchase: bool,
+    now: DateTime<Utc>,
+) -> Result<Used, Refused<'a>> {
+    // Kept counted: nothing gives a send back.
+    let _ = limits.take(&[("sends", client)], now)?;
+    let about = format!("{client} {subject}");
+    let mut asks = vec![("subjects", about.as_str())];
+    if purchase {
+        asks.push(("purchases", client));
+    }
+    limits.take(&asks, now)
+}
+
+/// The command a page's own form names ([`karb_core::sdk::Address::runs`]),
+/// as the visitor the page was asked by.
+pub(crate) async fn run_named(
+    state: &AppState,
+    ctx: &Ctx,
+    command: &str,
+    sent: serde_json::Map<String, Value>,
+) -> Result<Value, CommandError> {
+    state.commands.run(ctx, command, sent.into()).await
+}
+
+/// The steps, in this order. `lang` is the language the page was shown in;
+/// `own`: a module page's own form, the page and the path it was posted to. A
+/// buyer's limits apply to such a form.
 pub(crate) async fn run(
     state: &AppState,
     a: &VisitorAction,
+    own: Option<(&Declared, &str)>,
     client: &str,
     fields: &[(String, String)],
     lang: Option<Lang>,
@@ -244,7 +152,7 @@ pub(crate) async fn run(
     // buyer's send is limited below, once what was typed is in hand.
     let buyer = BUYER
         .iter()
-        .find(|(type_, ..)| a.module_page && *type_ == a.target);
+        .find(|(type_, ..)| own.is_some() && *type_ == a.target);
     if buyer.is_none()
         && let Some(res) = rate_limited(state, client).await
     {
@@ -331,28 +239,38 @@ pub(crate) async fn run(
     if consent {
         values.insert("consent".to_owned(), "1".to_owned());
     }
-    // A way to pay is the buyer's to name: a send without one is refused
-    // under its field rather than given the record's default.
-    for field in CHOSEN {
-        if a.input.contains_key(*field) {
-            data.entry(*field).or_insert_with(|| json!(""));
+    let mut address = None;
+    if let Some((at, path)) = own {
+        let key = address_key(&data);
+        let before = data.clone();
+        // Both of the page's methods get the path without its language.
+        let base = lang.and_then(|l| path.strip_prefix(&format!("/{}", l.as_str())));
+        let base = base.unwrap_or(path);
+        at.fill(&mut data, base, &key);
+        let foreign = data
+            .iter()
+            .any(|(k, v)| before.get(k) != Some(v) && !a.input.contains_key(k));
+        if foreign || before.keys().any(|k| !data.contains_key(k)) {
+            let why = "the page's fill writes what is no intake field";
+            return Outcome::Answer(server_error(state, at.path, &why));
         }
+        let to = at.then(&data, base);
+        if !on_this_site(&to) {
+            let why = "the page's then leaves the site";
+            return Outcome::Answer(server_error(state, at.path, &why));
+        }
+        address = Some(to);
     }
-    let address = ADDRESSED
-        .iter()
-        .find(|(type_, _)| *type_ == a.target)
-        .map(|(_, prefix)| {
-            let token = address_token(&data);
-            data.insert("token".to_owned(), json!(token));
-            format!("{prefix}{token}?placed=1")
-        });
-    let admitted = match buyer {
-        Some((_, subject, purchase)) => {
+    let admitted = match buyer.zip(own) {
+        Some(((_, subject, purchase), (at, _))) => {
             let subject = data.get(*subject).and_then(Value::as_str).unwrap_or("");
-            let now = state.clock.now();
-            match state.buyer_limits.admit(client, subject, *purchase, now) {
-                Some(admitted) => Some(admitted),
-                None => return Outcome::Limited { values },
+            match admit(at.limits(), client, subject, *purchase, state.clock.now()) {
+                Ok(used) => Some(used),
+                Err(Refused::Full(_)) => return Outcome::Limited { values },
+                Err(_) => {
+                    let why = "the module declares no such limit";
+                    return Outcome::Answer(server_error(state, "form limits", &why));
+                }
             }
         }
         None => None,
@@ -364,9 +282,9 @@ pub(crate) async fn run(
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: SAYS_WHERE_FROM
-            .contains(&a.target.as_str())
-            .then(|| karb_core::came_from::cause(first(fields, crate::carried::FIELD).as_deref())),
+        cause: SAYS_WHERE_FROM.contains(&a.target.as_str()).then(|| {
+            karb_core::came_from::cause(first(fields, karb_visits::carried::FIELD).as_deref())
+        }),
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);
@@ -380,7 +298,7 @@ pub(crate) async fn run(
     if done.is_err()
         && let Some(admitted) = admitted
     {
-        state.buyer_limits.release(admitted);
+        admitted.give_back();
     }
     match done {
         Ok(_) => Outcome::Created { next: address },
@@ -428,41 +346,18 @@ fn unwrapped(e: CommandError) -> CommandError {
     }
 }
 
-/// The one table: a field error code a visitor can see -> its wording key
-/// in `wording.rs` (fa, ar, en). Any other code shows [`FIELD_FALLBACK`].
-/// The dashboard's rows for these codes are generated from it
-/// (`crates/server/tests/field_messages.rs`).
-pub const FIELD_CODES: &[(&str, &str)] = &[
-    ("required", "err_required"),
-    ("minLength", "err_min"),
-    ("maxLength", "err_max"),
-    ("choice", "err_choice"),
-    ("phone", "err_phone"),
-    ("consent", "err_consent"),
-];
-pub const FIELD_FALLBACK: &str = "err_value";
-
-/// The visitor's message for a field error code, in `lang`.
+/// [`karb_public::visitor::field_message`] in this program's words.
 pub fn field_message(lang: Lang, code: &str) -> &'static str {
-    let key = FIELD_CODES.iter().find(|(c, _)| *c == code);
-    t(lang, key.map_or(FIELD_FALLBACK, |(_, k)| k))
+    visitor::field_message(HOST, lang, code)
 }
 
-/// `/data/<path>` codes to `{ shown field: message }`: `shown` names the
-/// field the visitor sees for a data path under `/data/` (`None` drops
-/// it). Forms, module pages and booking call this.
+/// [`karb_public::visitor::field_errors`] in this program's words.
 pub(crate) fn field_errors(
     e: &FieldErrors,
     lang: Lang,
     shown: impl Fn(&str) -> Option<String>,
 ) -> BTreeMap<String, String> {
-    e.codes
-        .iter()
-        .filter_map(|(pointer, code)| {
-            let field = shown(pointer.strip_prefix("/data/")?)?;
-            Some((field, field_message(lang, code).to_owned()))
-        })
-        .collect()
+    visitor::field_errors(HOST, e, lang, shown)
 }
 
 #[cfg(test)]
@@ -477,10 +372,10 @@ mod tests {
                 .unwrap()
                 .clone()
         };
-        let first = address_token(&data("a", ""));
+        let first = address_key(&data("a", ""));
         assert_eq!(first.len(), 48);
-        assert_eq!(first, address_token(&data("a", "chosen")));
-        assert_ne!(first, address_token(&data("b", "")));
+        assert_eq!(first, address_key(&data("a", "chosen")));
+        assert_ne!(first, address_key(&data("b", "")));
     }
 
     #[test]

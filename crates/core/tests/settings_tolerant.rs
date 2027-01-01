@@ -10,9 +10,10 @@ use karb_core::db;
 use karb_core::events::Bus;
 use karb_core::policy::RolePolicy;
 use karb_core::settings::commands::UpdateSettings;
-use karb_core::settings::site::SiteSettings;
 use karb_core::settings::{Registry, SettingsStore};
 use karb_core::site::theme::ThemeSettings;
+use karb_pages::settings::site::SiteSettings;
+use karb_pages::settings::theme::ThemeGroup;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -35,7 +36,7 @@ async fn ctx() -> Ctx {
         kind: ActorKind::Human,
     };
     let mut registry = Registry::new();
-    registry.register::<ThemeSettings>();
+    registry.register::<ThemeGroup>();
     registry.register::<SiteSettings>();
     let store = SettingsStore::new(pool.clone(), Arc::new(registry), Bus::new());
     let mut commands = Commands::new(Arc::new(RolePolicy));
@@ -86,7 +87,7 @@ async fn a_theme_with_a_key_from_a_later_release_reads_without_that_key() {
     assert_eq!(v["primary"], "#16235A", "the known keys are kept");
     assert_eq!(v["accent"], "#C8553D");
     // The typed read, which the site's pages use, works too.
-    let t = c.store.get_typed::<ThemeSettings>().await.unwrap();
+    let t = c.store.get_typed::<ThemeGroup>().await.unwrap().0;
     assert_eq!(t.primary, "#16235A");
 }
 
@@ -111,7 +112,7 @@ async fn writing_an_unknown_key_is_still_refused() {
 }
 
 #[tokio::test]
-async fn saving_what_was_read_writes_the_theme_without_the_unknown_key() {
+async fn saving_what_was_read_keeps_the_stored_unknown_key() {
     let c = ctx().await;
     store_raw(&c, "theme", theme_with(json!({"from_the_future": "x"}))).await;
     let (read, version) = c.store.get("theme").await.unwrap();
@@ -128,8 +129,8 @@ async fn saving_what_was_read_writes_the_theme_without_the_unknown_key() {
         .await
         .unwrap();
     assert!(
-        !row.0.contains("from_the_future"),
-        "the unknown key is gone after a save: {}",
+        row.0.contains("from_the_future"),
+        "the unknown key stays on the row through a save: {}",
         row.0
     );
 }
@@ -163,7 +164,7 @@ async fn a_nested_unknown_key_in_the_palette_is_not_filtered_today() {
         "the nested key is still there after the tolerant read: {v}"
     );
     assert!(
-        c.store.get_typed::<ThemeSettings>().await.is_err(),
+        c.store.get_typed::<ThemeGroup>().await.is_err(),
         "the typed read still refuses a nested unknown key (the palette denies unknown fields)"
     );
 }

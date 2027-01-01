@@ -14,26 +14,41 @@
 
 use crate::auth::{Actor, create_user};
 use crate::capability::Capabilities;
+use crate::clock::FixedClock;
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::events::Bus;
+use crate::ids::UuidV7;
 use crate::inbox_item::InboxSource;
-use crate::jobs::JobDecl;
+use crate::jobs::{JobDecl, Jobs, Lane};
 use crate::module::{Module, ModuleRegistry};
 use crate::policy::RolePolicy;
 use crate::settings::Registry;
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use sqlx::SqlitePool as Pool;
+
+/// SQLite's steps so far; see [`TestSite::count_steps`].
+#[derive(Default)]
+pub struct Steps(Arc<AtomicU64>);
+
+impl Steps {
+    /// The steps since the last time, or since the counting began.
+    pub fn taken(&self) -> u64 {
+        self.0.swap(0, Ordering::Relaxed)
+    }
+}
 
 /// A throwaway site; the database is deleted when it drops.
 pub struct TestSite {
     _dir: tempfile::TempDir,
     pool: SqlitePool,
-    commands: Commands,
+    commands: Arc<Commands>,
     registry: ModuleRegistry,
     store: EntityStore,
     owner: Actor,
@@ -74,6 +89,7 @@ impl TestSite {
             bus.clone(),
         )
         .await?;
+        registry.check_customers()?;
         // `subscription.scan`, as the server registers it.
         crate::subscription::Subscriptions::new(pool.clone(), registry.subscriptions())?
             .register_commands(&mut commands);
@@ -81,10 +97,29 @@ impl TestSite {
             _dir: dir,
             store: EntityStore::new(pool.clone(), bus),
             pool,
-            commands,
+            commands: Arc::new(commands),
             registry,
             owner,
         })
+    }
+
+    /// Runs every run-once job due by `by`, lane by lane, oldest first, as the
+    /// server's runner does, with the clock at `by`. Returns how many ran.
+    /// Test-only: the sdk has no such pass, so a module's test shows its job
+    /// ran at its time, and not after a cancel, as the server would.
+    pub async fn run_once_due_by(&self, by: DateTime<Utc>) -> anyhow::Result<usize> {
+        let jobs = Jobs::new(
+            self.pool.clone(),
+            Arc::new(FixedClock(by)),
+            Arc::new(UuidV7),
+            self.commands.clone(),
+            self.registry.jobs(),
+        )?;
+        let mut ran = 0;
+        for lane in Lane::ALL {
+            ran += jobs.run_once_due(lane).await?;
+        }
+        Ok(ran)
     }
 
     /// Every job the registered modules declare, as `(module, job)`.
@@ -235,6 +270,37 @@ impl TestSite {
     /// The site's own time zone, as its config would set it at start.
     pub async fn set_zone(&self, zone: chrono_tz::Tz) {
         crate::settings::store_zone(&self.pool, zone).await.unwrap();
+    }
+
+    /// Every record type of the registered modules.
+    pub fn types(&self) -> Vec<Arc<EntityDef>> {
+        let types = self.registry.parts().flat_map(|m| m.entities.iter());
+        types.cloned().collect()
+    }
+
+    /// The question the retention sweep asks of a type; `?1` is the cutoff.
+    pub fn retention_sql(&self, def: &EntityDef) -> String {
+        crate::retention::candidates_sql(def)
+    }
+
+    /// Counts the steps SQLite takes from here on, on every connection:
+    /// what a query costs, whatever machine it runs on.
+    pub async fn count_steps(&self) -> Steps {
+        let steps = Steps::default();
+        let mut open = Vec::new();
+        // All at once, so that each is another one.
+        for _ in 0..self.pool.options().get_max_connections() {
+            open.push(self.pool.acquire().await.expect("a connection"));
+        }
+        for conn in &mut open {
+            let count = steps.0.clone();
+            let mut handle = conn.lock_handle().await.expect("the connection's handle");
+            handle.set_progress_handler(1, move || {
+                count.fetch_add(1, Ordering::Relaxed);
+                true
+            });
+        }
+        steps
     }
 
     /// The database, for reads the helpers above do not cover.

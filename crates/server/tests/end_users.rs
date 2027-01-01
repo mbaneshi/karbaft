@@ -18,9 +18,9 @@ use karb_core::{
     end_user,
     module::Module,
     sdk::{AppMount, ModuleBuilder},
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -336,7 +336,7 @@ async fn an_end_user_session_never_opens_the_dashboard_or_the_admin_api() {
         for uri in [
             "/v1/auth/me",
             "/v1/end-users",
-            "/v1/wallet",
+            "/v1/reads/kernel.wallet",
             "/v1/site/info",
         ] {
             let r = call(&t, "GET", uri, "198.51.100.1", Some(&cookie), &[]).await;
@@ -747,6 +747,53 @@ async fn the_operator_list_masks_phones_and_refuses_agents() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
 
+/// `kernel.members` beside the old list: the same accounts, the same right,
+/// for a person only, and no number in any form.
+#[tokio::test]
+async fn the_kernels_member_read_is_the_old_list_without_the_numbers() {
+    let t = setup().await;
+    sign_in(&t, "198.51.100.1", PHONE).await;
+    sign_in(&t, "198.51.100.1", "09351112233").await;
+    let admin = admin_cookie(&t).await;
+    let get = async |uri: &str| call(&t, "GET", uri, "198.51.100.1", Some(&admin), &[]).await;
+    for query in ["", "?limit=1", "?phone=2233", "?phone=%2B989351112233"] {
+        let old = json_of(&get(&format!("/v1/end-users{query}")).await);
+        let r = get(&format!("/v1/reads/kernel.members{query}")).await;
+        assert_eq!(r.status, StatusCode::OK, "{query}: {}", r.body);
+        let new = json_of(&r);
+        assert_eq!(new["page"]["total"], old["total"], "{query}");
+        assert_eq!(new["page"]["next"], old["next"], "{query}");
+        let old: Vec<Value> = old["rows"].as_array().unwrap().clone();
+        let of = |row: &Value| {
+            let cell = |name: &str| row["cells"][name]["value"].clone();
+            json!({"id": row["key"], "created_at": cell("created_at"),
+                "last_seen_at": cell("last_seen_at"), "sessions": cell("sessions")})
+        };
+        let old: Vec<Value> = old.iter().map(of).collect();
+        assert_eq!(new["members"], json!(old), "{query}");
+        assert!(!r.body.contains("1234567") && !r.body.contains("1112233"));
+    }
+    let r = get("/v1/reads/kernel.members?limit=x").await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+
+    let nobody = call(
+        &t,
+        "GET",
+        "/v1/reads/kernel.members",
+        "198.51.100.1",
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
+    sqlx::query("UPDATE users SET kind = 'agent' WHERE username = 'owner'")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let r = get("/v1/reads/kernel.members").await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+}
+
 // ---- a member's files on erasure and retention ---------------------------
 
 async fn put_file(t: &T, member: &str) -> String {
@@ -779,7 +826,7 @@ const LIVE_FILES: &str = "SELECT COUNT(*) FROM storage_object WHERE state != 'de
 const ACCOUNTS: &str = "SELECT COUNT(*) FROM end_user";
 
 fn blob_path(t: &T, id: &str) -> std::path::PathBuf {
-    let key = karb_core::storage::BlobKey::object(id).unwrap();
+    let key = karb_files::BlobKey::object(id).unwrap();
     t.state.files.local.as_ref().unwrap().object_path(&key)
 }
 
@@ -845,7 +892,7 @@ async fn erasing_a_subject_with_no_account_touches_no_files() {
         .put_small(
             &ctx,
             "site",
-            karb_core::storage::Kind::File,
+            karb_files::Kind::File,
             "a",
             "text/plain",
             b"a".to_vec(),
@@ -905,7 +952,7 @@ async fn inactive_member_with_files_is_kept() {
     put_file(&t, &a).await;
     let alice = subject(&t, &a).await;
     let later = t.state.clock.now() + chrono::Duration::days(end_user::INACTIVE_DAYS + 1);
-    let swept = end_user::sweep(&t.state.pool, later).await.unwrap();
+    let swept = end_user::sweep(&t.state.pool, &[], later).await.unwrap();
     assert_eq!(swept.accounts, 1);
     let left: Vec<String> = sqlx::query_scalar("SELECT id FROM end_user")
         .fetch_all(&t.state.pool)
@@ -1201,7 +1248,7 @@ fn own_text(body: &str) -> String {
 fn member_wording() -> Vec<(String, &'static str, &'static str, &'static str)> {
     use karb_core::text::Lang;
     use karb_server::wording::t;
-    let keys: Vec<String> = include_str!("../src/wording.rs")
+    let keys: Vec<String> = include_str!("../../words/src/wording.rs")
         .lines()
         .filter_map(|l| l.trim_start().strip_prefix("\"member_"))
         .filter_map(|l| l.split_once("\" =>"))

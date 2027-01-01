@@ -23,7 +23,8 @@
 	 * the version this screen holds); a page's picture follows what is saved of it.
 	 * Leaving the screen sends what is still waiting instead of dropping it.
 	 */
-	const id = $derived(page.params.id ?? '');
+	/** This page's carousel, for good: another one gets a page of its own (`OwnPage`, in the root layout). */
+	const id = page.params.id ?? '';
 
 	let title = $state('');
 	let doc = $state<Composition | null>(null);
@@ -65,11 +66,15 @@
 		touch();
 	}
 
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
 	async function load() {
+		const mine = ++latest;
 		failure = '';
 		clearTimeout(timer);
 		try {
 			const c = await loadCarousel(id);
+			if (mine !== latest) return;
 			title = c.title;
 			doc = c.document;
 			version = c.version;
@@ -80,12 +85,11 @@
 			saveError = '';
 			refused = undefined;
 		} catch (e) {
-			failure = message(e);
+			if (mine === latest) failure = message(e);
 		}
 	}
 
 	$effect(() => {
-		void id;
 		void attempt;
 		void load();
 	});
@@ -135,6 +139,8 @@
 				else touch();
 			}
 		} catch (e) {
+			// Nobody is there to read it under the title: what was typed last is not saved, and that is said.
+			if (leaving) toasts.show(`${title}: ${STUDIO.saveFailed} ${message(e)}`, 'danger', 0);
 			if (e instanceof Problem && e.code === 'entity.conflict') {
 				status = 'conflict';
 			} else {

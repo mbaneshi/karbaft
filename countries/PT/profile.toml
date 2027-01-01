@@ -10,6 +10,11 @@ code = "PT"
 timezone = "Europe/Lisbon"
 phone_country_code = "351"
 
+# How a typed number is read; compiled into the program. A number with any country code is taken too.
+[phone]
+mobile = "9########"          # a bare number of this shape is this country's; "#" is any digit
+example = "+351 912 345 678"  # shown when a number is refused
+
 # Language, country and currency are three separate settings.
 [language]
 site = "pt-PT"        # the base language of the starter pack

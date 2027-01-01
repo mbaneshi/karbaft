@@ -496,13 +496,12 @@ impl ConfigStore {
 
     /// First write wins: pinning a hash that exists is a no-op.
     pub async fn pin(&self, hash: &ConfigHash, body: &EngineConfig) -> anyhow::Result<()> {
-        sqlx::query(
-            "INSERT OR IGNORE INTO engine_config_version (hash, body, loaded_at) VALUES (?, ?, ?)",
+        crate::store::config::pin(
+            &self.pool,
+            hash.as_str(),
+            serde_json::to_string(body)?,
+            &to_db(self.clock.now()),
         )
-        .bind(hash.as_str())
-        .bind(serde_json::to_string(body)?)
-        .bind(to_db(self.clock.now()))
-        .execute(&self.pool)
         .await?;
         Ok(())
     }

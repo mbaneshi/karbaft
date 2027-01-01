@@ -74,12 +74,17 @@
 		if (tab === 'log') void loadLog();
 	});
 
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
 	async function search() {
+		const mine = ++latest;
+		let found: typeof contacts = [];
 		try {
-			contacts = (await listEntities('crm_contact', { q: q || undefined, limit: 20 })).items;
+			found = (await listEntities('crm_contact', { q: q || undefined, limit: 20 })).items;
 		} catch {
-			contacts = [];
+			// nobody is offered
 		}
+		if (mine === latest) contacts = found;
 	}
 	$effect(() => {
 		if (starting) {
@@ -159,7 +164,7 @@
 						{#each threads ?? [] as t (t.id)}
 							<li>
 								<button type="button" class:current={open === t.id} onclick={() => (open = t.id)}>
-									<strong>{t.contact_name ?? CHANNELS.unknownContact}</strong>
+									<strong>{#if t.contact_name}{t.contact_name}{:else}<bdi dir="ltr">{t.address_masked}</bdi>{/if}</strong>
 									<small>{CHANNELS.channels[t.channel] ?? t.channel} · {jalali(t.last_at ?? undefined)}</small>
 									{#if t.last_preview_masked}<small>{previewLine(t.last_preview_masked)}</small>{/if}
 									{#if t.unread > 0}<Badge tone="info">{CHANNELS.unread(t.unread)}</Badge>{/if}

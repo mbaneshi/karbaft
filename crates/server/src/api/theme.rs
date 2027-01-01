@@ -18,14 +18,10 @@ use axum::{
 };
 use karb_core::command::{CommandError, FieldErrors};
 use karb_core::entity::Entity;
-use karb_core::settings::site::SiteSettings;
 use karb_core::site::Page;
-use karb_core::{
-    policy::Decision,
-    settings::SettingsError,
-    site::theme::ThemeSettings,
-    theme::{DeriveError, shown_ratio},
-};
+use karb_core::{policy::Decision, settings::SettingsError, site::theme::ThemeSettings};
+use karb_pages::settings::site::SiteSettings;
+use karb_pages::settings::theme::ThemeGroup;
 use minijinja::context;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,11 +32,9 @@ pub fn routes() -> Router<AppState> {
         .route("/theme/preview", post(preview))
 }
 
-/// `200 {ok: true, derivation_version, modes, bands, statics, verdict, css}`
-/// for a theme that derives; `200 {ok: false, refusal: {field, scope, text,
-/// surface, ratio, min, suggestion, message}}` when an exact colour cannot
-/// serve its role; `422` for a value the schema refuses. Needs
-/// `settings:write` (it is the brand screen's helper).
+/// `200` with [`karb_pages::theme_verdict`]; `422` for a value the schema
+/// refuses, checked as a save would. Needs `settings:write` (it is the brand
+/// screen's helper).
 async fn derive(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -65,26 +59,8 @@ async fn derive(
         }
         Err(e) => return Err(e.into()),
     };
-    match theme.derive() {
-        Ok(d) => {
-            let mut out = d.to_json();
-            out["ok"] = json!(true);
-            out["css"] = json!(d.css());
-            Ok(Json(out))
-        }
-        Err(DeriveError::Refused(r)) => Ok(Json(json!({
-            "ok": false,
-            "refusal": {
-                "field": r.field,
-                "scope": r.scope,
-                "text": r.text,
-                "surface": r.surface,
-                "ratio": shown_ratio(r.ratio),
-                "min": r.min,
-                "suggestion": r.suggestion.to_string(),
-                "message": r.to_string(),
-            },
-        }))),
+    match karb_pages::theme_verdict(&theme) {
+        Ok(verdict) => Ok(Json(verdict)),
         Err(e) => Err(Problem::invalid_field(
             "/derivation_version",
             "maximum",
@@ -171,11 +147,14 @@ async fn preview(
     let theme: ThemeSettings = match b.theme {
         Some(v) => serde_json::from_value(state.settings.check("theme", v, lang)?)
             .map_err(|e| Problem::internal(&e.into()))?,
-        None => state
-            .settings
-            .get_typed::<ThemeSettings>()
-            .await
-            .unwrap_or_default(),
+        None => {
+            state
+                .settings
+                .get_typed::<ThemeGroup>()
+                .await
+                .unwrap_or_default()
+                .0
+        }
     };
     let site: Option<SiteSettings> = b
         .site

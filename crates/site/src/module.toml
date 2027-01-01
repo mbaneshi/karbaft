@@ -1,0 +1,17 @@
+id = "site"
+version = "0.1.0"
+label = "سایت"
+kernel = ">=0.0.1"
+requires = []
+provides = ["pages", "posts"]
+
+# What the ready roles may do of this part's rights.
+[roles]
+writer = [
+    "page:read",
+    "page:write",
+    "post:read",
+    "post:write",
+    "composition:read",
+    "composition:write",
+]

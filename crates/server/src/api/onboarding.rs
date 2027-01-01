@@ -24,10 +24,7 @@
 //! is meant to stay. Once the site stops being a sample, the step appears.
 
 use crate::{
-    api::{auth::CurrentUser, overview::PERMISSION},
-    app::AppState,
-    problem::Problem,
-    sample_site,
+    api::auth::CurrentUser, app::AppState, problem::Problem, sample_site,
     sample_text::holds_sample_text,
 };
 use axum::{
@@ -37,16 +34,17 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::owner_work::StepState;
+use karb_core::policy::SITE_STATUS;
 use karb_core::site::Page;
 use karb_core::{
-    agent::Brain,
     ctx::Ctx,
     eventlog::{self, NewEvent},
     notify::NotifySettings,
     policy::Decision,
-    settings::{SettingsGroup, site::SiteSettings},
-    site::ChromeSettings,
+    settings::SettingsGroup,
 };
+use karb_engine::agent::Brain;
+use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -64,7 +62,6 @@ const CONFIRM_PERMISSION: &str = "settings:write";
 const SITE_SETTINGS: &str = "/settings/site";
 const CHROME_SETTINGS: &str = "/settings/chrome";
 const NOTIFY_SETTINGS: &str = "/settings/notify";
-const BOOKING_SETTINGS: &str = "/appointments/settings";
 const NEW_PAGE: &str = "/e/page/new";
 const NEW_POST: &str = "/e/post/new";
 
@@ -88,6 +85,9 @@ pub struct Step {
     /// Where the sample text is, for the step `sample_text`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<Place>,
+    /// Its place in the list.
+    #[serde(skip)]
+    order: u16,
 }
 
 #[derive(Debug, Serialize)]
@@ -145,7 +145,7 @@ async fn onboarding(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Onboarding>, Problem> {
-    if let Decision::Deny { .. } = state.policy.check(&user, PERMISSION) {
+    if let Decision::Deny { .. } = state.policy.check(&user, SITE_STATUS) {
         return Err(Problem::forbidden());
     }
     let steps = steps(&state, &user).await?;
@@ -162,7 +162,7 @@ async fn confirm(
     CurrentUser(user): CurrentUser,
     Path(step): Path<String>,
 ) -> Result<Json<Onboarding>, Problem> {
-    for perm in [PERMISSION, CONFIRM_PERMISSION] {
+    for perm in [SITE_STATUS, CONFIRM_PERMISSION] {
         if let Decision::Deny { .. } = state.policy.check(&user, perm) {
             return Err(Problem::forbidden());
         }
@@ -277,15 +277,11 @@ async fn module_steps(state: &AppState) -> anyhow::Result<Vec<Step>> {
                 href: said.href.into(),
                 skippable: said.skippable,
                 places: Vec::new(),
+                order: said.order,
             });
         }
     }
     Ok(out)
-}
-
-fn take(steps: &mut Vec<Step>, key: &str) -> Option<Step> {
-    let at = steps.iter().position(|s| s.key == key)?;
-    Some(steps.remove(at))
 }
 
 async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Step>, Problem> {
@@ -387,35 +383,21 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         judged(sample_post, true, ok(confirmed(state, "first_post").await)?)
     };
 
-    let step = |key, (done, review): (bool, bool), href: String, skippable| Step {
+    let step = |order, key, (done, review): (bool, bool), href: String, skippable| Step {
         key,
         done,
         review,
         href,
         skippable,
         places: Vec::new(),
+        order,
     };
     let mut steps = vec![
-        step("name", name, SITE_SETTINGS.into(), false),
-        step("contact", contact, editor(contact_page), false),
-        step("logo", logo, SITE_SETTINGS.into(), false),
-        step("privacy", privacy, editor(privacy_page), false),
+        step(10, "name", name, SITE_SETTINGS.into(), false),
+        step(20, "contact", contact, editor(contact_page), false),
+        step(30, "logo", logo, SITE_SETTINGS.into(), false),
+        step(40, "privacy", privacy, editor(privacy_page), false),
     ];
-    // A pack's providers and hours take bookings from the first minute, so
-    // the owner is asked to check them. Not on a sample site.
-    if !sample_site::is_sample(&state.config.data_dir)
-        && state.modules.is_enabled(crate::booking::MODULE)
-        && let (rules, seeded, providers) = booking_as_seeded(state).await.map_err(internal)?
-        && (rules || providers)
-    {
-        steps.push(step(
-            "booking_hours",
-            // Providers with no hours: the step is open until some are set.
-            judged(rules, seeded, ok(confirmed(state, "booking_hours").await)?),
-            BOOKING_SETTINGS.into(),
-            false,
-        ));
-    }
     // Shown while there is sample text, and as done on a site a pack built;
     // a site written by hand never sees it.
     let built_by_a_pack: bool =
@@ -435,7 +417,7 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         let href = places
             .first()
             .map_or_else(|| SITE_SETTINGS.to_owned(), |p| p.href.clone());
-        let mut s = step("sample_text", judged, href, false);
+        let mut s = step(60, "sample_text", judged, href, false);
         s.places = places;
         steps.push(s);
     }
@@ -446,7 +428,13 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .bale_chat_id
             .as_deref()
             .is_some_and(|c| !c.is_empty());
-        steps.push(step("bale", (linked, false), NOTIFY_SETTINGS.into(), false));
+        steps.push(step(
+            70,
+            "bale",
+            (linked, false),
+            NOTIFY_SETTINGS.into(),
+            false,
+        ));
     } else {
         // #321: without its own bot the site still takes requests, and they
         // must reach someone. The one target the owner can set here is the
@@ -457,6 +445,7 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         if alerts.takes_requests && !state.config.sms.is_empty() {
             let heard = !alerts.unheard();
             steps.push(step(
+                70,
                 "alerts",
                 (heard, false),
                 NOTIFY_SETTINGS.into(),
@@ -471,22 +460,22 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .await
             .map_err(internal)?
             .is_some();
-        steps.push(step("phone", (has_phone, false), "/account".into(), false));
+        steps.push(step(
+            80,
+            "phone",
+            (has_phone, false),
+            "/account".into(),
+            false,
+        ));
     }
-    // The modules' own steps. Two have their place in the list; any other
-    // comes before the first post.
-    let mut theirs = module_steps(state).await.map_err(internal)?;
-    steps.extend(take(&mut theirs, "first_product"));
     // A dentist's site is advertising under the Medical Council's directive
     // (28 Dey 1402): a permit comes before the address is given out. Only the
     // owner can say they hold it, so the step is a confirmation, shown first.
     let brain: Brain = state.settings.get_typed().await.map_err(internal)?;
     if brain.industry.as_str() == "دندانپزشکی" {
         let held = confirmed(state, "permit").await.map_err(internal)?;
-        steps.insert(
-            0,
-            step("permit", (held, !held), "/settings/chrome".into(), false),
-        );
+        let href = "/settings/chrome".into();
+        steps.push(step(0, "permit", (held, !held), href, false));
     }
     // What only the owner knows, which a pack therefore never writes on a page.
     let facts = match brain.industry.as_str() {
@@ -496,23 +485,22 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     };
     if let Some(key) = facts {
         let written = confirmed(state, key).await.map_err(internal)?;
-        steps.push(step(key, (written, !written), "/e/page".into(), false));
+        steps.push(step(100, key, (written, !written), "/e/page".into(), false));
     }
-    steps.extend(take(&mut theirs, "delivery"));
+    // The modules' own steps. A sample site is not asked to check its sample
+    // hours.
+    let mut theirs = module_steps(state).await.map_err(internal)?;
+    if sample_site::is_sample(&state.config.data_dir) {
+        theirs.retain(|s| s.key != "booking_hours");
+    }
     steps.append(&mut theirs);
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),
     };
-    steps.push(step("first_post", first_post, post_href, true));
+    steps.push(step(1000, "first_post", first_post, post_href, true));
+    steps.sort_by_key(|s| s.order);
     Ok(steps)
-}
-
-/// Whether the site has booking hours at all, whether any provider or any of
-/// those hours is still as a pack wrote it, and whether it has a provider.
-/// Only asked while booking is on.
-async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(crate::booking_facts::hours_as_seeded(&state.pool).await?)
 }
 
 /// The newest published post the system wrote: the sample to review.

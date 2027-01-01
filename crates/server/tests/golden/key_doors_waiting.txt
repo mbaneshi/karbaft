@@ -1,0 +1,130 @@
+== one of two at once
+202
+headers: cache-control content-length content-type
+content-type: application/json
+{"proposal_id":"<id 1>","status":"waiting","status_url":"/v1/api/proposals/<id 1>"}
+
+== the other
+202
+headers: cache-control content-length content-type
+content-type: application/json
+{"proposal_id":"<id 2>","status":"waiting","status_url":"/v1/api/proposals/<id 2>"}
+
+== one key's share is full
+429
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"api.too_many_waiting","detail":"too many changes of this key wait for the owner","status":429,"title":"Too Many Requests","type":"about:blank"}
+
+== one key's share is full
+429
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"api.too_many_waiting","detail":"too many changes of this key wait for the owner","status":429,"title":"Too Many Requests","type":"about:blank"}
+
+== the door is full
+422
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"":"approval.queue_full"},"errors":{"":"too many proposals are waiting for a decision"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+
+== one that waits already
+202
+headers: cache-control content-length content-type
+content-type: application/json
+{"proposal_id":"<id 1>","status":"waiting","status_url":"/v1/api/proposals/<id 1>"}
+
+== mcp still has room
+200
+headers: cache-control content-length content-type
+content-type: application/json
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id 3>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id 3>","status":"proposed"}}}
+
+== mcp is full
+200
+headers: cache-control content-length content-type
+content-type: application/json
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"validation.failed:  too many proposals are waiting for a decision","type":"text"}],"isError":true}}
+
+== stored: proposals
+api | <id 4>:<hash 1> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 2> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 3> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 4> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 5> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 6> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 7> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 8> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 9> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 4>:<hash 10> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 1> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 11> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 12> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 13> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 14> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 15> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 16> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 17> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 18> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 5>:<hash 19> | درخواست «program» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 20> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 21> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 22> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 23> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 24> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 25> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 26> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 27> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 28> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 29> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 30> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 31> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 32> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 33> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 34> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 35> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 36> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 37> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 38> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 39> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+== stored: events with a cause
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 4>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | api:<id 5>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>

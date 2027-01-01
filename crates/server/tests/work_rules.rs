@@ -1,4 +1,4 @@
-//! The task rules (`karb_server::work_rules`): off until switched on, one task
+//! The task rules (the `work` module's job `work.rules`): off until switched on, one task
 //! per thing, closed with the thing, one booking task a day, and a line of
 //! counts in the morning brief.
 
@@ -11,8 +11,9 @@ use karb_core::clock::{FixedClock, to_db};
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
 use karb_core::module::Module;
-use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_state};
+use karb_server::status;
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -20,6 +21,10 @@ use std::sync::Arc;
 const EIGHT: &str = "2026-12-23T04:30:00Z";
 
 async fn run(state: &AppState, command: &str, input: Value) -> Value {
+    run_at(state, EIGHT, command, input).await
+}
+
+async fn run_at(state: &AppState, at: &str, command: &str, input: Value) -> Value {
     let ctx = Ctx {
         lang: None,
         actor: Actor {
@@ -28,7 +33,7 @@ async fn run(state: &AppState, command: &str, input: Value) -> Value {
             perms: vec!["*:*".into()],
             kind: ActorKind::Human,
         },
-        clock: Arc::new(FixedClock(EIGHT.parse::<DateTime<Utc>>().unwrap())),
+        clock: Arc::new(FixedClock(at.parse::<DateTime<Utc>>().unwrap())),
         ids: Arc::new(karb_core::ids::UuidV7),
         cause: None,
     };
@@ -134,6 +139,37 @@ async fn one_task_per_request_and_one_a_day_for_bookings_closed_with_the_thing()
     assert_eq!(states, ["done", "done"]);
 }
 
+/// A rule whose module is switched off does nothing: it makes no task, and it
+/// closes none, as if everything were answered. The other rule goes on.
+#[tokio::test]
+async fn a_rule_rests_while_its_module_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    let provider = json!({"name": "دکتر"});
+    row(&state, "appointments_provider", "p1", provider).await;
+    lead(&state, "l1", "new").await;
+    booking(&state, "b1", "booked").await;
+    run(&state, "work.rules", json!({})).await;
+    let both = tasks(&state).await;
+    assert_eq!(both.len(), 2);
+
+    let switch = |module: &str, on: bool| json!({"module": module, "enabled": on});
+    for module in ["leads", "appointments"] {
+        run(&state, "modules.set_enabled", switch(module, false)).await;
+    }
+    lead(&state, "l1", "contacted").await;
+    lead(&state, "l2", "new").await;
+    booking(&state, "b1", "confirmed").await;
+    assert_eq!(run(&state, "work.rules", json!({})).await["changed"], 0);
+    assert_eq!(tasks(&state).await, both);
+
+    run(&state, "modules.set_enabled", switch("leads", true)).await;
+    assert_eq!(run(&state, "work.rules", json!({})).await["changed"], 2);
+    let states: Vec<String> = tasks(&state).await.into_iter().map(|(_, s)| s).collect();
+    assert_eq!(states, ["done", "open", "open"]);
+}
+
 #[tokio::test]
 async fn the_morning_brief_counts_tasks_and_names_nobody() {
     let dir = tempfile::tempdir().unwrap();
@@ -190,4 +226,209 @@ async fn the_closed_task_of_an_erased_request_keeps_no_name_or_number() {
         !whole.contains("مریم") && !whole.contains("9123456789"),
         "{whole}"
     );
+}
+
+// What the answers are where a module is off, a draft waits, or time has
+// passed. Held for the rules' move into the `work` module.
+
+async fn enable(state: &AppState, module: &str, enabled: bool) {
+    let input = json!({"module": module, "enabled": enabled});
+    run(state, "modules.set_enabled", input).await;
+}
+
+async fn states(state: &AppState) -> Vec<String> {
+    tasks(state).await.into_iter().map(|(_, s)| s).collect()
+}
+
+async fn changed(state: &AppState, at: &str) -> Value {
+    run_at(state, at, "work.rules", json!({})).await["changed"].clone()
+}
+
+/// With the tasks off the job is refused and ends "skipped": no failure to
+/// the job list, and nothing for `karb status` to report.
+#[tokio::test]
+async fn with_work_off_the_job_is_skipped_and_is_no_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    lead(&state, "l1", "new").await;
+    enable(&state, "work", false).await;
+    state.jobs.sync().await.unwrap();
+    state.jobs.run_due().await.unwrap();
+    let ended: (String, i64) =
+        sqlx::query_as("SELECT last_outcome, failures FROM job_state WHERE name = 'work.rules'")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!(ended, ("skipped".to_owned(), 0));
+    assert!(tasks(&state).await.is_empty());
+    let report = status::collect(&state.pool, &state.config, None, Utc::now()).await;
+    let jobs = report.items.iter().find(|i| i.name == "jobs").unwrap();
+    assert_eq!(jobs.level, status::Level::Healthy, "{}", jobs.detail);
+    assert!(!report.to_string().contains("work.rules"), "{report}");
+}
+
+/// Skipped means untouched: not made, and not closed either.
+#[tokio::test]
+async fn a_rule_is_skipped_while_the_module_it_reads_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    row(
+        &state,
+        "appointments_provider",
+        "p1",
+        json!({"name": "دکتر"}),
+    )
+    .await;
+    lead(&state, "l1", "new").await;
+    booking(&state, "b1", "booked").await;
+    assert_eq!(changed(&state, EIGHT).await, 2);
+    lead(&state, "l1", "contacted").await;
+    lead(&state, "l2", "new").await;
+    booking(&state, "b1", "confirmed").await;
+    for module in ["leads", "appointments"] {
+        enable(&state, module, false).await;
+    }
+    assert_eq!(changed(&state, EIGHT).await, 0);
+    assert_eq!(states(&state).await, ["open", "open"]);
+    for module in ["leads", "appointments"] {
+        enable(&state, module, true).await;
+    }
+    assert_eq!(changed(&state, EIGHT).await, 3);
+    assert_eq!(states(&state).await, ["done", "done", "open"]);
+}
+
+#[tokio::test]
+async fn a_waiting_draft_is_said_in_the_title_while_it_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    // A request's id is a UUID, and a draft waits until its end has passed, by
+    // the site's own clock: the end is far off.
+    let id = "01900000-0000-7000-8000-000000000001";
+    lead(&state, id, "new").await;
+    sqlx::query(
+        "INSERT INTO proposal (id, origin, key, command, input, content_hash, provenance,
+             effect_key, proposed_by, created_at, expires_at)
+         VALUES ('p1', 'test', 'k', 'lead.followup.send', json_object('id', ?2), 'h', 'internal',
+             'e', 'test', ?1, ?3)",
+    )
+    .bind(to_db(EIGHT.parse::<DateTime<Utc>>().unwrap()))
+    .bind(id)
+    .bind(to_db(
+        "2099-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+    ))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(changed(&state, EIGHT).await, 1);
+    assert_eq!(
+        tasks(&state).await[0].0,
+        "تماس با درخواست تازه — پیش‌نویس پیام در صندوق منتظر است"
+    );
+    sqlx::query("UPDATE proposal SET status = 'rejected'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(changed(&state, EIGHT).await, 1);
+    assert_eq!(tasks(&state).await[0].0, "تماس با درخواست تازه");
+    // A request that is gone is dropped, not done.
+    sqlx::query("DELETE FROM leads_lead")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(changed(&state, EIGHT).await, 1);
+    assert_eq!(states(&state).await, ["dropped"]);
+}
+
+/// A drafted follow-up whose time to be approved has passed waits for nobody:
+/// the task does not say that a draft is in the inbox.
+#[tokio::test]
+async fn an_expired_draft_is_not_said_to_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    let id = "01900000-0000-7000-8000-000000000001";
+    lead(&state, id, "new").await;
+    sqlx::query(
+        "INSERT INTO proposal (id, origin, key, command, input, content_hash, provenance,
+             effect_key, proposed_by, created_at, expires_at)
+         VALUES ('p1', 'test', 'k', 'lead.followup.send', json_object('id', ?1), 'h', 'internal',
+             'e', 'test', ?2, ?2)",
+    )
+    .bind(id)
+    .bind(to_db(
+        "2000-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+    ))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(changed(&state, EIGHT).await, 1);
+    assert_eq!(tasks(&state).await[0].0, "تماس با درخواست تازه");
+}
+
+/// A stored value that is not JSON, or of the wrong shape, is not "off": the
+/// job fails, makes nothing, and a run by hand says which group.
+#[tokio::test]
+async fn a_stored_rule_that_does_not_read_fails_the_job() {
+    for stored in ["{", r#"{"new_request": "yes"}"#] {
+        let dir = tempfile::tempdir().unwrap();
+        let state = site(dir.path()).await;
+        switch_on(&state).await;
+        lead(&state, "l1", "new").await;
+        sqlx::query(r#"UPDATE settings SET value = ?1 WHERE "group" = 'task_rules'"#)
+            .bind(stored)
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        state.jobs.sync().await.unwrap();
+        state.jobs.run_due().await.unwrap();
+        let ended: (String, i64) = sqlx::query_as(
+            "SELECT last_outcome, failures FROM job_state WHERE name = 'work.rules'",
+        )
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        assert_eq!(ended, ("internal".to_owned(), 1), "{stored}");
+        assert!(tasks(&state).await.is_empty(), "{stored}");
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::job(&["work:system"]),
+            clock: state.clock.clone(),
+            ids: state.ids.clone(),
+            cause: None,
+        };
+        let refused = state.commands.run(&ctx, "work.rules", json!({})).await;
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("task_rules"), "{refused}");
+    }
+}
+
+/// Seven days back and no further; a day that has come is dropped.
+#[tokio::test]
+async fn old_requests_make_nothing_and_a_past_day_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    lead(&state, "old", "new").await;
+    sqlx::query("UPDATE leads_lead SET created_at = ?")
+        .bind(to_db(
+            "2026-12-16T04:29:00Z".parse::<DateTime<Utc>>().unwrap(),
+        ))
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(changed(&state, EIGHT).await, 0);
+    row(
+        &state,
+        "appointments_provider",
+        "p1",
+        json!({"name": "دکتر"}),
+    )
+    .await;
+    booking(&state, "b1", "pending_approval").await;
+    assert_eq!(changed(&state, EIGHT).await, 1);
+    assert_eq!(changed(&state, "2026-12-24T04:30:00Z").await, 1);
+    assert_eq!(states(&state).await, ["dropped"]);
 }

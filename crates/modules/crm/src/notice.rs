@@ -27,8 +27,9 @@ use crate::said_no::closed;
 use crate::{Channel, load_settings};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, ModuleBuilder,
-    Read, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    Audit, Autonomy, Column, Command, CommandError, Ctx, Db, FieldErrors, Find, JobDecl, Lane,
+    ModuleBuilder, Read, SideTable, SqliteConnection, Tx, Value, anyhow, async_trait, json,
+    normalize_ir_mobile, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -60,6 +61,42 @@ pub const SETUP: &str = "
         one INTEGER PRIMARY KEY CHECK (one = 1),
         sms_part_rial INTEGER NOT NULL
     );";
+
+/// What one part of an SMS costs, as last given; one row. [`SETUP`] makes the
+/// table first.
+pub(crate) fn price_table() -> SideTable {
+    SideTable::new("crm_notice_price")
+        .key("one", Column::Number)
+        .required("sms_part_rial", Column::Number)
+        .kept_for_ever("one row, the price; it holds nothing of a person")
+}
+
+/// Who a notice goes to, and how far it got. [`SETUP`] made the table first,
+/// with its check and its index; this declares it.
+fn to_table() -> SideTable {
+    let word = |max| Column::Machine {
+        max,
+        made_by: "This program names it.",
+    };
+    SideTable::new("crm_notice_to")
+        // The screen's key: `SendNotice` takes any text of at most 64 bytes.
+        .key(
+            "notice_id",
+            Column::Machine {
+                max: 64,
+                made_by: "The dashboard's screen makes one for each notice.",
+            },
+        )
+        .key("business_id", Column::Id)
+        .required("channel", word(16))
+        .required(
+            "state",
+            Column::Word(&["waiting", "queued", "stopped", "left"]),
+        )
+        .optional("why", word(64))
+        .optional("outbox_id", Column::Id)
+        .kept_for_ever("the record of who a notice went to")
+}
 
 /// Where else the build knows a client from. Set once by the module wiring,
 /// by the module that owns that record, so that this one never reads it.
@@ -95,7 +132,10 @@ impl Kind {
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // In this order: `SETUP` makes the table with its check, on a new site too.
     m.setup(SETUP);
+    m.setup(to_table());
+    m.setup(price_table());
     m.command_with(|db| ClientList { db });
     m.command_with(|db| Preview { db });
     m.command_with(|db| SendNotice { db });
@@ -123,6 +163,9 @@ fn text(v: &Value, field: &str) -> String {
     v[field].as_str().unwrap_or_default().trim().to_owned()
 }
 
+/// On the connection, one copy for the page and for the write that sends, so
+/// that both name the same people. SQL: by `Records` it took 205 ms for 176 at
+/// 5,000 deals and 500 clients, with 10 clients 112 for 98 (31 December 2026).
 async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>, CommandError> {
     let mut ids: Vec<String> = sqlx::query_scalar(
         "SELECT CAST(json_extract(data, '$.business') AS TEXT) FROM crm_crm_opportunity
@@ -446,14 +489,10 @@ impl Command for SendNotice {
         .await
         .map_err(other)?;
         if let Some(p) = input.sms_part_rial {
-            sqlx::query(
-                "INSERT INTO crm_notice_price (one, sms_part_rial) VALUES (1, ?)
-                 ON CONFLICT (one) DO UPDATE SET sms_part_rial = excluded.sms_part_rial",
-            )
-            .bind(p)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+            let price = [("sms_part_rial", json!(p))];
+            if !tx.set_row(&price_table(), "1", &price).await? {
+                tx.add_row(&price_table(), "1", &price).await?;
+            }
         }
         let settings = load_settings(tx.conn()).await?;
         let (mut accepted, mut left) = (0usize, Vec::new());
@@ -463,16 +502,15 @@ impl Command for SendNotice {
             }
             match message(&c, &body, &settings) {
                 Ok((channel, _, _)) if accepted < input.confirmed => {
-                    sqlx::query(
-                        "INSERT INTO crm_notice_to (notice_id, business_id, channel, state)
-                         VALUES (?, ?, ?, 'waiting')",
-                    )
-                    .bind(&input.key)
-                    .bind(&c.id)
-                    .bind(channel)
-                    .execute(tx.conn())
-                    .await
-                    .map_err(other)?;
+                    let to = [
+                        ("business_id", json!(c.id)),
+                        ("channel", json!(channel)),
+                        ("state", json!("waiting")),
+                    ];
+                    if !tx.add_row(&to_table(), &input.key, &to).await? {
+                        let twice = anyhow::anyhow!("a notice names a client twice");
+                        return Err(other(twice));
+                    }
                     accepted += 1;
                 }
                 Ok(_) => left.push(json!({"business": c.id, "name": c.name, "why": "over_count"})),
@@ -566,18 +604,19 @@ impl Command for Feed {
                 }
                 Err(why) => ("left", Some(why), None),
             };
-            sqlx::query(
-                "UPDATE crm_notice_to SET state = ?, why = ?, outbox_id = ?
-                 WHERE notice_id = ? AND business_id = ? AND state = 'waiting'",
-            )
-            .bind(state)
-            .bind(why)
-            .bind(outbox_id)
-            .bind(&notice)
-            .bind(&business)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+            let this = Find::all()
+                .eq("notice_id", notice.clone())
+                .eq("business_id", business)
+                .eq("state", "waiting");
+            let now = [
+                ("state", json!(state)),
+                ("why", json!(why)),
+                ("outbox_id", json!(outbox_id)),
+            ];
+            if tx.set_rows(&to_table(), &this, &now).await? != 1 {
+                // Unmarked, the same person would be sent it again.
+                return Err(other(anyhow::anyhow!("a notice's receiver isn't there")));
+            }
             changed.push(notice);
         }
         changed.dedup();
@@ -613,14 +652,11 @@ impl Command for Stop {
     async fn execute(&self, ctx: &Ctx, input: NoticeKey) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let stopped = sqlx::query(
-            "UPDATE crm_notice_to SET state = 'stopped' WHERE notice_id = ? AND state = 'waiting'",
-        )
-        .bind(&input.key)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .rows_affected();
+        let waiting = Find::all()
+            .eq("notice_id", input.key.clone())
+            .eq("state", "waiting");
+        let now = [("state", json!("stopped"))];
+        let stopped = tx.set_rows(&to_table(), &waiting, &now).await?;
         if stopped > 0 {
             audit(&mut tx, ctx, &input.key, "crm.notice.stopped").await?;
             tx.commit().await?;
@@ -659,16 +695,19 @@ impl Command for Result_ {
             .await
             .map_err(anyhow::Error::from)?,
         };
-        let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
-            "SELECT COALESCE(json_extract(b.data, '$.name'), ''), t.channel,
-                    CASE WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
+        // `failed` with its delivery unknown may have arrived: not said to have failed.
+        let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT t.business_id, COALESCE(json_extract(b.data, '$.name'), ''), t.channel,
+                    CASE WHEN t.state = 'queued' AND o.status = 'failed'
+                              AND o.delivery = 'unknown' THEN 'unknown'
+                         WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
                          ELSE t.state END,
                     t.why
              FROM crm_notice_to t
              LEFT JOIN crm_crm_business b ON b.id = t.business_id
              LEFT JOIN outbox o ON o.id = t.outbox_id
              WHERE t.notice_id = ?
-             ORDER BY 1",
+             ORDER BY 2",
         )
         .bind(&key)
         .fetch_all(read.conn())
@@ -676,8 +715,8 @@ impl Command for Result_ {
         .map_err(anyhow::Error::from)?;
         let rows: Vec<Value> = rows
             .into_iter()
-            .map(|(name, channel, state, why)| {
-                json!({"name": name, "channel": channel, "state": state, "why": why})
+            .map(|(business, name, channel, state, why)| {
+                json!({"business": business, "name": name, "channel": channel, "state": state, "why": why})
             })
             .collect();
         Ok(json!({ "key": key, "messages": rows }))

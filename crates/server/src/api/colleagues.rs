@@ -15,6 +15,7 @@ use karb_core::eventlog::{self, NewEvent};
 use karb_core::notify::NotifySettings;
 use karb_core::policy::Decision;
 use karb_core::settings::SettingsGroup;
+use karb_core::staff::SetActiveInput;
 use karb_core::types::phone::local_mobile;
 use karb_core::{phone_signin, staff};
 use serde::{Deserialize, Serialize};
@@ -49,8 +50,8 @@ struct Alerts {
 }
 
 async fn current(state: &AppState) -> Result<(NotifySettings, i64), Problem> {
-    let (value, version) = state.settings.get(NotifySettings::GROUP).await?;
-    let settings = serde_json::from_value(value).map_err(internal)?;
+    let (_, version) = state.settings.get(NotifySettings::GROUP).await?;
+    let settings = state.settings.get_typed().await.map_err(internal)?;
     Ok((settings, version))
 }
 
@@ -131,16 +132,28 @@ async fn switch_off(
             (settings != before).then_some((value, version))
         }
     };
-    let input = json!({"id": id, "active": false});
-    state.commands.run(&ctx, "users.set_active", input).await?;
-    let changed = change.is_some();
-    if let Some((value, version)) = change {
-        let input = json!({"group": NotifySettings::GROUP, "value": value, "version": version});
-        state.commands.run(&ctx, "settings.update", input).await?;
+    // One transaction: the person off, the alerts moved and the review logged,
+    // or none of it.
+    state.commands.authorize(&ctx, "users.set_active")?;
+    if change.is_some() {
+        state.commands.authorize(&ctx, "settings.update")?;
     }
     let mut tx = karb_core::db::begin_write_in(&state.pool)
         .await
         .map_err(internal)?;
+    let off = SetActiveInput {
+        id: id.clone(),
+        active: false,
+    };
+    staff::set_active_in(&mut tx, &ctx, &off).await?;
+    let changed = change.is_some();
+    if let Some((value, version)) = change {
+        let (group, command) = (NotifySettings::GROUP, Some("settings.update"));
+        state
+            .settings
+            .put_in_tx(&mut tx, &ctx, command, group, value, version)
+            .await?;
+    }
     eventlog::append(
         &mut tx,
         &ctx,
@@ -157,5 +170,8 @@ async fn switch_off(
     .await
     .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
+    if changed {
+        state.settings.changed(NotifySettings::GROUP);
+    }
     Ok(Json(json!({ "alerts_changed": changed })))
 }

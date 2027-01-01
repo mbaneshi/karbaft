@@ -273,6 +273,10 @@ command fleet_site_request.create fleet_site_request:write ask
 command fleet_site_request.delete fleet_site_request:write ask
 command fleet_site_request.erase fleet_site_request:erase never
 command fleet_site_request.update fleet_site_request:write ask
+command fleet.demo.check fleet_demo:write never
+command fleet.follow fleet_site_request:write never
+command fleet.poll fleet_report:write never
+command fleet.report.keep fleet_report:write never
 command fleet.site.accept fleet:accept ask
 command fleet.site.check_certificate fleet:lifecycle ask
 command fleet.site.request fleet:request ask
@@ -404,6 +408,7 @@ command shop.product.check shop_product:read ask
 command studio_composition.change studio_composition:write ask
 command studio_composition.create studio_composition:write ask
 command studio_composition.delete studio_composition:write ask
+command studio_composition.export studio_composition:write never
 command studio_composition.update studio_composition:write ask
 command subscription.scan subscription:system never
 command translation.delete translation:write ask
@@ -480,6 +485,7 @@ job crm crm.notice.feed crm.notice.feed
 job crm crm.pulse crm.pulse.run
 job mcp mcp.api_sweep mcp.api.sweep
 job shop shop.order_retention shop_order.retention
+job work work.rules work.rules
 permission alias:read
 permission alias:write
 permission appointment:system
@@ -565,6 +571,7 @@ permission fleet_customer_site:read
 permission fleet_customer_site:write
 permission fleet_demo:read
 permission fleet_demo:write
+permission fleet_report:write
 permission fleet_site_request:erase
 permission fleet_site_request:read
 permission fleet_site_request:write

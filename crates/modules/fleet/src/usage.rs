@@ -8,26 +8,29 @@
 //! old run used after its last report is lost, never counted twice. The first
 //! report of a site counts nothing.
 
-use karb_core::sdk::{anyhow, sqlx};
+use karb_core::sdk::{Column, CommandError, Find, Read, SideTable, Tx, Value, anyhow, json};
 use karb_fleet_proto::{SiteUsage, StatusReport};
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
-use std::collections::BTreeMap;
 
 /// How long a day's line is kept.
 pub const KEEP_DAYS: u64 = 400;
 /// How many days one look back returns.
 pub const MONTH_DAYS: i64 = 31;
 
-pub(crate) const SETUP: &str = "
-CREATE TABLE IF NOT EXISTS fleet_site_day (
-    host_id TEXT NOT NULL,
-    site TEXT NOT NULL,
-    day TEXT NOT NULL,
-    line_json TEXT NOT NULL,
-    PRIMARY KEY (host_id, site, day)
-);
-";
+/// One line a site a day, with the columns the table had before it was declared.
+pub(crate) fn days_table() -> SideTable {
+    let line = Column::Machine {
+        max: 4096,
+        made_by: "the control room, from the host's numbers",
+    };
+    SideTable::new("fleet_site_day")
+        .key("host_id", Column::Id)
+        .key("site", Column::Id)
+        .key("day", Column::Day)
+        .required("line_json", line)
+        .kept_for_ever("400 days: older ones are dropped with the next new day")
+        .unlogged("usage counted from each report")
+}
 
 /// One day of one site. A number no report has carried is `None`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -56,6 +59,13 @@ pub struct SiteDay {
 impl SiteDay {
     /// What is near its limit: `memory_slowed`, `memory_peak`, `cpu`,
     /// `restarts`. Disk has no limit per site.
+    /// A day's line as the dashboard reads it, with what is near its limit.
+    pub fn to_json(&self) -> Value {
+        let mut v = json!(self);
+        v["warnings"] = json!(self.warnings());
+        v
+    }
+
     pub fn warnings(&self) -> Vec<&'static str> {
         let mut out = Vec::new();
         if self.slowed > 0 {
@@ -142,10 +152,19 @@ fn next(prev: Option<Line>, day: &str, at: &str, u: &SiteUsage) -> Line {
     }
 }
 
+/// The longest day's line the table takes.
+const LINE_MAX: usize = 4096;
+
+/// Whether the key column takes a host's own name for a site.
+fn fits_key(name: &str) -> bool {
+    let refused = |c: char| c.is_whitespace() || c.is_control();
+    !name.is_empty() && name.len() <= 100 && !name.contains(refused)
+}
+
 /// Counts one host report into the day's lines. A site without `usage` (an
 /// old host) gets none.
 pub(crate) async fn record(
-    pool: &SqlitePool,
+    mut tx: Tx,
     host_id: &str,
     at: &str,
     report: &StatusReport,
@@ -154,89 +173,94 @@ pub(crate) async fn record(
         return Ok(());
     };
     let mut new_day = false;
-    // The first thing this does is read, then it writes. A deferred
-    // transaction that reads first and asks for the write lock afterwards is
-    // refused at once ("database is locked", no waiting) when another writer
-    // committed in between. So the write lock is taken at the start, and a
-    // second report waits its `busy_timeout` instead. Limit: this has no turn
-    // in the write queue (#608); the sdk has no queued write on a pool, and a
-    // few hosts reporting about once a minute need no more.
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let table = days_table();
+    let mut skipped = Vec::new();
     for site in &report.sites {
         let Some(u) = &site.usage else { continue };
-        let prev: Option<(String,)> = sqlx::query_as(
-            "SELECT line_json FROM fleet_site_day WHERE host_id = ?1 AND site = ?2
-             ORDER BY day DESC LIMIT 1",
-        )
-        .bind(host_id)
-        .bind(&site.site)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let prev: Option<Line> = prev.and_then(|(j,)| serde_json::from_str(&j).ok());
+        // What the table would refuse is left out alone: the whole report's
+        // count is one write.
+        if !fits_key(&site.site) {
+            skipped.push(site.site.as_str());
+            continue;
+        }
+        let latest = Find::all()
+            .eq("host_id", host_id)
+            .eq("site", site.site.as_str())
+            .order_by("day")
+            .descending()
+            .limit(1);
+        let prev = tx.rows(&table, &latest).await?;
+        let prev: Option<Line> = prev
+            .first()
+            .and_then(|row| row["line_json"].as_str())
+            .and_then(|j| serde_json::from_str(j).ok());
         // A report older than what is already counted adds nothing.
         if prev.as_ref().is_some_and(|p| p.day.at.as_str() > at) {
             continue;
         }
         new_day |= prev.as_ref().is_none_or(|p| p.day.day != day);
-        let line = next(prev, &day, at, u);
-        sqlx::query(
-            "INSERT INTO fleet_site_day (host_id, site, day, line_json) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(host_id, site, day) DO UPDATE SET line_json = excluded.line_json",
-        )
-        .bind(host_id)
-        .bind(&site.site)
-        .bind(&day)
-        .bind(serde_json::to_string(&line)?)
-        .execute(&mut *tx)
-        .await?;
+        let line = serde_json::to_string(&next(prev, &day, at, u))?;
+        if line.len() > LINE_MAX {
+            skipped.push(site.site.as_str());
+            continue;
+        }
+        let line = json!(line);
+        let key = [("site", json!(site.site)), ("day", json!(day))];
+        let values = [key[0].clone(), key[1].clone(), ("line_json", line.clone())];
+        if !tx.add_row(&table, host_id, &values).await? {
+            let this = Find::all()
+                .eq("host_id", host_id)
+                .eq("site", site.site.as_str())
+                .eq("day", day.as_str());
+            tx.set_rows(&table, &this, &[("line_json", line)]).await?;
+        }
+    }
+    for site in skipped {
+        tracing::warn!(host = %host_id, ?site, "fleet usage: a site not counted");
     }
     if new_day
         && let Some(oldest) = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
             .ok()
             .and_then(|d| d.checked_sub_days(chrono::Days::new(KEEP_DAYS)))
     {
-        sqlx::query("DELETE FROM fleet_site_day WHERE day < ?1")
-            .bind(oldest.format("%Y-%m-%d").to_string())
-            .execute(&mut *tx)
-            .await?;
+        let old = Find::all().lt("day", oldest.format("%Y-%m-%d").to_string());
+        tx.drop_rows(&table, &old).await?;
     }
     tx.commit().await?;
     Ok(())
 }
 
-fn days(rows: Vec<(String, String)>) -> impl Iterator<Item = (String, SiteDay)> {
-    rows.into_iter().filter_map(|(site, j)| {
-        let line: Line = serde_json::from_str(&j).ok()?;
-        Some((site, line.day))
-    })
-}
-
-/// Every site of a host that has a line for `day`.
-pub async fn of_day(
-    pool: &SqlitePool,
+/// Every site of a host that has a line for `day`, as `{site: day}`.
+pub(crate) async fn day_of_host(
+    read: &mut Read,
     host_id: &str,
     day: &str,
-) -> anyhow::Result<BTreeMap<String, SiteDay>> {
-    let rows = sqlx::query_as(
-        "SELECT site, line_json FROM fleet_site_day WHERE host_id = ?1 AND day = ?2",
-    )
-    .bind(host_id)
-    .bind(day)
-    .fetch_all(pool)
-    .await?;
-    Ok(days(rows).collect())
+) -> Result<serde_json::Map<String, Value>, CommandError> {
+    let find = Find::all().eq("host_id", host_id).eq("day", day);
+    let rows = read.rows(&days_table(), &find).await?;
+    let lines = rows.iter().filter_map(|r| {
+        let line: Line = serde_json::from_str(r["line_json"].as_str()?).ok()?;
+        Some((r["site"].as_str()?.to_owned(), line.day.to_json()))
+    });
+    Ok(lines.collect())
 }
 
 /// The last [`MONTH_DAYS`] lines of one site, newest first.
-pub async fn month(pool: &SqlitePool, host_id: &str, site: &str) -> anyhow::Result<Vec<SiteDay>> {
-    let rows = sqlx::query_as(
-        "SELECT site, line_json FROM fleet_site_day WHERE host_id = ?1 AND site = ?2
-         ORDER BY day DESC LIMIT ?3",
-    )
-    .bind(host_id)
-    .bind(site)
-    .bind(MONTH_DAYS)
-    .fetch_all(pool)
-    .await?;
-    Ok(days(rows).map(|(_, d)| d).collect())
+pub(crate) async fn month(
+    read: &mut Read,
+    host_id: &str,
+    site: &str,
+) -> Result<Vec<SiteDay>, CommandError> {
+    let find = Find::all()
+        .eq("host_id", host_id)
+        .eq("site", site)
+        .order_by("day")
+        .descending()
+        .limit(MONTH_DAYS as u32);
+    let rows = read.rows(&days_table(), &find).await?;
+    let lines = rows.iter().filter_map(|r| r["line_json"].as_str());
+    Ok(lines
+        .filter_map(|j| serde_json::from_str::<Line>(j).ok())
+        .map(|line| line.day)
+        .collect())
 }

@@ -5,8 +5,8 @@ use karb_core::capability::Capabilities;
 use karb_core::config::Config;
 use karb_core::module::{Module, ModuleBuilder};
 use karb_core::sdk::{Missing, WaitingCount, WaitingCounts, Waits};
-use karb_core::site::SiteModule;
 use karb_server::app::{build_app, build_app_with};
+use karb_site::SiteModule;
 use std::path::Path;
 
 /// Whether this build carries a module that counts what waits.

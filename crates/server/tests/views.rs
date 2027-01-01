@@ -17,9 +17,9 @@ use karb_core::{
     ctx::Ctx,
     definition::check_schema,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -117,7 +117,7 @@ impl T {
 }
 
 fn views_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/views")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../views/src/views")
 }
 
 #[tokio::test]
@@ -125,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 18);
+    assert_eq!(views.len(), 52);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -142,16 +142,25 @@ async fn the_views_route_lists_every_view_as_a_definition() {
         .as_array()
         .unwrap()
         .iter()
+        // A module's own are listed in core's `debt_guard` (NAMED_READS).
+        .filter(|r| r["route"] != "GET /v1/reads/{name}")
         .map(|r| r["name"].as_str().unwrap())
         .collect();
     assert_eq!(
         reads,
         [
+            "bazdid.clicks",
+            "bazdid.devices",
             "bazdid.live",
             "bazdid.overview",
+            "bazdid.pages",
+            "bazdid.paths",
+            "bazdid.places",
             "bazdid.sources",
             "daftar.browse",
             "daftar.row",
+            "entities.list",
+            "entities.row",
             "fleet.requests",
             "fleet.status",
             "inbox.waiting",
@@ -263,13 +272,17 @@ async fn a_public_source_reads_for_a_signed_in_person() {
 }
 
 /// `(method, path)` of every `/v1` route, read from `api/mod.rs` and the
-/// group files (as `bot_api.rs` does).
+/// group files (as `bot_api.rs` does), and the addresses of the shared program
+/// of notices, which is built in.
 fn v1_routes() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let registry = std::fs::read_to_string(root.join("api/mod.rs")).unwrap();
     let groups = registry.split("const GROUPS").nth(1).unwrap();
     let groups = groups.split("];").next().unwrap();
-    let mut out = vec![];
+    let notices = include_str!("../../notices/src/lib.rs").lines();
+    let own = notices.filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix('"'));
+    let own = own.filter(|p| p.starts_with("/v1/"));
+    let mut out: Vec<(String, String)> = own.map(|p| ("GET".into(), p.into())).collect();
     for entry in groups.split(',').map(str::trim) {
         let Some(path) = entry
             .strip_suffix("routes")
@@ -298,6 +311,25 @@ fn v1_routes() -> Vec<(String, String)> {
             }
         }
     }
+    // Daftar's, those a read may name: each a GET.
+    let daftar = include_str!("../../daftar/src/part.rs").lines();
+    let own = daftar.filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix('"'));
+    let own = own.filter(|p| p.starts_with("/v1/daftar/tables"));
+    out.extend(own.map(|p| ("GET".to_owned(), p.to_owned())));
+    // The addresses `karb-views` declares, and the control room's status,
+    // each a GET.
+    for file in [
+        "../../views/src/addresses.rs",
+        "../../modules/fleet/src/status.rs",
+    ] {
+        let src = std::fs::read_to_string(root.join(file)).unwrap();
+        for chunk in src.split("fn path(&self) -> &'static str {").skip(1) {
+            out.push((
+                "GET".to_owned(),
+                chunk.split('"').nth(1).unwrap().to_owned(),
+            ));
+        }
+    }
     out
 }
 
@@ -308,6 +340,11 @@ async fn a_dashboard_read_names_a_route_that_exists() {
     for r in karb_core::view::reads_json() {
         let route = r["route"].as_str().unwrap();
         let (method, path) = route.split_once(' ').unwrap();
+        // A named read has no line of its own in the route table: ask it.
+        if method == "GET" && path.starts_with("/v1/reads/") && !path.ends_with('}') {
+            t.json(path).await;
+            continue;
+        }
         assert!(
             routes.iter().any(|(m, p)| m == method && p == path),
             "{route} is not a route"
@@ -339,14 +376,18 @@ fn boots_at_the_same_moment_register_each_view_once() {
             });
         }
     });
-    assert_eq!(karb_core::view::views_json().len(), 18);
+    assert_eq!(karb_core::view::views_json().len(), 52);
 }
 
-#[test]
-fn the_dashboard_copy_of_the_views_is_current() {
-    karb_server::views::install().unwrap();
-    let body =
-        json!({"views": karb_core::view::views_json(), "reads": karb_core::view::reads_json()});
+#[tokio::test]
+async fn the_dashboard_copy_of_the_views_is_current() {
+    // A module's reads are listed when a site starts: without one this test
+    // would say what another test of this program happened to start before it.
+    let _t = setup().await;
+    // And the server's own reads only: the modules' depend on the build.
+    let mut reads = karb_core::view::reads_json();
+    reads.retain(|r| r["route"] != "GET /v1/reads/{name}");
+    let body = json!({"views": karb_core::view::views_json(), "reads": reads});
     let text = serde_json::to_string_pretty(&body).unwrap() + "\n";
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/views.json");
@@ -358,4 +399,120 @@ fn the_dashboard_copy_of_the_views_is_current() {
         on_disk == text,
         "web/dashboard/e2e/fixtures/views.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
+}
+
+/// The browser tests draw the shop from `e2e/fixtures/shop.json`: each type's
+/// schema as the site serves it today, not as somebody copied it once.
+#[tokio::test]
+async fn the_dashboard_copy_of_the_shop_schemas_is_current() {
+    let t = setup().await;
+    let served = t.json("/v1/modules").await;
+    let shop = served
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "shop")
+        .expect("the shop module");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/shop.json");
+    let on_disk: serde_json::Map<String, Value> =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let now: serde_json::Map<String, Value> = on_disk
+        .keys()
+        .map(|kind| {
+            let entity = shop["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["type"] == *kind)
+                .unwrap_or_else(|| panic!("the shop has no {kind}"));
+            (kind.clone(), entity["schema"].clone())
+        })
+        .collect();
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
+        return;
+    }
+    assert!(
+        on_disk == now,
+        "web/dashboard/e2e/fixtures/shop.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
+    );
+}
+
+/// Both are addresses, so a query key sent twice is refused and named. A key
+/// sent once is taken as before.
+#[tokio::test]
+async fn the_views_and_their_reads_refuse_a_query_key_sent_twice() {
+    let t = setup().await;
+    for uri in ["/v1/views?a=1&a=2", "/v1/reads/crm.sales_numbers?a=1&a=2"] {
+        let (status, body) = t.get(uri, true).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+        let problem: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(problem["error_codes"]["/a"], "invalid", "{uri}: {body}");
+    }
+    t.json("/v1/views?a=1").await;
+}
+
+#[test]
+fn the_grid_is_offered_as_it_was_before_the_new_widths() {
+    karb_server::views::install().unwrap();
+    let offers = karb_core::view::offers();
+    let (grid, _) = offers.iter().find(|(d, _)| d.type_ == "view-grid").unwrap();
+    let was = |prop: &str| {
+        let p = &grid.schema["properties"][prop];
+        json!([p["enum"], p["x-labels"]])
+    };
+    assert_eq!(was("min"), json!([["card", "wide"], ["کارت", "پهن"]]));
+    assert_eq!(
+        was("gap"),
+        json!([["s", "m", "l"], ["کم", "میانه", "زیاد"]])
+    );
+}
+
+#[tokio::test]
+async fn a_visit_read_names_only_what_its_route_answers() {
+    let t = setup().await;
+    let mut checked = 0;
+    for (_, r) in karb_server::views::reads()
+        .iter()
+        .filter(|(owner, _)| *owner == "bazdid")
+    {
+        assert_eq!(r.permission, "analytics:read", "{}", r.name);
+        let path = r.route.strip_prefix("GET ").unwrap();
+        // Every visit route but the live one asks for its days.
+        let days = "?from=2026-12-01&to=2026-12-14";
+        let asked = if r.name == "bazdid.live" {
+            path.to_owned()
+        } else {
+            format!("{path}{days}")
+        };
+        let body = t.json(&asked).await;
+        // The overview's item is made by the dashboard from a nested answer, and so are
+        // the sources' totals per kind, the pages visits began and ended on and the places
+        // by country and province, all from `rows`: all wait for the server to make them.
+        if r.name == "bazdid.overview" {
+            checked += 1;
+            continue;
+        }
+        for f in r.fields {
+            let made = [
+                ("bazdid.sources", "kinds"),
+                ("bazdid.pages", "entries"),
+                ("bazdid.pages", "exits"),
+                ("bazdid.places", "countries"),
+                ("bazdid.places", "provinces"),
+            ];
+            if made.contains(&(r.name, *f)) {
+                continue;
+            }
+            assert!(body.get(f).is_some(), "{}: {path} answers no {f}", r.name);
+        }
+        assert_eq!(
+            t.get(&asked, false).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 8);
 }

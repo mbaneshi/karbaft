@@ -4,12 +4,16 @@
 //! (the Portuguese one) is applied once, and that is not a failure.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
-use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
+use karb_core::{
+    config::Config,
+    module::{Capabilities, Module},
+};
 use karb_server::{
     app::build_app_with,
     pack::{self, PackVars},
     pack_demo::{self, Demo},
 };
+use karb_site::SiteModule;
 use std::path::{Path, PathBuf};
 
 #[path = "common/thin_packs.rs"]
@@ -41,6 +45,7 @@ async fn home(app: &axum::Router) -> (u16, String) {
 
 #[tokio::test]
 async fn every_showcase_applies_and_renders() {
+    karb_server::brand::install_own().unwrap();
     // A showcase that does not apply is noted and the rest still run.
     let mut refused = vec![];
     for dir in showcase_dirs() {
