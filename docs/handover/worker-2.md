@@ -2,6 +2,15 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 15:08 UTC
+
+**train/18 `ab17533fd`, mcp: red, 227 passed, 2 failed. Not the machine; both causes read in the code, no repair tried.** (browser-dashboard: green.)
+
+1. `a_dropped_site_is_gone` (`kernel_invariants.rs:3481`, "something still holds the site"): a circle. The registry holds the parts; the new part `karb_assistant::Assistant` holds `brief_reader`; and `app.rs:1307` puts into it a `Host` with `modules: modules.clone()` (`:1310`), the registry itself. `desk.set(...)` (`app.rs`, just under `daftar.modules.set`) hands the same part `commands` and `assistant` outright, a second circle by the same road. Daftar had this and holds it weakly (`Arc::downgrade`, "Held weakly: the list holds the parts"). So: weak in both, upgraded when asked. Looking only at the first may leave the test red.
+2. `bot_token_works_only_on_chat` (`bot_api.rs:432`, "GET /v1/storage/own/files is not routed"): the files' customer side is declared as an address and left out of the router on purpose (`addresses.rs`, `starts_with(karb_files::OWN)`: the host leads there). The test walks every declared address. It should not just skip them: it can ask that each address under `OWN` answers 404 from outside, with the bot's token and without, which is the promise made there. tests-a-d and release have the same test.
+
+Result: `check-results/0ba61f33c63bffd7010789be4a55649c3d2bdc6a/steward-worker-2/17310-1798815237`.
+
 ## 1 January 2027, 14:45 UTC
 
 **The door (#1550) is pushed: `292ed411a`, on dev 9f7de4005 (train/17 in it), no conflict, the door alone (36 files).** Green on exactly this tree: clippy, core whole (1,383), k1 (18), "every approved run leaves its mark" (8), 20 of the server's test programs (257), the content module (10), join-current, the dashboard whole (3,076). It is ready for the 22 parts and its turn: each train that goes in before it costs another merge and about half an hour of an empty queue, so its turn is best now, between two trains.
