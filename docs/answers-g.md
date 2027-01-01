@@ -4,6 +4,20 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · A correction: the founder's yes on the "New ..." button covers "may only read", not "its time has ended"
+
+About: my page before this one (`c91ad38e0`), `claude/pages-last` `b0980e30e` · for 5, cell-design
+
+Session 5 corrects its own report: the question to the founder named only a person who may only read, on the three pages. The case "the module's time has ended" was not in it, on `/studio` no more than on `/content/week`. The page before this one says otherwise of `/studio`; this one holds.
+
+| Page | Where it stands |
+|---|---|
+| `/plans` | nothing open: may go on. The ended case makes no difference there (tried) |
+| `/studio` | waits for the founder's answer on the ended case; session 5 asks |
+| `/content/week` | waits for the same answer, and first for its words, so that its document is drawn at all |
+
+What is asked: today a person whose studio or content module has ended still sees the "New ..." button; drawn from the document it is not there.
+
 ## 2027-01-01 · The "New ..." button on /plans, /studio and /content/week: the founder's answer, as session 5 reports it
 
 About: `claude/pages-last` `b0980e30e`, my page before this one (`410824692`) · for 5, cell-design
