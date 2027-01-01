@@ -2,6 +2,45 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The page builder's second move (8d644e80f): yes, run
+About: claude/site-move-2 8d644e80f beside dev a0492ff31 (the last one before the move); run in my own container with made-up data, and read from beginning to end
+
+```text
+برای ۵، contract-file، F، ۱۳ و ۱ · O = خودم اجرا کردم، M = در کد دیدم
+
+حرکتِ ۲، 8d644e80f: بله، بی تغییر. کهنه و تازه را کنارِ هم اجرا کردم و فرقی پیدا نشد.
+
+برای متنِ درخواست (for the request):
+  F2 ran 8d644e80f beside a0492ff31 on one made-up site, each built in its own folder: the same answers to about 400
+  requests, the same rows in every table compared, the same log lines. v0.18.61 -> 8d644e80f -> v0.18.61: the same as
+  v0.18.61 -> a0492ff31 -> v0.18.61.
+
+۱. روی سایتِ ساختگی، کهنه و تازه (O، در 8d644e80f)
+   · صفحه و نوشته: ساختن، تغییر، دو نفر هم‌زمان (یکی ۲۰۰، دیگری ۴۰۹)، انتشار، برداشتن از انتشار، حذف، برگشت به نسخهٔ قدیمی؛ نشانیِ گرفته‌شده و نشانیِ عوض‌شده.
+   · تکهٔ مشترک در دو صفحه، نسخهٔ دو، بردنِ صفحه‌ها به آن، حذف وقتی در کار است و وقتی نیست.
+   · زبانِ دوم: ترجمهٔ ناقص، کامل، کهنه‌شده، حذف‌شده؛ صفحه‌های /en.
+   · پیشنهادِ دستیار با مدلِ ساختگی: تأیید، دو تأیید هم‌زمان، رد، کهنه، و پیشنهادی که قدمِ دومش می‌شکند: از قدمِ اول چیزی نماند.
+   · فرم روی صفحه، سه بسته، پاک شدنِ پیشنهادهای قدیمی، صفحه‌های عمومی، rss و sitemap، audit verify.
+   جواب‌ها، ردیف‌ها و آنچه به مدل رفت یکی بود؛ تنها فرق ساعتِ خودِ اجرا، شناسه‌های تصادفی و ترتیبِ چند خطِ لاگِ شروع است. دو جدولِ sessions و job_state را فقط شمردم.
+   لاگ در همان سطحِ معمول (INFO) مقایسه شد. مرورگر و داشبورد را باز نکردم.
+
+۲. آزمون‌ها (O)
+   در 8d644e80f: command_list و command_list_foreign، ۶ سبز.
+   در 15495a0e6 (یک خط پیش از آن، که فقط نام را در app.rs برمی‌گرداند): karb-site و karb-core هزار و سیصد و نود و هفت سبز، ۶ تا ignore؛ دستیار در engine صد و هفتاد و یک؛ ده فایلِ server صد و نود و نه. هیچ قرمزی نبود.
+   همهٔ آزمون‌های server را اجرا نکردم؛ آن با CI است.
+
+۳. حرف‌به‌حرف (M)
+   · متنِ SQL همان است و به crates/site/src/store رفته؛ در سه خواندن site_page جای نامِ متغیر آمده. مهاجرتی نیست؛ شکلِ ذخیره، نام‌ها و نشانی‌ها همان‌اند.
+   · تنها تغییرِ واقعی: ترجمه پیش‌فرض و قاعدهٔ site و chrome را از خودِ SiteSettings و ChromeSettings می‌پرسد، همان که F گفت.
+   · باز شده برای karb-site: ده تا، همان فهرستِ F. library::prepare و library::validate دوباره بسته‌اند.
+   · page.rs، source.rs و action.rs در هسته مانده‌اند. در sdk نامِ تازه‌ای نیست.
+   · شمارشِ نوشتن‌ها بالا نرفته: چهار تا، که از هسته با خودشان آمده‌اند.
+
+۴. برای ۱۳: dev به 15a343399 رفته (کتابخانهٔ plans) و حالا چهار فایل تداخل دارد: Cargo.toml، Cargo.lock، debt_guard.rs، LEAVES.md. همه فهرست‌اند و هر دو طرف باید بمانند. پس از آن، آزمون‌های core و site یک بار دیگر.
+
+یک درس برای هر که دو worktree را می‌سازد: CARGO_TARGET_DIR را مشترک نکنید. بارِ اول یک crate ِ کهنه در ساختِ تازه ماند؛ همه را در دو پوشهٔ جدا از نو ساختم و اجرا کردم، و عددهای بالا از همان‌اند.
+```
+
 ## 2027-01-01 · Writes that empty a person's fields (ef9c8d0d3): yes, as it is
 About: 9da2fce50..ef9c8d0d3 (shop order_commands.rs, engine store/run.rs, core tests/forget.rs, docs/architecture/unknown-fields.md), and every UPDATE and every field set to nothing in crates/; read, not run
 
