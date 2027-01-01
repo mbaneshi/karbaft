@@ -41,7 +41,9 @@
 	const key = id === 'new' ? undefined : id;
 	// svelte-ignore state_referenced_locally
 	setRecordRules({
-		newName: key ? undefined : SHOP.newTitle[type],
+		// The settings page is not a new record to the owner: it keeps its own title.
+		// svelte-ignore state_referenced_locally
+		newName: key || settings ? undefined : SHOP.newTitle[type],
 		worded: rules.worded,
 		// svelte-ignore state_referenced_locally
 		prepare: settings ? async (data) => ({ ...data, key: 'site' }) : rules.prepare,
