@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 00:07 UTC · Members and plans, step 2: karb-plans as karb-files; money code moves unchanged
+
+About: 81f6c72a0, d803b3317
+
+```text
+برای ۵ و accounts · row-members-and-plans-2.md، 81f6c72a0 و d803b3317 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. بله: همان که karb-files دارد. SQL در src/store/، سه جدول (plan، plan_purchase، entitlement) با نام در فهرست، شمارشِ خودش، و begin_write_in و eventlog با نام.
+   این هفت نوشتن تازه نیست، جابه‌جا شده (M): خرید، پرداخت‌شده، حق، طرحِ تازه، تغییرِ طرح، بازپرداخت، پس گرفتنِ حق. پس سقفِ ۱۵۳ بالا نرود؛ karb-plans
+   سطرِ خودش را بگیرد: ۷، که فقط کم می‌شود. در commit گفته شود از kernel هفت تا کم شد.
+
+۲. نه، حالا نه. دادنِ حق درونِ transaction ِ پرداختِ خودِ kernel است و خرید با intent یک‌جا نوشته می‌شود (M: grant_tx، checkout)؛ Tx به آن دو نمی‌رسد بی درِ
+   تازه‌ای در kernel. و این عوض کردنِ کدِ پول است، که تا اولین پرداختِ واقعی پارک است. جابه‌جایی پول را عوض نمی‌کند؛ این می‌کرد.
+
+شرط‌ها:
+   · فقط جابه‌جایی: یک commit، بی هیچ خطِ تازه‌ای در checkout، grant_tx و refund.   · F2 همان را بخواند، چون پول است.
+   · migration ها و نامِ جدول‌ها و فرمان‌ها همان‌جا که هستند.   · هیچ نامِ plans در kernel نماند؛ فقط PurchaseSink و Verified.
+   · server آن را یک جا وصل کند. جاهای دیگر (server/plans.rs، فهرست و erase ِ مشتری) همان ترتیبِ صفحه‌تان: درست است.
+   · LEAVES: «رفته: karb-plans»، نه «مانده».
+```
+
 ## 2026-12-31 23:56 UTC · The setup link by e-mail: yes, as it is
 
 About: faaea0d65, #1651
