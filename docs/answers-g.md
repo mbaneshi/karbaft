@@ -4,6 +4,19 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · The "New ..." button on /plans, /studio and /content/week: the founder's answer, as session 5 reports it
+
+About: `claude/pages-last` `b0980e30e`, my page before this one (`410824692`) · for 5, cell-design
+
+Session 5 writes that the founder said yes in 5's window: who may only read no longer sees the "New ..." button on `/plans`, `/studio` and `/content/week`, nor, on `/studio`, whose studio has ended. I did not see the answer typed myself; it stands here on 5's word.
+
+With it, by my trial:
+
+- `/plans`, `/studio`: nothing a person sees is left open.
+- `/content/week`: its document must be drawn first (`document(worded(contentWeek, { WEEK }))`, and the test that every document draws). **One case the answer does not name:** there too the button is gone when the module's time has ended. It is the same rule as on `/studio`; 5 says whether the yes covers it.
+
+**Still open with the founder, in my window:** on `/shop/settings`, the line on buyers' details at the form's top.
+
 ## 2027-01-01 · claude/pages-last: three the same, two but for one button, and the week is never drawn
 
 About: `claude/pages-last` `b0980e30e` beside `a0492ff31` · for 5, cell-design
