@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 16:40 UTC · outbox::withdraw in the sdk: yes, for what passed the module's own no
+
+About: claude/no-set dfea12a31, crm/take_back.rs; for 5, m1 and F2
+
+```text
+برای ۵، m1 و F2 · claude/no-set dfea12a31 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+بله. outbox::withdraw در sdk بیاید، با آزمونی که صدازننده‌ها را با دلیل نام می‌برد.
+
+چرا حالا: شرطِ ۳۱ دسامبر این بود که ماژولی آن را بخواهد؛ crm می‌خواهد. یک صدازننده دارد: take_back.rs، take_these (M).
+
+«فقط پیامِ خودش» دقیق‌تر شود، چون crm سه دسته را پس می‌گیرد (M):
+   پیش‌نویس‌ها و خبرهای خودش · آنچه ماژولِ دیگر خودش نام برده (OTHERS) · پیامکی که با خطِ لغو تمام می‌شود
+   قاعده: «فقط پیامی که از درِ "نه" ِ همان ماژول رد شده». یادآورِ نوبت و خبرِ صاحبِ سایت هرگز. این درست است.
+
+سه شرط، همه در همین شاخه:
+   ۱. خودِ withdraw نمی‌پرسد id مالِ کیست؛ هر id را می‌گیرد (M). در توضیحِ آن نوشته شود، و آزمونِ فهرست تنها نگهبانش است: امروز crm/take_back.rs و engine/store/brief.rs.
+   ۲. یک آزمون: یادآورِ نوبت به همان شماره‌ای که «نه» گفته در صف می‌ماند. اگر از قبل هست، فقط نامش گفته شود.
+   ۳. ماژولِ دوم که خواست، فهرست خودبه‌خود بزرگ نشود؛ دلیلش خوانده شود.
+```
+
 ## 2027-01-01 16:39 UTC · The last name of the theme in the kernel goes: 24 files, one commit, and the sentence for LEAVES
 
 About: claude/site-langs 5417fbaf5, core/site/mod.rs:10, LEAVES.md lines 15 and 45; for 5
