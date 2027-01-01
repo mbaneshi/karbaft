@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 10:18 UTC · keep-unknown's 247 lines in the circle: right; one rule written twice, for the next PR
+
+About: 9da2fce50; for 5, 13
+
+```text
+برای ۵، ۱۳ و سازندهٔ keep-unknown · روی 9da2fce50 خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+عدد جلوی من نبود؛ فقط به شکل بله گفته بودم. حالا دیدم: بالا بردن درست است. نگهش ندارید.
+   · ۲۴۷ خط = ۱۴۰ در entity/mod.rs و ۱۰۷ در settings/mod.rs (M). Tx::forget در module_db.rs است و در این عدد نیست.
+   · بیشترش خودِ راهِ نوشتن است: خواندنِ ردیفِ قبلی، کنار گذاشتنِ کلیدِ ناشناس، نوشتنِ ردیف و نسخه در یک تراکنش. همان گرهِ ۲ است (document، entity، settings) و رفتنِ core/site هم آن را باز نمی‌کند (J). پس «تا رفتنِ core/site» ننویسید.
+
+دلیل برای commit، یک خط:
+   "Keeping unknown keys is part of the save itself: it reads the stored row and writes the kept keys in the same transaction, in entity and settings, knot 2."
+
+یک تکه بیرون می‌ایستد، و آرایشی نیست: set_aside دو بار نوشته شده، در EntityDef و در Entry ِ settings (M). یک قاعده است و دو رونوشت روزی از هم جدا می‌شوند.
+   · یکی شود: record_type::set_aside(schema, retired, stored, input)، کنارِ unknown_key و known_only که همین حالا آنجا هستند.
+   · typed_group هم «کلیدِ ناشناس» را خودش دوباره تعریف کرده و نگاه نمی‌کند که schema باز است یا نه؛ unknown_key نگاه می‌کند (M). گروهِ تنظیماتِ باز (serde flatten) امروز پیدا نکردم، پس امروز چیزی گم نمی‌شود؛ روزی که بیاید، بی‌صدا گم می‌شود. همان unknown_key را صدا بزند.
+   · در PR ِ کوچکِ بعدی، نه در این دسته. عددِ دایره با آن پایین می‌آید؛ اندازه‌اش را خودِ آزمون بگوید.
+   · test: یک گروهِ ساختگیِ باز، کلیدی که نمی‌شناسد را با typed_group می‌خواند.
+
+عددِ نهایی را بعد از join خودِ آزمون بدهد؛ 10,665 را از روی حرفِ من ننویسید.
+```
+
 ## 2027-01-01 10:14 UTC · The page builder's second move: the founder said yes
 
 About: for 5, contract-file, k1, F2
