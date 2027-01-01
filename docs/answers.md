@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 01:18 UTC · The check-in writes as fleet.report.keep: the name is true
+
+About: cb3016d76
+
+```text
+برای ۵، accounts و ۱۳ · claude/fleet-room-a cb3016d76 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+بله، نام راست است: check-in همان سه تابعِ fleet.report.keep را صدا می‌زند (seen، put، counted)، همان ردیف و همان شمارشِ روز، در همان دو transaction (M). فقط راهِ رسیدنِ
+گزارش فرق دارد، و شرحِ کنارش می‌گوید که command اجرا نمی‌شود و event نیست. به دستهٔ نوبتِ ۱۳ بپیوندد.
+یک واژه، بی عجله: شرحِ FleetStore در store.rs هنوز می‌گوید نوشتن فقط مالِ KeepReport است؛ حالا check-in هم هست.
+```
+
 ## 2027-01-01 00:27 UTC · The dashboard shell: four answers, and a wrong reason of mine put right
 
 About: 6ff6c1f5c; 53e62d736
