@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""The warning while editing (.claude/hooks/boundary-edit.py), run the way the settings run it:
+an edit that raises a count is named, one that does not is met with silence, and nothing,
+broken input included, is ever refused."""
+import json, os, subprocess, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SETTINGS = json.load(open(ROOT + "/.claude/settings.json"))
+COMMAND = SETTINGS["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+
+def hook(raw):
+    r = subprocess.run(["sh", "-c", COMMAND], input=raw, capture_output=True, text=True,
+                       env={**os.environ, "CLAUDE_PROJECT_DIR": ROOT})
+    assert r.returncode == 0, f"the hook refused: {r}"
+    assert "permissionDecision" not in r.stdout, "the hook decides a permission"
+    return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else ""
+
+with tempfile.TemporaryDirectory() as d:
+    path = d + "/crates/modules/shop/src/lib.rs"
+    os.makedirs(os.path.dirname(path))
+    old = "fn one() {\n    let a = 1;\n}\n"
+    open(path, "w").write(old)
+    edit = lambda new: hook(json.dumps({"tool_name": "Edit", "tool_input": {
+        "file_path": path, "old_string": "let a = 1;", "new_string": new}}))
+    said = edit('sqlx::query("SELECT 1");')
+    assert "module raw sqlx::query rises from 0 to 1 in lib.rs" in said, said
+    print("warns:  " + said.replace("\n", "\n        "))
+    assert edit("let a = 2;") == ""
+    assert edit("// sqlx::query( in a comment") == ""
+    print("silent: a plain edit, and the same words in a comment")
+    assert open(path).read() == old, "the hook wrote to the file"
+assert hook("not json") == "" and hook('{"tool_name": "Edit", "tool_input": null}') == ""
+print("silent: input it does not understand")
