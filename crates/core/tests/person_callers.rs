@@ -5,8 +5,8 @@
 use std::path::Path;
 
 /// From `crates/` on. Daftar's reads are `Who::Staff`; its reveal, export and
-/// query are `Who::Person`.
-const CALLERS: &[&str] = &["daftar/src/part.rs"];
+/// query are `Who::Person`, as is the assistant's list of conversations.
+const CALLERS: &[&str] = &["assistant/src/lib.rs", "daftar/src/part.rs"];
 
 fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {

@@ -27,7 +27,6 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/agent/tools", get(tools))
         .route("/agent/chat", post(chat))
-        .route("/agent/conversations", get(conversations))
         .route("/agent/conversations/{id}", get(conversation))
         .route("/agent/turns/{turn_ref}", get(turn))
 }
@@ -378,19 +377,6 @@ async fn engine_turn(
             ))
         }
     }
-}
-
-/// `{conversations: [{id, title, updated_at}]}`: the caller's own newest, by
-/// the last message.
-async fn conversations(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-) -> Result<Json<Value>, Problem> {
-    require_chat(&state, &user)?;
-    let conversations = chat::conversations(&state.pool, &user.sub)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    Ok(Json(json!({ "conversations": conversations })))
 }
 
 /// What the caller's turn marked `turn_ref` is doing: `{state, steps: [{kind,
