@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 01:04 UTC
+
+**The door (#1550): `0aa9391d3`, on dev 69f90376b (train/11 in it), pushed, no conflict.** Green on it: clippy, join-current, core whole (1,398), 17 of the server's test programs (228), k1 whole (18), "every approved run leaves its mark" (8), the dashboard whole (2,458). In `kernel_invariants.rs` both sides had changed the same two lines; dev's stand, and the person confirms. Every train touches the counted table, so the door falls behind with each: **it wants its turn soon after one of them, and I bring dev in again when 13 is ready to take it.**
+
 ## 31 December 2026, 23:20 UTC
 
 **train/11 `337fec564`, clippy: red, one line. Not the machine.** `crates/server/tests/operator_home.rs:268`: `let app = &t.control_room;` is used by nobody since the wallet is asked at `t.site`; the line can go. Clippy stopped at this program, so it says nothing of what comes after it.
