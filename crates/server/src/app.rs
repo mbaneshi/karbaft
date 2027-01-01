@@ -1277,7 +1277,10 @@ async fn build_parts(
     subscriptions.register_commands(&mut commands);
     modules.check_waiting_rights(&commands)?;
     modules.check_customers()?;
-    crate::views::install_module_reads(&modules)?;
+    for r in modules.screen_reads().screens() {
+        let (name, label, right) = (r.name, r.label, r.right);
+        crate::views::install_module_read(&r.owner, name, label, r.filters, r.fields, right)?;
+    }
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
