@@ -15,9 +15,31 @@ cargo test -p karb-module-crm
 
 This creates `crates/modules/crm/` (manifest, one entity `crm_item`, a test
 on the test kit) and adds one line each to `crates/modules/all/Cargo.toml`
-and `crates/modules/all/src/lib.rs`. Those two lines are the only edits
-outside your folder. Run `just serve` and the new entry is in the dashboard
-menu.
+and `crates/modules/all/src/lib.rs`. Run `just serve` and the new entry is
+in the dashboard menu. Those two lines are enough to build and to pass your
+own tests; the whole suite asks for more outside your folder (below).
+
+### What the whole suite asks for outside your folder
+
+Run `cargo test --workspace` early: these guards are outside your crate. Add
+only the rows your module has something for, and expect no number to rise.
+
+| File | What goes there | Guard |
+|---|---|---|
+| `crates/modules/all/Cargo.toml`, `src/lib.rs`, `Cargo.lock` | the module, behind a feature of its own name | `debt_guard` (modules no build can leave out) |
+| `crates/server/Cargo.toml` | a feature of the same name, and in `default` if the module ships: without it `karb` is built without your module | none: no guard says so |
+| `crates/server/tests/kernel_invariants.rs` | sample data for each type, a fixture for each command | `kernel_invariants` |
+| `crates/server/tests/names.txt` | each command's name, right and autonomy | `command_list` |
+| `web/dashboard/src/lib/messages/en/server-names.json` | English for each served name | `english_names` |
+| `crates/server/tests/h0_safety.rs` | what a visitor sees of each type; each public page | `h0_safety` |
+| `docs/architecture/TABLES.md` | one line for each table | `h0_safety` |
+| `docs/architecture/SYSTEM_MAP.md` | regenerated: `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test system_map` | `system_map` |
+| `crates/packs/src/home.rs` (`RECORD_TYPES`), or `WITHHELD_TYPES` in `crates/server/tests/home_export.rs` | one of the two for each type | `home_export` |
+| `crates/server/tests/ready_roles.txt` | each right your `[roles]` gives, by hand | `ready_roles`, `roles`, `staff` |
+| `web/dashboard/src/lib/roles.json` | the same rights, in the same order | `roles` |
+| `crates/core/tests/debt_guard.rs`, `NAMED_READS` only | each named read with its fields | `debt_guard` |
+| `packs/showcase` | rows for your module | `pack_demo` |
+| `crates/server/tests/fixtures/golden/catalogue.json` | only with a public form: its `<type>.intake` joins the actions a page block may use. Refresh with `UPDATE_GOLDEN=1 cargo test -p karb-server --test catalogue_snapshots` and say so in the pull request | `catalogue_snapshots` |
 
 ## 2. Declare entities
 
@@ -60,6 +82,8 @@ Rules of thumb:
 - **Personal data** (names, phones, messages): leave it out of
   `AUDIT_VALUES` (the event log then records only that something changed),
   set `RETENTION_DAYS`, and an `<type>.erase` command appears for the owner.
+- **Optional phone**: `Option<String>`. An `x-type = phone` field refuses an
+  empty string.
 - **Public form intake**: list the visitor-settable fields in
   `INTAKE_FIELDS`; `<type>.intake` keeps only those.
 - **Hooks**: `on_created` runs inside the create transaction (an `Err`
@@ -92,6 +116,9 @@ const RETENTION_WHERE: Option<&'static str> = Some(
 ```
 
 The condition is compiled at boot: a typo or unknown column stops the boot.
+`debt_guard` counts such lines (`json_extract` is SQLite-only SQL): a number
+that rises needs a reason for each line, as a `Raises:` line in the commit
+message.
 
 ## 5. Side tables, hooks and custom commands
 
@@ -232,8 +259,8 @@ else. Enable it with the dev-dependency
 ## 8. Before the PR
 
 - `cargo test --workspace` (the boundary test and your tests), clippy, fmt.
-- Count the files you touched outside `crates/modules/<name>/`: the target
-  is the two lines in `crates/modules/all`. Anything else (core, server,
-  dashboard) goes under "Shared files touched" with a reason.
+- Files outside `crates/modules/<name>/`: those in the table under section 1.
+  Anything else (a crate's `src`, the dashboard) goes under "Shared files
+  touched" with a reason.
 - Need something the SDK does not offer (domain error codes, jobs, agent
   tools for your commands)? Ask the SDK owner; do not import around it.
