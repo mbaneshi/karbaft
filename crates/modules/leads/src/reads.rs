@@ -101,7 +101,7 @@ async fn unanswered(read: &mut Read, asked: Value) -> Result<Value, CommandError
         "یک درخواست بیش از {} ساعت بی‌پاسخ مانده است. متن آماده:\n{body}",
         persian_digits(&after.to_string()),
     );
-    let until = (now + Duration::days(MAX_AGE_DAYS)).to_rfc3339();
+    let until = to_db(now + Duration::days(MAX_AGE_DAYS));
     let found = Find::all()
         .ge("created_at", to_db(oldest))
         .le("created_at", to_db(youngest))

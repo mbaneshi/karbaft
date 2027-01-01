@@ -28,6 +28,7 @@ use axum::{
 use chrono::{DateTime, Datelike, Duration, Utc};
 use chrono_tz::Tz;
 use karb_core::auth::Actor;
+use karb_core::clock::to_db;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::jobs::{JobDecl, Lane};
@@ -435,7 +436,7 @@ impl Scan {
         run: &mut Run,
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
-        let narrow = json!({"now": ctx.clock.now().to_rfc3339(), "after": settings.offer_days});
+        let narrow = json!({"now": to_db(ctx.clock.now()), "after": settings.offer_days});
         self.waiting(ctx, run, &OFFER, narrow).await
     }
 
@@ -523,8 +524,7 @@ impl Scan {
         if drafted_on.is_some() {
             return Ok(());
         }
-        let narrow =
-            json!({"now": ctx.clock.now().to_rfc3339(), "after": settings.lead_wait_hours});
+        let narrow = json!({"now": to_db(ctx.clock.now()), "after": settings.lead_wait_hours});
         self.waiting(ctx, run, &LEAD, narrow).await
     }
 }

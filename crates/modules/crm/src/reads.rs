@@ -5,7 +5,9 @@ use crate::outreach::other;
 use crate::{NUDGE_TEXT, nudge_target};
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 use karb_core::sdk::jalali::persian_digits;
-use karb_core::sdk::{CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json};
+use karb_core::sdk::{
+    CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json, to_db,
+};
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
     // For the program that files the follow-up cards; no module asks it.
@@ -104,7 +106,7 @@ async fn offers_unanswered(read: &mut Read, asked: Value) -> Result<Value, Comma
             "person": target.phone,
             "input": json!({"id": id, "body": NUDGE_TEXT}).to_string(),
             "summary": summary,
-            "until": until.with_timezone(&Utc).to_rfc3339(),
+            "until": to_db(until.with_timezone(&Utc)),
         }));
     }
     Ok(json!({ "waiting": waiting }))
