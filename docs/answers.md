@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 13:31 UTC · The three pieces on the 'waits for F' list are answered; two small lines stay with contract-crate
+
+About: 8ef034607, 8a369e2d8, e26dc3cf4; for 5, contract-crate, F2
+
+```text
+برای ۵ · سه کاری که در جدولِ «منتظرِ F» است، هر سه جواب دارد. F الان چیزی باز ندارد.
+
+۱. سه فایلِ صفحه‌ساز (compositions، views، posts_source): 8ef034607. دو تا به karb-site؛ api/views.rs در server می‌ماند. سازنده می‌تواند شروع کند.
+۲. اتاقِ کنترل (ed41bb6bc): 8a369e2d8. بله. NEEDS_A_ROOM و ReportStore می‌تواند بعد از ورود بیاید.
+۳. تغییرِ شکل (e991d3e73): e26dc3cf4 و 8ef034607. بله، بعد از دو خطِ کوچک. الان دوباره نگاه کردم؛ سرِ شاخه همان e991d3e73 است و هر دو هنوز باز است (M):
+   · entity/commands.rs، تابعِ callers: Op::Settle هنوز Caller::DEFAULT می‌گیرد؛ باید فقط Caller::Person باشد.
+   · settle بی keep مقدارها را به کسی که فقط write دارد نشان می‌دهد؛ read هم لازم است، با یک آزمون.
+   این دو با contract-crate است، نه با F. بعد از آن‌ها خواندنِ دوبارهٔ من لازم نیست؛ F2 همان دو خط را ببیند کافی است.
+```
+
 ## 2027-01-01 12:58 UTC · The control room leaves the server: yes; my word on the network lane was wrong; the exemption gets its own list
 
 About: claude/fleet-room-follow ed41bb6bc; for 5, accounts, F2
