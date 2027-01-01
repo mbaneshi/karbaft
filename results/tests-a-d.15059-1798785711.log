@@ -1,0 +1,92 @@
+   Compiling karb-look v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/look)
+   Compiling karb-countries v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/countries)
+   Compiling karb-base v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/base)
+   Compiling karb-media v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/theme)
+   Compiling karb-markdown v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/docs)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/brand)
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/sheet)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-pages v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/pages)
+   Compiling karb-public v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/public)
+   Compiling karb-files v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/files)
+   Compiling karb-words v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/words)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/engine)
+   Compiling karb-module-shop v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/shop)
+   Compiling karb-fleet-net v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-net)
+   Compiling karb-module-licenses v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/licenses)
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/studio)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/openai_compat)
+   Compiling karb-module-aliases v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-module-seo v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/seo)
+   Compiling karb-module-work v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/work)
+   Compiling karb-module-redirects v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/redirects)
+   Compiling karb-module-journeys v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/journeys)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/kavenegar)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/smsgate)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/bale)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/s3)
+   Compiling karb-provider-fleet-http v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/fleet_http)
+   Compiling karb-packs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/packs)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/ifthenpay)
+   Compiling karb-views v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/views)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zarinpal)
+   Compiling karb-visits v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/visits)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/daftar)
+   Compiling karb-provider-disk v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/disk)
+   Compiling karb-notices v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/notices)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zibal)
+   Compiling karb-module-appointments v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 03s
+128 programs in 146 processes, 4 at once
+
+===== column_sources (exit 101)
+
+running 3 tests
+test a_declaration_is_read_as_it_is_written ... ok
+test a_stricter_column_is_seen ... ok
+test no_column_is_stricter_than_its_source ... FAILED
+
+failures:
+
+---- no_column_is_stricter_than_its_source stdout ----
+
+thread 'no_column_is_stricter_than_its_source' (22395) panicked at crates/modules/all/tests/column_sources.rs:429:5:
+
+fleet_host_report.host_id: Id, from door server/src/fleet/settings.rs "!valid_host_id(&h.id)": server/src/fleet/settings.rs doesn't hold "!valid_host_id(&h.id)" any more: who refuses it now?
+fleet_site_day.host_id: Id, from door server/src/fleet/settings.rs "!valid_host_id(&h.id)": server/src/fleet/settings.rs doesn't hold "!valid_host_id(&h.id)" any more: who refuses it now?
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    no_column_is_stricter_than_its_source
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+
+
+1435 passed, 1 failed, 6 ignored in 185 s; the longest:
+      48 s  assistant_parity
+      47 s  addresses
+      41 s  booking_flow
+      36 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      32 s  cli
+      28 s  assistant
+      27 s  compositions
+      25 s  demo_packs every_direction_of_every_pack_applies
+not passed: column_sources
