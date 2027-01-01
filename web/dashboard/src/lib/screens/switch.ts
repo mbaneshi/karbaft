@@ -18,7 +18,7 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'daftar-table': true,
 	'shop-categories': false,
 	'shop-delivery': false,
-	'shop-requests': true,
+	'shop-requests': false,
 	'shop-request': true,
 	'guide': true,
 	'outbox': true,
