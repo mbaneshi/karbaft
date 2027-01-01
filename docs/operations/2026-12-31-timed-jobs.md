@@ -1,6 +1,6 @@
 # Timed jobs and one bad row
 
-F's law of 31 December, point 2: a row that can't be written doesn't stop the others, takes nobody's place, is counted and named in the log; the database's own error stops the round; when all are bad the job has failed. The guard is `crates/core/tests/timed_jobs.rs`: all 18 timed jobs, each with a line. A new one without a line is red.
+F's law of 31 December, point 2: a row that can't be written doesn't stop the others, takes nobody's place, is counted and named in the log; the database's own error stops the round; when all are bad the job has failed. The guard is `crates/core/tests/timed_jobs.rs`: all 19 timed jobs, each with a line. A new one without a line is red.
 
 | Kind | Jobs |
 |---|---|
@@ -76,6 +76,8 @@ Tests: `core/tests/retention.rs` (four), `engine/tests/record_retention.rs` `an_
 Not looked at: the other loops of the server (the audit check, the visit counts, the phone alarm, the link poller, the fleet's poller and demo check).
 
 ## Repaired
+
+**`fleet.demo_check`** (new in dev, 1 January). Each demo is written by itself and one that can't be saved stops no other; a test holds that. Not as the law says yet: it isn't counted in the answer, the job doesn't fail when none went, and the database's own error doesn't stop the round. For the fleet's owner.
 
 **`proactive.scan`.** Tried on the code of the day: a waiting booking whose service has no readable name, and a request whose number stands on another request that can't be read, each ended the scan with an error. The other bookings, the offers and the requests got no card, every ten minutes again. Now each row is by itself: a bad one is named by its id in the log and counted as `skipped` in the answer, the others get their cards. Each of the three rules is counted by itself: when not one row of a rule could be used, the other rules are done and the job has failed. Five tests, all red before. A booking whose start is no moment, and a request that is no JSON, were passed over in silence; they are counted now. The scan holds no long write, before or after; with 601 waiting bookings 0.8 to 1.0 s, before and after.
 

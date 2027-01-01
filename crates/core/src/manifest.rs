@@ -23,6 +23,10 @@ pub struct Manifest {
     /// as those pages stay open, and not when it is locked.
     #[serde(default)]
     pub asks: Vec<String>,
+    /// What each ready role (secretary, orders, writer) may do of this
+    /// module's own rights.
+    #[serde(default)]
+    pub roles: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 pub(crate) fn is_identifier(s: &str) -> bool {

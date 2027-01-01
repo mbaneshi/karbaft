@@ -1,10 +1,14 @@
 //! What a dashboard page may read by name, each with the right its command
 //! asks (`views.rs`). A page's filters come as text.
 
+use crate::records::{Lease, Tenant, Unit};
 use crate::{refused, views};
-use karb_core::sdk::{CommandError, ModuleBuilder, NamedRead, Read, Value, anyhow, json};
+use karb_core::sdk::{
+    CommandError, Entity, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::collections::{HashMap, HashSet};
 
 const RIGHT: &str = "charges_ledger:read";
 
@@ -56,7 +60,7 @@ struct Owing {
     lease: String,
     #[schemars(extend("x-label" = "شناسهٔ واحد"))]
     unit: String,
-    #[schemars(extend("x-label" = "واحد"))]
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
     unit_label: String,
     #[schemars(extend("x-label" = "مستأجر"))]
     tenant_name: String,
@@ -131,12 +135,38 @@ struct Expense {
 struct Ending {
     #[schemars(extend("x-label" = "قرارداد"))]
     lease: String,
-    #[schemars(extend("x-label" = "واحد"))]
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
     unit_label: String,
     #[schemars(extend("x-label" = "مستأجر"))]
     tenant_name: String,
     #[schemars(extend("x-label" = "پایان", "x-widget" = "date"))]
     until: String,
+}
+
+/// A unit of a building.
+#[derive(Serialize, JsonSchema)]
+struct UnitRow {
+    #[schemars(extend("x-label" = "شناسهٔ واحد"))]
+    id: String,
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
+    label: String,
+}
+
+/// A lease of a building's unit, ended ones too.
+#[derive(Serialize, JsonSchema)]
+struct LeaseRow {
+    #[schemars(extend("x-label" = "قرارداد"))]
+    id: String,
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
+    unit_label: String,
+    #[schemars(extend("x-label" = "مستأجر"))]
+    tenant_name: String,
+    #[schemars(extend("x-label" = "اجارهٔ ماهانه", "x-money" = true))]
+    rent_rial: i64,
+    #[schemars(extend("x-label" = "پایان", "x-widget" = "date"))]
+    until: Option<String>,
+    #[schemars(extend("x-label" = "رو به پایان"))]
+    ends_soon: bool,
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
@@ -177,6 +207,22 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             .narrow_by(&["days"])
             .screen("اجاره‌های رو به پایان", RIGHT)
             .load(|read, asked| Box::pin(leases_ending(read, asked))),
+    );
+    m.named_read(
+        NamedRead::new("charges.units")
+            .rows("units")
+            .of::<UnitRow>()
+            .narrow_by(&["building"])
+            .screen("واحدهای ساختمان", RIGHT)
+            .load(|read, asked| Box::pin(units(read, asked))),
+    );
+    m.named_read(
+        NamedRead::new("charges.leases")
+            .rows("leases")
+            .of::<LeaseRow>()
+            .narrow_by(&["building"])
+            .screen("قراردادهای ساختمان", RIGHT)
+            .load(|read, asked| Box::pin(leases(read, asked))),
     );
 }
 
@@ -220,6 +266,64 @@ async fn leases_ending(read: &mut Read, asked: Value) -> Result<Value, CommandEr
     };
     let all = views::leases_ending(read, days, chrono::Utc::now()).await?;
     Ok(json!({"leases": filled::<Vec<Ending>>(&all["leases"])?}))
+}
+
+/// The records of `type_`, the newest first, as the record lists give them:
+/// each with its id.
+async fn newest<T: DeserializeOwned>(
+    read: &mut Read,
+    type_: &str,
+    find: Find,
+) -> Result<Vec<(String, T)>, CommandError> {
+    let newest = find.order_by("created_at").descending();
+    let rows = read.records().find(type_, &newest).await?;
+    let mut typed = vec![];
+    for mut row in rows {
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
+        let data = serde_json::from_value(row["data"].take()).map_err(anyhow::Error::from)?;
+        typed.push((id, data));
+    }
+    Ok(typed)
+}
+
+async fn units_of(read: &mut Read, asked: &Value) -> Result<Vec<(String, Unit)>, CommandError> {
+    let of = Find::all().eq("building", needed(asked, "building")?);
+    newest(read, Unit::TYPE, of).await
+}
+
+async fn units(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let all = units_of(read, &asked).await?.into_iter();
+    let row = |(id, unit): (String, Unit)| UnitRow {
+        id,
+        label: unit.label,
+    };
+    Ok(json!({"units": all.map(row).collect::<Vec<_>>()}))
+}
+
+async fn leases(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let units: HashMap<String, Unit> = units_of(read, &asked).await?.into_iter().collect();
+    let tenants = newest::<Tenant>(read, Tenant::TYPE, Find::all()).await?;
+    let tenants: HashMap<String, Tenant> = tenants.into_iter().collect();
+    // What ends soon is said by the command's own rule.
+    let ending = views::leases_ending(read, None, chrono::Utc::now()).await?;
+    let ending = ending["leases"].as_array().into_iter().flatten();
+    let ending: HashSet<&str> = ending.filter_map(|l| l["lease"].as_str()).collect();
+    let mut rows = vec![];
+    for (id, lease) in newest::<Lease>(read, Lease::TYPE, Find::all()).await? {
+        let Some(unit) = units.get(&lease.unit) else {
+            continue;
+        };
+        let tenant = tenants.get(&lease.tenant);
+        rows.push(LeaseRow {
+            ends_soon: ending.contains(id.as_str()),
+            id,
+            unit_label: unit.label.clone(),
+            tenant_name: tenant.map_or_else(String::new, |t| t.name.clone()),
+            rent_rial: lease.rent_rial,
+            until: lease.until,
+        });
+    }
+    Ok(json!({"leases": rows}))
 }
 
 #[cfg(test)]

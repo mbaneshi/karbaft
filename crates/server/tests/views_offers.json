@@ -2,6 +2,7 @@
   "data-table": {
     "offer": {
       "facts": {},
+      "only": {},
       "read": "daftar.browse"
     },
     "reads": "daftar.browse"
@@ -13,6 +14,7 @@
           "trend"
         ]
       },
+      "only": {},
       "read": "bazdid.overview"
     },
     "reads": "bazdid.overview"
@@ -40,6 +42,7 @@
           "bounce_rate"
         ]
       },
+      "only": {},
       "read": "bazdid.overview"
     },
     "reads": "bazdid.overview"
@@ -47,6 +50,17 @@
   "view-grid": {
     "offer": {
       "facts": {},
+      "only": {
+        "gap": [
+          "s",
+          "m",
+          "l"
+        ],
+        "min": [
+          "card",
+          "wide"
+        ]
+      },
       "read": null
     },
     "reads": null
@@ -54,6 +68,7 @@
   "view-stack": {
     "offer": {
       "facts": {},
+      "only": {},
       "read": null
     },
     "reads": null

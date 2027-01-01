@@ -393,12 +393,11 @@ impl ModuleRegistry {
                 let (path, key) = (a.path, (a.method, a.path));
                 ensure!(routes.insert(key), "{path} is declared twice");
                 ensure!(a.who.names_a_right(), "{path} names no right");
-                let page = a
-                    .page
-                    .is_none_or(|p| p.path == path && a.who == Who::Anyone);
+                let stands = a.page_stands();
                 ensure!(
-                    page,
-                    "{path}: a page is for anyone and stands at its address"
+                    stands.is_ok(),
+                    "{path}: {}",
+                    stands.err().unwrap_or_default()
                 );
             }
             for b in &builder.blocks {
@@ -474,10 +473,18 @@ impl ModuleRegistry {
             }
         }
 
-        PUBLIC_PREFIXES
-            .write()
-            .expect("prefix lock")
-            .extend(claimed.into_keys().map(str::to_owned));
+        PUBLIC_PREFIXES.write().expect("prefix lock").extend(
+            claimed
+                .into_keys()
+                .filter(|word| {
+                    let mut all = collected.iter().map(|c| &c.builder);
+                    all.any(|b| {
+                        b.mounts.iter().any(|m| m.prefix == *word)
+                            || b.addresses.iter().any(|a| a.takes(word))
+                    })
+                })
+                .map(str::to_owned),
+        );
         resolve_refs(
             &mut collected
                 .iter_mut()
@@ -605,6 +612,9 @@ impl ModuleRegistry {
                 ready.extend(f(&store, &mine.0).into_iter().map(guarded));
             }
             ready.extend(builder.commands.into_iter().map(guarded));
+            let types: Vec<&str> = mine.0.iter().map(|e| e.type_.as_str()).collect();
+            let rights: Vec<&str> = ready[first..].iter().map(|c| c.permission()).collect();
+            crate::ready_roles::check(&manifest.id, &manifest.roles, &types, &rights)?;
             for name in builder.once.iter().flatten() {
                 let mut mine = ready[first..].iter().filter(|c| c.name() == *name);
                 let locked = mine.any(|c| c.callers() == Caller::JOBS);
@@ -709,6 +719,12 @@ impl ModuleRegistry {
         self.inner.modules.iter()
     }
 
+    /// The three ready roles with what the modules of this build, switched
+    /// on or off, give each.
+    pub fn ready_roles(&self) -> std::collections::BTreeMap<&'static str, BTreeSet<String>> {
+        crate::ready_roles::all(self.parts().map(|m| &m.manifest.roles))
+    }
+
     /// Whether `id` is a built-in part: always on, and never for a person, a
     /// pack or a price to switch.
     pub fn is_built_in(&self, id: &str) -> bool {
@@ -723,7 +739,7 @@ impl ModuleRegistry {
             .ok_or(CommandError::ModuleUnknown)
     }
 
-    /// The dashboard reads the modules declared.
+    /// The named reads declared, for the dashboard and a tool of the host.
     pub fn screen_reads(&self) -> &crate::named_read::Reads {
         &self.inner.reads
     }

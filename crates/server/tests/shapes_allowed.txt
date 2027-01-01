@@ -11,10 +11,12 @@
 + record shop_order.currency*
 + input shop_order*
 
-# Two commands only the program itself runs, with the autonomy "never": no
-# proposal, change set or job keeps such an input, so nothing here writes one.
-+ input fleet.demo.record*
+# Commands with the autonomy "never": the first two are run by the program
+# alone, the third by a person and at once. No proposal, change set or job keeps
+# such an input, so nothing here writes one.
++ input fleet.demo.check*
 + input fleet.report.keep*
++ input studio_composition.export*
 
 # Gaps, allowed for one reason: the channels module is in no customer's build of
 # the next release. Its records and commands are written only where the module is

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ t("bk_ticket") }} · {{ site.name }}{% endblock %}
+{% block main %}{% set said = {"pending_approval": "pending", "booked": "booked", "confirmed": "confirmed", "attended": "attended", "cancelled": "cancelled"} %}<main class="centered ticket" data-code="booking.ticket"><div>
+<h1>{{ site.name }}</h1>
+{% if data.place or data.address %}<p class="muted">{% if data.place %}{{ data.place }}{% endif %}{% if data.place and data.address %} · {% endif %}{% if data.address %}{{ data.address }}{% endif %}</p>{% endif %}
+<p class="thanks" role="status">{{ t("bk_st_" ~ said[data.status]|default("gone")) }}</p>
+<ul class="price-list">{% if data.service %}<li><span>{{ t("bk_service") }}</span><strong>{{ data.service }}</strong></li>{% endif %}{% if data.provider %}<li><span>{{ t("bk_provider") }}</span><strong>{{ data.provider }}{% if data.provider_title %} · {{ data.provider_title }}{% endif %}</strong></li>{% endif %}{% if data.day %}<li><span>{{ t("bk_day") }}</span><strong>{{ data.day }}</strong></li>{% endif %}{% if data.time %}<li><span>{{ t("bk_time") }}</span><strong>{{ data.time }}</strong></li>{% endif %}<li><span>{{ t("bk_tracking") }}</span><strong><bdi dir="ltr">{{ data.tracking_code }}</bdi></strong></li></ul>
+<p class="note muted">{{ t("bk_ticket_note") }}</p>
+<p class="no-print"><a href="{{ data.done|safe_url }}">{{ t("bk_back") }}</a></p>
+<style>@media print{header,footer,nav,.no-print{display:none!important}.ticket{max-width:none;padding:0}body{background:#fff;color:#000}}</style>
+</div></main>{% endblock %}

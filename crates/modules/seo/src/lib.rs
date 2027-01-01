@@ -7,8 +7,8 @@
 pub mod address;
 
 use karb_core::sdk::{
-    CommandError, Ctx, Entity, Find, Module, ModuleBuilder, NamedRead, Read, RecordHook, Records,
-    anyhow, json,
+    CommandError, Ctx, Entity, FieldErrors, Find, Module, ModuleBuilder, NamedRead, Read,
+    RecordHook, Records, anyhow, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -169,10 +169,21 @@ async fn refuse_duplicate(records: &mut Records<'_>, id: &str, data: &Value) -> 
     for row in records.find(SeoMeta::TYPE, &Find::all()).await? {
         let theirs = address_key(row["data"]["address"].as_str().unwrap_or_default());
         if row["id"] != id && theirs.is_some() && theirs == mine {
-            anyhow::bail!("this address already has an SEO row");
+            return Err(refused(
+                "/data/address",
+                "slug.taken",
+                "this address already has an SEO row",
+            ));
         }
     }
     Ok(())
+}
+
+/// A hook's "no" as the answer the caller sees: a 422 with this code.
+fn refused(at: &str, code: &str, message: &str) -> anyhow::Error {
+    let mut errors = FieldErrors::default();
+    errors.insert(at.to_owned(), code.to_owned(), message.to_owned());
+    anyhow::Error::new(CommandError::Invalid(errors))
 }
 
 /// The records `find` names; a row that does not fit its type is left out.
@@ -290,7 +301,11 @@ impl Entity for SeoSite {
         _data: &Value,
     ) -> anyhow::Result<()> {
         if hook.records().count(Self::TYPE, &Find::all()).await? > 1 {
-            anyhow::bail!("there is only one organization row");
+            return Err(refused(
+                "",
+                "seo.one_site",
+                "there is only one organization row",
+            ));
         }
         Ok(())
     }

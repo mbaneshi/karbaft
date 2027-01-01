@@ -4,3 +4,13 @@ label = "پرسش‌های متداول"
 kernel = ">=0.0.1"
 requires = []
 provides = ["faq"]
+
+# What the ready roles may do of this part's rights.
+[roles]
+secretary = [
+    "faq_item:read",
+]
+writer = [
+    "faq_item:read",
+    "faq_item:write",
+]

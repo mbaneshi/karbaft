@@ -362,7 +362,6 @@ impl Scan {
         Ok(())
     }
 
-    #[cfg(feature = "appointments")]
     async fn bookings(
         &self,
         ctx: &Ctx,
@@ -377,44 +376,47 @@ impl Scan {
         let Some(tomorrow) = local.date_naive().succ_opt() else {
             return Ok(());
         };
-        let rows = crate::booking_facts::pending_approvals(
-            (&self.modules, &self.pool),
-            &tomorrow.format("%Y-%m-%d").to_string(),
-        )
-        .await?;
-        for (id, data) in rows {
-            let went = async {
-                let Some(start) = data["start_at"]
-                    .as_str()
-                    .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
-                else {
-                    return Err(BadRow("start_at: no moment".to_owned()).into());
-                };
-                let ttl = start.with_timezone(&Utc) - now;
-                if ttl <= Duration::zero() {
-                    return Ok(());
-                }
-                use karb_module_appointments::{ID, approval_text};
-                let read = self.modules.read(ID, &self.pool).await;
-                let body = async { approval_text(&mut read?, &data).await }
-                    .await
-                    .map_err(bad_row)?;
-                let card = Card {
-                    rule: "booking",
-                    phone: data["mobile"].as_str().unwrap_or_default().to_owned(),
-                    command: "appointment.approve_and_tell",
-                    input: json!({"booking": id, "body": body}),
-                    summary: format!(
-                        "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
-                    ),
-                    ttl,
-                    // A card that cannot be sent this evening is no help.
-                    skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
-                    subject: id.clone(),
-                };
-                self.file(ctx, run, card).await
+        let day = json!({"day": tomorrow.format("%Y-%m-%d").to_string()});
+        let got = self.modules.ask(&self.pool, "appointments.to_approve", day);
+        let got = got
+            .await
+            .map_err(|_| anyhow::anyhow!("tomorrow's bookings or their messages failed"))?
+            .unwrap_or_default();
+        for b in got["bookings"].as_array().into_iter().flatten() {
+            let text = |field: &str| b[field].as_str().unwrap_or_default().to_owned();
+            let (id, body) = (text("id"), text("body"));
+            let start = b["start_at"]
+                .as_str()
+                .and_then(|t| DateTime::parse_from_rfc3339(t).ok());
+            let why = match (b["unreadable"] == true, start) {
+                (false, Some(_)) => None,
+                (true, _) => Some("booking: unreadable"),
+                (false, None) => Some("start_at: no moment"),
             };
-            let went = went.await;
+            if let Some(why) = why {
+                run.row("booking", &id, Err(BadRow(why.to_owned()).into()))?;
+                continue;
+            }
+            let Some(start) = start else { continue };
+            let ttl = start.with_timezone(&Utc) - now;
+            if ttl <= Duration::zero() {
+                run.row("booking", &id, Ok(()))?;
+                continue;
+            }
+            let card = Card {
+                rule: "booking",
+                phone: text("mobile"),
+                command: "appointment.approve_and_tell",
+                input: json!({"booking": id, "body": body}),
+                summary: format!(
+                    "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
+                ),
+                ttl,
+                // A card that cannot be sent this evening is no help.
+                skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
+                subject: id.clone(),
+            };
+            let went = self.file(ctx, run, card).await;
             run.row("booking", &id, went)?;
         }
         Ok(())
@@ -489,19 +491,24 @@ impl Scan {
     /// weekday, merged ranges in minutes. Empty when none are written.
     async fn hours(&self) -> anyhow::Result<[Vec<(u32, u32)>; 7]> {
         let mut week: [Vec<(u32, u32)>; 7] = Default::default();
-        if !cfg!(feature = "appointments") || !self.modules.is_enabled("appointments") {
+        if !self.modules.is_enabled("appointments") {
             return Ok(week);
         }
-        let rows = crate::booking_facts::provider_hours((&self.modules, &self.pool)).await?;
+        let got = self
+            .modules
+            .ask(&self.pool, "appointments.written_hours", json!({}));
+        let got = got.await?.unwrap_or_default();
         let minutes = |t: &str| {
             let (h, m) = t.split_once(':')?;
             Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)
         };
-        for (day, start, end) in rows {
+        for row in got["ranges"].as_array().into_iter().flatten() {
+            let of = |field: &str| row[field].as_str().unwrap_or_default();
+            let (day, start, end) = (of("weekday"), of("start"), of("end"));
             let day = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
                 .iter()
                 .position(|d| day.eq_ignore_ascii_case(d));
-            if let (Some(day), Some(a), Some(b)) = (day, minutes(&start), minutes(&end))
+            if let (Some(day), Some(a), Some(b)) = (day, minutes(start), minutes(end))
                 && a < b
             {
                 week[day].push((a, b));
@@ -675,7 +682,6 @@ impl Command for Scan {
             failed: Vec::new(),
         };
         // The booking first: it has only this evening.
-        #[cfg(feature = "appointments")]
         if settings.booking_enabled && self.modules.is_enabled("appointments") {
             self.bookings(ctx, &mut run, &settings).await?;
             run.rule("booking");

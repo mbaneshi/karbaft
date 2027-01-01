@@ -396,6 +396,60 @@ async fn off_by_hand_still_answers_whose_pages_show_its_rows() {
     assert_eq!(s.ask(json!({"name": "a"})).await.unwrap(), Some(none));
 }
 
+/// The program asks without a manifest and is told the same with the owner on
+/// or off: only what is given, narrowed as declared; no owner is `None`, a
+/// name the owner does not declare an error.
+#[tokio::test]
+async fn the_program_asks_by_name_on_or_off() {
+    let s = Site::both().await;
+    let ctx = Ctx::system(s.owner.clone());
+    let ask = |name: &'static str, narrow| s.modules.ask(&s.pool, name, narrow);
+    for on in [true, false] {
+        let switch = json!({"module": "people", "enabled": on});
+        s.commands
+            .run(&ctx, "modules.set_enabled", switch)
+            .await
+            .unwrap();
+        let got = ask("people.by_name", json!({"name": "a"})).await.unwrap();
+        let want = json!({"first": {"name": "a", "marked": true, "note": null},
+                          "all": [{"name": "a"}, {"name": "a"}]});
+        assert_eq!(got, Some(want));
+        assert_eq!(ask("gone.by_name", json!({})).await.unwrap(), None);
+        let wrong = ask("people.by_phone", json!({})).await.unwrap_err();
+        assert!(says(wrong).contains("no such read"));
+        let wrong = ask("people.by_name", json!({"phone": "x"})).await;
+        assert!(says(wrong.unwrap_err()).contains("narrowed by"));
+        // While it loads it is the owner's read, and asks nobody.
+        for asks in ["asks", "others", "others' table"] {
+            assert!(ask("people.by_name", json!({"name": asks})).await.is_err());
+        }
+    }
+}
+
+/// A read for the program alone: a module that says it asks it stops the start.
+#[tokio::test]
+async fn what_the_program_alone_asks_no_module_does() {
+    let closed = || good().for_the_program();
+    let refused = site(vec![Box::new(People(closed)), Box::new(Desk(ASKS))]).await;
+    let said = format!("{:#}", refused.err().expect("must fail"));
+    assert!(said.contains("the program alone"), "{said}");
+    let s = site(vec![Box::new(People(closed)), Box::new(Desk(SILENT))]).await;
+    let s = s.unwrap();
+    let got = s
+        .modules
+        .ask(&s.pool, "people.by_name", json!({"name": "a"}));
+    assert!(got.await.unwrap().is_some());
+    // What a block tells it: only words it takes, and only such a read.
+    let reads = s.modules.screen_reads();
+    assert!(reads.answers_program("people.by_name", &["name"]));
+    assert!(!reads.answers_program("people.by_name", &["name", "phone"]));
+    assert!(!reads.answers_program("people.gone", &[]));
+    assert!(reads.answers_program("nobody.block", &["name"]));
+    let open = site(vec![Box::new(People(good))]).await.unwrap();
+    let open = open.modules.screen_reads();
+    assert!(!open.answers_program("people.by_name", &["name"]));
+}
+
 /// A locked owner answers nobody, also not whose pages show its rows.
 #[tokio::test]
 async fn a_locked_owner_answers_nobody() {
@@ -747,4 +801,21 @@ async fn only_a_signed_in_person_reads_their_own() {
     let e = reads.load_screen(&s.pool, "people.mine", json!({})).await;
     assert!(matches!(e, Err(CommandError::Forbidden { .. })));
     assert!(s.read().await.me().is_err());
+}
+
+/// Asked at the read itself, with no door before it.
+#[tokio::test]
+async fn an_agent_with_every_right_does_not_read_the_members() {
+    let s = site(Vec::new()).await.unwrap();
+    let reads = s.modules.screen_reads();
+    let members = "kernel.members";
+    let owner = Ctx::system(s.owner.clone());
+    let got = reads.load_screen_as(&owner, &s.pool, members, json!({}));
+    assert!(got.await.is_ok());
+    let agent = Ctx::system(Actor::agent_for(&s.owner));
+    let by_agent = reads.load_screen_as(&agent, &s.pool, members, json!({}));
+    let by_nobody = reads.load_screen(&s.pool, members, json!({}));
+    for e in [by_agent.await, by_nobody.await] {
+        assert!(matches!(e, Err(CommandError::Forbidden { .. })), "{e:?}");
+    }
 }

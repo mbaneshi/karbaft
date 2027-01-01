@@ -166,6 +166,11 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'composition.used': 'این نسخه هنوز در صفحه‌ای به کار رفته است.',
 	'composition.taken': 'این نسخه از قطعه پیش‌تر ذخیره شده است.',
 	'composition.immutable': 'نسخهٔ ذخیره‌شدهٔ قطعه عوض نمی‌شود؛ نسخهٔ تازه بسازید.',
+	'composition.next': 'شمارهٔ نسخهٔ تازه باید درست بعدیِ آخرین نسخه باشد.',
+	'redirect.loop': 'این تغییر مسیر دوباره به خودش برمی‌گردد.',
+	'seo.one_site': 'مشخصات سازمان فقط یک ردیف دارد؛ همان را ویرایش کنید.',
+	'slot.taken': 'این زمان گرفته شده است؛ زمان دیگری بگذارید.',
+	'fleet.purpose_fixed': 'پس از ساختن کار، نوع درخواست عوض نمی‌شود.',
 	'composition.shape': 'این قطعه درست ساخته نشده است.',
 	'composition.none': 'همهٔ صفحه‌ها همین نسخه را دارند.',
 	'pin.instance': 'فقط قطعه را می‌توان به نسخهٔ دیگری برد.',
@@ -176,7 +181,12 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'repeat.field': 'این خانه در داده‌ها نیست.',
 	'repeat.each': 'تکرار باید روی یک فهرست قطعه باشد.'
 }, en.FIELDS, {
-	'style.not_yet': 'Colunas, linhas e ficar à vista só são lidos nesta versão: não podem ser adicionados nem alterados. Podem ser removidos.'
+	'style.not_yet': 'Colunas, linhas e ficar à vista só são lidos nesta versão: não podem ser adicionados nem alterados. Podem ser removidos.',
+	'composition.next': 'Uma versão nova tem de ser a seguinte à última.',
+	'redirect.loop': 'Este redirecionamento volta para si mesmo.',
+	'seo.one_site': 'Só há uma linha da organização; edite essa.',
+	'slot.taken': 'Este horário já está ocupado; escolha outro.',
+	'fleet.purpose_fixed': 'Depois de criado o trabalho, o tipo de pedido não muda.'
 });
 
 const FIELDS: Record<string, string> = { ...OWNER_FIELDS, ...VISITOR };

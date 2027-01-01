@@ -57,7 +57,8 @@
           "percent",
           "duration",
           "rial",
-          "compact"
+          "compact",
+          "money"
         ],
         "x-label": "قالب عدد",
         "x-labels": [
@@ -65,7 +66,8 @@
           "درصد",
           "مدت",
           "ریال",
-          "کوتاه"
+          "کوتاه",
+          "پول سایت"
         ],
         "default": "number"
       },

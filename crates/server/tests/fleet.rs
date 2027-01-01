@@ -320,9 +320,10 @@ fn config_signing_key_resolves_against_credentials_directory() {
     );
 }
 
-fn modules() -> Vec<Box<dyn Module>> {
+/// The site's own list: with the room's parts where the config has one.
+fn modules(config: &Config) -> Vec<Box<dyn Module>> {
     let mut m: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    m.extend(karb_modules::all());
+    m.extend(karb_server::app::modules(config));
     m
 }
 
@@ -347,7 +348,7 @@ async fn config_without_control_room_spawns_no_poller() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app_with(
         Config::minimal(dir.path()),
-        modules(),
+        modules(&Config::minimal(dir.path())),
         Capabilities::default(),
     )
     .await
@@ -368,7 +369,7 @@ async fn control_room_spawns_the_poller() {
         control_room: Some(control_room(key)),
         ..Config::minimal(dir.path())
     };
-    let (_app, state) = build_app_with(config, modules(), Capabilities::default())
+    let (_app, state) = build_app_with(config.clone(), modules(&config), Capabilities::default())
         .await
         .unwrap();
     assert!(state.tasks.is_started("fleet-poller"));
@@ -384,7 +385,7 @@ async fn unreadable_signing_key_refuses_to_start() {
             control_room: Some(control_room(key)),
             ..Config::minimal(dir.path())
         };
-        let e = build_app_with(config, modules(), Capabilities::default())
+        let e = build_app_with(config.clone(), modules(&config), Capabilities::default())
             .await
             .err()
             .expect("refuses to start");
@@ -402,7 +403,15 @@ async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
 
 /// [`app_with_admin`] for a given config (e.g. one with `[control_room]`).
 async fn app_with_admin_config(config: Config) -> (Router, AppState) {
-    let (app, state) = build_app_with(config, modules(), Capabilities::default())
+    let modules = modules(&config);
+    app_with_admin_modules(config, modules).await
+}
+
+async fn app_with_admin_modules(
+    config: Config,
+    modules: Vec<Box<dyn Module>>,
+) -> (Router, AppState) {
+    let (app, state) = build_app_with(config, modules, Capabilities::default())
         .await
         .unwrap();
     create_user(&state.pool, "owner", "pw-123456", "admin")
@@ -811,7 +820,12 @@ async fn http_transport_caps_the_body() {
 
 #[tokio::test]
 async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
-    let (_app, state, _d) = app_with_admin().await;
+    // The module's addresses with the room's parts, and no `[control_room]`:
+    // no poller writes behind the test's back.
+    let dir = tempfile::tempdir().unwrap();
+    let mut with_room: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    with_room.extend(karb_server::app::modules_of_a_room(dir.path()));
+    let (reads, state) = app_with_admin_modules(Config::minimal(dir.path()), with_room).await;
     let store = keeper(&state).await;
     let at = karb_core::clock::to_db(state.clock.now());
     let mut r = report("h1", &["alpha", "old"]);
@@ -831,7 +845,7 @@ async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
     assert!(today.get("old").is_none(), "{body}");
 
     let get = |cookie: Option<String>| {
-        let app = app.clone();
+        let app = reads.clone();
         async move {
             let mut b = Request::get("/v1/fleet/usage?host=h1&site=alpha");
             if let Some(c) = cookie {
@@ -844,6 +858,11 @@ async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
             (status, body)
         }
     };
+    // The reads are the module's: while it is off there is no such address.
+    switch_fleet(&state, false).await;
+    assert!(!state.modules.is_enabled("fleet"));
+    assert_eq!(get(Some(owner.clone())).await.0, StatusCode::NOT_FOUND);
+    switch_fleet(&state, true).await;
     assert_eq!(get(None).await.0, StatusCode::UNAUTHORIZED);
     let editor = login(&app, "editor").await;
     assert_eq!(get(Some(editor)).await.0, StatusCode::FORBIDDEN);

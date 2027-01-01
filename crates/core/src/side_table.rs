@@ -243,7 +243,15 @@ impl SideTable {
             self.name
         );
         let (column, kind) = self.key[0];
-        kind.check(column, &Value::from(key))?;
+        // A key comes as text; a number's is written as its digits.
+        let number = key
+            .parse::<i64>()
+            .ok()
+            .filter(|_| matches!(kind, Column::Number));
+        kind.check(
+            column,
+            &number.map_or_else(|| Value::from(key), Value::from),
+        )?;
         let values = self.checked(values)?;
         let required = self.columns.iter().filter(|c| c.2).map(|c| c.0);
         for needed in required.chain(self.key.iter().skip(1).map(|k| k.0)) {

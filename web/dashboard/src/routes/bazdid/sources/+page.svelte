@@ -2,13 +2,10 @@
 	import { page } from '$app/state';
 	import { sources, type Report, type SourceKind, type SourceRow } from '$lib/api/bazdid';
 	import { BAZDID } from '$lib/messages/bazdid';
-	import { draws, fill, SCREENS } from '$lib/screens';
-	import { READ } from '$lib/view/reads';
-	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
-	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { moreNote, pathLabel } from '../labels';
 	import { Loaded } from '../load.svelte';
 	import { query, rangeText, readRange } from '../range';
+	import Screen from '../Screen.svelte';
 
 	const range = $derived(readRange(page.url.searchParams));
 	const r = new Loaded<Report<SourceRow>>();
@@ -52,10 +49,10 @@
 		};
 	}
 
-	const item = $derived({ ...parts(r.data), [READ]: { status: r.status, error: r.error, retry: r.retry } });
-	const doc = $derived(fill(SCREENS['bazdid-sources'], { kindsCaption: rangeText(range), hostsCaption: rangeText(range), hostsNote: moreNote(r.data?.more) }));
 </script>
 
-<ScreenRefused screen="bazdid-sources" ok={draws(SCREENS['bazdid-sources'])}>
-	<ScreenFrame root={doc} status={r.status} {item} error={r.error} onretry={r.retry} />
-</ScreenRefused>
+<Screen
+	screen="bazdid-sources"
+	asked={{ 'bazdid.sources': { read: r, parts: parts(r.data) } }}
+	args={{ kindsCaption: rangeText(range), hostsCaption: rangeText(range), hostsNote: moreNote(r.data?.more) }}
+/>

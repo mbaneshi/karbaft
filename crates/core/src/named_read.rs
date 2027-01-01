@@ -67,6 +67,7 @@ pub struct NamedRead {
     load: Option<Load>,
     screen: Option<(&'static str, &'static str)>,
     mine: bool,
+    program: bool,
 }
 
 struct Part {
@@ -90,6 +91,7 @@ impl NamedRead {
             load,
             screen: None,
             mine: false,
+            program: false,
         }
     }
 
@@ -149,6 +151,12 @@ impl NamedRead {
 
     pub fn load(mut self, load: Load) -> NamedRead {
         self.load = Some(load);
+        self
+    }
+
+    /// The program alone asks it: a module that says it does stops the start.
+    pub fn for_the_program(mut self) -> NamedRead {
+        self.program = true;
         self
     }
 
@@ -364,6 +372,11 @@ impl Reads {
                 false => absent || all.contains_key(name.as_str()),
             };
             ensure!(known, "module {asker} asks {name}: no such read");
+            let closed = all.get(name.as_str()).is_some_and(|(_, r)| r.program);
+            ensure!(
+                !closed,
+                "module {asker} asks {name}: the program alone does"
+            );
         }
         for r in kernel.screens() {
             ensure!(!kernel.has(r.name), "{}: for a module or a screen", r.name);
@@ -397,14 +410,8 @@ impl Reads {
             .collect()
     }
 
-    /// Whether only a person may read `name`, never an agent, whatever its
-    /// rights.
-    pub fn people_only(&self, name: &str) -> bool {
-        name == "kernel.members"
-    }
-
     /// What a screen gets. The caller has asked the person's right. It names
-    /// nobody, so a read of one's own refuses it.
+    /// nobody, so a read of one's own refuses it, and one for people only.
     pub async fn load_screen(
         &self,
         pool: &sqlx::SqlitePool,
@@ -433,6 +440,14 @@ impl Reads {
         narrow: Value,
     ) -> Result<Value, CommandError> {
         let none = || CommandError::NotFound(name.to_owned());
+        // A customer is a visitor to the dashboard; an agent, a key and a job
+        // are no person.
+        let person = ctx.filter(|c| c.actor.kind == ActorKind::Human);
+        // The members are never an agent's to read, whatever its rights.
+        if name == "kernel.members" && person.is_none() {
+            let reason = format!("{name} is for people only");
+            return Err(CommandError::Forbidden { reason });
+        }
         let mut read = Read::begin(pool).await?;
         if name.starts_with("kernel.") {
             let all = self.kernel.screens();
@@ -447,9 +462,6 @@ impl Reads {
         // The server has asked the person's right.
         read.sees = crate::record_type::Sees::All;
         if r.mine {
-            // A customer is a visitor to the dashboard; an agent, a key and
-            // a job are no person.
-            let person = ctx.filter(|c| c.actor.kind == ActorKind::Human);
             let person = person.ok_or_else(|| {
                 let reason = format!("{name}: a signed-in person reads their own");
                 CommandError::Forbidden { reason }
@@ -465,6 +477,14 @@ impl Reads {
             return Err(fault.into());
         }
         Ok(r.given(&answer).context(r.name)?)
+    }
+
+    /// Whether the program may ask `name` and tell it all these `words`: a
+    /// read for the program alone, or none because its owner is not here.
+    pub fn answers_program(&self, name: &str, words: &[&str]) -> bool {
+        let owner = name.split('.').next().unwrap_or_default();
+        let fits = |r: &NamedRead| r.program && words.iter().all(|w| r.narrow.contains(w));
+        !self.own.contains_key(owner) || self.all.get(name).is_some_and(|(_, r)| fits(r))
     }
 
     /// Every read with a screen names a right that `exists`, so a misspelt one
@@ -513,18 +533,48 @@ impl Answers for Reads {
         let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {
             return Ok(None);
         };
+        self.loaded(owner, r, read, narrow).await.map(Some)
+    }
+}
+
+impl Reads {
+    /// The read is the owner's while it loads, and it asks nobody; after an
+    /// error too it is the asker's again.
+    async fn loaded(
+        &self,
+        owner: &str,
+        r: &NamedRead,
+        read: &mut Read,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
         let known =
             |(k, v): (&String, &Value)| r.narrow.contains(&k.as_str()) && plain(v) && !v.is_null();
         if !narrow.as_object().is_some_and(|n| n.iter().all(known)) {
-            return Err(anyhow!("{name}: narrowed by {:?}, each plain", r.narrow).into());
+            return Err(anyhow!("{}: narrowed by {:?}, each plain", r.name, r.narrow).into());
         }
-        // The read is the owner's while it loads, and it asks nobody; after
-        // an error too it is the asker's again.
         let theirs = (self.own(owner), None);
         let mine = std::mem::replace(&mut read.hand, theirs);
         let answer = r.load.expect("checked at the start")(read, narrow).await;
         read.hand = mine;
-        Ok(Some(r.given(&answer?).context(r.name)?))
+        Ok(r.given(&answer?).context(r.name)?)
+    }
+
+    /// For the host's own programs and tools, never a module: the named read
+    /// `name`, narrowed as in [`Read::ask`], whether its owner is switched on
+    /// or off. `None`: it is not in this build.
+    pub async fn ask_as_host(
+        &self,
+        read: &mut Read,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Option<Value>, CommandError> {
+        let owner = name.split('.').next().unwrap_or_default();
+        if !self.own.contains_key(owner) {
+            return Ok(None);
+        }
+        let found = self.all.get(name);
+        let (owner, r) = found.ok_or_else(|| anyhow!("{name}: no such read"))?;
+        self.loaded(owner, r, read, narrow).await.map(Some)
     }
 }
 

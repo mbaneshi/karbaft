@@ -8,7 +8,7 @@
 //! old run used after its last report is lost, never counted twice. The first
 //! report of a site counts nothing.
 
-use karb_core::sdk::{Column, Command, Db, Find, SideTable, anyhow, json, sqlx};
+use karb_core::sdk::{Column, CommandError, Find, Read, SideTable, Tx, Value, anyhow, json, sqlx};
 use karb_fleet_proto::{SiteUsage, StatusReport};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -61,6 +61,13 @@ pub struct SiteDay {
 impl SiteDay {
     /// What is near its limit: `memory_slowed`, `memory_peak`, `cpu`,
     /// `restarts`. Disk has no limit per site.
+    /// A day's line as the dashboard reads it, with what is near its limit.
+    pub fn to_json(&self) -> Value {
+        let mut v = json!(self);
+        v["warnings"] = json!(self.warnings());
+        v
+    }
+
     pub fn warnings(&self) -> Vec<&'static str> {
         let mut out = Vec::new();
         if self.slowed > 0 {
@@ -159,7 +166,7 @@ fn fits_key(name: &str) -> bool {
 /// Counts one host report into the day's lines. A site without `usage` (an
 /// old host) gets none.
 pub(crate) async fn record(
-    db: &Db,
+    mut tx: Tx,
     host_id: &str,
     at: &str,
     report: &StatusReport,
@@ -169,7 +176,6 @@ pub(crate) async fn record(
     };
     let mut new_day = false;
     let table = days_table();
-    let mut tx = db.write(crate::store::KeepReport::NAME).await?;
     let mut skipped = Vec::new();
     for site in &report.sites {
         let Some(u) = &site.usage else { continue };
@@ -250,15 +256,21 @@ pub async fn of_day(
 }
 
 /// The last [`MONTH_DAYS`] lines of one site, newest first.
-pub async fn month(pool: &SqlitePool, host_id: &str, site: &str) -> anyhow::Result<Vec<SiteDay>> {
-    let rows = sqlx::query_as(
-        "SELECT site, line_json FROM fleet_site_day WHERE host_id = ?1 AND site = ?2
-         ORDER BY day DESC LIMIT ?3",
-    )
-    .bind(host_id)
-    .bind(site)
-    .bind(MONTH_DAYS)
-    .fetch_all(pool)
-    .await?;
-    Ok(days(rows).map(|(_, d)| d).collect())
+pub(crate) async fn month(
+    read: &mut Read,
+    host_id: &str,
+    site: &str,
+) -> Result<Vec<SiteDay>, CommandError> {
+    let find = Find::all()
+        .eq("host_id", host_id)
+        .eq("site", site)
+        .order_by("day")
+        .descending()
+        .limit(MONTH_DAYS as u32);
+    let rows = read.rows(&days_table(), &find).await?;
+    let lines = rows.iter().filter_map(|r| r["line_json"].as_str());
+    Ok(lines
+        .filter_map(|j| serde_json::from_str::<Line>(j).ok())
+        .map(|line| line.day)
+        .collect())
 }

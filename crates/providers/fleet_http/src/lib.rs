@@ -160,6 +160,31 @@ impl Transport for HttpTransport {
     }
 }
 
+/// [`HttpProbe`], built at its first use; one that cannot be built reaches
+/// nothing.
+#[derive(Default)]
+pub struct Probe(std::sync::OnceLock<Option<HttpProbe>>);
+
+#[async_trait]
+impl karb_fleet_net::DemoProbe for Probe {
+    async fn get(&self, url: &str) -> Result<Answer, ProbeFailed> {
+        match self.0.get_or_init(|| HttpProbe::new().ok()) {
+            Some(probe) => probe.get(url).await,
+            None => Err(ProbeFailed::Unreachable),
+        }
+    }
+}
+
+/// The system's resolver.
+pub struct Dns;
+
+#[async_trait]
+impl karb_fleet_net::Names for Dns {
+    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>> {
+        resolve(name).await
+    }
+}
+
 /// The addresses a name answers with: empty when it has none, `None` when DNS
 /// did not answer, which says nothing about the name.
 pub async fn resolve(name: &str) -> Option<Vec<IpAddr>> {

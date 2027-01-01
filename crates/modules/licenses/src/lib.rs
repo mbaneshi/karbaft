@@ -21,6 +21,7 @@ pub mod search;
 mod sector_pages;
 pub mod sectors;
 pub mod summary;
+mod tables;
 
 pub use block::search_section;
 pub use compare_page::{MAX_COMPARE, compare_page};
@@ -123,6 +124,18 @@ impl Module for Licenses {
         m.readiness(|db| owner::Licences { db });
         m.wording(owner::WORDS);
         m.setup(SETUP);
+        for table in [
+            tables::license(),
+            tables::item(),
+            tables::item_meta(),
+            tables::license_meta(),
+            tables::finder(),
+            tables::sector(),
+            tables::check(),
+            tables::family(),
+        ] {
+            m.setup(table);
+        }
         m.command_with(|db| Import { db });
         m.command_with(|db| Derive { db });
         pages::register(m);

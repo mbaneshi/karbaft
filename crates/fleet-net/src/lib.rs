@@ -62,6 +62,13 @@ pub trait Transport: Send + Sync {
     async fn https_answers(&self, name: &str, ip: Ipv4Addr) -> bool;
 }
 
+/// Looks a name up, for a check that only looks.
+#[async_trait]
+pub trait Names: Send + Sync {
+    /// Empty when the name has none, `None` when DNS did not answer.
+    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>>;
+}
+
 /// The most of a demo's answer that is read.
 pub const PROBE_BODY_LIMIT: usize = 512 * 1024;
 /// What a demo answered.

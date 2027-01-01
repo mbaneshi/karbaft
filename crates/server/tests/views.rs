@@ -125,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 21);
+    assert_eq!(views.len(), 38);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -149,8 +149,13 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     assert_eq!(
         reads,
         [
+            "bazdid.clicks",
+            "bazdid.devices",
             "bazdid.live",
             "bazdid.overview",
+            "bazdid.pages",
+            "bazdid.paths",
+            "bazdid.places",
             "bazdid.sources",
             "daftar.browse",
             "daftar.row",
@@ -306,6 +311,15 @@ fn v1_routes() -> Vec<(String, String)> {
             }
         }
     }
+    // The addresses `karb-views` declares, each a GET.
+    let views = root.join("../../views/src/addresses.rs");
+    let src = std::fs::read_to_string(&views).unwrap();
+    for chunk in src.split("fn path(&self) -> &'static str {").skip(1) {
+        out.push((
+            "GET".to_owned(),
+            chunk.split('"').nth(1).unwrap().to_owned(),
+        ));
+    }
     out
 }
 
@@ -352,7 +366,7 @@ fn boots_at_the_same_moment_register_each_view_once() {
             });
         }
     });
-    assert_eq!(karb_core::view::views_json().len(), 21);
+    assert_eq!(karb_core::view::views_json().len(), 38);
 }
 
 #[tokio::test]
@@ -413,4 +427,82 @@ async fn the_dashboard_copy_of_the_shop_schemas_is_current() {
         on_disk == now,
         "web/dashboard/e2e/fixtures/shop.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
+}
+
+/// Both are addresses, so a query key sent twice is refused and named. A key
+/// sent once is taken as before.
+#[tokio::test]
+async fn the_views_and_their_reads_refuse_a_query_key_sent_twice() {
+    let t = setup().await;
+    for uri in ["/v1/views?a=1&a=2", "/v1/reads/crm.sales_numbers?a=1&a=2"] {
+        let (status, body) = t.get(uri, true).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+        let problem: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(problem["error_codes"]["/a"], "invalid", "{uri}: {body}");
+    }
+    t.json("/v1/views?a=1").await;
+}
+
+#[test]
+fn the_grid_is_offered_as_it_was_before_the_new_widths() {
+    karb_server::views::install().unwrap();
+    let offers = karb_core::view::offers();
+    let (grid, _) = offers.iter().find(|(d, _)| d.type_ == "view-grid").unwrap();
+    let was = |prop: &str| {
+        let p = &grid.schema["properties"][prop];
+        json!([p["enum"], p["x-labels"]])
+    };
+    assert_eq!(was("min"), json!([["card", "wide"], ["کارت", "پهن"]]));
+    assert_eq!(
+        was("gap"),
+        json!([["s", "m", "l"], ["کم", "میانه", "زیاد"]])
+    );
+}
+
+#[tokio::test]
+async fn a_visit_read_names_only_what_its_route_answers() {
+    let t = setup().await;
+    let mut checked = 0;
+    for (_, r) in karb_server::views::reads()
+        .iter()
+        .filter(|(owner, _)| *owner == "bazdid")
+    {
+        assert_eq!(r.permission, "analytics:read", "{}", r.name);
+        let path = r.route.strip_prefix("GET ").unwrap();
+        // Every visit route but the live one asks for its days.
+        let days = "?from=2026-12-01&to=2026-12-14";
+        let asked = if r.name == "bazdid.live" {
+            path.to_owned()
+        } else {
+            format!("{path}{days}")
+        };
+        let body = t.json(&asked).await;
+        // The overview's item is made by the dashboard from a nested answer, and so are
+        // the sources' totals per kind, the pages visits began and ended on and the places
+        // by country and province, all from `rows`: all wait for the server to make them.
+        if r.name == "bazdid.overview" {
+            checked += 1;
+            continue;
+        }
+        for f in r.fields {
+            let made = [
+                ("bazdid.sources", "kinds"),
+                ("bazdid.pages", "entries"),
+                ("bazdid.pages", "exits"),
+                ("bazdid.places", "countries"),
+                ("bazdid.places", "provinces"),
+            ];
+            if made.contains(&(r.name, *f)) {
+                continue;
+            }
+            assert!(body.get(f).is_some(), "{}: {path} answers no {f}", r.name);
+        }
+        assert_eq!(
+            t.get(&asked, false).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 8);
 }

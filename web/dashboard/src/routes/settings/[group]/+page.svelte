@@ -50,9 +50,12 @@
 		errorCodes = {};
 		history = [];
 		restored = false;
+		// Left for another group: a slow answer for this one must not stand in its place.
+		let live = true;
 		(async () => {
 			try {
 				const [s, got] = await Promise.all([schema(), getSettings(name)]);
+				if (!live) return;
 				const found = s.groups.find((g) => g.group === name) ?? null;
 				value = found ? settingsValue(found.schema, got.value) : got.value;
 				group = found;
@@ -61,18 +64,20 @@
 				if (!group) loadFailure = SETTINGS.notFound;
 				if (name === 'theme') {
 					try {
-						history = await themeRevisions();
+						const found = await themeRevisions();
+						if (live) history = found;
 					} catch {
 						// Older history is useful but must not hide the working form.
-						history = [];
+						if (live) history = [];
 					}
 				}
 			} catch (e) {
-				loadFailure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+				if (live) loadFailure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 			} finally {
-				loading = false;
+				if (live) loading = false;
 			}
 		})();
+		return () => (live = false);
 	});
 
 	async function save(v: Record<string, unknown>) {

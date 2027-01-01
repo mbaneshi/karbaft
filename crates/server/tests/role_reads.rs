@@ -6,6 +6,8 @@
 //! of them. A route is `Open` to a role when it answers and `Closed` when it
 //! is refused with 403.
 
+mod ready_list;
+
 use axum::{
     Router,
     body::Body,
@@ -26,12 +28,15 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 /// The ready roles as the server writes them, and a role that holds nothing.
-const ROLES: [(&str, &[&str]); 4] = [
-    ("secretary", karb_server::colleagues::SECRETARY),
-    ("orders", karb_server::colleagues::ORDERS),
-    ("writer", karb_server::colleagues::WRITER),
-    ("nothing", &[]),
-];
+fn held_roles() -> [(&'static str, Vec<&'static str>); 4] {
+    let listed = |name| (name, ready_list::role(name));
+    [
+        listed("secretary"),
+        listed("orders"),
+        listed("writer"),
+        ("nothing", Vec::new()),
+    ]
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Sees {
@@ -170,7 +175,7 @@ fn built(request: &str) -> bool {
 }
 
 /// The paths of the `GET` routes declared in `src/api`, and of the addresses
-/// of the shared programs of plans and notices, which are built in.
+/// of the shared programs of plans, notices and views, which are built in.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -208,6 +213,9 @@ fn declared() -> Vec<String> {
         .chain(studio)
         .filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
     out.extend(own.map(str::to_owned));
+    let views = include_str!("../../views/src/addresses.rs").lines();
+    let own = views.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
     out.sort();
     out.dedup();
     out
@@ -234,8 +242,8 @@ fn every_read_route_has_a_row() {
 /// sessions, the message queue) is the administrator's alone.
 #[test]
 fn no_limited_role_holds_the_permission_for_record_less_tables() {
-    for (role, perms) in ROLES {
-        let actor = Actor::job(perms);
+    for (role, perms) in held_roles() {
+        let actor = Actor::job(&perms);
         assert!(!actor.can("data:read"), "{role} holds data:read");
     }
 }
@@ -283,12 +291,12 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
     .unwrap();
     let secret = password();
     let mut cookies = Vec::new();
-    for (role, perms) in [("admin", &["*:*"][..])].into_iter().chain(ROLES) {
+    for (role, perms) in [("admin", vec!["*:*"])].into_iter().chain(held_roles()) {
         // The server writes the ready roles' rows itself.
         if role == "nothing" {
             sqlx::query("INSERT INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
                 .bind(role)
-                .bind(serde_json::to_string(perms).unwrap())
+                .bind(serde_json::to_string(&perms).unwrap())
                 .execute(&state.pool)
                 .await
                 .unwrap();
@@ -318,7 +326,7 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
                 Yes
             };
             if is != sees || got.is_server_error() {
-                wrong.push(format!("{path}: {} got {got}", ROLES[i].0));
+                wrong.push(format!("{path}: {} got {got}", held_roles()[i].0));
             }
         }
     }
@@ -465,7 +473,7 @@ impl Site {
     async fn person(&self, role: &str, perms: &[&str]) -> String {
         sqlx::query("INSERT OR IGNORE INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
             .bind(role)
-            .bind(serde_json::to_string(perms).unwrap())
+            .bind(serde_json::to_string(&perms).unwrap())
             .execute(&self.state.pool)
             .await
             .unwrap();
