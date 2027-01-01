@@ -53,8 +53,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, not gone: 48 in `karb-public`, 164 under Stays: server | 0 | 0 | 0 |
 | Public side | closed (`F`, 31 December): of 212 lines 48 went to `karb-public`, 164 stayed; the gate before all addresses is given to no module, because its owner could shut or change everybody else's answers. Counted under Stays: server | 0 | 0 | 0 |
 | Dashboard shell | closed (`F`, 1 January 2027, 00:27 UTC): what is left stays in the server or goes with the pages, said below; counted in Stays: server, not gone | 0 | 0 | 0 |
-| Stays: server | the program that starts, listens and hands out | 20,003 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 33,662 | – | – |
+| Stays: server | the program that starts, listens and hands out | 20,085 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 33,773 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,358 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
@@ -62,7 +62,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: words, library | `karb-words`, a library under the server only; it went out of the server | 897 | – | – |
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 211 | – | – |
-| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 2,591 | – | – |
+| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 2,660 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,691 | – | – |
 | Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look", and `karb-site`, the library of what a site stored, for which ten kernel functions are open (listed in `debt_guard.rs`); what moved there is counted here, not as gone | 5,010 | – | – |
 | Stays: brand, library | `karb-brand`, whose name the site shows, a library under the server only; it went out of the server | 492 | – | – |
@@ -70,7 +70,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: public side | `karb-public`, the shared program of the public side; it went out of the server | 3,518 | – | – |
 | Stays: visits | `karb-visits`, the visitor numbers as a shared program; it went out of the server | 3,163 | – | – |
 | Stays: notices | `karb-notices`, the addresses of what waits and what did not go out; they went out of the server | 76 | – | – |
-| Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 4,036 | – | – |
+| Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 4,128 | – | – |
 | Stays: fleet net | `karb-fleet-net`, what the control room asks of the network; it went out of the server | 354 | – | – |
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 925 | – | – |
 | Stays: languages, library | `karb-languages`, a library under the server only: the rules of a second language that need no site; they went out of the server | 133 | – | – |
