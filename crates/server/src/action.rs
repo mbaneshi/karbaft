@@ -142,7 +142,7 @@ static SECRET: LazyLock<[u8; 32]> = LazyLock::new(rand::random);
 /// but `token`, a field the server writes. The same form sent twice has the
 /// same key, so a record that keeps it from being stored twice says `again`
 /// on `/data/token`, and the visitor lands where the first send did.
-fn address_key(data: &Map<String, Value>) -> String {
+pub(crate) fn address_key(data: &Map<String, Value>) -> String {
     let sent: BTreeMap<&String, &Value> = data.iter().filter(|(k, _)| *k != "token").collect();
     let mut mac = <Hmac<Sha256>>::new_from_slice(SECRET.as_slice()).expect("any key length");
     mac.update(json!(sent).to_string().as_bytes());
@@ -176,6 +176,17 @@ fn admit<'a>(
         asks.push(("purchases", client));
     }
     limits.take(&asks, now)
+}
+
+/// The command a page's own form names ([`karb_core::sdk::Address::runs`]),
+/// as the visitor the page was asked by.
+pub(crate) async fn run_named(
+    state: &AppState,
+    ctx: &Ctx,
+    command: &str,
+    sent: serde_json::Map<String, Value>,
+) -> Result<Value, CommandError> {
+    state.commands.run(ctx, command, sent.into()).await
 }
 
 /// The steps, in this order. `lang` is the language the page was shown in.

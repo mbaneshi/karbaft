@@ -13,6 +13,7 @@ mod page_head;
 pub mod render;
 mod robots;
 mod rss;
+pub mod sample;
 mod sitemap;
 mod whats_new;
 mod xml;

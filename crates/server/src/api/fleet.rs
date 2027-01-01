@@ -6,12 +6,7 @@
 //! here: it says when the module is off, which the module cannot.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
-use axum::{
-    Json, Router,
-    extract::State,
-    http::StatusCode,
-    routing::{get, post},
-};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use karb_core::policy::Decision;
 use karb_module_fleet::{HostRow, SqliteFleetStore};
 use serde_json::{Value, json};
@@ -21,10 +16,7 @@ pub fn routes() -> Router<AppState> {
     // Plain route calls only (the route sweep in `tests/bot_api.rs` reads this
     // source). The check-in's replay cache, rate budget and
     // command queue are per app, carried by the `Extension`.
-    Router::new()
-        .route("/fleet/status", get(status))
-        .route("/fleet/checkin", post(crate::fleet::checkin_handler))
-        .layer(axum::Extension(crate::fleet::Outbound::new()))
+    Router::new().route("/fleet/status", get(status))
 }
 
 fn row(r: HostRow) -> Value {
