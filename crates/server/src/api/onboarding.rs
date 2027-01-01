@@ -64,7 +64,6 @@ const CONFIRM_PERMISSION: &str = "settings:write";
 const SITE_SETTINGS: &str = "/settings/site";
 const CHROME_SETTINGS: &str = "/settings/chrome";
 const NOTIFY_SETTINGS: &str = "/settings/notify";
-const BOOKING_SETTINGS: &str = "/appointments/settings";
 const NEW_PAGE: &str = "/e/page/new";
 const NEW_POST: &str = "/e/post/new";
 
@@ -395,27 +394,19 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         skippable,
         places: Vec::new(),
     };
+    // The modules' own steps. Three have their place in the list; any other
+    // comes before the first post.
+    let mut theirs = module_steps(state).await.map_err(internal)?;
+    // A sample site is not asked to check its sample hours.
+    let hours = take(&mut theirs, "booking_hours");
+    let hours = hours.filter(|_| !sample_site::is_sample(&state.config.data_dir));
     let mut steps = vec![
         step("name", name, SITE_SETTINGS.into(), false),
         step("contact", contact, editor(contact_page), false),
         step("logo", logo, SITE_SETTINGS.into(), false),
         step("privacy", privacy, editor(privacy_page), false),
     ];
-    // A pack's providers and hours take bookings from the first minute, so
-    // the owner is asked to check them. Not on a sample site.
-    if !sample_site::is_sample(&state.config.data_dir)
-        && state.modules.is_enabled(crate::booking::MODULE)
-        && let (rules, seeded, providers) = booking_as_seeded(state).await.map_err(internal)?
-        && (rules || providers)
-    {
-        steps.push(step(
-            "booking_hours",
-            // Providers with no hours: the step is open until some are set.
-            judged(rules, seeded, ok(confirmed(state, "booking_hours").await)?),
-            BOOKING_SETTINGS.into(),
-            false,
-        ));
-    }
+    steps.extend(hours);
     // Shown while there is sample text, and as done on a site a pack built;
     // a site written by hand never sees it.
     let built_by_a_pack: bool =
@@ -473,9 +464,6 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .is_some();
         steps.push(step("phone", (has_phone, false), "/account".into(), false));
     }
-    // The modules' own steps. Two have their place in the list; any other
-    // comes before the first post.
-    let mut theirs = module_steps(state).await.map_err(internal)?;
     steps.extend(take(&mut theirs, "first_product"));
     // A dentist's site is advertising under the Medical Council's directive
     // (28 Dey 1402): a permit comes before the address is given out. Only the
@@ -506,13 +494,6 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     };
     steps.push(step("first_post", first_post, post_href, true));
     Ok(steps)
-}
-
-/// Whether the site has booking hours at all, whether any provider or any of
-/// those hours is still as a pack wrote it, and whether it has a provider.
-/// Only asked while booking is on.
-async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(crate::booking_facts::hours_as_seeded((&state.modules, &state.pool)).await?)
 }
 
 /// The newest published post the system wrote: the sample to review.

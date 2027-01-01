@@ -69,11 +69,9 @@ pub(crate) async fn steps(read: &mut Read) -> Result<(bool, bool, bool, bool), C
         .map_err(anyhow::Error::from)?)
 }
 
-/// For the owner's first-steps list: whether the site has booking hours at
-/// all, whether any provider or any of those hours is still as a pack wrote
-/// it (`system` made it), and whether it has a provider. A direct call from
-/// the server, like [`crate::first_missing_step`]; the same whether the
-/// module is on or off.
+/// For the owner's first step: whether the site has booking hours at all,
+/// whether any provider or any of those hours is still as a pack wrote it
+/// (`system` made it), and whether it has a provider.
 pub async fn hours_as_seeded(read: &mut Read) -> Result<(bool, bool, bool), CommandError> {
     Ok(sqlx::query_as(SEEDED)
         .fetch_one(read.conn())
