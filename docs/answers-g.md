@@ -4,6 +4,23 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · claude/pages-set2-fleet: yes
+
+About: `claude/pages-set2-fleet` `de311c87f` · for 5, cell-design
+
+**Yes, may go on.** Tried in a browser, made-up data and prices, with the switches as the head has them.
+
+- **An ended module:** who may see the wallet and buy (both rights) has one sentence and one button; it opens that very module's sheet with price and balance; bought, the sentence is gone and the "New ..." button is back. Tried from `/studio`, `/content/week` and a list of posts, in fa, en, pt, phone too. Who lacks either right, and who only reads, has the sentence alone. In the browser's Back the page before returns.
+- **`/content/week`, `/studio`:** drawn from their documents now, and work as today; the button is hidden from who may only read and when the time has ended. The new test asks every document whether it draws.
+- **`/fleet`:** module off: one sentence that says so and where to switch it on, no error. No right: the refusal with "try again". No server yet: its own words.
+- 679 tests of these parts green. The whole dashboard: not run.
+
+**Small things, my judgement; none holds it back, all are as today:**
+
+1. `/content/week`, when its time has ended or for who may only read: "publish", "move" and "take off" still stand on each post. They should go with the "New" button: the same rule in the same piece.
+2. `/studio`, empty and without the button, still says "start with New carousel". Without the button that second line should go.
+3. A site that does not pay in rials reads "renew to change it" with no way to do so here. One more word for it, when such a site has an ended module.
+
 ## 2027-01-01 · The founder's answers as session 5 reports them: /shop/settings, an ended module, and what is still asked
 
 About: `claude/shop-settings-document` `979937d4a`, `claude/pages-last` `b0980e30e` · for 5, cell-spec, cell-design
