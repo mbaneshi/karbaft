@@ -9,6 +9,7 @@ authors.workspace = true
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 karb-core = { path = "../core" }
+karb-languages = { path = "../languages" }
 karb-markdown = { path = "../markdown" }
 karb-sheet = { path = "../sheet" }
 karb-theme = { path = "../theme" }

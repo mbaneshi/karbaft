@@ -12,10 +12,11 @@ use karb_core::site::{Page, Post};
 use karb_core::text::Lang;
 use karb_core::translation::{self, Translation, merge};
 use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
+use karb_public::About;
 use serde_json::Value;
 use sqlx::SqliteConnection;
 
-use karb_languages::{dir, label};
+use karb_languages::dir;
 pub use karb_languages::{parse, plain_slug};
 
 /// [`karb_languages::localize`] with the words this build's modules take.
@@ -27,11 +28,7 @@ fn localize_markdown(prefix: &str, md: &str) -> String {
     karb_languages::localize_markdown(prefix, md, &karb_core::module::is_public_prefix)
 }
 
-pub struct Alt {
-    pub lang: &'static str,
-    pub label: &'static str,
-    pub href: String,
-}
+pub use karb_public::Alt;
 
 /// What a page needs to know about its language.
 pub struct PageLang {
@@ -333,85 +330,44 @@ async fn links(
         Some(s) if plain_slug(s) => row(&mut conn, PAGE, s).await.map(|(id, _)| (s, id)),
         _ => None,
     };
-    let is_home = page.as_ref().is_some_and(|(s, _)| *s == "home");
     // The post this is about: its id, only for a published post.
     let post = match subject {
         Subject::Post(s) => row(&mut conn, POST, s).await.map(|(id, _)| (s, id)),
         _ => None,
     };
     // A post written in a second language exists only there.
-    let post_lang = match &post {
+    let written_in = match &post {
         Some((_, id)) => own_lang(&mut conn, id).await,
         None => None,
     };
-    let mut all = vec![];
-    for lang in std::iter::once(base).chain(ready.iter().copied()) {
-        let (href, exact) = if matches!(subject, Subject::Blog | Subject::Post(_)) {
-            let blog = if lang == base {
-                "/blog".to_owned()
-            } else {
-                format!("/{}/blog", lang.as_str())
-            };
-            match &post {
-                Some((s, _)) if post_lang.is_some() => {
-                    if post_lang == Some(lang) {
-                        (format!("{blog}/{s}"), true)
-                    } else {
-                        (blog, false)
-                    }
-                }
-                Some((s, _)) if lang == base => (format!("{blog}/{s}"), true),
-                Some((s, id)) if published(&mut conn, "post", id, lang).await.is_some() => {
-                    (format!("{blog}/{s}"), true)
-                }
-                _ => (blog, false),
+    // The ready languages this page or post is translated into.
+    let asked = match (&post, &page) {
+        (Some((_, id)), _) if written_in.is_none() => Some(("post", id)),
+        (None, Some((s, id))) if *s != "home" => Some(("page", id)),
+        _ => None,
+    };
+    let mut translated = vec![];
+    if let Some((ty, id)) = asked {
+        for &lang in ready.iter().filter(|l| **l != base) {
+            if published(&mut conn, ty, id, lang).await.is_some() {
+                translated.push(lang);
             }
-        } else if lang == base {
-            let h = match &page {
-                Some((s, _)) if !is_home => format!("/{s}"),
-                _ => "/".to_owned(),
-            };
-            (h, true)
-        } else {
-            match &page {
-                Some((s, id))
-                    if !is_home && published(&mut conn, "page", id, lang).await.is_some() =>
-                {
-                    (format!("/{}/{s}", lang.as_str()), true)
-                }
-                Some((_, _)) if is_home => (format!("/{}", lang.as_str()), true),
-                _ => (format!("/{}", lang.as_str()), false),
-            }
-        };
-        all.push((
-            Alt {
-                lang: lang.as_str(),
-                label: label(lang),
-                href,
-            },
-            exact,
-        ));
+        }
     }
-    if (page.is_some() || post.is_some()) && all.iter().filter(|(_, exact)| *exact).count() > 1 {
-        let base = state.config.base_url.as_str();
-        let abs = |a: &Alt| karb_public::url(base, a.href.trim_start_matches('/'));
-        pl.hreflangs = all
-            .iter()
-            .filter(|(_, e)| *e)
-            .map(|(a, _)| (a.lang, abs(a)))
-            .collect();
-        pl.canonical = all
-            .iter()
-            .find(|(a, _)| a.lang == current.as_str())
-            .map(|(a, _)| abs(a))
-            .unwrap_or_default();
-        pl.x_default = abs(&all[0].0);
-    }
-    pl.alternates = all
-        .into_iter()
-        .map(|(a, _)| a)
-        .filter(|a| a.lang != current.as_str())
-        .collect();
+    let translated = translated.as_slice();
+    let about = match (&post, &page) {
+        (Some((slug, _)), _) => About::Post {
+            slug,
+            written_in,
+            translated,
+        },
+        _ if matches!(subject, Subject::Blog | Subject::Post(_)) => About::Blog,
+        (None, Some((slug, _))) => About::Page { slug, translated },
+        (None, None) => About::Elsewhere,
+    };
+    let made = karb_public::switcher(state.config.base_url.as_str(), base, current, ready, &about);
+    (pl.alternates, pl.hreflangs) = (made.alternates, made.hreflangs);
+    (pl.canonical, pl.x_default) = (made.canonical, made.x_default);
     pl
 }
 

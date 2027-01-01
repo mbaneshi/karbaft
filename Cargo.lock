@@ -2584,6 +2584,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "karb-core",
+ "karb-languages",
  "karb-markdown",
  "karb-sheet",
  "karb-theme",

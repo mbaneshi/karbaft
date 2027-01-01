@@ -48,3 +48,24 @@ Count these as "Stays: kernel", not in this row (F: yes):
 | `core/portuguese.rs` | modules write days and times with it through the sdk |
 
 Until the founder says yes, `LEAVES.md` counts them in this row as before.
+
+## Step 3, first part: the switcher · `claude/row-languages-read`
+
+On `claude/page-routes` `0401282fc`, with steps 1 and F's answers on top. The
+server reads which ready languages a page or a post is translated into;
+`karb_public::switcher` makes the links, the `hreflang` set, the canonical and
+`x-default` from that. No new name in the kernel. The three unit tests are new.
+
+**Compared, old and new, to the byte:** 42 answers (pages, the blog, a translated,
+an untranslated and an English post, 404s, a language switched off afterwards):
+the same. `language_public`, `public_same_bytes`, `feed_addresses`,
+`public_site`, `booking_language`, `portuguese`, `sample_gate`,
+`site_public_facts`, clippy, `boundary-check`.
+
+**In `karb-public` (contract-file's crate):** a new file `switcher.rs`, two lines
+in `lib.rs` and one dependency in `Cargo.toml`; nothing that draws was changed.
+
+**Left of step 3:** the reads of a translated page, post and list of posts and of
+the site's name and menu stay the server's (the server reads, F). What could
+still go over is what turns the read values into a `Page` or a `Post`
+(`merge`, `apply_*` over a stored row, about 60 lines).
