@@ -32,7 +32,7 @@ and a test asks the very question with `EXPLAIN` and sees that it goes through t
 
 ## Tests that ask something else now
 
-Each because of F's rule. None was removed. **The founder is asked before this joins.**
+Each because of F's rule. None was removed. **The founder said yes to all four on 1 January 2027, in m1's window: "yes, all four stay with the new expectation."** F had read them and said keep (`docs/answers.md` cfad50ef1). Before a real site: [the install note](no-install-note.md).
 
 | Where | Before | After | Why |
 |---|---|---|---|
