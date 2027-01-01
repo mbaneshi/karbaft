@@ -1,5 +1,5 @@
 {#@site-data#}
-<section class="shop-block shop-block-{{ block.variant }}">
+<section id="{{ block.id }}" class="block shop-block shop-block-{{ block.variant }}">
 {% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 
 {#- also: a site may list a product under a second tier (d.also["<block id>"] = [slugs]) -#}
