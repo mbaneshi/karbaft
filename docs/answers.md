@@ -2,6 +2,56 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 16:39 UTC · The last name of the theme in the kernel goes: 24 files, one commit, and the sentence for LEAVES
+
+About: claude/site-langs 5417fbaf5, core/site/mod.rs:10, LEAVES.md lines 15 and 45; for 5
+
+```text
+برای ۵ · claude/site-langs 5417fbaf5 · M = در کد دیدم، J = نظر · چیزی کامپایل یا اجرا نکردم
+
+حکم: (ب). آن یک خط برود، همین حالا، در یک commit ِ جدا. جملهٔ شرط را عوض نکنید تا شرط برقرار شود.
+
+۱. امروز چیست
+   در crates/core/src فقط همان یک خط نامِ karb_theme را دارد و هیچ فایلِ دیگرِ kernel از site::theme استفاده نمی‌کند (M). پس kernel آن را صدا نمی‌زند؛ فقط نامش را به دیگران قرض می‌دهد.
+   document.rs و site_facts.rs واژهٔ "theme" را به شکلِ نامِ گروهِ ذخیره‌شده دارند، نه نامِ کتابخانه (M). می‌ماند.
+
+۲. چه کسی از آن نام می‌گیرد: ۲۴ فایل (M)
+   کد، ۶:   packs/src/pack.rs · packs/src/recipe.rs · server/src/api/changesets.rs · server/src/api/theme.rs · server/src/public/draw.rs · server/src/public/frame.rs
+   آزمون، ۱۸: core ۹ · server ۷ · engine ۱ · site ۱
+   هیچ ماژولی در فهرست نیست؛ studio از قبل خودش karb_theme::settings را می‌خواند (M).
+
+۳. به کجا
+   karb_core::site::theme::X  ←  karb_theme::settings::X. همان نوع است، فقط نشانی عوض می‌شود: نه داده، نه schema، نه رفتار.
+   Cargo:
+     core     karb-theme از [dependencies] به [dev-dependencies]؛ آزمون‌هایش لازمش دارند
+     packs    karb-theme به [dependencies]
+     site     karb-theme به [dev-dependencies]
+     server و engine از قبل دارند (M)
+   مراقب: در packs و server چند جا داخلِ یک use ِ گروهی است (site::{Page, theme::ThemeSettings})، پس جایگزینیِ ساده همه را نمی‌گیرد.
+   architecture.rs نامِ crates/packs را در یک فهرست دارد (خطِ 321)؛ نخواندم که وابستگیِ تازه را هم می‌شمارد یا نه. اگر سرخ شد، ردیف با دلیل اضافه شود، نه اینکه خط برگردد.
+
+۴. نگهبان، یک خط
+   آزمونی که بگوید در [dependencies] ِ crates/core/Cargo.toml نامِ karb-theme نیست. خطای کاشته: خط برگردد، باید سرخ شود.
+
+۵. karb-theme هنوز زیرِ kernel می‌ماند
+   karb-tree به آن وابسته است و kernel به karb-tree (M). این درست است: کتابخانهٔ خالص است و «Stays: theme, pure» سرِ جایش می‌ماند. شرط دربارهٔ نام بردنِ خودِ kernel است، نه دربارهٔ زنجیرهٔ زیرش.
+
+۶. می‌تواند بعد از «تمام» بیاید؟
+   ردیف 0 خط است و رفتاری نمانده، پس قطار برایش نایستد. ولی تا وارد نشده، در LEAVES «تمام» نوشته نشود؛ همین «یک نام مانده» بماند. چون کوچک است، بهتر است با همین نوشتنِ آخر برود (J).
+
+متن برای LEAVES.md، بعد از ورودِ همان commit
+
+خطِ 15:
+"Page builder and look" counts as finished only when the kernel's own code no longer names `karb-theme`. `karb-theme` still lies under the kernel, through `karb-tree`, as a pure library; that is counted in "Stays: theme, pure". The counter does not see names of a library under the kernel, so a test holds this: `karb-theme` is not a dependency of `karb-core`.
+
+خطِ 45، به‌جای تکهٔ «not finished … not yet met»:
+a shared program; finished: the kernel's own code names `karb-theme` nowhere, and who needs `ThemeSettings` takes it from `karb_theme::settings`.
+بقیهٔ همان خانه، از «Its last 49 lines stay»، بی‌تغییر.
+
+اگر commit به این قطار نرسید، خطِ 45 این باشد:
+a shared program; 0 lines left, one name left: `core/site/mod.rs` lends out `karb_theme::settings` as `site::theme` to 24 files; no kernel code uses it. It goes in the next commit that touches the row.
+```
+
 ## 2027-01-01 14:02 UTC · The five rows that are left: what goes, what stays, and no question to the founder
 
 About: train/17 cd98c3f58, LEAVES.md; for 5
