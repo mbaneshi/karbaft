@@ -1,6 +1,5 @@
 {
   "L1": {
-    "crates/server/src/api/brief.rs": 1,
     "crates/server/src/problem.rs": 1
   },
   "L2": {

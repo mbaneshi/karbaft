@@ -5,16 +5,21 @@
 use karb_core::sdk::{
     Address, Answer, Module, ModuleBuilder, Refuse, Request, Who, async_trait, json,
 };
+use karb_engine::brief_today::Reader;
 use karb_engine::chat::History;
+
+mod brief;
 
 pub struct Assistant {
     history: History,
+    brief: Reader,
 }
 
 impl Assistant {
-    /// `history` is the site's conversations, as the engine reads them.
-    pub fn new(history: History) -> Assistant {
-        Assistant { history }
+    /// `history` is the site's conversations, as the engine reads them, and
+    /// `brief` reads the morning brief once the host has filled it.
+    pub fn new(history: History, brief: Reader) -> Assistant {
+        Assistant { history, brief }
     }
 }
 
@@ -25,6 +30,7 @@ impl Module for Assistant {
 
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(Conversations(self.history.clone()));
+        m.address(brief::Today(self.brief.clone()));
     }
 }
 
