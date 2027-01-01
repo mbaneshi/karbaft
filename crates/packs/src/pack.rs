@@ -1737,11 +1737,9 @@ pub async fn apply(
     }
 
     for plan in &pack.plans {
-        let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plan WHERE slug = ?")
-            .bind(&plan.slug)
-            .fetch_one(&state.pool)
-            .await?;
-        let change = if exists > 0 {
+        // Archived ones too: a slug is taken for good.
+        let held = karb_plans::list_plans(&state.pool, true).await?;
+        let change = if held.iter().any(|p| p.slug == plan.slug) {
             PackChange::Kept {
                 kind: "plan".into(),
                 slug: plan.slug.clone(),

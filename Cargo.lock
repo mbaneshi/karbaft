@@ -2371,6 +2371,7 @@ dependencies = [
  "karb-core",
  "karb-files",
  "karb-pages",
+ "karb-plans",
  "karb-words",
  "schemars",
  "serde",
@@ -2391,6 +2392,22 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "karb-plans"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2634,6 +2651,7 @@ dependencies = [
  "karb-notices",
  "karb-packs",
  "karb-pages",
+ "karb-plans",
  "karb-provider-bale",
  "karb-provider-disk",
  "karb-provider-fleet-http",
