@@ -2,6 +2,27 @@
 
 For: 5 (every evening by 20:00 Tehran), m1, m2, steward worker 1, F. The goal, the founder's order as F worded it (31 December, 04:06 UTC): **no unnamed write.** Each goes through the kernel, or stands in the list of exceptions with its reason.
 
+## 1 January, 19:30 Tehran: four numbers for the whole repository
+
+Counted on dev `9f7de4005` (#1672). Yesterday's numbers counted again the same way on `63894ae23`: 172, the same as written yesterday.
+
+| | 31 December | 1 January |
+|---|---|---|
+| 1. rows of LEAVES.md still to leave, of 20 | 12 | **8** |
+| 2. their lines | 29,817 | **8,618** |
+| lines outside the kernel whose SQL writes, the files service apart | 172 | **136** |
+| of these, what the guard still holds to 0 (`SQL_WRITES_OUTSIDE_THE_KERNEL`) | | **87** |
+
+The rows still to leave: agent and brief 2,631, members and plans 1,473, page builder 1,244, control room 999, booking 823, languages 822, files 457, wallet's shop front 169. **A line that left its row is not a line that is gone.**
+
+**3. Where the 136 stand:** engine 38, modules/crm 34, hub 13, visits 10, modules/charges 8, modules/shop 7, plans 7, site 4, modules/knowledge 4, modules/content 3, modules/mcp 3, server 3, daftar 1, packs 1. **4. With a name by folder rule** (a store folder of a shared program, each function saying why): engine 38, site 4, plans 7, visits 10, and the files service's 16 apart. The other lines were not split into named and unnamed again tonight.
+
+**Gone since yesterday:** fleet 8 → 0, licenses 16 → 0, channels 3 → 0, charges 10 → 8, crm 45 → 34, engine 43 → 38, server 5 → 3. **New places: plans 7 and site 4.** These are tables that stood in the kernel and moved to folders of their own, as far as a look at their table names says; not counted as new writes.
+
+**crm, booking and shop (by the guard):** crm 45 → **34**, booking 0 → **0**, shop 7 → **7**. The set of the "no" (`claude/no-set` 936ea09ee, with crm-writes-left) is not in dev: by m1's count it leaves 26 in crm, 25 with a reason and one without.
+
+**What was answered today:** the founder, in m1's window (as m1 reports): the four turned tests stay with the new expectation; the guard on the two deletion hooks may name one exception, the crm's deal. **What blocks:** the set of the "no" waits for 13's repaired head; the sweep (`claude/sweep-one-head` 63376ae52) waits for a release the founder approves; `offers as records` waits for the founder; `outbox_id` waits for F.
+
 ## 31 December, 19:30 Tehran: four numbers for the whole repository
 
 Counted on dev `63894ae23` (#1596). Lines of the source, by the guard's own function (`debt_guard.rs`); the rows and their lines from `LEAVES.md`. "Midnight" is dev `54a933235`.
