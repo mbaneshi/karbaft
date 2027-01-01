@@ -2,6 +2,23 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The three addressee reads (claude/row-brief 55a56f6e0): yes, as they are
+About: leads.addressee, appointments.addressee, crm.addressee and their one asker, engine/src/brief_today.rs; read, not run
+
+```text
+برای ۵، r1 و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+بله به هر سه، بی تغییر.
+
+· هر سه for_the_program اند (M): ماژولی که بگوید می‌پرسد، سایت را از شروع باز می‌دارد. screen ندارند، پس صفحه و داشبورد هم نمی‌رسند. یک ردیف با شناسه؛ فهرست نمی‌دهند.
+· تنها صداکننده /v1/brief است (M)، با همان حقِ پیش (SITE_STATUS) و no-store. کارت فقط به کسی می‌رسد که صندوقش آن را نشان می‌دهد؛ همان شمارهٔ امروز، به همان آدم.
+· crm و now درست است (M): همان nudge_target با همان ساعتِ درخواست. اگر نباید فرستاده شود null، یعنی شماره خالی، مثلِ پیش.
+· appointments.contact رفته و جای آن تنگ‌تر است (M): قبلی for_the_program نبود.
+· ماژولِ خاموش: شماره خالی، نه خطا (M). پیش‌نمایشِ فرمانش هم آن وقت نیست، پس خودِ کارت نشان داده نمی‌شود (J).
+· خطای خواندن شماره یا متن نمی‌گوید (M): فقط نوعِ کارت.
+یک چیزِ کوچک، اختیاری: در debt_guard سه خطِ توضیحِ hash بالای PERSONAL_FIELDS_GIVEN از ردیفِ خودشان جدا افتاده‌اند؛ هنگامِ join کنارِ ردیفشان بروند.
+```
+
 ## 2027-01-01 · The page builder's second move (8d644e80f): yes, run
 About: claude/site-move-2 8d644e80f beside dev a0492ff31 (the last one before the move); run in my own container with made-up data, and read from beginning to end
 
