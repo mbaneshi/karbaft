@@ -27,7 +27,7 @@ only the rows your module has something for, and expect no number to rise.
 | File | What goes there | Guard |
 |---|---|---|
 | `crates/modules/all/Cargo.toml`, `src/lib.rs`, `Cargo.lock` | the module, behind a feature of its own name | `debt_guard` (modules no build can leave out) |
-| `crates/server/Cargo.toml` | a feature of the same name, and in `default` if the module ships: without it `karb` is built without your module | none: no guard says so |
+| `crates/server/Cargo.toml` | a feature of the same name, and in `default` if the module ships: without it `karb` is built without your module | `features` in `crates/modules/all/tests` |
 | `crates/server/tests/kernel_invariants.rs` | sample data for each type, a fixture for each command | `kernel_invariants` |
 | `crates/server/tests/names.txt` | each command's name, right and autonomy | `command_list` |
 | `web/dashboard/src/lib/messages/en/server-names.json` | English for each served name | `english_names` |
