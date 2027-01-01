@@ -1126,10 +1126,37 @@ fn clear_count_rooms(data_dir: &std::path::Path) {
     }
 }
 
+#[cfg(unix)]
+fn same_user_as_the_database(data_dir: &std::path::Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    // Who we are, as Linux says it; elsewhere nothing is asked.
+    let (Ok(me), Ok(db)) = (
+        std::fs::metadata("/proc/self"),
+        std::fs::metadata(data_dir.join(karb_core::db::DB_FILE)),
+    ) else {
+        return Ok(());
+    };
+    anyhow::ensure!(
+        me.uid() == db.uid(),
+        "run this as the user that owns the database (user id {}), not as user id {}",
+        db.uid(),
+        me.uid()
+    );
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn same_user_as_the_database(_: &std::path::Path) -> anyhow::Result<()> {
+    Ok(())
+}
+
 /// `karb retention-count`: what the next clean-up of old data would remove.
 /// It is that clean-up, run on a copy of the database which is then thrown
 /// away; the site's database is only read. Files are not looked at.
 pub async fn count_due(config: Config) -> anyhow::Result<String> {
+    // Before anything is opened: even reading may leave a file beside the
+    // database, and one of another user the site could not open.
+    same_user_as_the_database(&config.data_dir)?;
     let live = karb_core::db::open_read_only(&config.data_dir).await?;
     let (_held, room) = count_room(&config.data_dir)?;
     let told = count_on_a_copy(config, &live, &room).await;
@@ -1145,8 +1172,12 @@ async fn count_on_a_copy(
     live: &SqlitePool,
     room: &std::path::Path,
 ) -> anyhow::Result<String> {
-    // It can't note the backup's time in a database it may only read.
-    let copy = karb_core::backup::backup_into(live, room, chrono::Utc::now()).await?;
+    // It can't note the backup's time in a database it may only read, and the
+    // warning about that says nothing to whoever counts.
+    use tracing::instrument::WithSubscriber;
+    let copy = karb_core::backup::backup_into(live, room, chrono::Utc::now())
+        .with_subscriber(tracing::subscriber::NoSubscriber::default())
+        .await?;
     std::fs::rename(copy, room.join(karb_core::db::DB_FILE))?;
     config.data_dir = room.to_owned();
     let state = build_state(config.clone(), modules(&config), Capabilities::default()).await?;
@@ -1157,7 +1188,13 @@ async fn count_on_a_copy(
     state.pool.close().await;
     let lines = [
         ("records past their time", r.purged),
-        ("rows that can't be read (they stay)", r.left_out),
+        (
+            "rows that can't be read (they stay)",
+            r.left_out + runs.unreadable,
+        ),
+        ("old versions of pages", r.document_versions),
+        ("provider events", r.inbound.rows),
+        ("provider events' bodies emptied", r.inbound.bodies),
         ("assistant messages", r.agent_messages),
         ("bot turns", r.bot_turns),
         ("AI call records", r.ai_invocations),

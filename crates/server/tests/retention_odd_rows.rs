@@ -205,3 +205,23 @@ async fn a_start_removes_the_copy_a_killed_count_left() {
     let _second = build_app(Config::minimal(dir.path())).await.unwrap();
     assert!(count_folders(dir.path()).is_empty());
 }
+
+/// Run as another user it could leave files the site can't open: it refuses.
+/// Only root can give a file away, so elsewhere there is nothing to try.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_count_refuses_another_user_than_the_databases() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let modules = karb_server::app::modules(&config);
+    let state = karb_server::app::build_state(config, modules, Default::default());
+    state.await.unwrap().pool.close().await;
+    let db = dir.path().join(karb_core::db::DB_FILE);
+    if std::os::unix::fs::chown(db, Some(12345), None).is_err() {
+        return;
+    }
+    let told = karb_server::app::count_due(Config::minimal(dir.path())).await;
+    let told = told.unwrap_err().to_string();
+    assert!(told.contains("user id 12345"), "{told}");
+    assert!(count_folders(dir.path()).is_empty());
+}
