@@ -1,6 +1,8 @@
 //! The morning brief's rows: its own events in `event_log`, the outbox rows
 //! they name, and the owners' account ids.
 
+use karb_core::ctx::Ctx;
+use karb_core::outbox;
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// Whether a brief that carries the inbox's number left after `sent_after`,
@@ -22,9 +24,8 @@ pub(crate) async fn covering(pool: &SqlitePool, sent_after: &str, now: &str) -> 
     Ok(found.is_some())
 }
 
-/// Drops the briefs of earlier days that never left: a waiting one is
-/// removed, and a failed one loses its text so it cannot be retried.
-pub(crate) async fn drop_stale(pool: &SqlitePool, today: &str) -> anyhow::Result<()> {
+/// Takes back the briefs of earlier days that never left.
+pub(crate) async fn drop_stale(pool: &SqlitePool, ctx: &Ctx, today: &str) -> anyhow::Result<()> {
     // Most passes have nothing that could be stale: take no write lock then.
     let any: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM outbox WHERE status IN ('pending', 'failed') AND body != '' LIMIT 1",
@@ -34,18 +35,17 @@ pub(crate) async fn drop_stale(pool: &SqlitePool, today: &str) -> anyhow::Result
     if any.is_none() {
         return Ok(());
     }
-    for sql in [
-        "DELETE FROM outbox WHERE status = 'pending' AND id IN
-           (SELECT json_extract(after, '$.outbox') FROM event_log
-            WHERE entity_type = 'brief' AND event = 'brief.queued'
-              AND json_extract(after, '$.date') < ?)",
-        "UPDATE outbox SET body = '' WHERE status = 'failed' AND body != '' AND id IN
-           (SELECT json_extract(after, '$.outbox') FROM event_log
-            WHERE entity_type = 'brief' AND event = 'brief.queued'
-              AND json_extract(after, '$.date') < ?)",
-    ] {
-        sqlx::query(sql).bind(today).execute(pool).await?;
-    }
+    let mut tx = karb_core::db::begin_write_in(pool).await?;
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT json_extract(after, '$.outbox') FROM event_log
+         WHERE entity_type = 'brief' AND event = 'brief.queued'
+           AND json_extract(after, '$.date') < ?",
+    )
+    .bind(today)
+    .fetch_all(&mut *tx)
+    .await?;
+    outbox::withdraw(&mut tx, ctx, &ids).await?;
+    tx.commit().await?;
     Ok(())
 }
 

@@ -4,3 +4,16 @@ label = "مشتریان"
 kernel = ">=0.0.1"
 requires = []
 provides = ["crm"]
+
+# What the ready roles may do of this part's rights.
+[roles]
+secretary = [
+    "crm_contact:read",
+    "crm_contact:write",
+    "crm_business:read",
+    "crm_business:write",
+    "crm_opportunity:read",
+    "crm_opportunity:write",
+    "crm_activity:read",
+    "crm_activity:write",
+]

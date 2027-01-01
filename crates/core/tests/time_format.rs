@@ -40,7 +40,6 @@ const NOT_STORED: &[(&str, &str)] = &[
     ("modules/appointments/src/browse.rs", "slot_token"),
     ("modules/appointments/src/hours.rs", "outside"),
     ("public/src/rss.rs", "day_bounds"),
-    ("server/src/api/fleet.rs", "add_today"),
     ("visits/src/api/bazdid.rs", "live"),
     ("visits/src/api/bazdid.rs", "live"),
 ];

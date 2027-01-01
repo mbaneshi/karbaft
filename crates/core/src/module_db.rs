@@ -117,6 +117,11 @@ impl Db {
         files.ok_or_else(|| CommandError::CapabilityMissing("files".into()))
     }
 
+    /// The same for an address, which is handed only their reading half.
+    pub(crate) fn pictures(&self) -> Option<Files> {
+        self.inner.caps.files()
+    }
+
     /// The agent's door, for a command that must know what it would offer.
     pub fn agent(&self) -> ModuleAgent<'_> {
         ModuleAgent(&*self.inner.reads)

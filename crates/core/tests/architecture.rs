@@ -625,7 +625,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 10_303;
+const LINES_IN_A_CIRCLE: usize = 10_385;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;
@@ -862,4 +862,73 @@ fn no_module_opens_the_network() {
         }
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// `Request::screen` and `screens` answer any module's dashboard read with the
+/// person's rights, past the list of what a module asks. Only `karb-views`
+/// calls them. The builder of a read has a `screen` too, and only its shape
+/// passes: see [`builds_a_read`].
+#[test]
+fn only_karb_views_calls_the_screen_doors() {
+    let root = repo_root().join("crates");
+    let mut sources = Vec::new();
+    files(&root, "rs", &mut sources);
+    assert!(sources.len() > 100, "no sources were read");
+    let mut calls = Vec::new();
+    for file in sources {
+        // From `crates/` on: the root itself is written through `core`.
+        let path = file.strip_prefix(&root).unwrap();
+        let path = path.to_string_lossy().replace('\\', "/");
+        let outside =
+            path.contains("/src/") && !path.starts_with("views/") && !path.starts_with("core/");
+        if !outside {
+            continue;
+        }
+        let code = std::fs::read_to_string(&file).unwrap();
+        let door = code
+            .split(".screen(")
+            .skip(1)
+            .any(|rest| !builds_a_read(rest));
+        let named = [".screens(", "::screen(", "::screens(", "Request::screen"];
+        if door || named.iter().any(|n| code.contains(n)) {
+            calls.push(path);
+        }
+    }
+    assert!(
+        calls.is_empty(),
+        "only karb-views may call these: {calls:?}"
+    );
+}
+
+/// Whether what follows `.screen(` is the builder's: a text, then a text or a
+/// constant in capitals, and no more. Every other shape is the request's door.
+fn builds_a_read(rest: &str) -> bool {
+    fn text(s: &str) -> Option<&str> {
+        let mut chars = s.trim_start().strip_prefix('"')?.char_indices();
+        let body = chars.as_str();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                '\\' => drop(chars.next()),
+                '"' => return Some(&body[at + 1..]),
+                _ => {}
+            }
+        }
+        None
+    }
+    fn constant(s: &str) -> Option<&str> {
+        let s = s.trim_start();
+        let capital = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+        let end = s.find(|c| !capital(c))?;
+        (end > 0).then(|| &s[end..])
+    }
+    let second = text(rest)
+        .and_then(|r| r.trim_start().strip_prefix(','))
+        .and_then(|r| text(r).or_else(|| constant(r)));
+    second.is_some_and(|r| {
+        let r = r.trim_start();
+        r.strip_prefix(',')
+            .unwrap_or(r)
+            .trim_start()
+            .starts_with(')')
+    })
 }

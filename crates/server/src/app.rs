@@ -1010,6 +1010,7 @@ pub async fn build_app_with(
         .merge(crate::hooks::routes())
         .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
+        .merge(crate::storage_links::routes())
         .merge(crate::end_users::routes())
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
@@ -1207,6 +1208,7 @@ async fn build_parts(
         }),
         Box::new(events),
         Box::new(karb_notices::Notices),
+        Box::new(karb_views::Views),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
@@ -1293,7 +1295,7 @@ async fn build_parts(
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
-    crate::colleagues::ensure_roles(&pool).await?;
+    crate::colleagues::ensure_roles(&pool, &modules).await?;
     // One `register_commands` per area, beside what it registers. A new area
     // adds its call here, sorted by path (tests/registration.rs), so two new
     // areas add lines in two places.

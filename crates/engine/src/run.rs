@@ -252,25 +252,9 @@ impl RunStore {
         let id = ctx.ids.new_id();
         let now = to_db(self.clock.now());
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query(
-            "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
-                                     max_turns, budget_usd_micros, spent_usd_micros,
-                                     created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, 0, ?, ?)",
-        )
-        .bind(&id)
-        .bind(&r.role)
-        .bind(&r.pack)
-        .bind(&r.config_hash)
-        .bind(&r.code_version)
-        .bind(r.input.to_string())
-        .bind(i64::from(r.max_turns))
-        .bind(r.budget_usd_micros)
-        .bind(&now)
-        .bind(&now)
-        .execute(&mut *tx)
-        .await
-        .context("inserting engine_run")?;
+        crate::store::run::insert_queued(&mut *tx, &id, &r, &now)
+            .await
+            .context("inserting engine_run")?;
         eventlog::append(
             &mut tx,
             ctx,
@@ -313,34 +297,22 @@ impl RunStore {
             }
         }
         // First write wins, as `ConfigStore::pin`.
-        sqlx::query(
-            "INSERT OR IGNORE INTO engine_config_version (hash, body, loaded_at) VALUES (?, ?, ?)",
+        crate::store::config::pin(
+            &mut *tx,
+            &r.config_hash,
+            serde_json::to_string(s.config)?,
+            &now,
         )
-        .bind(&r.config_hash)
-        .bind(serde_json::to_string(s.config)?)
-        .bind(&now)
-        .execute(&mut *tx)
         .await?;
-        sqlx::query(
-            "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
-                                     max_turns, budget_usd_micros, spent_usd_micros,
-                                     created_at, updated_at, owner_sub, workflow, start_key)
-             VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, 0, ?, ?, ?, ?, ?)",
+        crate::store::run::insert_started(
+            &mut *tx,
+            &id,
+            &r,
+            &now,
+            &s.owner_sub,
+            &s.workflow,
+            s.key.as_deref(),
         )
-        .bind(&id)
-        .bind(&r.role)
-        .bind(&r.pack)
-        .bind(&r.config_hash)
-        .bind(&r.code_version)
-        .bind(r.input.to_string())
-        .bind(i64::from(r.max_turns))
-        .bind(r.budget_usd_micros)
-        .bind(&now)
-        .bind(&now)
-        .bind(&s.owner_sub)
-        .bind(&s.workflow)
-        .bind(&s.key)
-        .execute(&mut *tx)
         .await
         .context("inserting engine_run")?;
         eventlog::append(
@@ -399,55 +371,31 @@ impl RunStore {
                 if status != RunStatus::Running.as_str() || !lapsed {
                     return Ok(Claim::InProgress);
                 }
-                let token: i64 = sqlx::query_scalar(
-                    "UPDATE engine_run
-                     SET lease_worker = ?1, lease_token = lease_token + 1,
-                         lease_expires_at = ?2, updated_at = ?3
-                     WHERE id = ?4
-                     RETURNING lease_token",
-                )
-                .bind(worker)
-                .bind(&exp)
-                .bind(&now)
-                .bind(&id)
-                .fetch_one(&mut *tx)
-                .await?;
+                let token: i64 =
+                    crate::store::run::take_over(&mut *tx, worker, &exp, &now, &id).await?;
                 tx.commit().await?;
                 return Ok(Claim::Resume(lease(id, token)));
             }
         }
         let id = ctx.ids.new_id();
         // First write wins, as `ConfigStore::pin`.
-        sqlx::query(
-            "INSERT OR IGNORE INTO engine_config_version (hash, body, loaded_at) VALUES (?, ?, ?)",
+        crate::store::config::pin(
+            &mut *tx,
+            &r.config_hash,
+            serde_json::to_string(s.config)?,
+            &now,
         )
-        .bind(&r.config_hash)
-        .bind(serde_json::to_string(s.config)?)
-        .bind(&now)
-        .execute(&mut *tx)
         .await?;
-        sqlx::query(
-            "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
-                                     max_turns, budget_usd_micros, spent_usd_micros,
-                                     created_at, updated_at, owner_sub, start_key, kind,
-                                     lease_worker, lease_token, lease_expires_at)
-             VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, 0, ?, ?, ?, ?, 'chat', ?, 1, ?)",
+        crate::store::run::insert_chat(
+            &mut *tx,
+            &id,
+            &r,
+            &now,
+            &s.owner_sub,
+            s.key.as_deref(),
+            worker,
+            &exp,
         )
-        .bind(&id)
-        .bind(&r.role)
-        .bind(&r.pack)
-        .bind(&r.config_hash)
-        .bind(&r.code_version)
-        .bind(r.input.to_string())
-        .bind(i64::from(r.max_turns))
-        .bind(r.budget_usd_micros)
-        .bind(&now)
-        .bind(&now)
-        .bind(&s.owner_sub)
-        .bind(&s.key)
-        .bind(worker)
-        .bind(&exp)
-        .execute(&mut *tx)
         .await
         .context("inserting engine_run")?;
         eventlog::append(
@@ -476,23 +424,7 @@ impl RunStore {
         let now = self.clock.now();
         let (now_s, exp) = (to_db(now), to_db(now + self.lease()));
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let rows = sqlx::query(
-            "UPDATE engine_run
-             SET status = 'running', lease_worker = ?1, lease_token = lease_token + 1,
-                 lease_expires_at = ?2, updated_at = ?3
-             WHERE id IN (
-                 SELECT id FROM engine_run
-                 WHERE kind = 'run'
-                   AND (status = 'queued' OR (status = 'running' AND lease_expires_at <= ?3))
-                 ORDER BY created_at, id LIMIT ?4)
-             RETURNING id, lease_token",
-        )
-        .bind(worker)
-        .bind(&exp)
-        .bind(&now_s)
-        .bind(limit)
-        .fetch_all(&mut *tx)
-        .await?;
+        let rows = crate::store::run::claim_due(&mut *tx, worker, &exp, &now_s, limit).await?;
         tx.commit().await?;
         let expires_at = now + self.lease();
         rows.iter()
@@ -510,15 +442,13 @@ impl RunStore {
     /// Extends the lease by the store's lease length; false when the token no longer matches.
     pub async fn renew(&self, l: &Lease) -> anyhow::Result<bool> {
         let now = self.clock.now();
-        let res = sqlx::query(
-            "UPDATE engine_run SET lease_expires_at = ?, updated_at = ?
-             WHERE id = ? AND lease_token = ? AND status = 'running'",
+        let res = crate::store::run::renew(
+            &self.pool,
+            to_db(now + self.lease()),
+            to_db(now),
+            &l.run_id.0,
+            l.token,
         )
-        .bind(to_db(now + self.lease()))
-        .bind(to_db(now))
-        .bind(&l.run_id.0)
-        .bind(l.token)
-        .execute(&self.pool)
         .await?;
         Ok(res.rows_affected() == 1)
     }
@@ -543,15 +473,8 @@ impl RunStore {
     /// Ends the lease now, leaving the run `running`: the next request for
     /// it takes it up at once.
     pub(crate) async fn release(&self, l: &Lease) -> anyhow::Result<()> {
-        sqlx::query(
-            "UPDATE engine_run SET lease_expires_at = ?
-             WHERE id = ? AND lease_token = ? AND status = 'running'",
-        )
-        .bind(to_db(self.clock.now()))
-        .bind(&l.run_id.0)
-        .bind(l.token)
-        .execute(&self.pool)
-        .await?;
+        crate::store::run::release(&self.pool, to_db(self.clock.now()), &l.run_id.0, l.token)
+            .await?;
         Ok(())
     }
 
@@ -621,18 +544,13 @@ impl RunStore {
     ) -> anyhow::Result<Option<Lease>> {
         let now = self.clock.now();
         let expires_at = now + self.lease();
-        let token: Option<i64> = sqlx::query_scalar(
-            "UPDATE engine_run
-             SET lease_worker = ?1, lease_token = lease_token + 1,
-                 lease_expires_at = ?2, updated_at = ?3
-             WHERE id = ?4 AND kind = 'chat' AND status = 'running' AND lease_expires_at <= ?3
-             RETURNING lease_token",
+        let token: Option<i64> = crate::store::run::claim_cut_off(
+            &self.pool,
+            worker,
+            to_db(expires_at),
+            to_db(now),
+            &id.0,
         )
-        .bind(worker)
-        .bind(to_db(expires_at))
-        .bind(to_db(now))
-        .bind(&id.0)
-        .fetch_optional(&self.pool)
         .await?;
         Ok(token.map(|token| Lease {
             run_id: id.clone(),
@@ -646,26 +564,7 @@ impl RunStore {
     /// that it sees (`input.history_seq`), so a resumed run rebuilds the same
     /// context. Call it with the conversation's lock held.
     pub(crate) async fn set_history_seq(&self, l: &Lease) -> anyhow::Result<()> {
-        sqlx::query(
-            "UPDATE engine_run
-             SET input = json_set(input, '$.history_seq',
-                 (SELECT COALESCE(MAX(seq), 0) FROM agent_message
-                  WHERE conversation_id = json_extract(engine_run.input, '$.conversation_id')),
-                 '$.after_document',
-                 (SELECT EXISTS (SELECT 1 FROM engine_run e
-                  WHERE e.kind = 'chat' AND e.id != engine_run.id
-                    AND e.owner_sub = engine_run.owner_sub
-                    AND json_extract(e.input, '$.conversation_id')
-                        = json_extract(engine_run.input, '$.conversation_id')
-                    AND (json_extract(e.input, '$.document') IS NOT NULL
-                         OR json_extract(e.input, '$.after_document') = 1))))
-             WHERE id = ? AND lease_token = ? AND kind = 'chat'
-               AND json_extract(input, '$.history_seq') IS NULL",
-        )
-        .bind(&l.run_id.0)
-        .bind(l.token)
-        .execute(&self.pool)
-        .await?;
+        crate::store::run::set_history_seq(&self.pool, &l.run_id.0, l.token).await?;
         Ok(())
     }
 
@@ -688,42 +587,21 @@ impl RunStore {
             RunStatus::Done | RunStatus::Failed | RunStatus::Cancelled | RunStatus::OverBudget
         );
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let res = sqlx::query(
-            "UPDATE engine_run
-             SET status = ?1, wake_at = ?2, parked_on = ?3, updated_at = ?4,
-                 lease_worker = CASE WHEN ?5 THEN NULL ELSE lease_worker END,
-                 lease_expires_at = CASE WHEN ?5 THEN NULL ELSE lease_expires_at END,
-                 start_key = CASE
-                     WHEN kind = 'chat' AND ?1 IN ('failed', 'cancelled', 'over_budget') THEN NULL
-                     ELSE start_key END
-             WHERE id = ?6 AND lease_token = ?7 AND status = 'running'",
+        let res = crate::store::run::set_status(
+            &mut *tx,
+            s.as_str(),
+            wake_at.map(to_db),
+            parked_on,
+            to_db(self.clock.now()),
+            released,
+            &l.run_id.0,
+            l.token,
         )
-        .bind(s.as_str())
-        .bind(wake_at.map(to_db))
-        .bind(parked_on)
-        .bind(to_db(self.clock.now()))
-        .bind(released)
-        .bind(&l.run_id.0)
-        .bind(l.token)
-        .execute(&mut *tx)
         .await?;
         let moved = res.rows_affected() == 1;
         if moved && ended {
-            sqlx::query(
-                "UPDATE engine_run SET input = json_replace(input, '$.text', '')
-                 WHERE id = ? AND kind = 'chat'",
-            )
-            .bind(&l.run_id.0)
-            .execute(&mut *tx)
-            .await?;
-            sqlx::query(
-                "UPDATE engine_step SET output = NULL
-                 WHERE run_id = ?1
-                   AND EXISTS (SELECT 1 FROM engine_run WHERE id = ?1 AND kind = 'chat')",
-            )
-            .bind(&l.run_id.0)
-            .execute(&mut *tx)
-            .await?;
+            crate::store::run::clear_chat_text(&mut *tx, &l.run_id.0).await?;
+            crate::store::journal::clear_chat_outputs(&mut *tx, &l.run_id.0).await?;
         }
         tx.commit().await?;
         Ok(moved)
@@ -750,41 +628,10 @@ impl RunStore {
         .fetch_all(&mut *tx)
         .await?;
         for id in &ids {
-            sqlx::query(
-                "UPDATE engine_run
-                 SET status = 'cancelled', wake_at = NULL, parked_on = NULL, updated_at = ?2,
-                     lease_worker = NULL, lease_expires_at = NULL,
-                     lease_token = lease_token + 1,
-                     input = CASE WHEN kind = 'chat'
-                         THEN json_replace(input, '$.text', '') ELSE input END,
-                     start_key = CASE
-                         WHEN kind = 'chat'
-                          AND NOT EXISTS (SELECT 1 FROM engine_step
-                                          WHERE run_id = ?1 AND kind = 'handoff')
-                          AND NOT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
-                          AND NOT EXISTS (SELECT 1 FROM event_log
-                                          WHERE substr(cause, 1, length('engine:' || ?1 || ':'))
-                                                = 'engine:' || ?1 || ':'
-                                            AND event = 'changeset.proposed')
-                          AND NOT EXISTS (SELECT 1 FROM proposal
-                                          WHERE origin = ?3
-                                            AND substr(key, 1, length(?1 || ':')) = ?1 || ':')
-                         THEN NULL ELSE start_key END
-                 WHERE id = ?1",
-            )
-            .bind(id)
-            .bind(&now)
-            .bind(ASSISTANT_ORIGIN)
-            .execute(&mut *tx)
-            .await?;
-            sqlx::query(
-                "UPDATE engine_step SET output = NULL
-                 WHERE run_id = ?1
-                   AND EXISTS (SELECT 1 FROM engine_run WHERE id = ?1 AND kind = 'chat')",
-            )
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+            let under = format!("engine:{id}:");
+            let proposed = eventlog::caused_under(&mut *tx, &under, "changeset.proposed").await?;
+            crate::store::run::cancel_owned(&mut *tx, id, &now, ASSISTANT_ORIGIN, proposed).await?;
+            crate::store::journal::clear_chat_outputs(&mut *tx, id).await?;
             eventlog::append(
                 &mut tx,
                 ctx,

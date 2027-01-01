@@ -10,8 +10,7 @@
 //!   the kernel's document store (ADR 0043) in the save's own transaction,
 //!   numbered by the record's version. There is no second counter.
 //!
-//! Drawing and storing files is not here: the server calls
-//! [`crate::PageRenderer`] and writes to the site's own storage.
+//! Drawing and storing files is in `addresses.rs`.
 
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder, Value,
@@ -260,5 +259,13 @@ impl Module for Studio {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<StoredComposition>();
         m.command_with(|db| Change { db });
+        #[cfg(feature = "takumi")]
+        {
+            use crate::addresses::{Export, ExportNow, Preview, Starter};
+            m.command_with(|db| Export { db });
+            m.address(Preview);
+            m.address(Starter);
+            m.address(ExportNow);
+        }
     }
 }

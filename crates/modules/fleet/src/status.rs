@@ -6,7 +6,9 @@ use crate::Room;
 use crate::settings::ControlRoomSettings;
 use crate::store::report_table;
 use crate::usage::{day_of, day_of_host};
-use karb_core::sdk::{Address, Answer, Find, Refuse, Request, Value, Who, async_trait, json};
+use karb_core::sdk::{
+    Address, Answer, Find, Refuse, Request, Value, Who, async_trait, json, to_db,
+};
 use karb_fleet_proto::StatusReport;
 use std::collections::HashMap;
 
@@ -113,7 +115,7 @@ impl Address for Status {
         }
         // `today`, `{site: day}`: what each site has used since midnight in
         // Tehran. Left out when no site of the host reports usage.
-        if let Some(day) = day_of(&now.to_rfc3339()) {
+        if let Some(day) = day_of(&to_db(now)) {
             for h in &mut hosts {
                 let host = h["host_id"].as_str().unwrap_or_default().to_owned();
                 let lines = day_of_host(&mut read, &host, &day).await?;
