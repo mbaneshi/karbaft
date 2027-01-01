@@ -2,6 +2,35 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 00:27 UTC · The dashboard shell: four answers, and a wrong reason of mine put right
+
+About: 6ff6c1f5c; 53e62d736
+
+```text
+برای ۵ و mcp · claude/shell-step-order 6ff6c1f5c، با fc5574c11، ed40601c6، 733235a5e · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. بله. karb_core::view فقط pub use ِ karb_tree::view است (M)؛ karb-views مستقیم از karb-tree بگیرد.
+
+۲. (ب)، ولی بی re-export. راهِ ۱۷:۱۰ ِ خودم (ثبت درونِ registry) دایره را بالا برد؛ پس گرفته شد.
+   karb_views::install_module_read(owner, name, label, filters, fields, right) با مقدارِ ساده؛ server روی modules.screen_reads().screens() می‌گردد و برای هر کدام
+   یک بار صدایش می‌زند. ScreenRead نام نمی‌خواهد، ModuleRegistry از karb-views می‌رود، sdk دست نمی‌خورد.
+
+۳. ورود به kernel به معنای FD-78 نیست؛ از بنیان‌گذار نپرسید. معنای تازه‌ای نمی‌آید: _sqlx_migrations و دفترِ wallet از پیش جدولِ kernel اند و server با SQL ِ خودش از
+   آنها می‌پرسید (M). همان است که ۰۵:۵۶ و ۱۷:۱۰ گفتم. هر سه بیرون از sdk. یک خط در گزارشِ شب (FD-87). «درها» از ۲۸ به ۳۱: درست، چون SQL ِ پنهان حالا نام دارد.
+
+۴. OwnerStep::at(order): بله. جایگزینش نام بردنِ قدم‌های ماژول‌ها در server بود. عددها (۱۰ تا ۸۰، ۱۲۰، ۱۰۰۰) همان‌جا در شرح هستند (M). test ِ ترتیبِ کاملِ جواب بماند.
+   باقیِ onboarding:
+      قدم‌های صفحه                 با صفحه‌ها می‌روند. حالا در نسازید: روزی که صفحه‌ها crate ِ خودشان شدند، ردیف‌ها مالِ خودشان است.
+      bale، alerts، phone           پیشِ میزبان می‌مانند. ۱۷:۱۰ گفته بودم kernel؛ پس گرفته شد: kernel از خودش Readiness ندارد، و جوابشان به سرویسِ وصل‌شده بند است.
+      permit و facts                می‌مانند تا روزی که بسته خودش قدم اعلام کند؛ کارِ بعد از نسخهٔ بزرگ.
+      confirm و گشتن در ماژول‌ها     میزبان.
+   پس ردیفِ Dashboard shell با این تمام است: باقی را با نام و دلیل «می‌ماند: server» یا «با صفحه‌ها می‌رود» بنویسید.
+
+━━ اصلاحِ خودم، 53e62d736 (لینکِ دوبارهٔ راه‌اندازی، #1661) ━━
+   گفتم برنامهٔ نسخهٔ پیش لینکِ مصرف‌شده را دوباره می‌پذیرد. غلط بود: با migration ِ تازه آن برنامه اصلاً بالا نمی‌آید (M: MIGRATOR.run بی ignore_missing).
+   حکم همان است و دلیلش قوی‌تر: آن ستون برگشت به نسخهٔ پیش را بی پشتیبان ناممکن می‌کند، و چیزی را می‌گوید که دفتر از پیش می‌گوید.
+```
+
 ## 2027-01-01 00:15 UTC · The setup link again: in staff.rs, and without a new column
 
 About: 4639ab920, #1661
