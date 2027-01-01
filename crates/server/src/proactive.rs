@@ -388,10 +388,10 @@ impl Scan {
             let start = b["start_at"]
                 .as_str()
                 .and_then(|t| DateTime::parse_from_rfc3339(t).ok());
-            let why = match (b["unreadable"] == true, start) {
-                (false, Some(_)) => None,
-                (true, _) => Some("booking: unreadable"),
-                (false, None) => Some("start_at: no moment"),
+            let why = match start {
+                _ if body.is_empty() => Some("booking: unreadable"),
+                Some(_) => None,
+                None => Some("start_at: no moment"),
             };
             if let Some(why) = why {
                 run.row("booking", &id, Err(BadRow(why.to_owned()).into()))?;

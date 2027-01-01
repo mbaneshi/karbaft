@@ -361,7 +361,7 @@ fn for_the_program(m: &mut ModuleBuilder) {
     m.named_read(
         NamedRead::new("appointments.to_approve")
             .rows("bookings")
-            .gives(&["id", "start_at", "mobile", "body", "unreadable"])
+            .gives(&["id", "start_at", "mobile", "body"])
             .for_the_program()
             .narrow_by(&["day"])
             .load(|read, asked| Box::pin(to_approve(read, asked))),
@@ -386,19 +386,21 @@ async fn contact(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
 }
 
 /// The bookings of `day` that wait for approval, each with the message its
-/// patient would get. One whose message can't be made is only `unreadable`: the
+/// patient would get. One whose message can't be made has an empty `body`: the
 /// asker leaves it out and counts it, and has the others.
 async fn to_approve(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     let day = asked["day"].as_str().unwrap_or_default();
     let mut bookings = Vec::new();
     for (id, b) in pending_approvals(&mut read.records(), day).await? {
-        let row = match approval_text(read, &b).await {
-            Ok(body) => {
-                json!({"id": id, "start_at": b["start_at"], "mobile": b["mobile"], "body": body})
-            }
-            Err(e) if e.row_fault().is_some() => json!({"id": id, "unreadable": true}),
+        let body = match approval_text(read, &b).await {
+            Ok(body) => body,
+            Err(e) if e.row_fault().is_some() => String::new(),
             Err(e) => return Err(e),
         };
+        // Texts, whatever the row holds: a read gives plain fields only.
+        let text = |field: &str| b[field].as_str().unwrap_or_default().to_owned();
+        let row =
+            json!({"id": id, "start_at": text("start_at"), "mobile": text("mobile"), "body": body});
         bookings.push(row);
     }
     Ok(json!({"bookings": bookings}))

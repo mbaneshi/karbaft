@@ -1793,7 +1793,7 @@ appointments.slots free: provider_label any_provider nothing_free
 appointments.slots providers: id name title
 appointments.slots services: id name duration_min
 appointments.slots slots: start label
-appointments.to_approve bookings: id start_at mobile body unreadable
+appointments.to_approve bookings: id start_at mobile body
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
 appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at
@@ -1900,7 +1900,7 @@ const PERSONAL_FIELDS_GIVEN: [&str; 23] = [
     "appointments.hours providers: id name dated_rules",
     "appointments.slots providers: id name title",
     "appointments.slots services: id name duration_min",
-    "appointments.to_approve bookings: id start_at mobile body unreadable",
+    "appointments.to_approve bookings: id start_at mobile body",
     "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
     "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
