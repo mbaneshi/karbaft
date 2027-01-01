@@ -18,6 +18,9 @@
 >
 > `crates/server/tests/operator_home.rs:268`: `let app = &t.control_room;` is not used any more (the test asks `serving(..)` now), and `-D warnings` refuses it. **Delete that line**, nothing else. Before the push: `cargo clippy --workspace --all-targets` (the other two clippy parts build the same test, so they would likely be red too).
 >
+> ## NOTHING WAITS (22:22 Tehran, 1 January). #1676, the last merge of the night, is in (`dev` 0988a658e)
+>
+
 > ## GAP (11:26 Tehran, 1 January). Three whole heads wait, held only by the old draft #1604 (the founder's to close): merge from below #1659, dev into ui-3, #1660, dev into train/12, #1663
 >
 
@@ -167,15 +170,16 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (11:26 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (22:22 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **32 merges, 35 requests** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 · #1616 22:02 · #1623 22:55 · #1630 00:11 with #1618, #1621, #1625 in it · #1639 00:33 · #1643 01:51 · #1648 01:57 · #1656 04:08 |
-> | **wait** | **3** | #1659, #1660, #1663: whole, held by #1604 |
-> | **came back red** | **16 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word · 22:03 #1618, a pinned list of the leads' tables · 00:40 #1643, a test that wants a module the small build lacks · 00:55 #1643, two lists of the build with `mcp`, one test by chance · 02:21 #1656, a route missing in one build · 02:48 #1656, an unused variable in a test · 10:15 #1663, the network lane named by a module, one test of the files not explained (the files change left the train) |
+> | **went in** | **42 merges, 45 requests** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 · #1616 22:02 · #1623 22:55 · #1630 00:11 with #1618, #1621, #1625 in it · #1639 00:33 · #1643 01:51 · #1648 01:57 · #1656 04:08 · 1 January: #1659 12:27 · #1660 12:31 · #1663 13:58 · #1664 14:06 · #1666 14:14 · #1667 15:14 · #1671 16:02 · #1672 17:33 · #1674 19:58 · #1676 22:22 |
+> | **wait** | **0** | nothing |
+> | **came back red** | **22 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word · 22:03 #1618, a pinned list of the leads' tables · 00:40 #1643, a test that wants a module the small build lacks · 00:55 #1643, two lists of the build with `mcp`, one test by chance · 02:21 #1656, a route missing in one build · 02:48 #1656, an unused variable in a test · 10:15 #1663, the network lane named by a module, one test of the files not explained (the files change left the train) · 16:12 #1672, three fingerprints of commands · 16:53 #1672, a picture that came after its web test · 18:18 train/18, the small build · 19:55 #1675, two commands new in the small build · 20:23 #1675, a stored shape not recorded · 21:27 #1676, two tests in their builds |
 > | **idle since 19:00** | **119 of 324 minutes nobody worked** | 19:24-19:36, 19:56-20:17, 20:52-21:02, 21:26-21:33, 22:03-22:13, 22:56-23:21, 23:40-00:13. All six together: 55 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. The last two: heads begun before `dev` moved (58 minutes; #1638 ends that), and a whole head that waited for a reason |
 > | **idle since 04:08** | **most of the morning** | no head to run from 04:08 to about 10:05: the three above were not merged and the next head had not dev in it (not measured to the minute) |
+> | **since then** | not measured | the waits seen: #1676 stood 20 minutes behind GitHub's `deploy`, skipped for files that had passed on a commit no longer in the branch: the queue and `ci-merge` cannot see that pass (to mend) |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
 >
