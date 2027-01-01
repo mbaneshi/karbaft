@@ -2,6 +2,20 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · Change of shape (f1e718d9a), the three additions over e991d3e73: yes
+About: entity/commands.rs (Op::Settle), core/tests/shape_door.rs, server/tests/field_list.rs, as the merge f1e718d9a wrote them by hand; read, not run
+
+```text
+برای ۵ و contract-crate · M = در کد دیدم، J = نظر · چیزی اجرا نکردم؛ آزمون‌ها با CI
+
+f1e718d9a، فقط سه چیزِ تازه: بله، بی تغییر.
+
+· settle فقط برای Person است (M): دستیار و مهمان و job رد می‌شوند، هر حقی داشته باشند. در فهرستِ فرمان‌های آن‌ها هم نمی‌آید.
+· بی keep، دو مقدار فقط به کسی می‌رسد که read هم دارد (M)؛ همان قاعده و همان شکلِ dry_run. با keep هیچ مقداری برنمی‌گردد. آزمون هر سه حالت را دارد: فقط write، هر دو حق، و job.
+· «هنوز هیچ نوعی عوض نمی‌شود» درست می‌سنجد (M): settle فقط وقتی ساخته می‌شود که CHANGES پر باشد، و contract همهٔ فرمان‌ها را بی صافی می‌دهد. دامنه‌اش ماژول‌های ساختِ پیش‌فرض است؛ ماژولی که در آن ساخت نیست را نمی‌بیند.
+یک چیزِ کوچک، نه برای امروز (J): null هم یعنی «حق نداری» و هم «این طرف خوانده نمی‌شود». وقتی صفحه‌اش ساخته شد، دکمه فقط به کسی نشان داده شود که read دارد تا کسی ندیده انتخاب نکند.
+```
+
 ## 2027-01-01 · The control room's follower (ed41bb6bc): it makes nothing twice; one thing first, its writes have no end when a request is stuck
 About: claude/fleet-room-follow ed41bb6bc beside its own starting point 59cf6b251; run on a made-up room (two made-up hosts, one that nobody answers for, a made-up SMS phone, all in my own container), and read
 
