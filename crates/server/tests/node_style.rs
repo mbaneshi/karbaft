@@ -226,8 +226,8 @@ async fn only_the_steps_a_page_uses_are_emitted() {
 
 #[test]
 fn node_css_uses_logical_properties_only() {
-    use karb_core::site::theme::ThemeSettings;
     use karb_server::style::{StyleUse, node_css};
+    use karb_theme::settings::ThemeSettings;
     let scales = ThemeSettings::default().scales();
     let mut uses = vec![];
     for step in karb_theme::scale::SPACE_STEPS {
@@ -586,8 +586,8 @@ async fn a_width_step_this_binary_does_not_know_shows_on_the_measure_and_refuses
 
 #[test]
 fn a_width_step_no_rule_knows_writes_nothing() {
-    use karb_core::site::theme::ThemeSettings;
     use karb_server::style::{StyleUse, node_css};
+    use karb_theme::settings::ThemeSettings;
     let scales = ThemeSettings::default().scales();
     let wider = StyleUse::Section {
         key: "width",
@@ -646,7 +646,7 @@ async fn two_sites_with_different_scales_render_differently_and_pass_contrast() 
     assert!(hb.contains("margin-block-end:2rem") && hb.contains("margin-block-end:2.25rem"));
     assert!(hb.contains("--radius-card:1.5rem") && hb.contains("4.5rem"));
     for t in [theme(json!({})), theme(own.clone())] {
-        let t: karb_core::site::theme::ThemeSettings = serde_json::from_value(t).unwrap();
+        let t: karb_theme::settings::ThemeSettings = serde_json::from_value(t).unwrap();
         assert!(t.derive().unwrap().all_pass());
     }
     let cookie = b.login().await;
@@ -730,7 +730,7 @@ async fn a_fluid_size_follows_the_sites_own_value() {
         css.contains("{font-size:clamp(1.5rem, 4vw, 2.5rem);overflow-wrap:anywhere}"),
         "{css}"
     );
-    let plain = karb_core::site::theme::ThemeSettings::default()
+    let plain = karb_theme::settings::ThemeSettings::default()
         .scales()
         .type_
         .steps;
@@ -766,7 +766,7 @@ async fn a_page_without_size_emits_nothing_new() {
 
 #[test]
 fn size_css_uses_logical_properties_only() {
-    let scales = karb_core::site::theme::ThemeSettings::default().scales();
+    let scales = karb_theme::settings::ThemeSettings::default().scales();
     let steps = ["sm", "md", "lg", "xl", "2xl", "display"];
     let mut uses = vec![];
     for step in steps {

@@ -172,9 +172,9 @@ async fn bands_headings_and_buttons_render_unchanged() {
 // ---- The site's palette on the page ----
 
 use karb_core::site::Surface;
-use karb_core::site::theme::ThemeSettings;
 use karb_theme::palette;
 use karb_theme::scale::{Blend, Tone};
+use karb_theme::settings::ThemeSettings;
 use karb_theme::{Mode, contrast, css_name};
 
 fn page_style(html: &str) -> &str {

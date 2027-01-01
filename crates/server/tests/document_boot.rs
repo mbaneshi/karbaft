@@ -36,7 +36,7 @@ async fn boot_gives_old_pages_and_the_theme_one_version_once() {
         r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
            VALUES ('theme', ?, 2, 'system', ?)"#,
     )
-    .bind(serde_json::to_string(&karb_core::site::theme::ThemeSettings::default()).unwrap())
+    .bind(serde_json::to_string(&karb_theme::settings::ThemeSettings::default()).unwrap())
     .bind(now)
     .execute(&pool)
     .await

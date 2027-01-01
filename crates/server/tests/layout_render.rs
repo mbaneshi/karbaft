@@ -494,8 +494,8 @@ async fn layout_css_is_shared_not_per_node() {
 
 #[test]
 fn layout_css_uses_logical_properties_only() {
-    use karb_core::site::theme::ThemeSettings;
     use karb_server::style::{StyleUse, node_css};
+    use karb_theme::settings::ThemeSettings;
     let scales = ThemeSettings::default().scales();
     let mut uses = vec![];
     let space = karb_theme::scale::SPACE_STEPS;
@@ -699,7 +699,7 @@ async fn two_sites_with_the_same_content_and_different_layouts_differ() {
                 .fetch_optional(&s.state.pool)
                 .await
                 .unwrap();
-        let theme: karb_core::site::theme::ThemeSettings = theme
+        let theme: karb_theme::settings::ThemeSettings = theme
             .map(|v| serde_json::from_str(&v).unwrap())
             .unwrap_or_default();
         assert!(theme.derive().unwrap().all_pass());
