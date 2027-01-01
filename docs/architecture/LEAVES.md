@@ -42,9 +42,9 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,987 | 21 | 9 |
 | Agent and brief | a consumer of the kernel: the agent loop | 2,632 | 34 | 16 |
-| Page builder and look | a shared program | 5,791 | 65 | 97 |
+| Page builder and look | a shared program | 5,791 | 58 | 97 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program | 2,584 | 51 | 10 |
+| Members and plans | a shared program | 2,584 | 46 | 10 |
 | Sign-in and staff | closed (the founder's yes, 31 December 2026, 23:48 Tehran, to session 5: the sign-in of staff and customers stays in the kernel; before it `F`, 19:55 UTC): sign-in stays, a door that opens a session is given to no module; its files are counted in Stays: server and Stays: kernel, not gone. Left beside it: `EndTurns` (to be taken out after the big version), the server's short list of ready-role rights (until those two parts have a manifest), and later, for the founder, one kernel function for the order of signing in with a code | 0 | 0 | 0 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, counted in the row Stays: providers; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files. **Stayed, not gone:** in the kernel the contract of the store (`storage/`, `storage_config.rs`, 572 lines; the founder's yes to session 5, 31 December 2026, 23:48 Tehran); in the server the choice of the store, its sweep, the disk's own addresses `/blob`, who is calling and `POST /small` (`F`, 31 December, 19:58 UTC) | 457 | 5 | 2 |
 | Languages | a shared program | 1,482 | 17 | 53 |
