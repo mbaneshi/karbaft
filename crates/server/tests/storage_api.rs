@@ -381,81 +381,129 @@ async fn quota_and_signin_are_enforced() {
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-/// The test stand-in for the end-user sign-in capability.
-struct HeaderSubject;
-
-#[async_trait]
-impl SubjectResolver for HeaderSubject {
-    async fn subject(&self, parts: &Parts) -> Option<String> {
-        parts
-            .headers
-            .get("x-test-subject")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
-    }
-}
-
 #[tokio::test]
 async fn end_users_only_reach_their_own_files() {
-    let (app, state, _cookie, _dir) = setup().await;
-    // Before the sign-in capability is plugged in, nobody is an end user.
-    let alice = [("x-test-subject", "alice")];
-    assert_eq!(
-        api(&app, "GET", "/v1/storage/files", &alice, None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
-    state.files.set_subjects(Arc::new(HeaderSubject));
-    let bob = [("x-test-subject", "bob")];
-    // A subject_id in the body is ignored: the file is alice's.
-    let id = upload(
-        &app,
+    // Where the sign-in of customers is not set up, nobody is one.
+    let (app, _state, _cookie, _dir) = setup().await;
+    let nobody = [("cookie", "karb_member=made-up")];
+    for auth in [&[][..], &nobody[..]] {
+        let r = api(&app, "GET", "/v1/storage/files", auth, None).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+
+    let site = member_site(&["tool"]).await;
+    let app = &site.app;
+    let (alice, bob) = (sign_in(&site, ALICE).await, sign_in(&site, BOB).await);
+    let bobs = put_ok(app, &bob, "b.txt", b"b").await;
+    let bobs = get(app, &bob, "/v1/storage/files").await.json()["items"][0].clone()["subject_id"]
+        .as_str()
+        .filter(|_| !bobs.is_empty())
+        .unwrap()
+        .to_owned();
+    // A subject in the address is ignored: the file is alice's.
+    let r = put(
+        app,
         &alice,
-        json!({"subject_id": "bob", "filename": "a.txt", "content_type": "text/plain", "size_bytes": 3}),
+        &format!("filename=a.txt&subject={bobs}"),
         b"abc",
     )
     .await;
-    let mine = api(&app, "GET", "/v1/storage/files?subject=bob", &alice, None)
-        .await
-        .json();
-    assert_eq!(mine["items"][0]["subject_id"], "alice");
-    assert_eq!(
-        api(&app, "GET", "/v1/storage/files", &bob, None)
-            .await
-            .json()["items"],
-        json!([])
-    );
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    assert_ne!(r.json()["subject_id"], bobs);
+    let asked = format!("/v1/storage/files?subject={bobs}");
+    let mine = get(app, &alice, &asked).await.json();
+    assert_eq!(mine["items"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["items"][0]["id"], id);
+    let quota = get(app, &alice, &format!("/v1/storage/quota?subject={bobs}")).await;
+    assert_ne!(quota.json()["subject_id"], bobs);
+    assert_eq!(quota.json()["used_bytes"], 3);
+    let theirs = get(app, &bob, "/v1/storage/files").await.json();
+    assert_eq!(theirs["items"].as_array().unwrap().len(), 1);
+    assert_ne!(theirs["items"][0]["id"], id);
+
+    let file = format!("/v1/storage/files/{id}");
     for (m, u) in [
-        ("GET", format!("/v1/storage/files/{id}/download")),
-        ("DELETE", format!("/v1/storage/files/{id}")),
-        ("GET", format!("/v1/storage/files/{id}/shares")),
+        ("GET", format!("{file}/download")),
+        ("GET", format!("{file}/preview")),
+        ("DELETE", file.clone()),
     ] {
-        assert_eq!(
-            api(&app, m, &u, &bob, None).await.status,
-            StatusCode::NOT_FOUND,
-            "{m} {u}"
-        );
+        let r = api(app, m, &u, &[("cookie", &bob)], None).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{m} {u}");
+        assert_eq!(r.json()["code"], "storage.not_found", "{m} {u}");
     }
-    // End users never set quotas.
-    let r = api(
-        &app,
-        "PUT",
-        "/v1/storage/quota",
-        &alice,
-        Some(json!({"subject_id": "alice", "max_bytes": 1_000_000_000_000u64})),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
-    let r = api(
-        &app,
-        "POST",
-        &format!("/v1/storage/files/{id}/shares"),
-        &alice,
-        Some(json!({"expires_in_hours": 1})),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(
+        get(app, &alice, &format!("{file}/download")).await.status,
+        200
+    );
+
+    // No customer shares a file, sends one in parts or sets a quota: not of
+    // their own, not of another's, and not with a subject in the body.
+    let start =
+        json!({"subject_id": bobs, "filename": "x", "content_type": "x/y", "size_bytes": 3});
+    let quota = json!({"subject_id": bobs, "max_bytes": 1_000_000_000_000u64});
+    for who in [&alice, &bob] {
+        for (m, u, body) in [
+            ("GET", format!("{file}/shares"), None),
+            (
+                "POST",
+                format!("{file}/shares"),
+                Some(json!({"expires_in_hours": 1})),
+            ),
+            ("DELETE", "/v1/storage/shares/any".to_owned(), None),
+            (
+                "POST",
+                "/v1/storage/uploads".to_owned(),
+                Some(start.clone()),
+            ),
+            (
+                "POST",
+                format!("/v1/storage/uploads/{id}/complete"),
+                Some(json!({"parts": []})),
+            ),
+            ("DELETE", format!("/v1/storage/uploads/{id}"), None),
+            ("PUT", "/v1/storage/quota".to_owned(), Some(quota.clone())),
+        ] {
+            let r = api(app, m, &u, &[("cookie", who)], body).await;
+            assert_eq!(r.status, StatusCode::FORBIDDEN, "{m} {u}");
+            assert_eq!(r.json()["code"], "auth.forbidden", "{m} {u}");
+        }
+    }
+    let rows = count(&site, "SELECT COUNT(*) FROM storage_share").await
+        + count(&site, "SELECT COUNT(*) FROM storage_quota").await;
+    assert_eq!(rows, 0);
+    assert_eq!(count(&site, "SELECT COUNT(*) FROM storage_object").await, 2);
+}
+
+/// No assistant and no key reaches these addresses: a bearer key is nobody
+/// here, and there is no command of the files to run.
+#[tokio::test]
+async fn neither_an_assistant_nor_a_key_reaches_the_files() {
+    let (app, state, _cookie, _dir) = setup().await;
+    for (m, u) in [
+        ("GET", "/v1/storage/files"),
+        ("POST", "/v1/storage/uploads"),
+        ("POST", "/v1/storage/uploads/x/complete"),
+        ("DELETE", "/v1/storage/uploads/x"),
+        ("GET", "/v1/storage/files/x/download"),
+        ("GET", "/v1/storage/files/x/preview"),
+        ("DELETE", "/v1/storage/files/x"),
+        ("GET", "/v1/storage/files/x/shares"),
+        ("POST", "/v1/storage/files/x/shares"),
+        ("DELETE", "/v1/storage/shares/x"),
+        ("GET", "/v1/storage/quota"),
+        ("PUT", "/v1/storage/quota"),
+    ] {
+        for auth in [("authorization", "Bearer made-up"), ("x-karb-as", "member")] {
+            let r = api(&app, m, u, &[auth], Some(json!({}))).await;
+            assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{m} {u} {auth:?}");
+        }
+    }
+    let commands = state.commands.list();
+    let ours = |c: &Value| c["name"].as_str().is_some_and(|n| n.starts_with("storage"));
+    let commands = serde_json::to_value(commands).unwrap();
+    assert!(!commands.as_array().unwrap().is_empty());
+    assert!(!commands.as_array().unwrap().iter().any(ours));
 }
 
 #[tokio::test]
