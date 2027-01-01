@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 232;
+const MODULE_RAW_QUERIES: usize = 230;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -221,11 +221,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 324;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 321;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 171;
+const MODULE_SQLITE_TYPES: usize = 168;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.

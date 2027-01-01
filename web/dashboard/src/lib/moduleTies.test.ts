@@ -45,6 +45,7 @@ const NOT_THE_MODULE: Record<string, string> = {
 	'./widgets/outlineDom.ts#content': 'a block group called content',
 	'../routes/e/menu.ts#content': 'a menu section called content',
 	'./lessons/index.ts#site': 'a lesson group about the site',
+	'./view/SiteFleet.svelte#fleet': 'the fleet pages own piece: it asks the list of modules why its own address is not there',
 	'./api/settings.ts#site': 'the settings group called site',
 	'./api/storage.ts#site': 'the subject id of the site\'s own files',
 	'./api/translations.ts#site': 'the settings group called site',
@@ -91,6 +92,7 @@ const folders = [...new Set(Object.keys(import.meta.glob('../routes/*/*.{ts,svel
 const PATH_TIES: Record<string, string> = {
 	'./screens/index.ts#shop': 'the categories page\'s document takes its guide\'s line by the page\'s address',
 	'./view/PlansBoard.svelte#plans': 'the link to the site\'s public plans page, not a screen',
+	'../routes/+layout.svelte#wallet': 'the button that renews shows only where the wallet is open',
 	'./unlockReturn.ts#wallet': 'a locked feature sends the owner to top up the wallet',
 	'./lessons/payment.ts#wallet': 'a lesson points at the screen it teaches',
 	'./lessons/rent.ts#charges': 'a lesson points at the screen it teaches',

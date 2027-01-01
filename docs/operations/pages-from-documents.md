@@ -45,7 +45,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/charges (+ /expenses, /leases)` | modular | begun, off | `ui-3-join` | not whole: «پرداخت شد», «ماه تازه», «هزینهٔ تازه», «برگشت» wait for `x-once` (F); reminder, new and edit lease; phone rows twice as long |
 | `/charges/unit/[id]` | modular | begun, off | `charges-unit-page` 8e67fa143 | not whole: «افزودن مبلغ», «برگشت» wait for `x-once` (F); put-back mark; phone rows; after the lighter loading |
 | `/charges/setup` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/content/week` | cell-design | branch, off | `pages-set2` | the founder’s answer: “New” also goes when the module’s time has ended |
+| `/content/week` | cell-design | on in claude/pages-set3 | `pages-set3` | nothing; the founder said yes, 1 January |
 | `/crm` | cell-design | branch, off | `ui-3-join` | G yes (off); toman before the currency is known on a euro site (`crm-currency`, G yes); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
 | `/crm/import` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/crm/queue` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
@@ -57,8 +57,8 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/daftar` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/daftar/query` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/mcp` | cell-design | branch, off | `mcp-screen` 981293a15 | Persian names for types and program calls (the read gives ids); G; join; founder saw the pictures: fine |
-| `/studio` | cell-design | branch, off | `pages-set2` | the founder’s answer: “New” also goes when the studio’s time has ended |
-| `/shop/settings` | cell-spec | branch, off | `shop-settings-document` | G; founder’s look: buyers’ details line stands above the form |
+| `/studio` | cell-design | on in claude/pages-set3 | `pages-set3` | nothing; the founder said yes, 1 January |
+| `/shop/settings` | cell-spec | on in claude/pages-set3 | `pages-set3` | nothing; the founder said yes, 1 January |
 | `/colleagues` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/crm/notice` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; G: the same |
 | `/end-users` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
