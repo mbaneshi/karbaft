@@ -212,6 +212,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     assert_eq!(failed, Some(Who::Person(&["outbox:retry"])));
     // Anyone's addresses are the pages, which `h0_safety` lists one by one,
     // and these texts of the shared program for the public side.
+    // The fleet module's demo door is no text: it sends a visitor on.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
     let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
     // A page with a form for a command is a visitor's with a right, listed above.
@@ -2350,6 +2351,107 @@ async fn a_customers_address_that_writes_on_a_get_stops_the_start() {
     assert!(said.contains("writes nothing on a GET"), "{said}");
 }
 
+/// A machine's address that does what the header `x-do` says.
+struct Machines(Asks);
+
+#[async_trait]
+impl Address for Machines {
+    fn path(&self) -> &'static str {
+        "/v1/theirs/machine"
+    }
+    fn who(&self) -> Who {
+        Who::Machine
+    }
+    fn method(&self) -> Asks {
+        self.0
+    }
+    fn takes(&self) -> Takes {
+        match self.0 {
+            Asks::Get => Takes::Nothing,
+            _ => Takes::Bytes(16),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        match req.header("x-do").unwrap_or("") {
+            "data" => Ok(Answer::Data {
+                status: 200,
+                body: json!({}),
+            }),
+            "fail" => Err(Refuse::Failed("the disk".into())),
+            "said" => Err(Refuse::Said {
+                status: 418,
+                code: "which",
+                text: "why".into(),
+            }),
+            "full" => Err(Refuse::Full(std::time::Duration::from_secs(9))),
+            "run" => {
+                req.run("theirs.see", json!({})).await?;
+                Ok(Answer::Data {
+                    status: 200,
+                    body: json!({}),
+                })
+            }
+            _ => {
+                req.bytes()?;
+                Err(Refuse::NotFound)
+            }
+        }
+    }
+}
+
+struct Machined(Asks);
+
+impl Module for Machined {
+    fn manifest(&self) -> &'static str {
+        "id = \"machined\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Machines(self.0));
+    }
+}
+
+#[tokio::test]
+async fn a_machine_is_told_nothing_but_its_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Machined(Asks::Post)));
+    let (app, _) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let ask = async |what: &str, body: &'static str| {
+        let req = Request::post("/v1/theirs/machine?a=1&a=2")
+            .header("x-do", what)
+            .body(Body::from(body))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let names: Vec<String> = headers.keys().map(ToString::to_string).collect();
+        (status, names, body.to_vec())
+    };
+    assert_eq!(ask("data", "").await.0, StatusCode::OK);
+    let refused = ask("", "").await;
+    assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
+    assert!(refused.2.is_empty());
+    for what in ["said", "full", "run"] {
+        assert_eq!(ask(what, "").await, refused, "{what}");
+    }
+    assert_eq!(ask("", "more than sixteen bytes").await, refused);
+    let failed = ask("fail", "").await;
+    assert_eq!(failed.0, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(failed.2.is_empty());
+}
+
+#[tokio::test]
+async fn a_machines_address_that_reads_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Machined(Asks::Get)));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("is for a machine"), "{said}");
+}
+
 /// A record holding what a customer wrote.
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 struct Said {
@@ -3335,6 +3437,20 @@ async fn a_link_with_a_tag_twice_still_opens() {
         let (status, _, body) = call(&t, Method::GET, &twice, "").await;
         assert_eq!(status, expected, "{uri}: {body}");
     }
+}
+
+/// A machine's key opens a door: the doors it opens are listed here.
+#[tokio::test]
+async fn the_machines_addresses_are_these() {
+    let dir = tempfile::tempdir().unwrap();
+    let rooms = karb_server::app::modules_of_a_room(dir.path());
+    let (_, state) = build_app_with(Config::minimal(dir.path()), rooms, Default::default())
+        .await
+        .unwrap();
+    let all = state.modules.addresses();
+    let machines = all.iter().filter(|(_, a)| a.who == Who::Machine);
+    let machines: Vec<&str> = machines.map(|(_, a)| a.path).collect();
+    assert_eq!(machines, ["/v1/fleet/checkin"]);
 }
 
 /// A picture with a tag, of the kind its address names.
