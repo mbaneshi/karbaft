@@ -195,7 +195,10 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     assert_eq!(pages.len(), t.state.modules.public_pages().len());
     let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
     let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml", "/whats-new"];
-    assert_eq!(texts, ours.map(|path| ("public", path)));
+    // The fleet module's demo door is no text: it sends a visitor on.
+    let mut expected = ours.map(|path| ("public", path)).to_vec();
+    expected.push(("fleet", "/demo/{trade}"));
+    assert_eq!(texts, expected);
     let writes: Vec<(&str, &[&str])> = all
         .iter()
         .filter(|(_, a)| !a.writes_on_get().is_empty())
@@ -208,7 +211,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .filter(|(_, a)| a.leaves_site)
         .map(|(_, a)| a.path)
         .collect();
-    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}"]);
+    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}", "/demo/{trade}"]);
 }
 
 #[tokio::test]

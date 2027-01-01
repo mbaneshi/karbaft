@@ -39,8 +39,11 @@
 		const v = page.url.searchParams.get('v');
 		failure = '';
 		table = null;
+		// Left for another table: a slow answer for this one must not stand in its place.
+		let live = true;
 		Promise.all([catalogue(), me()])
 			.then(async ([c, u]) => {
+				if (!live) return;
 				const t = c.tables.find((x) => x.name === n);
 				if (!t) {
 					failure = DAFTAR.tableNotFound;
@@ -50,6 +53,7 @@
 				info = undefined;
 				if (t.entity_type) {
 					const mods = await modules();
+					if (!live) return;
 					info = mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === t.entity_type);
 				}
 				// a foreign-key link: open the row by key, or filter on the referenced column
@@ -65,7 +69,10 @@
 				visible = t.columns.filter((x) => x.mask !== 'hidden').map((x) => x.name);
 				table = t;
 			})
-			.catch((e) => (failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR));
+			.catch((e) => {
+				if (live) failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			});
+		return () => (live = false);
 	});
 
 	const entity = $derived(table ? describeRecord(info, table) : null);

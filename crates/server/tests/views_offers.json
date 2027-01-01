@@ -2,6 +2,7 @@
   "data-table": {
     "offer": {
       "facts": {},
+      "only": {},
       "read": "daftar.browse"
     },
     "reads": "daftar.browse"
@@ -13,6 +14,7 @@
           "trend"
         ]
       },
+      "only": {},
       "read": "bazdid.overview"
     },
     "reads": "bazdid.overview"
@@ -40,6 +42,7 @@
           "bounce_rate"
         ]
       },
+      "only": {},
       "read": "bazdid.overview"
     },
     "reads": "bazdid.overview"
@@ -65,6 +68,7 @@
   "view-stack": {
     "offer": {
       "facts": {},
+      "only": {},
       "read": null
     },
     "reads": null

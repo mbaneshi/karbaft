@@ -167,8 +167,15 @@ async fn mcp_keys_are_read_by_their_own_person() {
         }
         let listed = call(cookie, "POST", "/v1/commands/mcp.key.list", json!({})).await;
         let listed = listed["keys"][0].as_object().unwrap();
-        let fields: Vec<&String> = rows[0].as_object().unwrap().keys().collect();
+        // The read says one thing more: how far the key reaches.
+        let fields: Vec<&String> = rows[0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|k| *k != "reach")
+            .collect();
         assert_eq!(fields, listed.keys().collect::<Vec<_>>());
+        assert_eq!(rows[0]["reach"], "all", "no limit");
         assert_eq!(rows[0]["id"], listed["id"]);
     }
 }

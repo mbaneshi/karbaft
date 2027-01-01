@@ -1,0 +1,32 @@
+{
+  "type": "crm-pipeline",
+  "label": "برد فروش",
+  "hint": "",
+  "description": "The sales pipeline: its own head, one column per stage, each opportunity with its moves and windows. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "pipeline",
+      "label": "برد فروش",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "crm-pipeline",
+        "props": {}
+      }
+    }
+  ]
+}

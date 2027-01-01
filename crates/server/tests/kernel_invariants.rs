@@ -197,6 +197,8 @@ const INFRA_RUNS: &[&str] = &[
     "outbox.delivery",
     "inbound.process",
     "fleet.report.keep",
+    // Without the control room's parts there is nothing to check.
+    "fleet.demo.check",
 ];
 
 // ---------------------------------------------------------------- fakes
@@ -961,19 +963,6 @@ async fn channels_sendable(w: &World) {
     channels_parents(w).await;
 }
 
-/// Threads and messages are written only by the module's own commands, which
-/// seal each write (channels `guard.rs`); an unsealed generic write is
-/// refused by the entity hook. The generic commands are still registered, so
-/// their K1 fixtures stand in for the module's commands: a seal written here (setup only) lets exactly one generic write
-/// of `type_` through.
-async fn channels_seal(w: &World, type_: &str) {
-    sqlx::query("INSERT INTO channels_seal (kind) VALUES (?)")
-        .bind(type_)
-        .execute(&w.state.pool)
-        .await
-        .unwrap();
-}
-
 /// `k1-biz` as a client with a Bale contact, outside quiet hours.
 async fn client(w: &World) {
     outreach_parents(w).await;
@@ -1135,7 +1124,7 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "payment.reconcile" => Some("payment:system"),
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
-        "fleet.demo.record" => Some("fleet_demo:write"),
+        "fleet.demo.check" => Some("fleet_demo:write"),
         "fleet.report.keep" => Some("fleet_report:write"),
         _ => None,
     };
@@ -1201,15 +1190,30 @@ async fn outreach_draft(w: &World, channel: &str) -> String {
         .to_owned()
 }
 
-/// The outreach settings row is written only by `crm.outreach.settings_set`:
-/// its hook asks which command a write belongs to (crm `guard.rs`), so the
-/// generic commands, still registered, can never write it. Each is held to
-/// refuse, to change nothing and to call nobody.
-const ALWAYS_REFUSED: [&str; 3] = [
-    "crm_outreach_settings.create",
-    "crm_outreach_settings.update",
-    "crm_outreach_settings.delete",
+/// The outreach settings row is written only by `crm.outreach.settings_set`,
+/// threads and messages only by their module's own commands: each hook asks
+/// which command a write belongs to (crm and channels `guard.rs`), so the
+/// generic commands, still registered, can never write them. Each is held to
+/// refuse, to change nothing and to call nobody. Beside each name, the words of
+/// its refusal.
+const ALWAYS_REFUSED: [(&str, &str); 11] = [
+    ("crm_outreach_settings.create", "outreach guard"),
+    ("crm_outreach_settings.update", "outreach guard"),
+    ("crm_outreach_settings.delete", "outreach guard"),
+    ("channels_thread.create", CHANNELS_REFUSAL),
+    ("channels_thread.update", CHANNELS_REFUSAL),
+    ("channels_thread.delete", CHANNELS_REFUSAL),
+    ("channels_thread.erase", CHANNELS_REFUSAL),
+    ("channels_message.create", CHANNELS_REFUSAL),
+    ("channels_message.update", CHANNELS_REFUSAL),
+    ("channels_message.delete", CHANNELS_REFUSAL),
+    ("channels_message.erase", CHANNELS_REFUSAL),
 ];
+const CHANNELS_REFUSAL: &str = "written only by its own commands";
+
+fn always_refused(name: &str) -> Option<&'static str> {
+    ALWAYS_REFUSED.iter().find(|r| r.0 == name).map(|r| r.1)
+}
 
 /// Runs one of [`ALWAYS_REFUSED`] with an input that is good in itself.
 async fn assert_refused(name: &str) {
@@ -1219,7 +1223,8 @@ async fn assert_refused(name: &str) {
     let before = snapshot(&w.state.pool).await;
     let out = w.state.commands.run(&caller(&w, name), name, input).await;
     let refusal = format!("{:?}", out.expect_err(name));
-    assert!(refusal.contains("outreach guard"), "{name}: {refusal}");
+    let words = always_refused(name).expect(name);
+    assert!(refusal.contains(words), "{name}: {refusal}");
     let after = snapshot(&w.state.pool).await;
     let changed = changed_tables(&before, &after);
     assert!(
@@ -1244,7 +1249,7 @@ async fn create(w: &World, type_: &str) -> String {
     }
     if type_.starts_with("channels_") {
         channels_parents(w).await;
-        channels_seal(w, type_).await;
+        return channels_row(w, type_).await;
     }
     let out = w
         .state
@@ -1257,6 +1262,16 @@ async fn create(w: &World, type_: &str) -> String {
         .await
         .unwrap_or_else(|e| panic!("creating a {type_}: {e:?}"));
     out["id"].as_str().unwrap().to_owned()
+}
+
+/// A thread or a message written directly (setup only): their generic create
+/// is refused ([`ALWAYS_REFUSED`]).
+async fn channels_row(w: &World, type_: &str) -> String {
+    let id = format!("k1-row-{type_}");
+    let data = sample(type_, 1).to_string();
+    let table = format!("channels_{type_}");
+    insert_row(w, &table, &id, &data, "2026-12-10T00:00:00Z").await;
+    id
 }
 
 /// A lead that still waits for a follow-up: new, and its form had the
@@ -2352,17 +2367,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.set_host" => {
             json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
         }
-        "fleet.demo.record" => {
-            let input = json!({"data": sample("fleet_demo", 1)});
-            let out = w
-                .state
-                .commands
-                .run(&w.owner, "fleet_demo.create", input)
-                .await
-                .unwrap_or_else(|e| panic!("creating a demo: {e:?}"));
-            json!({"id": out["id"], "version": 1, "check_result": "up", "failed": "",
-                "advice": "", "failures": 0, "checked_at": "2026-12-11T10:00:00.000Z"})
-        }
+        "fleet.demo.check" => json!({}),
         "fleet.site.check_certificate" => {
             let mut data = sample("fleet_site_request", 1);
             data["state"] = json!("ready");
@@ -2746,9 +2751,6 @@ async fn prepare(w: &World, name: &str) -> Value {
             let input = generic_input(w, type_, verb).await;
             if type_.starts_with("channels_") {
                 channels_parents(w).await;
-                if matches!(verb, "create" | "update" | "delete" | "erase") {
-                    channels_seal(w, type_).await;
-                }
             }
             input
         }
@@ -3186,7 +3188,7 @@ async fn the_parts_are_all_the_commands() {
 async fn audited(part: usize) {
     let mut checked = 0;
     for name in commands_of(part).await {
-        if ALWAYS_REFUSED.contains(&name.as_str()) {
+        if always_refused(&name).is_some() {
             assert_refused(&name).await;
             continue;
         }
@@ -3246,6 +3248,10 @@ in_parts!(
 /// or a refusal that changes nothing is not held to this.
 async fn approved_runs_leave_their_mark(part: usize) {
     for name in commands_of(part).await {
+        if always_refused(&name).is_some() {
+            assert_refused(&name).await;
+            continue;
+        }
         let w = world().await;
         let reads = w.state.commands.reads(&name);
         if reads.unwrap_or_else(|| panic!("{name} is not registered")) {
@@ -3259,7 +3265,7 @@ async fn approved_runs_leave_their_mark(part: usize) {
         if w.state.commands.autonomy(&name) != Some(karb_core::command::Autonomy::Ask) {
             continue;
         }
-        if ALWAYS_REFUSED.contains(&name.as_str()) {
+        if always_refused(&name).is_some() {
             assert_refused(&name).await;
             continue;
         }
@@ -3299,6 +3305,8 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // Without the control room's parts there is no demo to check.
+    "fleet.demo.check",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
@@ -3436,7 +3444,7 @@ async fn carried(part: usize) {
     let names = commands_of(part).await;
     for name in names.clone() {
         // One that never writes has no cause to carry; `audited` holds it to that.
-        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) || ALWAYS_REFUSED.contains(&name.as_str()) {
+        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) || always_refused(&name).is_some() {
             continue;
         }
         match carries_cause(&name).await {
@@ -3564,7 +3572,7 @@ async fn k3_lead_effects_go_through_the_outbox() {
 async fn without_providers(part: usize) {
     let mut leaks = vec![];
     for name in commands_of(part).await {
-        if ALWAYS_REFUSED.contains(&name.as_str()) {
+        if always_refused(&name).is_some() {
             assert_refused(&name).await;
             continue;
         }

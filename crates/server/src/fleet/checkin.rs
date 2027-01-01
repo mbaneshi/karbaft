@@ -12,8 +12,8 @@
 //! body (JSON, shape, protocol, and that it names the host the key is
 //! registered for).
 
+use super::ControlRoomSettings;
 use super::load_signing_key;
-use super::settings::ControlRoomSettings;
 use crate::app::AppState;
 use axum::{
     Extension, Json, Router,

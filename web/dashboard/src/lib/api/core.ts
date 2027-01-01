@@ -55,6 +55,12 @@ export class Problem extends Error {
 }
 
 /**
+ * The server said no, so nothing was done. Anything else that is not an answer
+ * (a server error, a lost line, a 408) leaves it not known.
+ */
+export const isRefusal = (e: unknown): e is Problem => e instanceof Problem && e.status >= 400 && e.status < 500 && e.status !== 408;
+
+/**
  * How many writes have been made (started or finished) since the page opened. A POST, PUT, PATCH or
  * DELETE counts, unless its caller says it only reads (`read`: a command that is a question).
  * An answer kept from before a write may be out of date; one kept from after the last write is not.

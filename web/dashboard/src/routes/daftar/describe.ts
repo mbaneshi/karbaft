@@ -16,7 +16,8 @@ import { getEntity } from '$lib/api/entities';
 import { tableTitle } from '$lib/messages/daftar';
 import { ltrText } from '$lib/components/bidi';
 import { runCommand } from '$lib/api/commands';
-import { fromDaftar, toBrowseQuery } from '$lib/components/data';
+// By file: the folder's index would bring every chart and viewer with these two.
+import { fromDaftar, toBrowseQuery } from '$lib/components/data/table';
 import type { CommandRunner, EntityDescription, HistoryLoader, ListLoader, Revealer, RowLoader, ValueLoader } from '$lib/components/patterns';
 import type { FieldSchema, ObjectSchema, RecordDefinition } from '$lib/types';
 

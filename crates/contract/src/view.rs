@@ -130,6 +130,8 @@ pub enum Shape {
     Scalar,
     /// Rows, consumed whole by the view.
     Records,
+    /// One item and one list of rows; a table takes the list.
+    Listed,
     /// A value this build does not know: a newer site's. Do not offer such a read.
     #[serde(other)]
     #[schemars(skip)]

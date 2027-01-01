@@ -494,6 +494,35 @@ fn a_bind_names_the_definition_s_read() {
     assert_eq!(person(vec![plain]), at(p, "node.bind"));
 }
 
+/// A read with one item and one list: a card names its fields, a table takes
+/// its rows and names none.
+#[test]
+fn a_listed_read_fits_a_card_and_a_table() {
+    let _one = one();
+    setup();
+    let both = ReadDecl {
+        shape: Shape::Listed,
+        ..totals_named("both.month")
+    };
+    view::register_read("both", both).unwrap();
+    view::register("both", card_named("both-card", Some("any"))).unwrap();
+    view::register("both", card_named("both-table", Some("records"))).unwrap();
+    let on = |type_: &str, from: &str, value: Value| {
+        let props = json!({"label": "الف", "value": value});
+        codes(person(vec![
+            json!({"id": "a", "type": type_, "props": props, "bind": {"from": from}}),
+        ]))
+    };
+    let count = json!("{{item.count}}");
+    assert!(on("both-card", "both.month", count.clone()).is_empty());
+    assert!(on("both-table", "both.month", json!(3)).is_empty());
+    assert_eq!(on("both-table", "both.month", count), ["view.path"]);
+    // A read of one shape stays with the views of that shape.
+    assert_eq!(on("both-card", "test.rows", json!(3)), ["bind.source"]);
+    assert_eq!(on("both-table", "test.totals", json!(3)), ["bind.source"]);
+    assert_eq!((view::remove("both"), view::remove_reads("both")), (2, 1));
+}
+
 #[test]
 fn a_path_names_a_declared_field() {
     let p = "/view/children/0/props";
@@ -978,59 +1007,6 @@ fn a_view_that_reads_any_takes_one_answer_reads_and_the_assistant_only_its_offer
     view::remove("any");
 }
 
-#[test]
-fn the_offer_may_hold_the_assistant_to_some_values_of_a_prop() {
-    let _g = one();
-    let decl = json!({
-        "type": "narrow-grid", "label": "g", "hint": "", "description": "g",
-        "group": "layout", "accepts": "nothing",
-        "fixtures": [{"id": "g", "label": "g", "node": {"id": "g", "type": "narrow-grid", "props": {}}}],
-        "variants": [{"id": "g", "label": "g", "hint": "", "description": ""}],
-        "schema": {"type": "object", "additionalProperties": false, "properties": {
-            "min": {"type": "string", "enum": ["card", "figure", "wide"], "x-labels": ["a", "b", "c"]}
-        }}
-    });
-    view::register("narrow", serde_json::from_value(decl).unwrap()).unwrap();
-    let only = |values: Value| -> Offer {
-        serde_json::from_value(json!({"only": {"min": values}})).unwrap()
-    };
-    assert!(view::offer("narrow", "narrow-grid", only(json!(["huge"]))).is_err());
-    view::offer("narrow", "narrow-grid", only(json!(["card", "wide"]))).unwrap();
-
-    let shown = view::offers()
-        .into_iter()
-        .find(|(d, _)| d.type_ == "narrow-grid")
-        .unwrap()
-        .0;
-    assert_eq!(
-        shown.schema["properties"]["min"]["enum"],
-        json!(["card", "wide"])
-    );
-    assert_eq!(
-        shown.schema["properties"]["min"]["x-labels"],
-        json!(["a", "c"])
-    );
-
-    let tree = |min: &str| -> Node {
-        serde_json::from_value(json!({"id": "", "type": "view", "props": {}, "children": [
-            {"id": "g", "type": "narrow-grid", "props": {"min": min}}
-        ]}))
-        .unwrap()
-    };
-    assert_eq!(view::check_view(&tree("figure"), Writer::Person), vec![]);
-    assert_eq!(
-        view::check_view(&tree("figure"), Writer::Assistant),
-        vec![("/view/children/0/props/min".to_owned(), "enum".to_owned())]
-    );
-    assert_eq!(view::check_view(&tree("wide"), Writer::Assistant), vec![]);
-    // Chosen, not met by chance: a tree in which a person took a value the
-    // assistant is not offered stays refused to the assistant as a whole, at
-    // that prop, whatever else it changed. Not for good: the day a person's
-    // document reaches the assistant, the rule becomes "don't make worse what
-    // was there".
-    view::remove("narrow");
-}
-
 /// The same for a view of rows: any read of rows for a person, one named read
 /// for the assistant, and an offer that forgets it stops the start.
 #[test]
@@ -1116,4 +1092,55 @@ fn a_head_is_first_and_holds_only_actions() {
         person(vec![card, head(action)]),
         at("/view/children/1", "node.parent")
     );
+}
+
+#[test]
+fn the_offer_may_hold_the_assistant_to_some_values_of_a_prop() {
+    let decl = json!({
+        "type": "narrow-grid", "label": "g", "hint": "", "description": "g",
+        "group": "layout", "accepts": "nothing",
+        "fixtures": [{"id": "g", "label": "g", "node": {"id": "g", "type": "narrow-grid", "props": {}}}],
+        "variants": [{"id": "g", "label": "g", "hint": "", "description": ""}],
+        "schema": {"type": "object", "additionalProperties": false, "properties": {
+            "min": {"type": "string", "enum": ["card", "figure", "wide"], "x-labels": ["a", "b", "c"]}
+        }}
+    });
+    view::register("narrow", serde_json::from_value(decl).unwrap()).unwrap();
+    let only = |values: Value| -> Offer {
+        serde_json::from_value(json!({"only": {"min": values}})).unwrap()
+    };
+    assert!(view::offer("narrow", "narrow-grid", only(json!(["huge"]))).is_err());
+    view::offer("narrow", "narrow-grid", only(json!(["card", "wide"]))).unwrap();
+
+    let shown = view::offers()
+        .into_iter()
+        .find(|(d, _)| d.type_ == "narrow-grid")
+        .unwrap()
+        .0;
+    assert_eq!(
+        shown.schema["properties"]["min"]["enum"],
+        json!(["card", "wide"])
+    );
+    assert_eq!(
+        shown.schema["properties"]["min"]["x-labels"],
+        json!(["a", "c"])
+    );
+
+    let tree = |min: &str| -> Node {
+        serde_json::from_value(json!({"id": "", "type": "view", "props": {}, "children": [
+            {"id": "g", "type": "narrow-grid", "props": {"min": min}}
+        ]}))
+        .unwrap()
+    };
+    assert_eq!(view::check_view(&tree("figure"), Writer::Person), vec![]);
+    assert_eq!(
+        view::check_view(&tree("figure"), Writer::Assistant),
+        vec![("/view/children/0/props/min".to_owned(), "enum".to_owned())]
+    );
+    assert_eq!(view::check_view(&tree("wide"), Writer::Assistant), vec![]);
+    // Chosen, not met by chance: a tree in which a person took a value the
+    // assistant is not offered stays refused to the assistant as a whole, at
+    // that prop, whatever else it changed. Not for good: the day a person's
+    // document reaches the assistant, the rule becomes "don't make worse what
+    // was there".
 }
