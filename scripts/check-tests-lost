@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Has a file under tests/ been emptied, or lost more than half, on the way to this commit?
+
+    scripts/check-tests-lost [HEAD [BASE]]      default: HEAD, origin/dev
+
+Each such file is held to the longest it ever was: on BASE, or in any commit of BASE..HEAD,
+so a loss inside a branch or a join is seen too, also in a file BASE does not have.
+A file whose every test still stands somewhere in the tree has moved or was split, and one
+whose exact content stands elsewhere was renamed: neither is red. Exit 1 names each other
+one, with the tests that are gone. Reads git only."""
+import re, subprocess, sys
+
+
+def git(*a, data=None):
+    r = subprocess.run(["git", *a], input=data, capture_output=True)
+    if r.returncode:
+        sys.exit(f"check-tests-lost: git {' '.join(a[:3])}: {r.stderr.decode()[:200]}")
+    return r.stdout
+
+
+def blobs(ids):
+    """id -> bytes, in one call."""
+    out, raw, at = {}, git("cat-file", "--batch", data="".join(i + "\n" for i in ids).encode()), 0
+    while at < len(raw):
+        end = raw.index(b"\n", at)
+        oid, _, size = raw[at:end].split()
+        out[oid.decode()] = raw[end + 1 : end + 1 + int(size)]
+        at = end + int(size) + 2
+    return out
+
+
+def tree(rev):
+    rows = git("ls-tree", "-r", "-z", rev).decode().split("\0")
+    return {p: m.split()[2] for m, p in (r.split("\t", 1) for r in rows if r)}
+
+
+def held(path):
+    return "tests" in path.split("/")[:-1]
+
+
+TEST = re.compile(rb"#\[(?:[a-z_]+::)?test\b[^\n]*\n(?:\s*(?://|#\[)[^\n]*\n)*\s*(?:pub )?(?:async )?fn (\w+)")
+
+
+def lines(b):
+    return sum(1 for l in b.split(b"\n") if l.strip())
+
+
+def main():
+    head = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
+    base = sys.argv[2] if len(sys.argv) > 2 else "origin/dev"
+    now = tree(head)
+    seen = {p: {i} for p, i in tree(base).items() if held(p)}
+    log = git("log", "-m", "--no-renames", "--raw", "--no-abbrev", "-z", "--format=", f"{base}..{head}").decode()
+    words = log.split("\0")
+    for meta, path in zip(words, words[1:]):
+        meta = meta.strip()
+        if meta.startswith(":") and held(path):
+            seen.setdefault(path, set()).update(i for i in meta.split()[2:4] if set(i) != {"0"})
+    # only a file that is not as it was can have lost anything
+    seen = {p: ids for p, ids in seen.items() if ids - {now.get(p)}}
+    want = set().union(*seen.values(), (now[p] for p in seen if p in now), (i for p, i in now.items() if p.endswith(".rs")))
+    text = blobs(sorted(want))
+    stand = {n for p, i in now.items() if p.endswith(".rs") for n in TEST.findall(text[i])}
+    there = set(now.values())
+    red = []
+    for path, ids in sorted(seen.items()):
+        most = max(lines(text[i]) for i in ids)
+        left = lines(text[now[path]]) if path in now else 0
+        if not most or left * 2 >= most and left:
+            continue
+        names = {n for i in ids for n in TEST.findall(text[i])}
+        gone = sorted(n.decode() for n in names - stand)
+        if names and not gone:
+            continue
+        if path not in now and ids & there:
+            continue
+        red.append(f"RED  {path}: {most} lines were {left}, {len(gone)} of {len(names)} tests gone")
+        red += [f"       {n}" for n in gone]
+    print("\n".join(red) if red else "ok       no file under tests/ was emptied or halved")
+    sys.exit(1 if red else 0)
+
+
+main()

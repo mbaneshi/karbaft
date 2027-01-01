@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# For the one who joins branches: is every file that records the code still true
+# on the joined tree? Run after scripts/join-counts, before the push.
+#
+#   scripts/join-current          writes the system map anew, then runs every test
+#                                 that compares a recorded file with the code
+#   scripts/join-current --list   says which tests those are, runs nothing
+#
+# Only the system map is written: it is made from the modules' declarations and
+# holds no judgement. A golden, a contract or a list that differs is a finding: it
+# may be what a piece meant to change, or what the join broke. So it is red here
+# and a person looks at it.
+#
+# The tests are found, not listed: every test file that knows a switch to write its
+# recorded file (UPDATE_… or KARB_UPDATE_…), and the ones named in ALSO.
+# They run as CI runs them (scripts/ci-test, two threads each): with more threads a
+# test that leans on what another one started can look green here and be red there.
+# Exit 0 all true, 1 something differs or did not build. Uses cargo.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+# Exact lists without such a switch: views, rights and roles, names in every language.
+# And the guards that count lines of the server: a number that fell is red too.
+ALSO=(crates/server/tests/views.rs crates/server/tests/names_list.rs crates/server/tests/english_names.rs
+	crates/server/tests/module_words.rs crates/server/tests/portuguese.rs crates/server/tests/roles.rs
+	crates/server/tests/role_reads.rs crates/server/tests/screen_reads.rs
+	crates/server/tests/boundary_ratchet.rs crates/server/tests/command_list.rs crates/server/tests/brand_only.rs
+	crates/server/tests/contract_matches.rs)
+
+mapfile -t files < <({
+	git grep -lE '"(KARB_)?UPDATE_[A-Z_]+"' -- 'crates/**/tests/*.rs' || true
+	for f in "${ALSO[@]}"; do [ ! -e "$f" ] || echo "$f"; done
+} | sort -u)
+[ "${#files[@]}" -gt 0 ] || {
+	echo "join-current: no test found that compares a recorded file" >&2
+	exit 1
+}
+
+declare -A tests
+for f in "${files[@]}"; do
+	dir=${f%/tests/*}
+	pkg=$(sed -n 's/^name = "\(.*\)"/\1/p' "$dir/Cargo.toml" | head -1)
+	name=${f##*/}
+	tests[$pkg]+=" --test ${name%.rs}"
+done
+if [ "${1:-}" = --list ]; then
+	for pkg in "${!tests[@]}"; do echo "$pkg:${tests[$pkg]}"; done | sort
+	exit 0
+fi
+
+map=docs/architecture/SYSTEM_MAP.md
+KARB_UPDATE_MAP=1 cargo test --locked -q -p karb-modules --test system_map >/dev/null
+if git diff --quiet -- "$map"; then
+	echo "ok       $map"
+else
+	echo "written  $map, look at it and commit it:"
+	git diff --unified=0 -- "$map" | sed -n 's/^\([-+][^-+]\)/  \1/p'
+fi
+
+bad=0
+# A test file blanked or cut in half is said before a test is built.
+scripts/check-tests-lost HEAD origin/dev || bad=1
+for pkg in $(printf '%s\n' "${!tests[@]}" | sort); do
+	log=$(mktemp)
+	# shellcheck disable=SC2086 # the names are words, one option each
+	if env -u UPDATE_GOLDEN -u UPDATE_FIXTURES -u UPDATE_API_CONTRACT -u UPDATE_LEAVES -u KARB_UPDATE_MAP \
+		scripts/ci-test --locked -p "$pkg" ${tests[$pkg]} >"$log" 2>&1; then
+		echo "ok       $pkg:${tests[$pkg]}"
+		rm -f "$log"
+	else
+		bad=1
+		echo "RED      $pkg, the whole output: $log"
+		grep -E '\.\.\. FAILED|^error|^not passed' "$log" | sort -u | sed 's/^/  /'
+	fi
+done
+
+# The dashboard's own lists: the server's names in English and Portuguese, the
+# copy of the views, and what reads them. Needs its packages (pnpm install).
+web=web/dashboard
+if [ -d "$web/node_modules" ]; then
+	log=$(mktemp)
+	if (cd "$web" && npx vitest run src/lib/messages src/lib/serverNames src/lib/view src/lib/screens src/lib/components/catalog) >"$log" 2>&1; then
+		echo "ok       $web: names, messages, views"
+		rm -f "$log"
+	else
+		bad=1
+		echo "RED      $web, the whole output: $log"
+		grep -E '^ *(FAIL|×)' "$log" | sort -u | head -20 | sed 's/^/  /'
+	fi
+else
+	bad=1
+	echo "RED      $web: no packages here, its names were not checked"
+fi
+exit "$bad"

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# check-tests-lost on a small repository of its own: what is red and what is not.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+cd "$d"
+git init -q -b dev .
+g() { git -c user.name=t -c user.email=t@t "$@"; }
+save() { git add -A && g commit -qm "$1"; }
+t() { printf '#[test]\nfn %s() {\n\tassert!(true);\n}\n' "$@"; }
+fails=0
+is() { # <want exit> <name>
+	local got=0
+	out=$(python3 -I "$here/check-tests-lost" HEAD dev) || got=$?
+	if [ "$got" = "$1" ]; then echo "ok   $2"; else fails=1 && echo "FAIL $2: exit $got
+$out"; fi
+	git checkout -q dev && git branch -qD w
+}
+new() { git checkout -q -b w; }
+mkdir -p a/tests
+{ t one; t two; t three; } >a/tests/x.rs
+save base
+new; : >a/tests/x.rs; echo >a/tests/x.rs; save blank; is 1 "a blanked file is red"
+new; rm a/tests/x.rs; save gone; is 1 "a removed file is red"
+new; t one >a/tests/x.rs; save cut; is 1 "more than half gone is red"
+new; { t one; t two; } >a/tests/x.rs; save less; is 0 "a third gone is not"
+new; git mv a/tests/x.rs a/tests/y.rs; save moved; is 0 "a renamed file is not"
+new; t one >a/tests/x.rs; { t two; t three; } >a/tests/y.rs; save split; is 0 "a split file is not"
+new; { t one; t two; t three; t four; t five; t six; t seven; } >a/tests/n.rs; save add
+echo >a/tests/n.rs; save lost; is 1 "a file new in the branch, then blanked, is red"
+new; echo x >>a/tests/x.rs; save side; git checkout -q -b v dev; echo >a/tests/x.rs; save blank
+g merge -q -X theirs w -m join >/dev/null 2>&1 || true; echo >a/tests/x.rs; git add -A; g commit -qm join --allow-empty
+git branch -qf w HEAD; git checkout -q w; git branch -qD v; is 1 "a join that blanks is red"
+exit "$fails"
