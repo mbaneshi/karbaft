@@ -1,0 +1,12 @@
+[package]
+name = "karb-assistant"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+karb-core = { path = "../core" }
+karb-engine = { path = "../engine" }

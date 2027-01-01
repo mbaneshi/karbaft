@@ -192,6 +192,22 @@ pub async fn conversations(pool: &SqlitePool, owner: &str) -> anyhow::Result<Vec
         .collect())
 }
 
+/// The site's conversations, for the doors the host mounts: they are handed
+/// this and never a database.
+#[derive(Clone)]
+pub struct History(SqlitePool);
+
+impl History {
+    pub fn new(pool: SqlitePool) -> History {
+        History(pool)
+    }
+
+    /// As [`conversations`].
+    pub async fn conversations(&self, owner: &str) -> anyhow::Result<Vec<Value>> {
+        conversations(&self.0, owner).await
+    }
+}
+
 /// `[{role, content, pictures?, view?}]`, oldest first, without tool
 /// messages; `view` only on a reply that carries one and still passes the
 /// check. `None` unless the conversation is `owner`'s.

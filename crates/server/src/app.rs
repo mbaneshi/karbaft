@@ -1192,6 +1192,9 @@ async fn build_parts(
         Box::new(karb_notices::Notices),
         Box::new(karb_views::Views),
         Box::new(karb_daftar::Daftar::new(daftar.clone())),
+        Box::new(karb_assistant::Assistant::new(
+            karb_engine::chat::History::new(pool.clone()),
+        )),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
