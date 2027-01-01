@@ -142,14 +142,8 @@ async fn counting_what_would_go_removes_nothing() {
     run(pool, odd).await.unwrap();
     let told = karb_server::app::count_due(Config::minimal(dir.path())).await;
     let told = told.unwrap();
-    assert!(
-        told.contains("        1  records past their time"),
-        "{told}"
-    );
-    assert!(
-        told.contains("        1  rows that can't be read"),
-        "{told}"
-    );
+    // A request goes by its age, whatever it holds.
+    assert!(told.contains("  2  records past their time"), "{told}");
     let rows = format!("SELECT COUNT(*) FROM {table}");
     assert_eq!(count(pool, rows).await, 2);
     assert!(!dir.path().join(".retention-count").exists());
