@@ -246,7 +246,8 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		requestsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
-		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		modulesOf: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
 	'site-requests': {
 		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',

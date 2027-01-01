@@ -21,11 +21,14 @@ mod check;
 mod checkin;
 mod demo;
 mod door;
+mod follow;
 mod front;
+mod poll;
 mod request;
 mod room;
 mod settings;
 mod sql;
+mod status;
 mod store;
 mod usage;
 
@@ -37,16 +40,16 @@ pub use checkin::{
     COMMAND_TTL_SECS, NoSigner, Outbound, QUEUE_CAP, RATE_PER_MINUTE, READ_VERBS, Signer,
 };
 pub use front::{MAX_LINKS, Sample};
+pub use poll::{MISMATCH, STATUS_PATH, poll_once};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
 pub use room::Room;
 pub use settings::{ControlRoomSettings, OutboundHost, valid_zone};
-pub use store::{
-    FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
-};
-pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, of_day};
+pub use status::{BLOCKER_SMS, BLOCKER_ZONE, provision_blockers};
+pub use store::{FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore};
+pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of};
 
 use std::time::Duration;
 
@@ -565,9 +568,16 @@ impl Module for Fleet {
         m.setup(usage::days_table());
         m.setup(demo::SETUP);
         let room_of_check = self.room.clone();
-        m.command_with(move |db| check::Check {
-            db,
-            room: room_of_check.clone(),
+        m.command_with(move |db| {
+            // Fixed at start, as the providers are; the status address has no
+            // `Db` of its own to ask.
+            if let Some(room) = &room_of_check {
+                let _ = room.sms_ready.set(db.has("sms"));
+            }
+            check::Check {
+                db,
+                room: room_of_check.clone(),
+            }
         });
         m.address(door::Door {
             room: self.room.is_some(),
@@ -581,6 +591,17 @@ impl Module for Fleet {
         m.command_with(|db| SetHost { db });
         m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
+        let of_poll = self.room.clone();
+        m.command_with(move |db| poll::Poll {
+            db,
+            room: of_poll.clone(),
+        });
+        let (of_follow, turn) = (self.room.clone(), std::sync::Arc::default());
+        m.command_with(move |db| follow::Follow {
+            db,
+            room: of_follow.clone(),
+            one_at_a_time: std::sync::Arc::clone(&turn),
+        });
         if let Some(room) = &self.room {
             m.settings::<ControlRoomSettings>();
             m.job(JobDecl {
@@ -590,6 +611,22 @@ impl Module for Fleet {
                 perms: &["fleet_demo:write"],
                 lane: Lane::Heavy,
             });
+            let every = Duration::from_secs(room.poll_secs);
+            m.job(JobDecl {
+                name: "fleet.poll",
+                command: "fleet.poll",
+                every,
+                perms: &["fleet_report:write"],
+                lane: Lane::Heavy,
+            });
+            m.job(JobDecl {
+                name: "fleet.follow",
+                command: "fleet.follow",
+                every,
+                perms: &["fleet_site_request:write"],
+                lane: Lane::Heavy,
+            });
+            m.address(status::Status(room.clone()));
             m.address(addresses::Usage);
             m.address(addresses::Domain(room.clone()));
             m.address(checkin::Checkin(room.clone()));

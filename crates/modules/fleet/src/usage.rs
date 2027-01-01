@@ -8,11 +8,9 @@
 //! old run used after its last report is lost, never counted twice. The first
 //! report of a site counts nothing.
 
-use karb_core::sdk::{Column, CommandError, Find, Read, SideTable, Tx, Value, anyhow, json, sqlx};
+use karb_core::sdk::{Column, CommandError, Find, Read, SideTable, Tx, Value, anyhow, json};
 use karb_fleet_proto::{SiteUsage, StatusReport};
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
-use std::collections::BTreeMap;
 
 /// How long a day's line is kept.
 pub const KEEP_DAYS: u64 = 400;
@@ -232,27 +230,19 @@ pub(crate) async fn record(
     Ok(())
 }
 
-fn days(rows: Vec<(String, String)>) -> impl Iterator<Item = (String, SiteDay)> {
-    rows.into_iter().filter_map(|(site, j)| {
-        let line: Line = serde_json::from_str(&j).ok()?;
-        Some((site, line.day))
-    })
-}
-
-/// Every site of a host that has a line for `day`.
-pub async fn of_day(
-    pool: &SqlitePool,
+/// Every site of a host that has a line for `day`, as `{site: day}`.
+pub(crate) async fn day_of_host(
+    read: &mut Read,
     host_id: &str,
     day: &str,
-) -> anyhow::Result<BTreeMap<String, SiteDay>> {
-    let rows = sqlx::query_as(
-        "SELECT site, line_json FROM fleet_site_day WHERE host_id = ?1 AND day = ?2",
-    )
-    .bind(host_id)
-    .bind(day)
-    .fetch_all(pool)
-    .await?;
-    Ok(days(rows).collect())
+) -> Result<serde_json::Map<String, Value>, CommandError> {
+    let find = Find::all().eq("host_id", host_id).eq("day", day);
+    let rows = read.rows(&days_table(), &find).await?;
+    let lines = rows.iter().filter_map(|r| {
+        let line: Line = serde_json::from_str(r["line_json"].as_str()?).ok()?;
+        Some((r["site"].as_str()?.to_owned(), line.day.to_json()))
+    });
+    Ok(lines.collect())
 }
 
 /// The last [`MONTH_DAYS`] lines of one site, newest first.
