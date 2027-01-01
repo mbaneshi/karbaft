@@ -88,6 +88,8 @@ export function problemMessage(p: Problem): string {
 	if (p.code === 'agent.paused' && p.unfinished) return stoppedReply(p.charged_rial);
 	if (p.code === 'entity.referenced' && p.error_codes?.[''] === 'payment.recorded')
 		return OWNER_FIELDS['payment.recorded'];
+	// A stored record with two values for one field: what to do, on every screen.
+	if (p.error_codes?.[''] === 'record.two_values') return OWNER_FIELDS['record.two_values'];
 	// A rial-only action refused on a site that is not rial (any status): one plain sentence.
 	if (p.error_codes?.[''] === 'currency_closed') return MONEY.closed;
 	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
@@ -124,6 +126,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'card.number': 'این شمارهٔ کارت درست نیست. ۱۶ رقم روی کارت را یکی‌یکی دوباره ببینید.',
 	'card.holder': 'نام صاحب کارت را بنویسید تا خریدار پیش از واریز آن را ببیند.',
 	'field.locked': 'این خانه با دست عوض نمی‌شود.',
+	'record.two_values': 'این پرونده برای یک خانه دو مقدار دارد و معلوم نیست کدام درست است. فرمِ خودِ پرونده را باز کنید، مقدارِ درست را ببینید و ذخیره کنید؛ بعد دوباره امتحان کنید.',
 	'payment.recorded': 'روی این فرصت فروش پرداختی ثبت شده است و حذف نمی‌شود.',
 	ref: 'مورد انتخاب‌شده پیدا نشد؛ دوباره انتخاب کنید.',
 	'block.id': 'شناسه‌ی بلوک فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد.',
@@ -176,6 +179,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'repeat.field': 'این خانه در داده‌ها نیست.',
 	'repeat.each': 'تکرار باید روی یک فهرست قطعه باشد.'
 }, en.FIELDS, {
+	'record.two_values': 'Este registo guarda dois valores para o mesmo campo e não se sabe qual está certo. Abra o formulário do próprio registo, confirme o valor e guarde; depois tente de novo.',
 	'style.not_yet': 'Colunas, linhas e ficar à vista só são lidos nesta versão: não podem ser adicionados nem alterados. Podem ser removidos.'
 });
 

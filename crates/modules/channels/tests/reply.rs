@@ -20,6 +20,8 @@ const A_DAY_AGO: &str = "2026-12-16T09:00:00.000Z";
 const NIGHT: &str = "2026-12-16T22:00:00Z";
 /// Two hours before [`NIGHT`].
 const TWO_HOURS_BEFORE_NIGHT: &str = "2026-12-16T20:00:00.000Z";
+/// Two days after [`DAYTIME`]: no answer any more, inside the sending hours.
+const TWO_DAYS_LATER: &str = "2026-12-19T09:00:00Z";
 const OPTOUT: &str = "لغو ارسال: عدد ۱۱ را بفرستید";
 const PHONE: &str = "09121234567";
 
@@ -381,4 +383,25 @@ async fn while_the_crm_is_off_an_answer_is_refused() {
     s.set_enabled("crm", true).await;
     assert_eq!(said().await, Value::Null);
     assert_eq!(s.outbox().await.len(), 1);
+}
+
+/// A "no" closes the person's chat, also in a conversation that stands under
+/// another business and whose contact has no chat of its own on record.
+#[tokio::test]
+async fn a_reply_to_a_chat_somebody_closed_elsewhere_is_refused() {
+    let s = site().await;
+    let other = contact(&s, json!({})).await;
+    let t = thread(&s, "bale", "700", &other, Some(TWO_HOURS_AGO), true).await;
+    let open = thread(&s, "bale", "800", &other, Some(TWO_HOURS_AGO), true).await;
+    let out = reply(&s, &t, "سلام", DAYTIME).await;
+    assert_eq!(out["refused"], Value::Null, "{out}");
+    contact(&s, json!({"bale_id": "۷۰۰", "do_not_contact": true})).await;
+    for (at, what) in [(DAYTIME, "an answer"), (TWO_DAYS_LATER, "a message")] {
+        let out = reply(&s, &t, "سلام", at).await;
+        assert_eq!(out["refused"], "do_not_contact", "{what}: {out}");
+    }
+    let out = reply(&s, &open, "سلام", DAYTIME).await;
+    assert_eq!(out["refused"], Value::Null, "{out}");
+    let to: Vec<String> = s.outbox().await.into_iter().map(|o| o.1).collect();
+    assert_eq!(to, ["700", "800"]);
 }

@@ -2,11 +2,16 @@
 	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
-	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, Field, NumberField, PageHeader, Select, Skeleton } from '$lib/components';
+	import { deleteEntity } from '$lib/api/entities';
+	import { modules } from '$lib/api/modules';
+	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, Field, Ltr, NumberField, PageHeader, Select, Skeleton } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
+	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { KIT } from '$lib/messages/kit';
 	import { Earlier, NotKnown, once } from '$lib/once';
+	import RecordPanel from '$lib/RecordPanel.svelte';
+	import type { EntityInfo } from '$lib/types';
 	import { CRM } from '../messages';
 
 	/**
@@ -39,6 +44,24 @@
 		why: string | null;
 	}
 
+	/** A stored row nobody can read may hold a "no": nothing goes out until a person writes it anew or deletes it. */
+	interface Unreadable {
+		kind: string;
+		id: string;
+		version: number;
+		created_at: string;
+	}
+	interface Held {
+		waiting: number;
+		since: string | null;
+		rows: Unreadable[];
+	}
+
+	let held = $state<Held | null>(null);
+	let deleting = $state<Unreadable | null>(null);
+	let asking = $state(false);
+	/** The record being written anew, and its form. */
+	let writing = $state<{ row: Unreadable; info: EntityInfo } | null>(null);
 	let clients = $state<Client[] | null>(null);
 	let failure = $state('');
 	let chosen = $state<Record<string, boolean>>({});
@@ -73,7 +96,9 @@
 			dailyCap = res.daily_cap;
 			price ??= res.sms_part_rial;
 		} catch (e) {
-			failure = message(e);
+			// The box below says it, with the row and the way out.
+			if (e instanceof Problem && e.error_codes?.[''] === 'unreadable_no') await refresh().catch(() => (failure = message(e)));
+			else failure = message(e);
 		}
 	}
 	$effect(() => {
@@ -113,7 +138,7 @@
 		}
 	}
 
-	const result = (which?: string) => runCommand<{ key: string | null; messages: Sent[] }>('crm.notice.result', which ? { key: which } : {});
+	const result = (which?: string) => runCommand<{ key: string | null; messages: Sent[]; held?: Held | null }>('crm.notice.result', which ? { key: which } : {});
 
 	/**
 	 * Goes to each client once (`$lib/once`): the key stays until a definite answer.
@@ -168,6 +193,42 @@
 		const res = await result(which);
 		key = res.key ?? '';
 		messages = res.messages;
+		held = res.held ?? null;
+	}
+
+	/** After a record was repaired: the rest go on, or the next one is shown. */
+	async function repaired() {
+		await refresh(key || undefined);
+		writing = null;
+		if (!held) await load();
+	}
+
+	async function writeAnew(row: Unreadable) {
+		failure = '';
+		busy = true;
+		try {
+			const info = (await modules()).flatMap((m) => m.entities).find((e) => e.type === row.kind);
+			if (info) writing = { row, info };
+		} catch (e) {
+			failure = message(e);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function remove() {
+		asking = false;
+		if (!deleting) return;
+		failure = '';
+		busy = true;
+		try {
+			await deleteEntity(deleting.kind, deleting.id, deleting.version);
+			await repaired();
+		} catch (e) {
+			failure = message(e);
+		} finally {
+			busy = false;
+		}
 	}
 
 	async function stop() {
@@ -185,8 +246,51 @@
 
 {#if failure}<ErrorPanel message={failure} onretry={clients ? undefined : load} />{/if}
 
+{#if held}
+	<section class="box held" aria-labelledby="notice-held" data-testid="notice-held">
+		<h2 id="notice-held">{CRM.noticeHeld}</h2>
+		<p>{CRM.noticeHeldWhy}</p>
+		{#if held.waiting > 0 && held.since}<p role="status">{CRM.noticeHeldWaiting(faDigits(held.waiting), jalali(held.since))}</p>{/if}
+		<ul>
+			{#each held.rows as r (r.id)}
+				<li>
+					{CRM.noticeHeldRow(CRM.noticeHeldKind[r.kind] ?? r.kind, jalali(r.created_at))}
+					<Ltr text={r.id} />
+					<Write>
+						<Button disabled={busy} onclick={() => writeAnew(r)}>{CRM.noticeHeldWrite}</Button>
+						<Button variant="quiet" disabled={busy} onclick={() => ((deleting = r), (asking = true))}>{CRM.noticeHeldDelete}</Button>
+					</Write>
+				</li>
+			{/each}
+		</ul>
+		<p class="hint">{CRM.noticeHeldHint}</p>
+		{#if writing}
+			{#key writing.row.id}
+				<div class="anew" data-testid="notice-anew">
+					<RecordPanel
+						type={writing.row.kind}
+						info={writing.info}
+						id={writing.row.id}
+						version={writing.row.version}
+						saved={{ do_not_contact: true }}
+						title=""
+						keep
+						onsaved={() => void repaired()}
+						oncancel={() => (writing = null)}
+					>
+						{#snippet above()}
+							<p role="status">{CRM.noticeHeldWriting}</p>
+							<p>{CRM.noticeHeldNumber}</p>
+						{/snippet}
+					</RecordPanel>
+				</div>
+			{/key}
+		{/if}
+	</section>
+{/if}
+
 {#if !clients}
-	{#if !failure}<Skeleton />{/if}
+	{#if !failure && !held}<Skeleton />{/if}
 {:else if clients.length === 0}
 	<EmptyState title={CRM.noticeNone} />
 {:else}
@@ -273,6 +377,10 @@
 	<Button variant="primary" onclick={send}>{CRM.noticeSend(faDigits(preview?.recipients.length ?? 0))}</Button>
 </Dialog>
 
+<Dialog bind:open={asking} title={CRM.noticeHeldConfirm}>
+	<Button variant="primary" onclick={remove}>{CRM.noticeHeldDelete}</Button>
+</Dialog>
+
 <style>
 	.box {
 		display: grid;
@@ -308,11 +416,15 @@
 	.box :global(.kit-field:has(textarea)) {
 		justify-self: stretch;
 	}
-	.preview {
+	.preview,
+	.held {
 		justify-self: stretch;
 		padding: var(--space-inset-card);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
+	}
+	.anew {
+		justify-self: stretch;
 	}
 	.preview.stale {
 		opacity: 0.45;
