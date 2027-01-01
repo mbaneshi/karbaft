@@ -4,3 +4,4 @@ label = "استودیو"
 kernel = ">=0.0.1"
 requires = []
 provides = ["studio"]
+asks = ["kernel.packs", "pages.look"]
