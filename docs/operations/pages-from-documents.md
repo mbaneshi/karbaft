@@ -45,7 +45,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/charges (+ /expenses, /leases)` | modular | begun, off | `ui-3-join` | not whole: «پرداخت شد», «ماه تازه», «هزینهٔ تازه», «برگشت» wait for `x-once` (F); reminder, new and edit lease; phone rows twice as long |
 | `/charges/unit/[id]` | modular | begun, off | `charges-unit-page` 8e67fa143 | not whole: «افزودن مبلغ», «برگشت» wait for `x-once` (F); put-back mark; phone rows; after the lighter loading |
 | `/charges/setup` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/content/week` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch; the head is the document’s now, so the gallery preview has no planning button |
+| `/content/week` | cell-design | branch, off | `pages-set2` | the founder’s answer: “New” also goes when the module’s time has ended |
 | `/crm` | cell-design | branch, off | `ui-3-join` | G yes (off); toman before the currency is known on a euro site (`crm-currency`, G yes); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
 | `/crm/import` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/crm/queue` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
@@ -57,17 +57,17 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/daftar` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/daftar/query` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/mcp` | cell-design | branch, off | `mcp-screen` 981293a15 | Persian names for types and program calls (the read gives ids); G; join; founder saw the pictures: fine |
-| `/studio` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch; a person without the right no longer sees the button |
+| `/studio` | cell-design | branch, off | `pages-set2` | the founder’s answer: “New” also goes when the studio’s time has ended |
 | `/shop/settings` | cell-spec | branch, off | `shop-settings-document` | G; founder’s look: buyers’ details line stands above the form |
 | `/colleagues` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
-| `/crm/notice` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch |
+| `/crm/notice` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; G: the same |
 | `/end-users` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/files` | cell-spec | branch, off | `files-document` | G; join reaches dev; founder’s look; without `storage:write` the upload button is not drawn |
-| `/fleet` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch |
-| `/fleet/requests` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch |
+| `/fleet` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; G: the same |
+| `/fleet/requests` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; G: the same |
 | `/languages` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/ (site) and /overview` | cell-design | – |  |  |
-| `/plans` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch; a person without `plans:write` no longer sees the button |
+| `/plans` | cell-design | on in claude/pages-set2 | `pages-set2` | nothing; the founder: a person who may only read no longer sees “New” |
 | `/sales` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/settings/[group]` | cell-spec | – |  |  |
 | `/shop` | cell-spec | branch, off | `shop-document` | G; join reaches dev; founder’s look |

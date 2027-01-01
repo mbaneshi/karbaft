@@ -32,7 +32,6 @@ const BY_HAND: Record<string, string> = {
 	'/': 'the home; until a person can arrange it',
 	'/overview': 'the same screen as the site’s home; until the home can be arranged',
 	'/settings/[group]': 'until its document is written',
-	'/shop/settings': 'until its document is written (pinned by its tests)',
 	'/charges/unit/[id]': 'until the whole page is in its document'
 };
 

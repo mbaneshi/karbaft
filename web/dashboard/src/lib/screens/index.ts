@@ -68,6 +68,7 @@ import { CRM } from '../../routes/crm/messages';
 import crmPipeline from './crm-pipeline.json';
 import appointmentsDay from './appointments-day.json';
 import contentWeek from './content-week.json';
+import { WEEK } from '../../routes/content/messages';
 import crmQueue from './crm-queue.json';
 import modulesList from './modules-list.json';
 import shopOrders from './shop-orders.json';
@@ -213,7 +214,7 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'shop-product': document(worded(shopProduct, { SHOP, back: SHOP.back(SHOP.products) })),
 	'crm-pipeline': document(crmPipeline),
 	'appointments-day': document(appointmentsDay),
-	'content-week': document(contentWeek),
+	'content-week': document(worded(contentWeek, { WEEK })),
 	'crm-queue': document(worded(crmQueue, { CRM })),
 	'modules-list': document(worded(modulesList, { MODULES })),
 	'shop-orders': document(worded(shopOrders, { ORDERS, why: guideFor('/shop/orders')?.why })),

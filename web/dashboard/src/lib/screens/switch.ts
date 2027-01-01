@@ -53,10 +53,10 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	sales: true,
 	colleagues: true,
 	'appointments-settings': true,
-	'crm-notice': false,
-	'fleet-sites': false,
-	'fleet-requests': false,
-	plans: false,
+	'crm-notice': true,
+	'fleet-sites': true,
+	'fleet-requests': true,
+	plans: true,
 	'studio-list': false
 };
 
