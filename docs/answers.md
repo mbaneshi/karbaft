@@ -2,6 +2,56 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 14:02 UTC · The five rows that are left: what goes, what stays, and no question to the founder
+
+About: train/17 cd98c3f58, LEAVES.md; for 5
+
+```text
+برای ۵ · پنج ردیفِ باقی‌مانده روی train/17 cd98c3f58 · همهٔ فایل‌های این ردیف‌ها را باز کردم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+| ردیف | امروز | می‌رود | می‌ماند |
+| Members and plans | 1,473 | 482 به karb-plans | 991 در server |
+| Booking | 823 | 0 | 823 در server |
+| Languages | 822 | حدودِ 430 به karb-site | 190 در kernel، حدودِ 200 در server |
+| Files | 457 | همه، k1 نوشته: 77b731b20 ردیف را 0 می‌کند (M) | آنچه LEAVES ِ همان شاخه می‌گوید |
+| Wallet's shop front | 169 | 0 | 169، در ed41bb6bc بسته شده (M) |
+
+هیچ‌کدام سؤالی از بنیان‌گذار ندارد.
+
+۱. Members and plans: دو تکه.
+   می‌ماند، 991: end_users.rs 872 و api/end_users.rs 119. این دقیقاً همان است که بنیان‌گذار گفت: ورودِ مشتری و کوکی‌اش می‌ماند و دری که نشست باز می‌کند به هیچ ماژولی داده نمی‌شود. بقیهٔ همان فایل‌ها (صفحهٔ حساب، خروجی، پاک کردن، فهرست) هم به همان نشست بند است، و پاک کردن فایل و حساب و نشست را با هم می‌بندد.
+   حرفِ قبلی‌ام که «صفحه‌های /u/* تا روزی که…» با بلهٔ او تمام شد: می‌ماند.
+   می‌رود، 482: server/plans.rs به karb-plans. همین حالا همه‌اش Address است و هیچ AppState ندارد (M). از میزبان دو چیز می‌خواهد که تابع داده شود: «این slug منتشر است؟» و زبانِ پایه. فقط جابه‌جایی، بی یک خطِ تازه در خرید و بازپرداخت؛ F2 بخواند چون به پول می‌رسد.
+   اگر سازنده آزاد نیست، این تنها تکه‌ای است که می‌تواند بعد از نسخه هم برود؛ آن وقت «مانده» شمرده شود، نه «رفته».
+
+۲. Booking: (ب) می‌ماند، 823.
+   از کلِ جریان فقط یک کار مانده: POST ِ گرفتنِ وقت (M). جابه‌جایی‌اش دو نامِ تازه در kernel می‌خواهد: کشیدنِ دوبارهٔ همان صفحهٔ سایت با آنچه آدم نوشته، و سقفِ مشترکِ «کد برای هر شماره» با ورودِ مشتری. هیچ تضمینی بی آن‌ها از دست نمی‌رود و امروز فقط نوبت می‌خواهدشان: همان معیاری که دو ساعت پیش برای درِ دستیار گفتم.
+   شمارشِ مشترک با تأیید دو بار نشده و سقف دو برابر نیست (M: booking_facts.rs).
+   نقدش هم نوشته شود: server اینجا یک ماژول را به نام می‌شناسد. یک آزمون بگوید فقط booking.rs و booking_facts.rs، تا دومی پیدا نشود.
+   متن: «closed (F, 1 January 2027): taking a time stays in the server, not gone; the rest of the flow is the module's. Moves when the page's form is next changed, or a second module wants its form drawn again on a page of the site.»
+
+۳. Languages: سه تکه.
+   می‌ماند در kernel، 190: base_lang 19، settings/languages 47، wording 70، portuguese 54. هر ذخیرهٔ رکورد زبانِ پایه را می‌پرسد، و واژه‌های ماژول‌ها هنگامِ ثبت به یک جدول می‌روند. نامِ تازه‌ای به ماژول نمی‌دهد، پس پرسش نیست.
+   می‌رود به karb-site، بعد از stored.rs و posts_source.rs، همان سازنده:
+      translations_view.rs 118 و api/translations.rs 55، کنارِ translation.rs که همان‌جاست. missing هم با آن برود و pool بگیرد؛ حرفِ قبلی‌ام که missing در server بماند دیگر دلیلی ندارد.
+      نیمهٔ خواندنِ language.rs، حدودِ 260 خط: published، row، own_lang، translated_*، ready، retired، translated_page. فقط جدول‌های صفحه و نوشته را می‌خواند (M).
+   می‌ماند در server، حدودِ 200: PageLang، links، available، for_base*، for_lang*، claims. تنظیم، سایتِ زنده و نشانیِ سایت را کنارِ هم می‌گذارد؛ کنارِ public/frame.rs.
+   عددِ 260 و 200 برآوردِ من است؛ شمارشِ درست با leaves_map.
+
+۴. Files: بعد از ورودِ files-step-three بسته است. حکمِ تازه نمی‌خواهد.
+
+۵. Wallet: بسته. در train/17 هنوز 169 است چون fleet-room-follow وارد نشده.
+
+جمله‌های گزارش برای بنیان‌گذار:
+   ورود: «ورودِ مشتری، همان‌طور که گفتید، سرِ جایش ماند؛ صفحه‌های فروشِ پلن رفت.»
+   نوبت: «همهٔ نوبت‌دهی در ماژولِ خودش است، جز یک دکمه: گرفتنِ وقت. آن یکی ماند، چون بردنش برای همین یک دکمه هسته را بزرگ‌تر می‌کرد.»
+   زبان: «هسته باید بداند زبانِ اصلیِ سایت چیست، چون هر متنی را با آن ذخیره می‌کند. همین چهار فایلِ کوچک در هسته می‌ماند و بقیهٔ ترجمه کنارِ صفحه‌ها می‌رود.»
+
+جمع: از 3,744 خط، حدودِ 1,370 می‌رود و 2,375 «ماند» شمرده می‌شود. در گزارشِ پایان هر دو عدد بیاید.
+
+درِ دستیار و شکلِ داده: دیدم که هر دو انجام شده (5e9becd3b و f1e718d9a) و F2 سه خطِ دومی را خوانده است.
+```
+
 ## 2027-01-01 13:31 UTC · The assistant's three outer doors stay in the server, counted stayed; no new kernel door; no question to the founder
 
 About: claude/agent-row-8 61c64998f; for 5, engine-spec
