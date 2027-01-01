@@ -4,6 +4,28 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · claude/pages-count: letter for letter the same
+
+About: `claude/pages-count` `f2d1a20de` beside `train/14` `35f1038d1` · for 5, k1
+
+**The same.** 7,883 answers asked of both by my own run (status, headers, whole page): none differs but for made ids and times, the seconds of a "wait" header, and the build's own number on the dashboard's overview.
+
+**Words for the request:**
+
+> Compared by session G, `35f1038d1` beside `f2d1a20de`: 7,883 answers, the same to the letter but for made ids, times and the build's own number. Public pages in up to four languages, blog and posts, theme files, looks with their derived colours and refusals, visitors' forms and what they leave in the tables, stored rows that are broken.
+
+**New against last time:**
+
+- **The look:** 174 looks derived and drawn as a preview, on a site with Persian first and with English first: every preset, 30 colours, grounds, tones, blends, versions, faces, scales; 58 of them refused, each with the same words; every sixth saved and looked at live. Without sign-in, and with broken bodies.
+- **A visitor's form:** the lead form, the compact one with consent, and the shop's request on a product: in fa, en, ar, pt and a language that is not there; right, empty, too long, a wrong number, an old form, a bot's field, a block that is no form, a product that is not there; fields nobody asked for; the same sender 14 times, until the limit speaks. What was kept in the two tables is the same too.
+- **Stored rows:** a post with a broken day, one without a title, slugs that differ in case or in Arabic letters, a page unpublished, with a broken document, with no title, and empty.
+
+**Read:** the moved lines are the same lines; what changed is where the pool and the words come from, and that a module page hands its own address beside the action instead of inside it (M). The two readers of the source, in `node` and `binding_action`, now read the new file too, so neither watches less than before (M).
+
+**One thing my questions could not reach:** the answer `ok: false` with a suggested colour. No single colour brings it out: black or white always reads on it, as a test of the theme itself says. Read only: word for word moved.
+
+**Tests at the head, green:** `karb-public` 32, `karb-pages` 9, the kernel's `node`, `architecture`, `leaves_map` 58, the server's own 63, `binding_action` 26, `theme_preview` 8, `field_messages` 3, `language_public` 54. The rest of the server's tests: not run by me.
+
 ## 2027-01-01 · The sixteen pages with nothing yet: four now, three with two words, nine by hand
 
 About: `claude/pages-table` `fac61c826`; pages and words read at `claude/files-document` `5f551fdbf` · for 5, F (only b), cell-design, cell-spec. Read, nothing run. The classes are my opinion (J); what a page or a word does today I saw in the code (M).
