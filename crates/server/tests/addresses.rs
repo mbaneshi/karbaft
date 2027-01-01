@@ -3412,3 +3412,17 @@ async fn a_link_with_a_tag_twice_still_opens() {
         assert_eq!(status, expected, "{uri}: {body}");
     }
 }
+
+/// A machine's key opens a door: the doors it opens are listed here.
+#[tokio::test]
+async fn the_machines_addresses_are_these() {
+    let dir = tempfile::tempdir().unwrap();
+    let rooms = karb_server::app::modules_of_a_room(dir.path());
+    let (_, state) = build_app_with(Config::minimal(dir.path()), rooms, Default::default())
+        .await
+        .unwrap();
+    let all = state.modules.addresses();
+    let machines = all.iter().filter(|(_, a)| a.who == Who::Machine);
+    let machines: Vec<&str> = machines.map(|(_, a)| a.path).collect();
+    assert_eq!(machines, ["/v1/fleet/checkin"]);
+}
