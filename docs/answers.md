@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 11:50 UTC · Files: Asked as the tenth name; the limitless customer goes, the promise of the test stays
+
+About: claude/files-step-two c9a0737d4; for 5, k1, F2
+
+```text
+برای ۵، k1 و F2 · claude/files-step-two c9a0737d4 را خواندم، اجرا نکردم · M = در کد دیدم
+
+۱. asked::Asked به‌عنوانِ نامِ دهمِ karb-files: بله. هشت دستورِ تازه نه.
+   · فقط همین crate، با نام در sdk_boundary؛ هرگز در sdk. این عدد هم فقط پایین می‌آید.
+   · هر هشت نشانی حقِ خودش را با Who می‌گوید و همان سرویسِ امروز را صدا می‌زند. event ها، نگه‌داشتنِ پول و پیام‌ها همان؛ هیچ نوشتنِ تازه‌ای نیست.
+   · دستیار و کلید به این هشت تا نمی‌رسند؛ همین را یک آزمون بگوید.
+
+۲. مشتریِ بی‌سقف: در هیچ دادهٔ ذخیره‌شده‌ای نیست و نمی‌تواند باشد.
+   · سقف ذخیره نمی‌شود؛ عددِ ثابت در کد است: MemberSubjects::limits همیشه Some می‌دهد (M). نه config آن را دارد، نه بسته، نه کشور (M). تنها جای دیگری که مشتری می‌سازد NoEndUsers است که هیچ‌کس را نمی‌شناسد، و HeaderSubject که فقط در آزمون است (M).
+   · پس آن حالت برود. ولی آزمون نرود: نامش «هر کس فقط به فایلِ خودش می‌رسد» است و آن قول از همه مهم‌تر است. بازنویسی شود با مشتریِ واقعی (member_site و sign_in، که در همان فایل هستند) و همه‌اش بماند: subject در بدنه و در نشانی نادیده گرفته شود؛ فهرستِ نفرِ دوم خالی باشد؛ گرفتن، پاک کردن و دیدنِ لینک‌های فایلِ دیگری 404؛ تعیینِ سقف 403.
+   · به آن اضافه شود: اشتراک‌گذاری و بارگذاریِ چندتکه برای مشتری همان جوابی را بدهد که امروز می‌دهد. پیش از کار روی برنامهٔ امروز نوشته شود و بعد سبز بماند.
+   · limits از Option به مقدارِ همیشگی برسد؛ وگرنه «بی‌سقف» فردا بی‌صدا برمی‌گردد.
+
+۳. type: بله. با shell-rest خودش /errors/<code> می‌شود، برای همه جز Who::Key که about:blank می‌ماند (M: addresses.rs). اگر files زودتر وارد شد، انتظارِ آزمون در همان join عوض شود، با یک خط دلیل.
+
+۴. پیش‌نمایش که k1 پرسیده: همان امروز، private و پنج دقیقه. حرفِ قبلیِ من («اصلاً نه») را پس می‌گیرم: برای همان آدم است و صفحهٔ فایل‌ها را بی‌دلیل کند می‌کرد.
+```
+
 ## 2027-01-01 11:36 UTC · The part's id dashboard_data is right to last
 
 About: claude/shell-rest 903c8ab0e; for 5, mcp
