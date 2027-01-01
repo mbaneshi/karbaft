@@ -608,6 +608,12 @@ impl EntityDef {
         Ok(data)
     }
 
+    /// A stored row without the keys this build's type does not have: for a
+    /// copy that leaves the database.
+    pub fn known_only(&self, data: &mut Value) {
+        known_only(&self.schema, data);
+    }
+
     /// Takes the keys this type does not have off a stored row and off what
     /// is about to replace it, and answers those the new row keeps: from the
     /// stored row only, so nothing unknown comes in, and none that is retired.

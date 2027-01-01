@@ -4,6 +4,9 @@
 //! its line ` gone` and, one version later, name it in `RETIRED`. A name
 //! marked `gone` is never a field again.
 //!
+//! A settings field's name is not changed except by a change of shape
+//! (`SettingsGroup::upgrade`), which rewrites what is stored.
+//!
 //! `UPDATE_FIELDS=1 cargo test -p karb-server --test field_list` adds the lines
 //! of new fields; it removes and marks nothing.
 

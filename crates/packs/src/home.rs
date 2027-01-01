@@ -240,7 +240,7 @@ async fn snapshot(host: &impl Host) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
             .with_context(|| format!("settings group `{group}` is not JSON"))?;
         files.insert(
             format!("settings/{}.json", safe_name(&group)),
-            file_bytes(value)?,
+            file_bytes(state.registry.known_only(&group, value))?,
         );
     }
 
@@ -383,8 +383,9 @@ async fn records(
         .await
         .with_context(|| format!("reading `{type_}`"))?;
         for (id, data) in stored {
-            let data: Value = serde_json::from_str(&data)
+            let mut data: Value = serde_json::from_str(&data)
                 .with_context(|| format!("a `{type_}` row is not JSON"))?;
+            def.known_only(&mut data);
             rows.push(Row {
                 type_,
                 id,

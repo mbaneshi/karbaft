@@ -183,7 +183,7 @@ fn schema_of<G: SettingsGroup>() -> anyhow::Result<Arc<Value>> {
 /// A stored group as its type reads it: a key the type does not have, which
 /// a save keeps for a newer version, is left out, so a type that refuses one
 /// still reads.
-pub(crate) fn typed_group<G: SettingsGroup>(value: Value) -> anyhow::Result<G> {
+pub fn typed_group<G: SettingsGroup>(value: Value) -> anyhow::Result<G> {
     let mut value = G::upgrade(value);
     if let Some(row) = value.as_object_mut() {
         let schema = schema_of::<G>()?;
@@ -278,6 +278,17 @@ impl Registry {
             .map(|e| json!({ "group": e.group, "label": e.label, "schema": e.schema }))
             .collect();
         json!({ "groups": groups })
+    }
+
+    /// A stored value as a copy of the site gives it: upgraded, and without
+    /// the keys this build's type does not have.
+    pub fn known_only(&self, group: &str, value: Value) -> Value {
+        let Some(e) = self.entries.iter().find(|e| e.group == group) else {
+            return value;
+        };
+        let mut value = (e.upgrade)(value);
+        crate::record_type::known_only(&e.schema, &mut value);
+        value
     }
 
     fn entry(&self, group: &str) -> Option<&Entry> {

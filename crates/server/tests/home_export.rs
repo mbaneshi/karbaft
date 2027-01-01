@@ -289,6 +289,22 @@ async fn personal_data_and_withheld_settings_never_reach_the_tree() {
 }
 
 #[tokio::test]
+async fn a_key_the_build_does_not_have_reaches_no_file() {
+    let (state, _d) = site().await;
+    let page = json!({"title": "t", "slug": "about", "published": true, "later": "mark-1"});
+    put_row(&state, "page", "p1", page).await;
+    put_setting(&state, "site", json!({"name": "n", "later": "mark-2"})).await;
+
+    let tree = home::tree(&state).await.unwrap();
+    assert!(tree.contains_key("records/page/p1.json"));
+    assert!(tree.contains_key("settings/site.json"));
+    for (path, bytes) in &tree {
+        let text = String::from_utf8_lossy(bytes);
+        assert!(!text.contains("mark-"), "{path}");
+    }
+}
+
+#[tokio::test]
 async fn a_removed_row_removes_its_file_and_foreign_files_stay() {
     let (state, _d) = site().await;
     put_row(
