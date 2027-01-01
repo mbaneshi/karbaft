@@ -2,6 +2,8 @@
 <html lang="fa" dir="rtl">
 	<head>
 		<meta charset="utf-8" />
+		<!-- karb:words -->
+		<link rel="preload" href="%sveltekit.assets%/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin fetchpriority="low" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/icons/apple-touch-icon.png" />
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
@@ -9,9 +11,53 @@
 		<meta name="theme-color" content="#f6f7f8" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#0e1114" media="(prefers-color-scheme: dark)" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<style>
+		.karb-lost { color-scheme: light dark; position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; padding: 1.5rem; text-align: center; background: Canvas; color: CanvasText; font-family: Vazirmatn, system-ui, sans-serif; }
+		.karb-lost button { font: inherit; padding: 0.5rem 1rem; }
+		.karb-lost [data-l] { display: none; }
+		html:lang(fa) .karb-lost [data-l='fa'], html:lang(en) .karb-lost [data-l='en'], html:lang(pt) .karb-lost [data-l='pt'] { display: block; }
+		</style>
+		<!-- Needs no file of the program: it sets the language before any arrives, and says so when the
+		     program never starts (`$lib/messages/lost.ts` has the words). -->
+		<script>
+			(function () {
+				var html = document.documentElement;
+				var lang;
+				try {
+					lang = localStorage.getItem('karb.dashboard.lang');
+				} catch (e) {}
+				var served = html.dataset.defaultLang;
+				if (lang !== 'fa' && lang !== 'en' && lang !== 'pt') lang = served === 'en' || served === 'pt' ? served : 'fa';
+				html.lang = lang === 'pt' ? 'pt-PT' : lang;
+				html.dir = lang === 'fa' ? 'rtl' : 'ltr';
+				addEventListener('unhandledrejection', function () {
+					var words = document.getElementById('karb-lost-panel');
+					if (html.dataset.up || document.getElementById('karb-lost') || !words) return;
+					var box = words.content.cloneNode(true);
+					box.querySelector('.karb-lost').id = 'karb-lost';
+					document.body.appendChild(box);
+				});
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body>
 		<div style="display: contents">%sveltekit.body%</div>
+		<template id="karb-lost-panel">
+			<div class="karb-lost" role="alert">
+				<div data-l="fa">
+					<p>بخشی از برنامه نرسید و این صفحه باز نشد. صفحه را تازه کنید.</p>
+					<button type="button" onclick="location.reload()">تازه کردن صفحه</button>
+				</div>
+				<div data-l="en">
+					<p>A part of the program did not arrive, so this page did not open. Load the page again.</p>
+					<button type="button" onclick="location.reload()">Load again</button>
+				</div>
+				<div data-l="pt">
+					<p>Uma parte do programa não chegou e esta página não abriu. Carregue a página novamente.</p>
+					<button type="button" onclick="location.reload()">Carregar novamente</button>
+				</div>
+			</div>
+		</template>
 	</body>
 </html>

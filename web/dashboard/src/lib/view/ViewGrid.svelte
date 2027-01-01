@@ -13,8 +13,8 @@
 		label,
 		children
 	}: {
-		gap?: 's' | 'm' | 'l';
-		min?: 'card' | 'wide';
+		gap?: 's' | 'm' | 'l' | 'xl';
+		min?: 'card' | 'figure' | 'wide' | 'chart';
 		/** The group's name for assistive technology; nothing is drawn. */
 		label?: string;
 		children?: Snippet;
@@ -24,7 +24,7 @@
 </script>
 
 {#snippet grid()}
-	<div class="view-grid gap-{gap} min-{min}">
+	<div class="view-grid gap-{gap} min-{min}" data-cards>
 		{@render children?.()}
 	</div>
 {/snippet}
@@ -42,11 +42,21 @@
 	.view-grid {
 		display: grid;
 	}
+	/* None of its views has a value yet: no gap is left for them. */
+	.view-grid:empty {
+		display: none;
+	}
 	.min-card {
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
 	}
+	.min-figure {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+	}
 	.min-wide {
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+	}
+	.min-chart {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
 	}
 	.gap-s {
 		gap: var(--space-gap-inline);
@@ -56,5 +66,8 @@
 	}
 	.gap-l {
 		gap: var(--space-gap-section);
+	}
+	.gap-xl {
+		gap: calc(var(--space-gap-stack) * 2);
 	}
 </style>
