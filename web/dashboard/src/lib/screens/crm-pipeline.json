@@ -1,0 +1,17 @@
+{
+  "shape": 1,
+  "screen": "crm-pipeline",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "body",
+        "type": "crm-pipeline",
+        "props": {}
+      }
+    ]
+  }
+}

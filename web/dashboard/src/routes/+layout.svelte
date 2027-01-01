@@ -34,6 +34,12 @@
 
 	colorMode.init();
 
+	// The frame is here: what `app.html` shows for a program that never started goes away.
+	$effect(() => {
+		document.documentElement.dataset.up = '1';
+		document.getElementById('karb-lost')?.remove();
+	});
+
 	let ctx = $state<MenuContext>({ groups: [], entities: [], perms: [] });
 	let username = $state('');
 	let siteName = $state<string>(KIT.home);
@@ -74,10 +80,14 @@
 		}
 		(async () => {
 			try {
-				const user = await me();
+				// All three at once, so the wait is one trip and not three; `me` is still judged first,
+				// and nothing is drawn before it has answered.
+				const asked = [me(), schema(), modules()] as const;
+				for (const one of asked) one.catch(() => {});
+				const user = await asked[0];
 				// Answers only the groups this person may read.
-				const groups = (await schema()).groups;
-				const all = await modules();
+				const groups = (await asked[1]).groups;
+				const all = await asked[2];
 				const enabled = all.filter((m) => m.enabled);
 				const locked = all.filter((m) => m.locked && !m.enabled).map((m) => ({ id: m.id, label: m.label, ended: !!m.locked?.ended_at }));
 				const entities = enabled.flatMap((m) => m.entities);

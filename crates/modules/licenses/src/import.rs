@@ -3,10 +3,12 @@
 //! second run of the same file changes nothing.
 
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, async_trait, sqlx,
+    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Find, anyhow, async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
+
+use crate::tables;
 
 const KINDS: [&str; 4] = ["condition", "document", "inquiry", "cost"];
 
@@ -186,10 +188,6 @@ fn too_long(v: &Option<String>) -> bool {
         .is_some_and(|s| s.chars().count() > MAX_META_CHARS)
 }
 
-fn failed(e: sqlx::Error) -> CommandError {
-    CommandError::Other(e.into())
-}
-
 #[async_trait]
 impl Command for Import {
     const NAME: &'static str = "licenses.import";
@@ -202,84 +200,73 @@ impl Command for Import {
     async fn execute(&self, ctx: &Ctx, input: ImportInput) -> Result<Self::Output, CommandError> {
         check(&input)?;
         let mut tx = self.db.write(Self::NAME).await?;
+        let [license, item, item_meta, license_meta, finder, sector] = [
+            tables::license(),
+            tables::item(),
+            tables::item_meta(),
+            tables::license_meta(),
+            tables::finder(),
+            tables::sector(),
+        ];
         for l in &input.licenses {
-            let conn = tx.conn();
             // A replaced licence loses its v2 rows too, family included: it is
             // in no family until `licenses.derive` runs again.
-            for delete in [
-                "DELETE FROM licenses_item WHERE license_id = ?",
-                "DELETE FROM licenses_item_meta WHERE license_id = ?",
-                "DELETE FROM licenses_license_meta WHERE license_id = ?",
-                "DELETE FROM licenses_finder WHERE license_id = ?",
-            ] {
-                sqlx::query(delete)
-                    .bind(&l.id)
-                    .execute(&mut *conn)
-                    .await
-                    .map_err(failed)?;
+            let of_this = Find::all().eq("license_id", l.id.clone());
+            for table in [&item, &item_meta, &license_meta, &finder] {
+                tx.drop_rows(table, &of_this).await?;
             }
-            sqlx::query(
-                "INSERT INTO licenses_license (id, code, title, official_title, issuer, sector,
-                    introduction, guide, receive_method, issue_duration, validity, source_url,
-                    retrieved_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-                 ON CONFLICT(id) DO UPDATE SET code = ?2, title = ?3, official_title = ?4,
-                    issuer = ?5, sector = ?6, introduction = ?7, guide = ?8, receive_method = ?9,
-                    issue_duration = ?10, validity = ?11, source_url = ?12, retrieved_at = ?13",
-            )
-            .bind(&l.id)
-            .bind(&l.code)
-            .bind(&l.title)
-            .bind(&l.official_title)
-            .bind(&l.issuer)
-            .bind(&l.sector)
-            .bind(&l.introduction)
-            .bind(&l.guide)
-            .bind(&l.receive_method)
-            .bind(&l.issue_duration)
-            .bind(&l.validity)
-            .bind(&l.source_url)
-            .bind(&l.retrieved_at)
-            .execute(&mut *conn)
-            .await
-            .map_err(failed)?;
+            let row = [
+                ("code", json!(l.code)),
+                ("title", json!(l.title)),
+                ("official_title", json!(l.official_title)),
+                ("issuer", json!(l.issuer)),
+                ("sector", json!(l.sector)),
+                ("introduction", json!(l.introduction)),
+                ("guide", json!(l.guide)),
+                ("receive_method", json!(l.receive_method)),
+                ("issue_duration", json!(l.issue_duration)),
+                ("validity", json!(l.validity)),
+                ("source_url", json!(l.source_url)),
+                ("retrieved_at", json!(l.retrieved_at)),
+            ];
+            if !tx.add_row(&license, &l.id, &row).await? {
+                tx.set_row(&license, &l.id, &row).await?;
+            }
             for it in &l.items {
-                sqlx::query(
-                    "INSERT INTO licenses_item (license_id, kind, seq, label, description, amount)
-                     VALUES (?, ?, ?, ?, ?, ?)
-                     ON CONFLICT(license_id, kind, seq) DO UPDATE SET
-                        label = excluded.label, description = excluded.description,
-                        amount = excluded.amount",
-                )
-                .bind(&l.id)
-                .bind(&it.kind)
-                .bind(it.seq)
-                .bind(&it.label)
-                .bind(&it.description)
-                .bind(&it.amount)
-                .execute(&mut *conn)
-                .await
-                .map_err(failed)?;
+                let row = [
+                    ("kind", json!(it.kind)),
+                    ("seq", json!(it.seq)),
+                    ("label", json!(it.label)),
+                    ("description", json!(it.description)),
+                    ("amount", json!(it.amount)),
+                ];
+                // An item named twice in one licence: the later one stands.
+                if !tx.add_row(&item, &l.id, &row).await? {
+                    let same = of_this
+                        .clone()
+                        .eq("kind", it.kind.clone())
+                        .eq("seq", it.seq);
+                    tx.set_rows(&item, &same, &row[2..]).await?;
+                }
                 let (gateway, mode, by) = (
                     present(&it.gateway),
                     present(&it.mode),
                     present(&it.answered_by),
                 );
                 if gateway.is_some() || mode.is_some() || by.is_some() {
-                    sqlx::query(
-                        "INSERT INTO licenses_item_meta
-                            (license_id, kind, seq, gateway, mode, answered_by)
-                         VALUES (?, ?, ?, ?, ?, ?)",
-                    )
-                    .bind(&l.id)
-                    .bind(&it.kind)
-                    .bind(it.seq)
-                    .bind(gateway)
-                    .bind(mode)
-                    .bind(by)
-                    .execute(&mut *conn)
-                    .await
-                    .map_err(failed)?;
+                    let row = [
+                        ("kind", json!(it.kind)),
+                        ("seq", json!(it.seq)),
+                        ("gateway", json!(gateway)),
+                        ("mode", json!(mode)),
+                        ("answered_by", json!(by)),
+                    ];
+                    // Twice with these is refused, the whole batch with it.
+                    if !tx.add_row(&item_meta, &l.id, &row).await? {
+                        return Err(CommandError::Other(anyhow::anyhow!(
+                            "licenses: an inquiry is named twice"
+                        )));
+                    }
                 }
             }
             // What the finder searches, filters and orders by (v3).
@@ -288,52 +275,35 @@ impl Command for Import {
                     .iter()
                     .map(|it| (it.kind.as_str(), it.label.as_str(), present(&it.mode))),
             );
-            sqlx::query(
-                "INSERT INTO licenses_finder (license_id, title_n, tags_n, issuer_n,
-                    requirement_count, offline_check_count, issue_working_days)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(&l.id)
-            .bind(crate::search::normalize_fa(&l.title))
-            .bind(crate::search::normalize_fa(
-                l.tags.as_deref().unwrap_or_default(),
-            ))
-            .bind(crate::search::normalize_fa(
-                l.issuer.as_deref().unwrap_or_default(),
-            ))
-            .bind(counts.requirements)
-            .bind(counts.offline_checks)
-            .bind(crate::facts::issue_working_days(present(&l.issue_duration)))
-            .execute(&mut *conn)
-            .await
-            .map_err(failed)?;
+            let folded =
+                |text: Option<&str>| json!(crate::search::normalize_fa(text.unwrap_or_default()));
+            let days = crate::facts::issue_working_days(present(&l.issue_duration));
+            let row = [
+                ("title_n", folded(Some(&l.title))),
+                ("tags_n", folded(l.tags.as_deref())),
+                ("issuer_n", folded(l.issuer.as_deref())),
+                ("requirement_count", json!(counts.requirements)),
+                ("offline_check_count", json!(counts.offline_checks)),
+                ("issue_working_days", json!(days)),
+            ];
+            // Dropped above; a licence twice in one batch was dropped again.
+            tx.add_row(&finder, &l.id, &row).await?;
             if let Some(receivers) = present(&l.receiver_types) {
                 let (person, company, foreign) = applicant_flags(receivers);
-                sqlx::query(
-                    "INSERT INTO licenses_license_meta
-                        (license_id, receiver_types, for_person, for_company, for_foreign)
-                     VALUES (?, ?, ?, ?, ?)",
-                )
-                .bind(&l.id)
-                .bind(receivers)
-                .bind(person)
-                .bind(company)
-                .bind(foreign)
-                .execute(&mut *conn)
-                .await
-                .map_err(failed)?;
+                let row = [
+                    ("receiver_types", json!(receivers)),
+                    ("for_person", json!(person)),
+                    ("for_company", json!(company)),
+                    ("for_foreign", json!(foreign)),
+                ];
+                tx.add_row(&license_meta, &l.id, &row).await?;
             }
         }
         for s in &input.sectors {
-            sqlx::query(
-                "INSERT INTO licenses_sector (slug, name) VALUES (?, ?)
-                 ON CONFLICT(slug) DO UPDATE SET name = excluded.name",
-            )
-            .bind(s.slug.trim())
-            .bind(s.name.trim())
-            .execute(tx.conn())
-            .await
-            .map_err(failed)?;
+            let row = [("name", json!(s.name.trim()))];
+            if !tx.add_row(&sector, s.slug.trim(), &row).await? {
+                tx.set_row(&sector, s.slug.trim(), &row).await?;
+            }
         }
         let derived = if input.derive {
             Some(crate::derive_cmd::run(&mut tx).await?)

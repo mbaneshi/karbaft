@@ -1,0 +1,32 @@
+{
+  "type": "modules-list",
+  "label": "بخش‌های سایت",
+  "hint": "",
+  "description": "The site's parts as switches, with what a locked one costs. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "بخش‌های سایت",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "modules-list",
+        "props": {}
+      }
+    }
+  ]
+}

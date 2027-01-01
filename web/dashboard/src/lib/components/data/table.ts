@@ -25,6 +25,8 @@ export interface TableColumn {
 	filterable?: boolean;
 	/** Starts closed: the person opens it under «columns». For a number to call and for long text, which a list does not lay open. */
 	folded?: boolean;
+	/** Words that are one value (a written day): a table that breaks lines keeps this one whole. */
+	whole?: boolean;
 	/** The column's mask from the catalogue; masked and hidden columns are never sorted or filtered by value. */
 	mask?: Mask;
 }
@@ -83,6 +85,9 @@ export function opsFor(col: TableColumn): FilterOp[] {
 		case 'boolean':
 			return ['eq', ...NULLS];
 		case 'blob':
+		// What is typed would be in one unit and what is stored in another.
+		case 'money':
+		case 'money-form':
 			return NULLS;
 		default:
 			return ['contains', 'eq', 'ne', ...NULLS];

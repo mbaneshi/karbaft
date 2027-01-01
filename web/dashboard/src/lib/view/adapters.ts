@@ -59,8 +59,8 @@ const never = () => new Promise<never>(() => {});
 
 export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = node.props ?? {};
-	const held = node.children?.filter((c) => c.type === 'view-action').map((c) => c.props);
-	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, emptyTitle: p.emptyTitle, emptyText: p.emptyText, emptyIcon: p.emptyIcon, actions: held?.length ? held : undefined };
+	const held = node.children?.filter((c) => c.type === 'view-action').map((c) => (c.on ? { ...c.props, press: c.on.press } : c.props));
+	const own = { label: p.label, look: p.look, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, emptyTitle: p.emptyTitle, emptyText: p.emptyText, emptyIcon: p.emptyIcon, actions: held?.length ? held : undefined };
 	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
 	if (a.state !== 'records') return null;
 	const s = a.source;
@@ -93,15 +93,21 @@ export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 		const load = () => Promise.reject(new Error(KIT.cannotFilter(String(p.filter))));
 		return defined({ ...own, columns, visible, load });
 	}
-	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot, search, filter });
+	return defined({ ...own, columns, visible, named: s.named, load: s.load, reveal: s.revealSlot, search, filter, wraps: s.wraps });
 }
+
+/**
+ * A screen document reaches no delete (only the gallery's samples keep theirs): a removal waits for a second yes, and
+ * until the server asks for it the part drawn from a document has no button.
+ */
+const kept = ({ entity: e, sample }: RecordsSource) => (sample ? e : { ...e, commands: { ...e.commands, delete: undefined } });
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state !== 'records') return null;
 	const p = node.props ?? {};
 	const s = a.source;
 	return defined({
-		entity: s.entity,
+		entity: kept(s),
 		pageSize: p.pageSize ?? s.pageSize,
 		load: s.load,
 		loadRow: s.loadRow,
@@ -122,7 +128,7 @@ export function entityForm(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state !== 'records') return null;
 	const s = a.source;
 	const row = s.row ? { id: s.row.id, version: s.row.version, value: s.row.value, title: s.row.title } : {};
-	return defined({ entity: s.entity, run: s.run, ...row, idPrefix: node.props?.idPrefix });
+	return defined({ entity: kept(s), run: s.run, ...row, idPrefix: node.props?.idPrefix });
 }
 
 /** The head's words; over a row, what names that row, whatever became of the read. */

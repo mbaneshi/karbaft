@@ -58,6 +58,11 @@ export const KIT = bilingual({
 	/** Some parts of a page were refused (403); no part is named. */
 	searchNames: 'فقط در نام‌ها می‌گردد.',
 	searchAll: 'در همهٔ متن‌ها می‌گردد.',
+	pressRefused: 'انجام نشد.',
+	pressUnknown: 'معلوم نشد انجام شد یا نه.',
+	pressDone: 'انجام شده است.',
+	pressClose: 'بستن',
+	pressAgain: 'دوباره',
 	searchAndQ: 'این فهرست هم جست‌وجوی ثابت دارد و هم خانهٔ جست‌وجو.',
 	cannotFilter: (field: string) => `با این خانه نمی‌شود فهرست را جدا کرد: ${field}`,
 	allChoices: 'همه',

@@ -1,0 +1,32 @@
+{
+  "type": "closing-form",
+  "label": "بستنِ روز",
+  "hint": "",
+  "description": "Closing a day, or specially opening it, for everybody or one calendar. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "form",
+      "label": "بستنِ روز",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "closing-form",
+        "props": {}
+      }
+    }
+  ]
+}

@@ -194,26 +194,10 @@ impl BudgetGuard {
     ) -> anyhow::Result<()> {
         let now = self.clock.now();
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query(
-            "INSERT INTO engine_spend (run_id, role, usd_micros, rial, at) VALUES (?, ?, ?, ?, ?)",
-        )
-        .bind(&run.0)
-        .bind(role)
-        .bind(usd_micros)
-        .bind(rial)
-        .bind(to_db(now))
-        .execute(&mut *tx)
-        .await?;
-        let updated = sqlx::query(
-            "UPDATE engine_run SET spent_usd_micros = spent_usd_micros + ?, updated_at = ?
-             WHERE id = ?",
-        )
-        .bind(usd_micros)
-        .bind(to_db(now))
-        .bind(&run.0)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        crate::store::budget::spend(&mut *tx, &run.0, role, usd_micros, rial, to_db(now)).await?;
+        let updated = crate::store::run::add_spent(&mut *tx, usd_micros, to_db(now), &run.0)
+            .await?
+            .rows_affected();
         anyhow::ensure!(updated == 1, "unknown run {}", run.0);
         tx.commit().await?;
         self.alert_crossings(role, now).await
@@ -257,17 +241,11 @@ impl BudgetGuard {
                 if i128::from(spent) * 100 < i128::from(pct) * i128::from(cap) {
                     break;
                 }
-                let fresh = sqlx::query(
-                    "INSERT OR IGNORE INTO engine_alert_sent (\"window\", kind, threshold)
-                     VALUES (?, ?, ?)",
-                )
-                .bind(window)
-                .bind(kind)
-                .bind(i64::from(pct))
-                .execute(&self.pool)
-                .await?
-                .rows_affected()
-                    == 1;
+                let fresh =
+                    crate::store::budget::mark_alert(&self.pool, window, kind, i64::from(pct))
+                        .await?
+                        .rows_affected()
+                        == 1;
                 if fresh
                     && !self
                         .sink
@@ -279,14 +257,8 @@ impl BudgetGuard {
                 {
                     // Nobody was told: clear the mark so the next check tries
                     // again (say, once the owner has linked a channel).
-                    sqlx::query(
-                        "DELETE FROM engine_alert_sent WHERE \"window\" = ? AND kind = ? AND threshold = ?",
-                    )
-                    .bind(window)
-                    .bind(kind)
-                    .bind(i64::from(pct))
-                    .execute(&self.pool)
-                    .await?;
+                    crate::store::budget::unmark_alert(&self.pool, window, kind, i64::from(pct))
+                        .await?;
                 }
             }
         }
@@ -316,17 +288,9 @@ impl BudgetGuard {
         let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
-        sqlx::query(
-            "INSERT INTO engine_cap_raise (role_or_global, day, usd_micros, by)
-             VALUES (?, ?, ?, ?)",
-        )
-        .bind(scope_key)
-        .bind(&day)
-        .bind(usd_micros)
-        .bind(&ctx.actor.sub)
-        .execute(&mut *tx)
-        .await
-        .map_err(anyhow::Error::from)?;
+        crate::store::budget::raise_cap(&mut *tx, scope_key, &day, usd_micros, &ctx.actor.sub)
+            .await
+            .map_err(anyhow::Error::from)?;
         eventlog::append(
             &mut tx,
             ctx,

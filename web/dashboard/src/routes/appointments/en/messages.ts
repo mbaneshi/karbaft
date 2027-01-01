@@ -114,6 +114,13 @@ export const CLOSED = {
 	pickDay: 'Choose a day.',
 	times: 'For an open day, write the start and end times.',
 	booked: (n: string) => `${n} appointments are booked on the first day. Closing it does not cancel them; tell those people yourself.`,
+	removeName: 'Remove this entry',
+	removeSure: 'This entry is removed, and its days follow your usual hours again.',
+	removeYes: 'Remove it',
+	colFrom: 'From',
+	colUntil: 'To',
+	removeNamed: 'Remove {name}',
+	colName: 'Name',
 	range: (a: string, b: string) => `${a} to ${b}`
 };
 

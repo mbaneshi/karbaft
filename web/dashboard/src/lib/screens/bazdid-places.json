@@ -1,0 +1,77 @@
+{
+	"shape": 1,
+	"screen": "bazdid-places",
+	"arguments": {
+		"mapNote": {
+			"node": "map",
+			"prop": "note",
+			"example": "۳ ردیف دیگر نشان داده نشده است."
+		},
+		"placesCaption": {
+			"node": "list",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"placesNote": {
+			"node": "list",
+			"prop": "note",
+			"example": "۳ ردیف دیگر نشان داده نشده است."
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "map",
+				"type": "view-map",
+				"props": {
+					"title": "text:map",
+					"measure": "text:views",
+					"data": "{{item.countries}}",
+					"inside": "{{item.provinces}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.places"
+				}
+			},
+			{
+				"id": "list",
+				"type": "report-panel",
+				"props": {
+					"title": "text:placeList",
+					"data": "{{item.rows}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.places"
+				}
+			},
+			{
+				"id": "how",
+				"type": "view-footnote",
+				"props": {
+					"text": "text:placeNote"
+				}
+			},
+			{
+				"id": "bots",
+				"type": "view-footnote",
+				"props": {
+					"text": "text:botNote"
+				}
+			},
+			{
+				"id": "source",
+				"type": "view-footnote",
+				"props": {
+					"text": "text:attribution"
+				}
+			}
+		]
+	}
+}

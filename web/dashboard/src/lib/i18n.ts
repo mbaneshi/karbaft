@@ -61,6 +61,9 @@ export const LOCALE: Locale = readLocale(
 	typeof document === 'undefined' ? null : document.documentElement.dataset.defaultLang
 );
 
+/** Which twins of a message file this page needs: the built program loads no other (`scripts/vite-own-words.mjs`). */
+export const WORDS_FOR: { en: boolean; pt: boolean } = { en: LOCALE !== 'fa', pt: LOCALE === 'pt' };
+
 /** True for the two left-to-right Latin-script languages: Gregorian dates, Latin digits, `ltr`. */
 export const LATIN: boolean = LOCALE !== 'fa';
 

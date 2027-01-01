@@ -282,7 +282,7 @@
 
 <section aria-labelledby="ov-activity" class="block">
 	<h2 id="ov-activity">{T.activityHeading}</h2>
-	<div class="stats">
+	<div class="stats" data-cards>
 		<a class="card" href="{base}/wallet" data-testid="balance">
 			{#if money}
 				{#if money.mode === 'free'}

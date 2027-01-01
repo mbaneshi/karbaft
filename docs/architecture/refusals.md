@@ -30,3 +30,5 @@ hooks. The modules' own commands and public addresses were not swept.
 | `booking` | creates with another booking's tracking code | the same; a person does not normally type the code |
 | `channels_thread`, `channels_message` | any generic write | their guard is rewritten on `claude/channels-command`; after it |
 | `shop_order` | a write the order's trigger refuses as `shop_order.guard` | read in the code, not tried |
+
+Left on purpose: a saved piece version refused as `composition.immutable` still answers 500. Its sentence can't ride the code without a line in `core/src/site/library.rs`, which is kept as dev has it; this comes when that file leaves the kernel with the page builder.

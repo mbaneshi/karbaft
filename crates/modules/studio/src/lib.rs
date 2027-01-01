@@ -16,6 +16,8 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it).
 
+#[cfg(feature = "takumi")]
+mod addresses;
 mod brand;
 mod edit;
 #[cfg(feature = "takumi")]

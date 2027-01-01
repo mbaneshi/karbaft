@@ -52,6 +52,11 @@ export const KIT = {
 	/** Some parts of a page were refused (403); no part is named. */
 	searchNames: 'Pesquisa só nos nomes.',
 	searchAll: 'Pesquisa em todo o texto.',
+	pressRefused: 'Não foi feito.',
+	pressUnknown: 'Não foi possível saber se foi feito.',
+	pressDone: 'Está feito.',
+	pressClose: 'Fechar',
+	pressAgain: 'De novo',
 	searchAndQ: 'Esta lista tem uma pesquisa fixa e um campo de pesquisa.',
 	cannotFilter: (field: string) => `A lista não pode ser filtrada por: ${field}`,
 	allChoices: 'Tudo',

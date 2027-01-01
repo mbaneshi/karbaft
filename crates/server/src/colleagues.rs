@@ -6,6 +6,7 @@
 //! run by a subscription on `user.switched_off` (who: the event's record;
 //! by whom: its actor).
 
+use karb_core::module::ModuleRegistry;
 use karb_core::sdk::sqlx::SqlitePool;
 use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, SubscriptionDecl, anyhow, async_trait};
 use karb_core::staff;
@@ -15,80 +16,27 @@ use serde::{Deserialize, Serialize};
 /// The secretary: requests, customers, appointments and orders. No
 /// settings, pages, people or keys, and no erase. `write` includes changing
 /// and deleting a record of that type.
-pub const SECRETARY: &[&str] = &[
-    // Requests.
-    "lead:read",
-    "lead:write",
-    "shop_request:read",
-    "shop_request:write",
-    // Orders (the records arrive with the shop's cart), and what was sold.
-    // The count of new ones is numbers only.
-    "shop_order:read",
-    "shop_order:count",
-    "shop_payment_claim:read",
-    "shop_product:read",
-    "shop_category:read",
-    // As a visitor sees it: published questions.
-    "faq_item:read",
-    // Customers.
-    "crm_contact:read",
-    "crm_contact:write",
-    "crm_business:read",
-    "crm_business:write",
-    "crm_opportunity:read",
-    "crm_opportunity:write",
-    "crm_activity:read",
-    "crm_activity:write",
-    "end_user:read",
-    // Appointments; how they are set up is only read.
-    "booking:read",
-    "booking:write",
-    "appointment:visit",
-    "booking_settings:read",
-    "service:read",
-    "service_requirement:read",
-    "provider:read",
-    "provider_service:read",
-    "location:read",
-    "availability_rule:read",
-    "availability_override:read",
-    "resource_pool:read",
-    "resource_unit:read",
-];
-
-/// The writer: pages, posts and media. No customer data at all.
-pub const WRITER: &[&str] = &[
-    "page:read",
-    "page:write",
-    "post:read",
-    "post:write",
-    "composition:read",
-    "composition:write",
-    "faq_item:read",
-    "faq_item:write",
+/// What no module's manifest can say yet: the accounts of a site's visitors
+/// and its files are the kernel's. Here until those two parts have a manifest.
+const KERNEL_RIGHTS: &[(&str, &str)] = &[
+    ("secretary", "end_user:read"),
     // The site's own files; another person's need `storage:members`.
-    "storage:read",
-    "storage:write",
-];
-
-/// Shop orders and nothing else: the list, one order with what the buyer said
-/// about paying, and its moves (which record money).
-pub const ORDERS: &[&str] = &[
-    "shop_order:read",
-    "shop_order:write",
-    "shop_order:count",
-    "shop_payment_claim:read",
+    ("writer", "storage:read"),
+    ("writer", "storage:write"),
 ];
 
 /// Writes the ready roles, so a new release's lists reach every site.
-pub(crate) async fn ensure_roles(pool: &SqlitePool) -> anyhow::Result<()> {
-    for (name, perms) in [
-        ("secretary", SECRETARY),
-        ("orders", ORDERS),
-        ("writer", WRITER),
-    ] {
-        let perms: Vec<String> = perms.iter().map(|p| (*p).to_owned()).collect();
-        staff::ensure_role(pool, name, &perms).await?;
+pub(crate) async fn ensure_roles(
+    pool: &SqlitePool,
+    modules: &ModuleRegistry,
+) -> anyhow::Result<()> {
+    let mut roles = modules.ready_roles(); // the door stands
+    for &(name, right) in KERNEL_RIGHTS {
+        roles.entry(name).or_default().insert(right.to_owned());
+    }
+    for (name, rights) in roles {
+        let rights: Vec<String> = rights.into_iter().collect();
+        staff::ensure_role(pool, name, &rights).await?;
     }
     Ok(())
 }
@@ -125,6 +73,9 @@ pub(crate) struct Ended {
     pub turns: u64,
 }
 
+/// Its name stands in the job rows of sites: to be taken out after the big
+/// version.
+///
 /// The one place for ending the person's unfinished assistant turns. The
 /// engine does not offer that yet; until it does, a turn of theirs stops at
 /// its next step because no such user is on.

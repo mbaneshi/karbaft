@@ -10,7 +10,8 @@
       "label",
       "links",
       "current",
-      "query"
+      "query",
+      "look"
     ],
     "required": [
       "label",
@@ -55,6 +56,20 @@
         "default": "",
         "type": "string",
         "x-label": "پرسش نشانی"
+      },
+      "look": {
+        "type": "string",
+        "x-label": "شکل",
+        "default": "tabs",
+        "enum": [
+          "tabs",
+          "buttons"
+        ],
+        "x-labels": [
+          "زبانه",
+          "دکمه"
+        ],
+        "x-description": "Drawn as tabs over a line, or as buttons with the open one filled: for two or three sides of one list. Links either way."
       }
     }
   },

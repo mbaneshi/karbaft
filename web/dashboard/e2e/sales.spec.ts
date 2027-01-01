@@ -103,7 +103,7 @@ const views = {
 		await box.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 	},
 	numbers: async (page: Page) => {
-		await page.getByTestId('commercial').waitFor();
+		await page.getByRole('heading', { level: 2 }).first().waitFor();
 	},
 	/** The dialog of the customer-stage deal with no payment, its evidence filled in. */
 	payment: async (page: Page) => {
@@ -195,7 +195,7 @@ test('sales numbers at 360: the week stays put while the figures scroll', async 
 	void external;
 	await page.setViewportSize(SIZES[0]);
 	await show(page, 'numbers', 'light');
-	const region = page.getByRole('region', { name: 'جدول هفته‌ها' });
+	const region = page.getByRole('group', { name: '۸ هفتهٔ گذشته' });
 	const week = region.locator('tbody th').first();
 	const before = await rect(week);
 	await region.focus();

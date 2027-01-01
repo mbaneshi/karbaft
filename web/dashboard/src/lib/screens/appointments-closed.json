@@ -1,0 +1,91 @@
+{
+  "shape": 1,
+  "screen": "appointments-closed",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:CLOSED.title",
+          "description": "text:CLOSED.intro"
+        }
+      },
+      {
+        "id": "form",
+        "type": "closing-form",
+        "props": {}
+      },
+      {
+        "id": "list",
+        "type": "view-section",
+        "props": {
+          "title": "text:CLOSED.list"
+        },
+        "children": [
+          {
+            "id": "rows",
+            "type": "data-table",
+            "props": {
+              "label": "text:CLOSED.list",
+              "pageSize": 200,
+              "tools": false,
+              "columns": [
+                {
+                  "field": "from",
+                  "label": "text:CLOSED.colFrom"
+                },
+                {
+                  "field": "until",
+                  "label": "text:CLOSED.colUntil"
+                },
+                {
+                  "field": "kind",
+                  "label": "text:CLOSED.kind"
+                },
+                {
+                  "field": "scope",
+                  "label": "text:CLOSED.who"
+                },
+                {
+                  "field": "calendar",
+                  "label": "text:CLOSED.colName"
+                }
+              ],
+              "emptyTitle": "text:CLOSED.none",
+              "emptyIcon": "calendar",
+              "offText": "text:APPT.off",
+              "look": "plain"
+            },
+            "bind": {
+              "from": "appointments.closures"
+            },
+            "children": [
+              {
+                "id": "remove",
+                "type": "view-action",
+                "props": {
+                  "label": "text:CLOSED.removeNamed",
+                  "icon": "trash"
+                },
+                "on": {
+                  "press": {
+                    "command": "availability_override.delete",
+                    "input": {
+                      "id": "{{item.id}}",
+                      "version": "{{item.version}}"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

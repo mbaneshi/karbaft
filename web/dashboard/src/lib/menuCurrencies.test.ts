@@ -23,10 +23,7 @@ const files = import.meta.glob(['../routes/*/**/*.{ts,svelte}', '!../routes/**/*
 const USES_RIAL = /\b(?:rial|toman)\(|\bMONEY\.rial\b/;
 
 /** `folder`: why it uses the rial helpers and is not limited to a currency. */
-const NOT_LIMITED: Record<string, string> = {
-	sales:
-		'UNDECIDED, FOUND BY THIS TEST, for the founder: the deal list and the numbers screen show stored values as toman (ADR 0003) with no currency check, so on a euro site they would read euro cents as toman; only the row dialog checks. Not closed here: a screen that disappears on a site is the founder\'s to know'
-};
+const NOT_LIMITED: Record<string, string> = {};
 
 function folderOf(file: string): string {
 	return file.split('/')[2];
