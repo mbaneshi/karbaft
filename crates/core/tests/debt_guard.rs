@@ -1662,19 +1662,39 @@ fn writes_both_update_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
 }
 
-fn writes_both_deletion_hooks(code: &str) -> bool {
-    entity_impls(code).any(|body| body.contains("fn on_deleted(") && body.contains("fn deleted("))
+/// The record types of a source text that write both deletion hooks.
+fn both_deletion_hooks(code: &str) -> Vec<String> {
+    entity_impls(code)
+        .filter(|body| body.contains("fn on_deleted(") && body.contains("fn deleted("))
+        .map(|body| body.split([' ', '{']).next().unwrap_or(body).to_owned())
+        .collect()
 }
+
+/// The one type with both, until the CRM's offers are records: its offers need
+/// the connection, the history of its stages goes through the kernel. F said yes
+/// to it, and the founder that this test names it (1 January 2027). The list is
+/// what the source says: a second type is red, and so is this one once it has
+/// one hook again.
+const BOTH_DELETION_HOOKS: [&str; 1] = ["crates/modules/crm/src/lib.rs Opportunity"];
 
 #[test]
 fn no_record_type_writes_both_deletion_hooks() {
     let wrong = "impl Entity for X {\n    async fn on_deleted() {}\n    async fn deleted() {}\n}\n";
-    assert!(writes_both_deletion_hooks(wrong), "the test must see this");
-    let both: Vec<PathBuf> = all_sources()
-        .into_iter()
-        .filter(|file| writes_both_deletion_hooks(&read(file)))
-        .collect();
-    assert!(both.is_empty(), "one hook per type: {both:?}");
+    assert_eq!(both_deletion_hooks(wrong), ["X"], "the test must see this");
+    let mut both = Vec::new();
+    for file in all_sources() {
+        let at = file
+            .strip_prefix(root())
+            .unwrap_or(&file)
+            .display()
+            .to_string();
+        both.extend(
+            both_deletion_hooks(&read(&file))
+                .iter()
+                .map(|t| format!("{at} {t}")),
+        );
+    }
+    assert_eq!(both, BOTH_DELETION_HOOKS, "one hook per type");
 }
 
 fn declares_a_customer(code: &str) -> bool {
