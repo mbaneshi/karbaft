@@ -165,3 +165,47 @@ fn what_cannot_be_sent_is_refused_before_the_owner_exists() {
     assert!(seen.lock().unwrap().is_empty());
     assert!(create_owner(&cfg, TO).status.success());
 }
+
+fn setup_link(cfg: &Path, email: &str) -> std::process::Output {
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args(["user", "setup-link", "owner", "--email"])
+        .arg(email)
+        .arg("--config")
+        .arg(cfg)
+        .output()
+        .unwrap()
+}
+
+fn sent_text(request: &str) -> String {
+    let body: serde_json::Value =
+        serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+    body["text"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_new_link_is_sent_the_same_way() {
+    let (base, seen) = stand_in("200 OK");
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path(), "foreign", Some(&base));
+    assert!(create_owner(&cfg, TO).status.success());
+    // An address that cannot be used leaves the first link as it was.
+    assert!(!setup_link(&cfg, "not-an-address").status.success());
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    let out = setup_link(&cfg, TO);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{said}");
+    assert!(out.stdout.is_empty());
+    let asked = seen.lock().unwrap().clone();
+    assert_eq!(asked.len(), 2);
+    assert_ne!(sent_text(&asked[0]), sent_text(&asked[1]));
+    let key = |r: &str| {
+        r.lines()
+            .find(|l| l.to_lowercase().starts_with("idempotency-key:"))
+            .unwrap()
+            .to_owned()
+    };
+    assert_ne!(key(&asked[0]), key(&asked[1]));
+    assert!(!said.contains(TO) && !said.contains("token="), "{said}");
+}

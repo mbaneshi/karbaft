@@ -494,6 +494,20 @@ enum UserCommand {
         #[arg(long)]
         phone: Option<String>,
     },
+    /// Replace an owner's unused setup link with a new one (#355) and print
+    /// its token on stdout, and nothing else. For an owner whose link SMS
+    /// never arrived. Exits 3, printing nothing on stdout, when the user
+    /// already set a password or never had a setup link.
+    SetupLink {
+        username: String,
+        #[arg(long)]
+        config: PathBuf,
+        /// Send the new link to this address instead of printing its token.
+        /// Needs `[resend]` (a foreign-lane site). If it cannot be sent,
+        /// the token is printed.
+        #[arg(long)]
+        email: Option<String>,
+    },
     /// Break-glass (#192): set a user's verified phone without a code, so
     /// they can sign in by code. Refuses a number another user has.
     SetPhone {
@@ -511,6 +525,26 @@ enum UserCommand {
         #[arg(long, default_value = "admin")]
         role: String,
     },
+}
+
+/// Exit code of `user setup-link` when the owner needs no link (already
+/// signed in) or cannot have one; the job runner reads it.
+const SETUP_LINK_REFUSED: i32 = 3;
+
+/// Sends the setup link by e-mail where that was asked for; the token is printed, and nothing
+/// else on stdout, where it was not asked for or did not go.
+async fn print_unless_sent(mail: Option<&karb_server::setup_mail::SetupMail>, token: &str) {
+    if let Some(mail) = mail {
+        match mail.send(token).await {
+            Ok(()) => {
+                eprintln!("the link was sent by e-mail");
+                return;
+            }
+            // By kind only: no address and nothing of the link.
+            Err(e) => eprintln!("the link was not sent by e-mail: {e}"),
+        }
+    }
+    println!("{token}");
 }
 
 /// How long an owner's setup link works (RFC §10.8).
@@ -676,25 +710,39 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     "created owner {} with a setup link (72 hours)",
                     user.username
                 );
-                let sent = match &mail {
-                    Some(mail) => match mail.send(&token).await {
-                        Ok(()) => {
-                            eprintln!("the link was sent by e-mail");
-                            true
-                        }
-                        // By kind only: no address and nothing of the link.
-                        Err(e) => {
-                            eprintln!("the link was not sent by e-mail: {e}");
-                            false
-                        }
-                    },
-                    None => false,
-                };
-                if !sent {
-                    println!("{token}");
-                }
+                print_unless_sent(mail.as_ref(), &token).await;
             }
             Ok(())
+        }
+        Command::User {
+            command:
+                UserCommand::SetupLink {
+                    username,
+                    config,
+                    email,
+                },
+        } => {
+            use karb_core::auth::ReissueError;
+            let config = load_site(&config)?;
+            // Before the old link is replaced: what cannot be sent changes nothing.
+            let mail = email
+                .map(|to| karb_server::setup_mail::prepare(&config, &to))
+                .transpose()?;
+            let pool = db::open(&config.data_dir).await?;
+            match auth::reissue_setup_link(&pool, &username, SETUP_LINK_TTL).await {
+                Ok(token) => {
+                    eprintln!("new setup link issued (72 hours); the old one no longer works");
+                    print_unless_sent(mail.as_ref(), &token).await;
+                    Ok(())
+                }
+                Err(
+                    e @ (ReissueError::Active | ReissueError::NoLink | ReissueError::SwitchedOff),
+                ) => {
+                    eprintln!("no link issued: {e}");
+                    std::process::exit(SETUP_LINK_REFUSED);
+                }
+                Err(e) => Err(e.into()),
+            }
         }
         Command::User {
             command:

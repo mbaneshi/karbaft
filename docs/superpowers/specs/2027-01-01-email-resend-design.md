@@ -46,5 +46,6 @@ The port will be provider-agnostic (the SMS pattern: one required `send`, option
 ## 8. What exists, and what waits
 - **On `claude/email-resend`:** `crates/providers/resend` only: a library with its own `Resend::send` and `SendError`, no dependency on `karb-core`, plain `reqwest` (no redirects, a bounded answer, an http(s) base), and `tests/stub.rs` against a fake server. A cloud session built it and mended `Cargo.lock`.
 - **Built after the founder's yes:** the `[resend]` block (`key_file`, `from`, and optionally `api_base`, `timeout_secs`) and `user create-owner --setup-link --email <address>`. A sent link is not printed; one that could not be sent is printed, with the kind of the error. The `Idempotency-Key` is a digest of the token. For the release note: an older program does not start on a config that has `[resend]`.
-- **Not yet:** `--email` on relink (`user setup-link` is not in `dev`); `EmailProvider`, `EmailSender`, `with_email` and the outbox channel, which come later with their own yes.
+- `user setup-link` takes `--email` the same way.
+- **Not yet:** `EmailProvider`, `EmailSender`, `with_email` and the outbox channel, which come later with their own yes.
 - **Not now:** Brevo, sign-in codes, booking news.
