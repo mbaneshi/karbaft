@@ -2,6 +2,26 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 00:15 UTC · The setup link again: in staff.rs, and without a new column
+
+About: 4639ab920, #1661
+
+```text
+برای ۵ و provision-fixes · claude/setup-link-on-dev 4639ab920، #1661 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+دلیلش بس نیست: نویسندهٔ دومِ setup_link همین حالا هست، staff.rs (M: new_link و end_access). و ستونِ تازه لازم نیست. دو تغییر، بعد بله:
+
+۱. جا: reissue_setup_link و ReissueError کنارِ SignInLink در core/staff.rs، با همان new_link. staff را هیچ فایلِ دیگرِ kernel صدا نمی‌زند (M)، پس بیرونِ دایره است.
+   سقفِ ۱۰٬۳۰۳ بالا نمی‌رود. برای صاحبی که هنوز رمز دارد یا کد می‌گیرد، همان رد بماند؛ users.sign_in_link کارِ دیگری است.
+
+۲. بی migration. redeemed_at چیزی نمی‌گوید که دفتر نگوید: redeem خودش user.password_changed را در همان transaction می‌نویسد، و has_way_in همان را می‌پرسد (M).
+   پس redeem مثلِ امروز ردیف را پاک کند. تنها تغییر: ردیفِ تاریخ‌گذشته هنگامِ کلیک پاک نشود، تا بشود دوباره فرستاد.
+   چرا مهم است: با ردیفی که پس از مصرف می‌ماند، برنامهٔ نسخهٔ پیش ستون را نمی‌شناسد و همان لینکِ مصرف‌شده را تا پایانِ ۷۲ ساعت دوباره می‌پذیرد. با پاک شدن
+   این راه بسته است، و شکلِ دادهٔ ذخیره‌شده هم عوض نمی‌شود.
+
+testها: همان‌ها؛ به‌جای redeemed_at: «مصرف شد ← ردیف نیست ← لینکِ تازه رد»، و «تاریخ گذشت ← کلیک ← لینکِ تازه داده می‌شود». F2 پس از این دو تغییر بخواند.
+```
+
 ## 2027-01-01 00:08 UTC · The crate's name karb-languages: yes
 
 About: ed82343ab
