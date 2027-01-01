@@ -23,27 +23,28 @@ first file): `parse`, `label`, `dir`, `plain_slug`, `localize` and the two that
 walk a page with it. The server keeps its names; it says which first words are a
 module's. Moves only. 1,482 -> 1,365 lines, 17 -> 16 doors.
 
-## Steps after it
+## After F's answers (`docs/answers.md`, 1 January 00:08 UTC)
 
-2. The view, `missing`, `import` and the read address. The program reads with
-   `Request::read`; it lacks a way to ask what of a record can be translated
-   (`translation::base_fields`, which takes `SettingsStore`).
-3. Reading in a second language. The server calls the program, as it calls
-   `karb-public`. Contract-file draws posts beside `language.rs`; I touch no
-   post function before we agree.
-4. The two commands, as F says.
+- `karb-languages`: yes, as long as it stays pure; no reading of a page or post.
+- Step 2 is dropped: no `kernel.translatable`. The translator's view waits for
+  the pages. `translation.set`, `translation.delete` and their table stay where
+  they are and go with the page builder.
+- `translations import` and `missing` are host commands and stay. The import is
+  counted in "Stays: server" now; `missing` shares a file with the view and is
+  still counted here.
+- Next: step 3, reading a second language: the server reads, `karb-public` draws
+  from the value. One person per function, agreed with contract-file.
+- The row does not reach zero before the pages go.
 
-## For F
+## A proposal for the founder (FD-78: staying in the kernel for good is their word)
 
-1. Do `translation.set`, `translation.delete` and the tables `translation` and
-   `record_language` stay the kernel's? My view: yes. They are written with the
-   record's event and revisions, and nothing outside the kernel does that today.
-   Then the row's end is "the program reads, the kernel writes".
-2. For step 2, is `base_fields` a named read of the kernel
-   (`kernel.translatable`), so no new way to register and no `SettingsStore`?
-3. `portuguese` is in the sdk already and stays: may its 43 lines be counted as
-   "Stays: kernel" and leave this row?
+Count these as "Stays: kernel", not in this row (F: yes):
 
-**Run for step 1, green:** `karb-languages`, `language_public`, `booking_language`,
-`portuguese`, `public*`, `auto_menu`, `whats_new`, `site_public_facts`,
-clippy, `boundary-check`. **Not run:** the full server, `join-current`, the 22.
+| File | Why it stays |
+|---|---|
+| `core/base_lang.rs` | the kernel asks a site's base language itself, for a proposal and a setting |
+| `core/settings/languages.rs` | the site's languages are a fact the kernel hands to every module |
+| `core/wording.rs` | every module registers its words with it |
+| `core/portuguese.rs` | modules write days and times with it through the sdk |
+
+Until the founder says yes, `LEAVES.md` counts them in this row as before.
