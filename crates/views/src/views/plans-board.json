@@ -1,0 +1,35 @@
+{
+  "type": "plans-board",
+  "label": "طرح‌ها",
+  "hint": "",
+  "description": "The plans end users buy and the purchases with their refunds. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "answers": [
+    "new"
+  ],
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "طرح‌ها",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "plans-board",
+        "props": {}
+      }
+    }
+  ]
+}

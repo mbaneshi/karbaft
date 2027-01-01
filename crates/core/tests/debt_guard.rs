@@ -39,7 +39,7 @@ const MODULE_RAW_QUERIES: usize = 232;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 48;
+const ENGINE_QUERIES_IN_STORE: usize = 54;
 const ENGINE_QUERIES_BESIDE_STORE: usize = 31;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
@@ -59,17 +59,26 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 60;
 /// Lines in `crates/engine/src/store` whose SQL writes: the engine's own
 /// tables, a run's journal and what stands around it (F, 31 December 2026).
 /// Each function says `Why here:`; the engine writes nowhere else.
-const ENGINE_WRITES_IN_STORE: usize = 38;
+const ENGINE_WRITES_IN_STORE: usize = 40;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 87;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 85;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
 /// stand in `src/store/` only, and are left out of the number above because
 /// they were never in it. `docs/architecture/files-writes.md` names each.
 const FILES_WRITES_IN_STORE: usize = 16;
+/// What the files service brought along when it became a shared program, each a
+/// number that only falls (F, 31 December, 21:57): its raw queries, the
+/// storage types it names, and the actors it makes for the wallet and the sweep.
+const FILES_HOLD: [(&str, usize); 4] = [
+    ("queries", 34),
+    ("types", 6),
+    ("actors", 3),
+    ("sqlx:: lines", 41),
+];
 const FILES_TABLES: [&str; 4] = [
     "storage_object",
     "storage_quota",
@@ -173,7 +182,8 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
 /// address that takes data says of itself, to 113 by `NamedRead`.
-const SDK_NAMES: usize = 117;
+/// `Change`, what a record type says of a change of its shape.
+const SDK_NAMES: usize = 118;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -187,7 +197,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 29;
+const SERVER_TO_MODULE_LINES: usize = 21;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -274,9 +284,12 @@ fn module_dirs() -> Vec<PathBuf> {
 }
 
 /// The modules and the shared programs: whose source every count below reads.
+/// The files service is counted apart, in numbers of its own
+/// ([`FILES_HOLD`]): it was in none of these before it became one.
 fn held_dirs() -> Vec<PathBuf> {
     let mut dirs = module_dirs();
     dirs.extend(shared_programs(&root()));
+    dirs.retain(|dir| !dir.ends_with("crates/files"));
     dirs
 }
 
@@ -1175,6 +1188,22 @@ fn sql_that_writes_outside_the_kernel_may_only_fall() {
 }
 
 #[test]
+fn the_files_service_holds_no_more_than_it_brought() {
+    let (mut queries, mut types, mut actors, mut sqlx) = (0, 0, 0, 0);
+    for file in src_files(&root().join("crates/files")) {
+        let code = lex(&read(&file), false);
+        queries += occurrences(&code, "sqlx::query");
+        types += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
+        sqlx += lines_with(&code, |l| l.contains("sqlx::"));
+        actors += lines_with(&lex(&read(&file), true), makes_or_changes_an_actor);
+    }
+    for ((what, listed), now) in FILES_HOLD.into_iter().zip([queries, types, actors, sqlx]) {
+        let what = format!("{what} of the files service");
+        hold(&what, now, listed, "what a module uses in its place");
+    }
+}
+
+#[test]
 fn the_files_service_writes_its_own_tables_from_one_folder() {
     let (mut writing, mut unexplained) = (0, Vec::new());
     for file in src_files(&root().join("crates/files")) {
@@ -2029,6 +2058,7 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
 appointments asks site.block
+appointments.addressee to: mobile at
 appointments.block days: date label free
 appointments.block providers: id name title
 appointments.block questions: label required
@@ -2036,7 +2066,6 @@ appointments.block services: id name
 appointments.block slots: token label
 appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later
 appointments.closures closures: id version from until scope calendar kind note
-appointments.contact contact: mobile local_date
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
 appointments.day moves: booking status
@@ -2064,7 +2093,9 @@ charges.month owing: lease unit unit_label tenant_name has_phone owed_rial remin
 charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
 charges.units units: id label
+crm.addressee to: mobile at
 crm.contact contact: contact_name
+crm.offers_unanswered waiting: subject person input summary until
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
 crm.sales_activity weeks: week calls messages replies demos
@@ -2088,8 +2119,10 @@ kernel.wallet wallet: mode balance_rial held_rial available_rial prices_source a
 kernel.wallet_features features: capability unit rial_per_unit
 kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
 kernel.wallet_ledger page: next
+leads.addressee to: mobile at
 leads.new_since requests: id drafted
 leads.one request: is_new
+leads.unanswered waiting: subject person input summary until
 licenses.catalogue catalogue: filled
 licenses.finder licenses: id title issuer sector_name
 licenses.finder page: q sector filtered total page pages prev_href next_href
@@ -2145,12 +2178,18 @@ work asks leads.one
 ///   2026-12-31).
 /// - `kernel.wallet_ledger`: the free note of a money entry, to whoever may
 ///   read the wallet. `kernel.members` gives no name and no number.
-const PERSONAL_FIELDS_GIVEN: [&str; 23] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 27] = [
+    // `*.addressee`: whom a follow-up card would message, shown to the person
+    // who approves it; the program alone asks, one row by its id.
+    // The client's mobile, to the same program, kept as a hash.
+    // The visitor's mobile, to the same program, kept as a hash.
+    // public: on every page (the number only while the bar is on).
+    // public: on every page.
+    "appointments.addressee to: mobile at",
     "appointments.block providers: id name title",
     "appointments.block services: id name",
     "appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later",
     "appointments.closures closures: id version from until scope calendar kind note",
-    "appointments.contact contact: mobile local_date",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
@@ -2161,13 +2200,15 @@ const PERSONAL_FIELDS_GIVEN: [&str; 23] = [
     "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
+    "crm.addressee to: mobile at",
     "crm.contact contact: contact_name",
+    "crm.offers_unanswered waiting: subject person input summary until",
     "kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref",
+    "leads.addressee to: mobile at",
+    "leads.unanswered waiting: subject person input summary until",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
-    // public: on every page (the number only while the bar is on).
     "pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label",
-    // public: on every page.
     "pages.frame site: name tagline show_tagline logo_file favicon_file primary_color",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
     "seo.head tags: name content",

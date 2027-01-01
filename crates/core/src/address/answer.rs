@@ -22,9 +22,11 @@ pub enum Answer {
     /// for in one leads on in it. Anything that would leave the site is a
     /// fault.
     Go(String),
-    /// To another site; only from an address that `leaves_site`. 302 after a
-    /// GET, 303 after a send.
-    Leave(String),
+    /// To another site; only from an address that `leaves_site`. After a GET
+    /// 302, and the other site is not told from where; `keep`: for how many
+    /// seconds the answer may be kept, by the caller's browser alone where the
+    /// address is for one person. After a send 303 and no more.
+    Leave { to: String, keep: Option<u32> },
     /// A status and a JSON body.
     Data { status: u16, body: Value },
     /// A file to keep: always a download, never shown as part of the site.

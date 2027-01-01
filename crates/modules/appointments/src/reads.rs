@@ -351,12 +351,12 @@ fn for_the_program(m: &mut ModuleBuilder) {
             .load(|read, _| Box::pin(written_hours(read))),
     );
     m.named_read(
-        NamedRead::new("appointments.contact")
-            .value("contact")
-            .gives(&["mobile", "local_date"])
+        NamedRead::new("appointments.addressee")
+            .value("to")
+            .gives(&["mobile", "at"])
+            .narrow_by(&["id"])
             .for_the_program()
-            .narrow_by(&["booking"])
-            .load(|read, asked| Box::pin(contact(read, asked))),
+            .load(|read, asked| Box::pin(addressee(read, asked))),
     );
     m.named_read(
         NamedRead::new("appointments.to_approve")
@@ -379,10 +379,11 @@ async fn written_hours(read: &mut Read) -> Result<Value, CommandError> {
     Ok(json!({"ranges": rows.into_iter().map(row).collect::<Vec<_>>()}))
 }
 
-async fn contact(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
-    let found = booking_contact(&mut read.records(), asked["booking"].as_str()).await?;
-    let found = found.map(|(mobile, date)| json!({"mobile": mobile, "local_date": date}));
-    Ok(json!({"contact": found}))
+/// The mobile of one booking and its local day; `null` when it is gone.
+async fn addressee(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let found = booking_contact(&mut read.records(), asked["id"].as_str()).await?;
+    let to = found.map(|(mobile, date)| json!({"mobile": mobile, "at": date}));
+    Ok(json!({ "to": to }))
 }
 
 /// The bookings of `day` that wait for approval, each with the message its

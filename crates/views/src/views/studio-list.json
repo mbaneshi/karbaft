@@ -1,0 +1,35 @@
+{
+  "type": "studio-list",
+  "label": "استودیو",
+  "hint": "",
+  "description": "The carousels of the site, newest first, and the window that starts one. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "answers": [
+    "new"
+  ],
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "استودیو",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "studio-list",
+        "props": {}
+      }
+    }
+  ]
+}
