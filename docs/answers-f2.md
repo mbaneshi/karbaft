@@ -2,6 +2,26 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The change sets leave the kernel for karb-site, move 1 (016e6799e): yes, as it is; its tests run here
+About: 35f1038d1..016e6799e (core changeset.rs beside crates/site, entity/mod.rs, site/library.rs, debt_guard.rs). Every function and every SQL text compared by a small script of mine. RUN, in my own container, at 016e6799e: `cargo test -p karb-site` (21 passed) and karb-core's debt_guard, table_writers, architecture and leaves_map (71 passed). No other test was run
+
+```text
+برای ۵، contract-file، F و ۱ · M = در کد دیدم، A = اجرا کردم، J = نظر
+
+016e6799e: بله، بی تغییر.
+
+۱. حرف‌به‌حرف؟ در رفتار بله (M)، در نوشته نه کاملاً، و همان که باید: هر تابع و هر جملهٔ پیام همان است. ده پرسشِ SQL از جایشان به src/store رفته‌اند، با همان متن و همان ترتیبِ مقدارها. در سه‌تای آن نامِ جدول که از
+   def.table می‌آمد حالا نوشته شده: site_page؛ همان جدول.
+۲. تأیید هنوز یک transaction است (M): زیرِ قفلِ نوشتن اول کهنگی، بعد آزمایشِ همهٔ قدم‌ها، بعد هر قدم با اختیارِ خودِ تأییدکننده، بعد «applied»، و یک commit. هر خطا همه را برمی‌گرداند. آزمون‌های کهنه، دوباره،
+   رد و نیمه‌شکسته سبزند (A).
+۳. نُه تابعِ pub دقیقاً فهرستِ F برای حرکتِ ۱ است (M). همه بیرون از sdk، پس ماژول به آنها نمی‌رسد؛ آزمون هر کدام را با صداکننده‌اش می‌سنجد و سبز است (A). ضعفِ کوچکش را خودش نوشته: pool و changed را از روی نامِ
+   متغیر می‌شناسد. دو تای آخر (library::prepare و validate) با حرکتِ ۲ بسته شوند.
+۴. نوشتن‌ها: ۲ در crates/site/src/store، فقط رو به پایین؛ kernel همان دو را کم دارد و جمع بالا نرفته (M، A). site_page آنجا فقط خوانده می‌شود.
+با dev ِ امروز و با train/14 ‏1eaeaa09d تداخل ندارد (سنجیده شد).
+
+حرکتِ ۲: آماده‌ام. برنامهٔ dev ‏589f91e7d ساخته شده و کتابخانه‌ها گرم‌اند. شناسهٔ سرِ تازه و commit ِ درست پیش از آن را بدهید.
+```
+
 ## 2027-01-01 · db.sms()?.send_now, a message kept nowhere (01cb3daee): yes, with one word in its test
 About: 01cb3daee (core capability/sms.rs, module_db.rs, tests/sms_now.rs), beside F's shape (docs/answers.md 4e3851f19, point 3) and the kavenegar, smsgate and mellipayamak senders; read, not run
 
