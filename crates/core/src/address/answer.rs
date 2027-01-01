@@ -42,6 +42,20 @@ pub enum Answer {
         body: String,
         keep: Option<u32>,
     },
+    /// A picture of a type [`picture_type`] knows, to be shown. A browser asks
+    /// again each time with `tag` ([`Request::holds`](super::Request::holds)).
+    Picture {
+        content_type: &'static str,
+        bytes: Vec<u8>,
+        tag: String,
+    },
+    /// The browser still holds the picture of this tag.
+    Held(String),
+}
+
+/// The closed list of what [`Answer::Picture`] may be: none that can run.
+pub fn picture_type(content_type: &str) -> bool {
+    ["image/jpeg", "image/png", "image/webp"].contains(&content_type)
 }
 
 /// What a page may say of itself: it is there, or why it is not. A short list:

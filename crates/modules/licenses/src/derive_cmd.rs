@@ -2,13 +2,17 @@
 //! stored catalogue, in one transaction. Run it after an import; running it
 //! twice changes nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use karb_core::sdk::{Audit, Autonomy, Command, CommandError, Ctx, Db, Tx, async_trait, sqlx};
+use karb_core::sdk::{
+    Audit, Autonomy, Command, CommandError, Ctx, Db, Find, SideTable, Tx, Value, async_trait, json,
+    sqlx,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::derive::{Recipe, RecipeItem, derive};
+use crate::tables;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -92,46 +96,54 @@ pub(crate) async fn run(tx: &mut Tx) -> Result<serde_json::Value, CommandError> 
         .collect();
     let derived = derive(&recipes);
 
-    for sql in [
-        "DELETE FROM licenses_check",
-        "DELETE FROM licenses_family",
-        "UPDATE licenses_license_meta SET family_id = NULL",
-    ] {
-        sqlx::query(sql).execute(&mut *conn).await.map_err(failed)?;
-    }
+    // No table is emptied: what is gone goes, and every row that stays is
+    // written again, mostly with the values it has.
+    let [check, family, meta] = [tables::check(), tables::family(), tables::license_meta()];
+    let labels: BTreeSet<&str> = derived.checks.iter().map(|c| c.label.as_str()).collect();
+    drop_gone(tx, &check, "label", &labels).await?;
     for c in &derived.checks {
-        sqlx::query(
-            "INSERT INTO licenses_check (label, answered_by, offline, license_count, is_base_kit)
-                 VALUES (?, ?, ?, ?, ?)",
-        )
-        .bind(&c.label)
-        .bind(&c.answered_by)
-        .bind(c.offline)
-        .bind(c.license_count)
-        .bind(c.is_base_kit)
-        .execute(&mut *conn)
-        .await
-        .map_err(failed)?;
+        let row = [
+            ("answered_by", json!(c.answered_by)),
+            ("offline", json!(c.offline)),
+            ("license_count", json!(c.license_count)),
+            ("is_base_kit", json!(c.is_base_kit)),
+        ];
+        if !tx.add_row(&check, &c.label, &row).await? {
+            tx.set_row(&check, &c.label, &row).await?;
+        }
     }
+    let ids: BTreeSet<&str> = derived.families.iter().map(|f| f.id.as_str()).collect();
+    drop_gone(tx, &family, "id", &ids).await?;
     for f in &derived.families {
-        sqlx::query("INSERT INTO licenses_family (id, size, sample_title) VALUES (?, ?, ?)")
-            .bind(&f.id)
-            .bind(f.size)
-            .bind(&f.sample_title)
-            .execute(&mut *conn)
-            .await
-            .map_err(failed)?;
+        let row = [
+            ("size", json!(f.size)),
+            ("sample_title", json!(f.sample_title)),
+        ];
+        if !tx.add_row(&family, &f.id, &row).await? {
+            tx.set_row(&family, &f.id, &row).await?;
+        }
+    }
+    for row in tx.rows(&meta, &Find::all()).await? {
+        let id = row["license_id"].as_str().unwrap_or_default();
+        if !row["family_id"].is_null() && !derived.family_of.contains_key(id) {
+            tx.set_row(&meta, id, &[("family_id", Value::Null)]).await?;
+        }
     }
     for (license_id, family_id) in &derived.family_of {
-        sqlx::query(
-            "INSERT INTO licenses_license_meta (license_id, family_id) VALUES (?, ?)
-                 ON CONFLICT(license_id) DO UPDATE SET family_id = excluded.family_id",
-        )
-        .bind(license_id)
-        .bind(family_id)
-        .execute(&mut *conn)
-        .await
-        .map_err(failed)?;
+        let of_family = ("family_id", json!(family_id));
+        if !tx
+            .set_row(&meta, license_id, std::slice::from_ref(&of_family))
+            .await?
+        {
+            // A licence with no receiver types has no row yet.
+            let row = [
+                ("for_person", json!(false)),
+                ("for_company", json!(false)),
+                ("for_foreign", json!(false)),
+                of_family,
+            ];
+            tx.add_row(&meta, license_id, &row).await?;
+        }
     }
     Ok(serde_json::json!({
         "checks": derived.checks.len(),
@@ -139,4 +151,21 @@ pub(crate) async fn run(tx: &mut Tx) -> Result<serde_json::Value, CommandError> 
         "families": derived.families.len(),
         "licences_in_families": derived.family_of.len(),
     }))
+}
+
+/// Takes away the rows of `table` whose `key` is not among `kept`.
+async fn drop_gone(
+    tx: &mut Tx,
+    table: &SideTable,
+    key: &'static str,
+    kept: &BTreeSet<&str>,
+) -> Result<(), CommandError> {
+    for row in tx.rows(table, &Find::all()).await? {
+        let id = row[key].as_str().unwrap_or_default();
+        if !kept.contains(id) {
+            tx.drop_rows(table, &Find::all().eq(key, id.to_owned()))
+                .await?;
+        }
+    }
+    Ok(())
 }

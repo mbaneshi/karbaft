@@ -13,9 +13,9 @@ use crate::front::{Verdict, inspect};
 use crate::settings::ControlRoomSettings;
 use crate::sql::prospect::made_for_a_prospect;
 use crate::{CHECK_EVERY_SECS, Room};
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use karb_core::sdk::{
-    Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, Find, Value, async_trait, json,
+    Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, Find, Value, async_trait, json, to_db,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -113,7 +113,7 @@ impl Check {
         data["failed"] = json!(verdict.codes.join(" "));
         data["advice"] = json!(advice);
         data["failures"] = json!(failures);
-        data["checked_at"] = json!(now.to_rfc3339_opts(SecondsFormat::Millis, true));
+        data["checked_at"] = json!(to_db(now));
         // The record's rules let the check write a demo that no longer passes.
         let ctx = Ctx {
             cause: Some(CHECK_CAUSE.to_owned()),

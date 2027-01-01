@@ -306,6 +306,15 @@ fn v1_routes() -> Vec<(String, String)> {
             }
         }
     }
+    // The addresses `karb-views` declares, each a GET.
+    let views = root.join("../../views/src/addresses.rs");
+    let src = std::fs::read_to_string(&views).unwrap();
+    for chunk in src.split("fn path(&self) -> &'static str {").skip(1) {
+        out.push((
+            "GET".to_owned(),
+            chunk.split('"').nth(1).unwrap().to_owned(),
+        ));
+    }
     out
 }
 
@@ -413,4 +422,18 @@ async fn the_dashboard_copy_of_the_shop_schemas_is_current() {
         on_disk == now,
         "web/dashboard/e2e/fixtures/shop.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
+}
+
+/// Both are addresses, so a query key sent twice is refused and named. A key
+/// sent once is taken as before.
+#[tokio::test]
+async fn the_views_and_their_reads_refuse_a_query_key_sent_twice() {
+    let t = setup().await;
+    for uri in ["/v1/views?a=1&a=2", "/v1/reads/crm.sales_numbers?a=1&a=2"] {
+        let (status, body) = t.get(uri, true).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+        let problem: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(problem["error_codes"]["/a"], "invalid", "{uri}: {body}");
+    }
+    t.json("/v1/views?a=1").await;
 }
