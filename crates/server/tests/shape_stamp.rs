@@ -104,3 +104,18 @@ async fn a_start_makes_the_triggers_that_are_missing() {
         assert_eq!(names(&state.pool).await, all, "{left} were left");
     }
 }
+
+/// The table was dropped by hand and the triggers stayed: every write of a
+/// record fails then, a module's own at the start too. A start makes it again.
+#[tokio::test]
+async fn a_start_makes_the_table_again_when_only_the_triggers_are_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    sqlx::query("DROP TABLE record_shape")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let _again = build_app(Config::minimal(dir.path())).await.unwrap();
+    let shape = karb_core::shape_stamp::shape_of(&state.pool, "page", "a").await;
+    assert_eq!(shape.unwrap(), 0);
+}

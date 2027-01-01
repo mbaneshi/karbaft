@@ -550,6 +550,8 @@ impl ModuleRegistry {
         };
         crate::entitlement::settle_marks(&pool).await?;
         gate.refresh().await?;
+        // First, for the modules' setup writes records and their triggers name this table.
+        crate::shape_stamp::ensure(&pool, std::iter::empty()).await?;
         for c in collected {
             let Collected {
                 built_in,
@@ -669,13 +671,11 @@ impl ModuleRegistry {
         crate::shape_stamp::ensure(&pool, records.clone()).await?;
         // Every table exists now: a retention condition must compile against them.
         for def in records.filter(|d| d.retention_where.is_some()) {
-            if def.retention_days.is_none() {
-                bail!(
-                    "entity {}.{}: RETENTION_WHERE needs RETENTION_DAYS",
-                    def.module,
-                    def.type_
-                );
-            }
+            let (module, kind) = (&def.module, &def.type_);
+            ensure!(
+                def.retention_days.is_some(),
+                "entity {module}.{kind}: RETENTION_WHERE needs RETENTION_DAYS"
+            );
             let sql = format!("EXPLAIN {}", crate::retention::candidates_sql(def));
             sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind("")
