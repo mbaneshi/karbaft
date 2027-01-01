@@ -45,8 +45,11 @@
 	/** The site's month cannot be read, so the person says which one. */
 	let askMonth = $state(false);
 
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
 	/** `quiet`: it is only read again, and what stands stays if that fails. */
 	async function load(quiet = false) {
+		const mine = ++latest;
 		failure = '';
 		try {
 			const [row, got, all] = await Promise.all([
@@ -54,6 +57,7 @@
 				run<{ balance_rial: number; lines: Line[] }>('charges.unit.account', { unit }),
 				listUpTo('charges_lease')
 			]);
+			if (mine !== latest) return;
 			label = String(row.data.label ?? '');
 			lines = got.lines;
 			balance = got.balance_rial;
@@ -64,7 +68,7 @@
 					label: `${CHARGES.lease} ${all.refTitles[String(l.data.tenant)] ?? ''} · ${day(String(l.data.from))}`
 				}));
 		} catch (e) {
-			if (!quiet) failure = message(e);
+			if (mine === latest && !quiet) failure = message(e);
 		}
 	}
 	$effect(() => {

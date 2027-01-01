@@ -38,7 +38,7 @@
 							"label": "text:SALES.backToDesk",
 							"href": "/sales",
 							"icon": "phone",
-							"look": "quiet"
+							"look": "secondary"
 						}
 					}
 				]
