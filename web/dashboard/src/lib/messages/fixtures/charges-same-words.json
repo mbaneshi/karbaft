@@ -34,7 +34,11 @@
 			}
 		}
 	},
-	"about": {},
+	"about": {
+		"fa": "اجاره و شارژ هر ساختمان: چه کسی باید بدهد، چه کسی داده و چه کسی هنوز بدهکار است.",
+		"en": "Rent and shared charges of a building: who should pay, who has paid and who still owes.",
+		"pt": "Aluguel e encargos de cada edifício: quem deve pagar, quem já pagou e quem ainda deve."
+	},
 	"feature": {
 		"fa": "اجاره و شارژ",
 		"en": "Rent and charges",
