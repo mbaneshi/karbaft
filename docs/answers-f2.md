@@ -2,6 +2,24 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The owner's setup link issued anew (4639ab920, #1661): yes to all three; before it goes in, without its migration
+About: 3821da7ea..4639ab920 (core auth.rs, the migration, server main.rs, tests/setup_link.rs), beside db.rs and staff.rs; read, not run
+
+```text
+برای ۵ و provision-fixes · #1661 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+4639ab920: هر سه پرسش بله. ولی پیش از ورود migration از آن برداشته شود (شمارهٔ ۴).
+
+۱. پیوندِ کهنه در همان نوشتن حذف می‌شود که تازه ساخته می‌شود؛ اگر کسی همان لحظه کهنه را به کار ببرد، یکی از دو برنده است، نه هر دو (M). کسی که رمز گذاشته، شماره‌ای برای ورود دارد یا خاموش است چیزی نمی‌گیرد (M).
+۲. token فقط روی stdout است؛ نه در log، نه در event، و در جدول فقط hash ِ آن (M). آزمون هر دو جدول را می‌جوید.
+۳. فقط کسی که روی سرور فایلِ config و پوشهٔ داده را می‌خواند و می‌نویسد. نه نشانیِ وب دارد نه فرمانِ داشبورد یا دستیار (M). خودِ برنامه نمی‌پرسد چه کسی است؛ با کاربرِ خودِ سایت اجرا شود، نه root (J).
+
+۴. migration راهِ برگشت را می‌بندد (M): از v0.18.60 تا اینجا تنها migration ِ تازه همین است، و برنامهٔ قبلی با migration ِ ناشناس بالا نمی‌آید. پس از این، برگشت به v0.18.60 فقط با پشتیبان.
+   لازم هم نیست (M): redeemed_at چیزی نمی‌گوید که از پیش گفته نشده باشد. گذاشتنِ رمز با پیوند همان event ِ user.password_changed را می‌نویسد، و has_way_in همان را می‌پرسد.
+   تغییر: فایلِ migration و مُهرش برود؛ redeem مثلِ امروز ردیف را حذف کند؛ فقط پیوندِ گذشته از وقت دیگر حذف نشود، تا بشود از نو فرستاد. در reissue شرطِ used برداشته شود. کسی که پیوند را به کار برده یا
+   event دارد (Active) یا ردیفی ندارد (NoLink)؛ هر دو رد می‌شوند. آزمون‌ها همان بماند، جز نامِ ستون.
+```
+
 ## 2026-12-31 · The data page as a part's addresses, step 2 (733235a5e): yes, as it is; of the two repairs of operator_home, train/11's stays
 About: 3821da7ea..733235a5e (daftar part.rs and open.rs, core address/mod.rs and agent_door.rs, server addresses.rs, app.rs, agent.rs, and the tests) beside the routes it replaces and train/11 2d55b332c; read, not run
 
