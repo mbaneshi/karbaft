@@ -65,10 +65,15 @@ async fn get(app: &Router, cookie: &str, uri: &str) -> (StatusCode, Value) {
     )
 }
 
-/// The Persian sentences that the dashboard's `names/<lang>.json` translate.
+/// The Persian sentences the dashboard translates: the shared
+/// `messages/<lang>/server-names.json`, and each module's `routes/<m>/names/<lang>.json`.
 fn translated(lang: &str) -> BTreeSet<String> {
-    let routes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/src/routes");
-    let mut out = BTreeSet::new();
+    let dashboard = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/src");
+    let shared = dashboard.join(format!("lib/messages/{lang}/server-names.json"));
+    let map: serde_json::Map<String, Value> =
+        serde_json::from_str(&std::fs::read_to_string(&shared).unwrap()).unwrap();
+    let mut out: BTreeSet<String> = map.keys().cloned().collect();
+    let routes = dashboard.join("routes");
     for dir in std::fs::read_dir(&routes).unwrap() {
         let file = dir
             .unwrap()
