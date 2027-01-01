@@ -921,7 +921,8 @@ async fn step(w: &World) {
 async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
     let w = world().await;
     let agent = w.agent.clone();
-    spawn_poller(&w.state);
+    let wake: Arc<tokio::sync::Notify> = Default::default();
+    spawn_poller(&w.state, wake.clone());
     tokio::time::sleep(Duration::from_millis(300)).await;
     let (id, job) = w.accepted().await;
     let until = async |state: &str| {
@@ -934,6 +935,9 @@ async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
         panic!("never {state}: {}", w.row(&id).await["state"]);
     };
     until("provisioning").await;
+    // The slow lane is told, so the watch's first look is not left waiting.
+    let told = tokio::time::timeout(Duration::from_secs(5), wake.notified());
+    told.await.expect("the slow lane is told");
     assert_eq!(agent.posts().len(), 1);
     assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
     // Three steps in a row, each asking for the next under its own key.
@@ -948,6 +952,70 @@ async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
     agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps = vec!["ready".into()];
     step(&w).await;
     assert!(waiting_job(&w).await.is_empty());
+}
+
+/// Job rows and log rows, all of them.
+async fn written(w: &World) -> (i64, i64) {
+    let sql = "SELECT (SELECT COUNT(*) FROM job_once), (SELECT COUNT(*) FROM event_log)";
+    let both = sqlx::query_as(sql).fetch_one(&w.state.pool);
+    both.await.unwrap()
+}
+
+/// A job held back by the control room itself is not watched: nothing is
+/// written while it waits, and the round finishes it once the zone is there.
+#[tokio::test]
+async fn a_held_request_is_not_watched_and_the_round_finishes_it() {
+    let w = world_with_zone(None).await;
+    let (id, job) = w.accepted().await;
+    step(&w).await;
+    assert!(waiting_job(&w).await.is_empty());
+    let before = written(&w).await;
+    step(&w).await;
+    w.follow().await;
+    assert_eq!(written(&w).await, before);
+    w.run(
+        "settings.update",
+        json!({"group": "control_room", "version": 0,
+               "value": {"provision_zone": "example.ir"}}),
+    )
+    .await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+    w.agent.set(&job, &["ready"], None);
+    w.agent.give_token(&job);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "ready");
+}
+
+/// A suspend the host never ends: the watch stops at its cap, and the round
+/// finishes the request when the host does.
+#[tokio::test]
+async fn a_watch_ends_at_its_cap() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.set(&job, &["ready"], None);
+    w.agent.give_token(&job);
+    step(&w).await;
+    assert_eq!(w.row(&id).await["state"], "ready");
+    let job = w.run("fleet.site.suspend", json!({"id": id})).await["job_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.follow().await;
+    for n in 1..240 {
+        step(&w).await;
+        assert_eq!(waiting_job(&w).await, [format!("follow:{id}:{}", n + 1)]);
+    }
+    step(&w).await;
+    assert!(waiting_job(&w).await.is_empty());
+    let before = written(&w).await;
+    step(&w).await;
+    w.follow().await;
+    assert_eq!(written(&w).await, before);
+    w.agent.set(&job, &["suspended"], None);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "suspended");
 }
 
 /// Two that wake the watch at one moment make one chain.

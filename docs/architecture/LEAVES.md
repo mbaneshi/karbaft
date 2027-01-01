@@ -40,7 +40,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Studio | the `studio` module | 0 | 0 | 0 |
 | Keys and MCP | the `mcp` module | 0 | 0 | 0 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
-| Control room | the `fleet` module | 148 | 6 | 6 |
+| Control room | the `fleet` module | 151 | 6 | 6 |
 | Agent and brief | a consumer of the kernel: the agent loop | 2,628 | 31 | 16 |
 | Page builder and look | a shared program | 5,897 | 63 | 101 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
@@ -53,7 +53,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, not gone: 48 in `karb-public`, 164 under Stays: server | 0 | 0 | 0 |
 | Public side | closed (`F`, 31 December): of 212 lines 48 went to `karb-public`, 164 stayed; the gate before all addresses is given to no module, because its owner could shut or change everybody else's answers. Counted under Stays: server | 0 | 0 | 0 |
 | Dashboard shell | a shared program | 1,452 | 31 | 3 |
-| Stays: server | the program that starts, listens and hands out | 13,057 | – | – |
+| Stays: server | the program that starts, listens and hands out | 13,069 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 32,008 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,316 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |

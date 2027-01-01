@@ -927,8 +927,9 @@ fn jobs_fallback_wait(lane: karb_core::jobs::Lane) -> Duration {
 /// due in its lane, sleeps until the next job of that lane is due, and
 /// repeats, so a slow job holds up only its own lane. A failed pass is
 /// logged; after it, or when the next due time cannot be read, the task waits
-/// [`jobs_fallback_wait`]. A panic restarts the task.
-fn spawn_jobs(state: &AppState) {
+/// [`jobs_fallback_wait`]. The slow lane also runs when `wake` is told. A
+/// panic restarts the task.
+fn spawn_jobs(state: &AppState, wake: Arc<tokio::sync::Notify>) {
     use karb_core::jobs::Lane;
     for lane in Lane::ALL {
         let jobs = state.jobs.clone();
@@ -938,8 +939,14 @@ fn spawn_jobs(state: &AppState) {
             Lane::Heavy => "jobs-heavy",
         };
         let maintenance = state.maintenance.clone();
+        // One waiter: a lane that is never told waits for its time alone.
+        let wake = match lane {
+            Lane::Heavy => wake.clone(),
+            _ => Default::default(),
+        };
         supervise_on(&state.tasks, name, move || {
             let (jobs, maintenance) = (jobs.clone(), maintenance.clone());
+            let wake = wake.clone();
             async move {
                 loop {
                     // Jobs that fall due while the site is closed run after.
@@ -957,7 +964,10 @@ fn spawn_jobs(state: &AppState) {
                             jobs_fallback_wait(lane)
                         }
                     };
-                    tokio::time::sleep(wait).await;
+                    tokio::select! {
+                        () = tokio::time::sleep(wait) => {}
+                        () = wake.notified() => {}
+                    }
                 }
             }
         });
@@ -977,8 +987,10 @@ pub async fn build_app_with(
     }
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     backfill_documents(&state).await?;
+    // Wakes the slow lane before its next due time: a job was just written.
+    let wake: Arc<tokio::sync::Notify> = Default::default();
     if state.config.control_room.is_some() {
-        crate::fleet::spawn_poller(&state);
+        crate::fleet::spawn_poller(&state, wake.clone());
     }
     spawn_reloader(
         &state.tasks,
@@ -1002,7 +1014,7 @@ pub async fn build_app_with(
     // Only the server's start writes the job rows; one-shot commands do not.
     state.jobs.sync().await?;
     adopt_open_holds(&state).await;
-    spawn_jobs(&state);
+    spawn_jobs(&state, wake);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_once_sends(&state, caps.clone());

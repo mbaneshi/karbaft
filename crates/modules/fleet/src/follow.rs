@@ -163,6 +163,10 @@ pub struct FollowInput {
 /// How long after a look the next one comes while a host is working.
 pub(crate) const NEXT_STEP: Duration = Duration::seconds(5);
 
+/// The looks one watch has, 20 minutes of them: each writes a job and its
+/// event. The round every `poll_secs` goes on after it.
+const MAX_LOOKS: u32 = 240;
+
 /// Asks for look `n` of the watch of request `id`, `after` from now. The key
 /// carries `n`: a look asks for the next while its own job still runs.
 pub(crate) async fn watch(
@@ -214,10 +218,11 @@ impl Command for Follow {
         let (looked, reached) = self.follow(ctx, round).await;
         if let (Some(id), Some(n)) = (&input.request, input.step)
             && reached
+            && n < MAX_LOOKS
             && self.still_working(id).await?
         {
             let mut tx = self.db.write(Self::NAME).await?;
-            watch(&mut tx, ctx, id, n.saturating_add(1), NEXT_STEP).await?;
+            watch(&mut tx, ctx, id, n + 1, NEXT_STEP).await?;
             tx.commit().await?;
         }
         Ok(json!({"looked": looked, "reached": reached}))
@@ -267,10 +272,19 @@ impl Follow {
         (looked, !f.unreached.load(Ordering::Relaxed))
     }
 
-    /// Whether a host is still working on the request, and has been heard of.
+    /// Whether a host is still working on the request, has been heard of, and
+    /// nothing of the control room's own holds its job back.
     async fn still_working(&self, id: &str) -> Result<bool, CommandError> {
-        let (rows, _) = self.to_follow().await?;
-        Ok(rows.iter().any(|row| Round::Watch(id).takes(row)))
+        let (rows, zone) = self.to_follow().await?;
+        let held = |state| match state {
+            RequestState::Accepted => {
+                !provision_blockers(zone.as_deref(), self.db.has("sms")).is_empty()
+            }
+            RequestState::Connecting => zone.is_none(),
+            _ => false,
+        };
+        let mut watched = rows.iter().filter(|row| Round::Watch(id).takes(row));
+        Ok(watched.any(|row| !held(row.data.state)))
     }
 
     async fn to_follow(&self) -> Result<(Vec<RequestRow>, Option<String>), CommandError> {

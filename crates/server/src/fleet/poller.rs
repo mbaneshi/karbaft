@@ -9,6 +9,7 @@ use karb_fleet_proto::StatusReport;
 use karb_module_fleet::{FleetStore, HostRow, KEEP_PERMISSION, SqliteFleetStore};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use tokio::sync::Notify;
 use tokio::sync::broadcast::error::RecvError;
 
 pub const POLLER_TASK: &str = "fleet-poller";
@@ -76,11 +77,12 @@ async fn follow(state: &AppState, input: Value) {
 
 /// Starts `fleet-poller` on the state's task board: a request is looked at
 /// as soon as a person acts on it, which a job would do only when its lane
-/// next wakes. A panic restarts it (H0-5).
-pub fn spawn_poller(state: &AppState) {
+/// next wakes. Then it wakes the slow lane, where the watch's first look
+/// waits. A panic restarts it (H0-5).
+pub fn spawn_poller(state: &AppState, wake: Arc<Notify>) {
     let app = state.clone();
     supervise_on(&state.tasks, POLLER_TASK, move || {
-        let app = app.clone();
+        let (app, wake) = (app.clone(), wake.clone());
         async move {
             let mut changes = app.bus.subscribe();
             loop {
@@ -89,6 +91,7 @@ pub fn spawn_poller(state: &AppState) {
                 match change {
                     Ok(Event::EntityChanged { type_, id, .. }) if type_ == "fleet_site_request" => {
                         follow(&app, json!({"request": id})).await;
+                        wake.notify_one();
                     }
                     // Missed some: look at all of them.
                     Err(RecvError::Lagged(_)) => follow(&app, json!({})).await,
