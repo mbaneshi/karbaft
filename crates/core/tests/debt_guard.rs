@@ -2208,6 +2208,7 @@ seo.hidden marked: count
 shop.unpublished products: slug unpublished
 studio asks kernel.packs
 studio asks pages.look
+toolshed.out loans: who until
 work asks appointments.unconfirmed
 work asks leads.new_since
 work asks leads.one
@@ -2267,7 +2268,6 @@ const PERSONAL_FIELDS_GIVEN: [&str; 27] = [
     "pages.frame site: name tagline show_tagline logo_file favicon_file primary_color",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
     "seo.head tags: name content",
-    "toolshed.out loans: who until",
 ];
 
 const PERSONAL: [&str; 14] = [
