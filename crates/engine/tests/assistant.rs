@@ -6,7 +6,6 @@ use karb_core::capability::{
     AiGate, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Picture,
     RequestRefused, Role, ToolCall,
 };
-use karb_core::changeset::Changesets;
 use karb_core::clock::Clock;
 use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
@@ -25,6 +24,7 @@ use karb_engine::{
     ChatError, ConfigError, Control, EngineConfig, FakeAlertSink, MAX_DOCUMENT_CHARS, TurnDocument,
     TurnOutcome, assistant_role, load_dir, schema,
 };
+use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;

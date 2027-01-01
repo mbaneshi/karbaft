@@ -1,0 +1,29 @@
+[package]
+name = "karb-site"
+description = "What a site stored: the changes an agent proposes to it, and their approval."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+async-trait = "0.1.92"
+karb-core = { path = "../core" }
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "1.54.1", features = ["sync"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+karb-module-blocks = { path = "../modules/blocks" }
+karb-pages = { path = "../pages" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
+
+[lints.rust]
+unsafe_code = "forbid"

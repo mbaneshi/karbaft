@@ -226,7 +226,7 @@ type Due = (
 impl Jobs {
     /// Runs one lane's due run-once jobs, oldest first, at most [`BATCH`],
     /// and returns how many ran.
-    pub(super) async fn run_once_due(&self, lane: Lane) -> anyhow::Result<usize> {
+    pub(crate) async fn run_once_due(&self, lane: Lane) -> anyhow::Result<usize> {
         let now = to_db(self.clock.now());
         let due: Vec<Due> = sqlx::query_as(
             "SELECT id, module, key, command, input, perms, status, attempts, max_attempts,

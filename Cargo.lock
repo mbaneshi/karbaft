@@ -1898,6 +1898,7 @@ dependencies = [
  "karb-module-blocks",
  "karb-pages",
  "karb-public",
+ "karb-site",
  "karb-theme",
  "karb-tree",
  "rand",
@@ -1967,6 +1968,7 @@ dependencies = [
  "karb-files",
  "karb-module-blocks",
  "karb-pages",
+ "karb-site",
  "karb-theme",
  "karb-words",
  "schemars",
@@ -2681,6 +2683,7 @@ dependencies = [
  "karb-provider-zibal",
  "karb-public",
  "karb-sheet",
+ "karb-site",
  "karb-theme",
  "karb-views",
  "karb-visits",
@@ -2717,6 +2720,24 @@ dependencies = [
  "schemars",
  "serde_json",
  "sha2 0.11.3",
+ "tracing",
+]
+
+[[package]]
+name = "karb-site"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "karb-core",
+ "karb-module-blocks",
+ "karb-pages",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
  "tracing",
 ]
 

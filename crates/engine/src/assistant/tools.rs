@@ -12,12 +12,12 @@ use crate::agent::{ASSISTANT_ORIGIN, Brain, update_input};
 use crate::journal::{StepKind, StepRecord, StepStatus};
 use anyhow::{Context as _, anyhow};
 use karb_core::capability::{ToolCall, ToolSpec};
-use karb_core::changeset::{FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use karb_core::command::{Autonomy, CommandError, FieldErrors};
 use karb_core::command_tools::{OUR_NOTES, command_name, command_tools};
 use karb_core::ctx::Ctx;
 use karb_core::entity::partial;
 use karb_core::settings::SettingsGroup;
+use karb_site::changeset::{FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
