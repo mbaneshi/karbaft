@@ -9,9 +9,9 @@
 mod addresses;
 mod module_reads;
 pub use addresses::Views;
-pub use module_reads::install_module_reads;
+pub use module_reads::install_module_read;
 
-use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
+use karb_tree::view::{self, Offer, ReadDecl, Shape, ViewDecl};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 

@@ -20,12 +20,14 @@ pub mod browse;
 pub mod catalogue;
 pub mod history;
 pub mod open;
+mod part;
 pub mod put;
 pub mod query;
 pub mod types;
 mod value;
 
 pub use catalogue::{TableSpec, catalogue};
+pub use part::{Daftar, Host, tables_of};
 
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::ctx::Ctx;

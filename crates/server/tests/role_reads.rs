@@ -175,7 +175,8 @@ fn built(request: &str) -> bool {
 }
 
 /// The paths of the `GET` routes declared in `src/api`, and of the addresses
-/// of the shared programs of plans, notices and views, which are built in.
+/// of the shared programs of plans, notices and views, which are built in, and of
+/// Daftar's.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -212,6 +213,11 @@ fn declared() -> Vec<String> {
     let own = notices
         .chain(studio)
         .filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    out.extend(own.map(str::to_owned));
+    let daftar = include_str!("../../daftar/src/part.rs").lines();
+    let own = daftar.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    // The three that are `POST` are not reads.
+    let own = own.filter(|p| p.starts_with("/daftar/tables"));
     out.extend(own.map(str::to_owned));
     let views = include_str!("../../views/src/addresses.rs").lines();
     let own = views.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));

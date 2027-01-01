@@ -423,7 +423,7 @@ pub async fn alerts(pool: &SqlitePool, config: &Config) -> anyhow::Result<Alerts
             .fetch_optional(pool)
             .await?;
     let notify: NotifySettings = match stored {
-        Some(v) => serde_json::from_str(&v)?,
+        Some(v) => settings::typed_group(serde_json::from_str(&v)?)?,
         None => NotifySettings::default(),
     };
     let set = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.trim().is_empty());

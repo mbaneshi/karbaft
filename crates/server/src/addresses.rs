@@ -671,7 +671,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             bytes,
         }) => {
             let sent_as = content::normalize_type(&content_type);
-            let mut res = inert(at, content::served_type(&sent_as), bytes);
+            // A table's export is read by its charset too.
+            let served = match sent_as.as_str() {
+                "text/csv" => "text/csv; charset=utf-8",
+                other => content::served_type(other),
+            };
+            let mut res = inert(at, served, bytes);
             let keep = content::content_disposition(false, &name);
             match HeaderValue::from_str(&keep) {
                 Ok(keep) => res.headers_mut().insert(header::CONTENT_DISPOSITION, keep),
@@ -739,7 +744,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         }
         Err(Refuse::Said { status, code, text }) => match StatusCode::from_u16(status) {
             Ok(status) if status.is_client_error() || status.is_server_error() => {
-                said_problem(status, code, &text)
+                said_problem(at.who, status, code, &text)
             }
             _ => Problem::internal(&anyhow::anyhow!("{what}: {code} is no error")).into_response(),
         },
@@ -774,10 +779,15 @@ fn shown_again(tag: &str, mut res: Response) -> Response {
     res
 }
 
-/// A module's own refusal: a problem of no registered type.
-fn said_problem(status: StatusCode, code: &str, text: &str) -> Response {
+/// A module's own refusal. Its type is `/errors/<code>`, as the contract says;
+/// a key's doors keep `about:blank`, which outside programs already read.
+fn said_problem(who: Who, status: StatusCode, code: &str, text: &str) -> Response {
+    let kind = match who {
+        Who::Key => "about:blank".to_owned(),
+        _ => format!("/errors/{code}"),
+    };
     let body = serde_json::json!({
-        "type": "about:blank",
+        "type": kind,
         "title": status.canonical_reason().unwrap_or_default(),
         "status": status.as_u16(),
         "code": code,
