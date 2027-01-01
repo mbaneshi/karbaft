@@ -40,7 +40,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Studio | the `studio` module | 0 | 0 | 0 |
 | Keys and MCP | the `mcp` module | 0 | 0 | 0 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
-| Control room | the `fleet` module; closed (`F`, 1 January): what is left in the server is a listener. A lane is not woken for a job just written; the day the kernel wakes it, the listener goes. Counted under Stays: server, not gone | 999 | 12 | 7 |
+| Control room | the `fleet` module; closed (`F`, 1 January): what is left in the server is a listener. A lane is not woken for a job just written; the day the kernel wakes it, the listener goes. Counted under Stays: server, not gone | 0 | 0 | 0 |
 | Agent and brief | closed (`F`, 1 January 2027). The assistant's outer door stays in the server, not gone: POST /agent/chat, /bot/chat, /bot/links/redeem (692 lines). What they do is in karb-engine; their answers are read by karb-hub and would need two kernel doors nobody else asks for. | 0 | 0 | 0 |
 | Page builder and look | a shared program | 590 | 15 | 61 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
@@ -49,12 +49,12 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, counted in the row Stays: providers; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files. **Stayed, not gone:** in the kernel the contract of the store (`storage/`, `storage_config.rs`, 572 lines; the founder's yes to session 5, 31 December 2026, 23:48 Tehran); in the server (`F`, 31 December, 19:58 UTC) the choice of the store and its sweep, since only the host knows the disk and S3; the disk's own signed addresses `/blob`, since with S3 they are S3's; who is calling, since the host tells a person from a customer; and `POST /small`, since its limit is the site's config and cutting off a slow body is the work of who listens. Every other address is `karb-files`' own since 1 January 2027; what that crate still names of the kernel is counted in `sdk_boundary.rs` | 0 | 0 | 0 |
 | Languages | a shared program; `translation.rs` with its two commands and table has gone with the pages to `karb-site` | 822 | 10 | 55 |
 | Notices and inbox | `crates/notices`; settled as staying (`F`, 31 December, 05:29 and 09:13 UTC): `inbox.rs` and `notify.rs` in the kernel, about 550 lines, not gone; the founder is asked on 31 December | 0 | 0 | 0 |
-| Wallet's shop front | closed (`F`, 1 January): the host's glue, which stays; the SQL of `settled_status` goes to `Payments` the day payment opens. Counted under Stays: server, not gone | 169 | 14 | 4 |
+| Wallet's shop front | closed (`F`, 1 January): the host's glue, which stays; the SQL of `settled_status` goes to `Payments` the day payment opens. Counted under Stays: server, not gone | 0 | 0 | 0 |
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, not gone: 48 in `karb-public`, 164 under Stays: server | 0 | 0 | 0 |
 | Public side | closed (`F`, 31 December): of 212 lines 48 went to `karb-public`, 164 stayed; the gate before all addresses is given to no module, because its owner could shut or change everybody else's answers. Counted under Stays: server | 0 | 0 | 0 |
 | Dashboard shell | closed (`F`, 1 January 2027, 00:27 UTC): what is left stays in the server or goes with the pages, said below; counted in Stays: server, not gone | 0 | 0 | 0 |
-| Stays: server | the program that starts, listens and hands out | 19,133 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 33,344 | – | – |
+| Stays: server | the program that starts, listens and hands out | 19,480 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 33,423 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,358 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
