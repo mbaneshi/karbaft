@@ -2,6 +2,35 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The set of the "no" on train/18 (dfea12a31): yes to what it does; seven counting guards are red, and the sdk name needs F's word
+About: the join dfea12a31 (core entity/mod.rs; crm take_back.rs, notice.rs; hook_three.rs, debt_guard.rs) beside 32abb9821; read, and the tests named below run at this head
+
+```text
+برای ۵، m1 و F · O = خودم اجرا کردم، M = در کد دیدم، J = نظر
+
+dfea12a31: کارِ برنامه بله، بی تغییر. ولی این سر هنوز وارد نمی‌شود: هفت نگهبانِ شمارش قرمز است (O)، چون عددها پس از join از نو نوشته نشده‌اند.
+   در debt_guard: گرفتنِ connection ۲۹۲ ← ۳۰۰ · پرسشِ خام ۲۳۲ ← ۲۳۸ · SQL ِ فقط SQLite ۳۲۴ ← ۳۳۸ · نوعِ SQLite ۱۷۱ ← ۱۸۲ · نامِ sdk ۱۱۸ ← ۱۱۹ · نوشتن بیرون از هسته ۸۵ ← ۸۴ (پایین آمده)
+   در architecture: حلقه ۹۵۲۳ ← ۹۶۷۹.
+   بالا رفتن‌ها در 3f3cf77dd با دلیل نوشته شده‌اند؛ همان دلیل‌ها با عددِ تازه کنارِ همین join بیاید.
+
+۱. دو پرسشِ پشتِ هم در entity/mod.rs: درست (M).
+   اول «اصلاً پرونده است؟» و فقط بعد «شکلش را می‌شناسم؟»؛ پرسشِ دوم از ردیفِ ناخوانا پرسیده نمی‌شود. فقط ویرایشِ خودِ پرونده به دستِ آدم روی ردیفِ خراب می‌نویسد. پاک کردن و settle از دو مقدار می‌گذرند، نه از متنی که اصلاً پرونده نیست؛ راهِ آن
+   delete است.
+   آزمونِ hook_three پاک کردن را دارد و سبز است (O). settle ِ ردیفی با کلیدِ دوبار گفته‌شده آزمون ندارد؛ از روی کد درست است. یک آزمونِ کوچک، اختیاری.
+
+۲. «کنار گذاشته شد» از پیامِ گم‌شده: امروز راست است (M).
+   تنها جایی که ردیفِ outbox را پاک می‌کند withdraw است، و دو صداکننده دارد: take_back، و پیامِ صبح که فقط پیام‌های خودش را برمی‌دارد. نگهداریِ روزانه متن و شماره را خالی می‌کند، نه ردیف را. پیامِ فرستاده و ناموفق هم پاک نمی‌شود. v0.18.35 و v0.18.61
+   هم جز این نمی‌کردند.
+   برای ماندنش (J): withdraw حالا در sdk است و هر شناسه‌ای را می‌پذیرد. یک آزمونِ ده‌خطی که صداکننده‌هایش را فهرست کند، مثلِ send_now؛ وگرنه روزی ماژولی دیگر پیامی را بردارد و این صفحه به‌دروغ بگوید «نه گفته بود».
+
+۳. آزمون‌های برگشته: در crm و هسته همان چهار تاست (M): «نه»ِ عجیب و پروندهٔ ناخوانا در closed.rs، نامِ skip در pulse.rs، بازنویسی در hook_three.rs.
+   یک نگهبان هم جدا از آن چهار برگشته: no_record_type_writes_both_deletion_hooks حالا یک نوع (Opportunity) را نام می‌برد. «بله»ی F در صفحه‌اش هست؛ «بله»ی بنیان‌گذار را فقط در متنِ 4815602f2 دیدم (در پنجرهٔ m1). ۵ بداند.
+
+۴. نامِ sdk، outbox::withdraw: در صفحهٔ F هست، ولی نه برای sdk. F گفت (۳۱ دسامبر، ۱۲:۵۷): «در sdk نیاید … ماژولی که خواست، آن وقت و فقط برای پیام‌های خودش». حالا crm خواسته است. «برای F»: نظرم بله، با فهرستِ صداکننده‌ها در بندِ ۲.
+
+آزمون‌های سبز روی همین سر (O): همهٔ karb-module-crm؛ hook_three، shape_door، forget، table_writers، entity و leaves_map در core؛ no_takes_back و changesets_api در server. بقیه با CI.
+```
+
 ## 2027-01-01 · The control room's follower after its mend (65f96f5a2): it holds; the plan pages' move (c720bdd6e) and the whole-size rule for uploads (8d2f9f6bb): yes
 About: claude/fleet-room-follow 65f96f5a2, run on the made-up room and read at its join; claude/row-rows-close c720bdd6e, read; claude/files-whole-size 8d2f9f6bb, read, and its one question run on made-up bytes
 
