@@ -79,6 +79,56 @@ const FILES_TABLES: [&str; 4] = [
 /// Who else asks those tables, lines by file; all of them only read. The
 /// kernel's own stays: the sweep of empty accounts must know who has files.
 const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs", 2)];
+/// The same, of the change sets (`crates/site`), which left the kernel on
+/// 1 January with their one old table: two writes that moved with it, in
+/// `src/store/` only. A page is only read there. The kernel's retention still
+/// deletes old rows of that table.
+const SITE_WRITES_IN_STORE: usize = 2;
+/// Who else asks that table, lines by file; all of them only read or, in the
+/// kernel, delete what is old. The engine's two reads join it with its own
+/// runs, and stood before the move.
+const ASKS_THE_CHANGESET_TABLE: [(&str, usize); 3] = [
+    ("crates/core/src/retention.rs", 1),
+    ("crates/engine/src/assistant/turn.rs", 1),
+    ("crates/engine/src/retention.rs", 1),
+];
+/// Kernel functions that are `pub` only for `crates/site` (F, 1 January 2027):
+/// no `sdk` name, so no module reaches them. The list only gets shorter.
+const OPENED_FOR_SITE_COUNT: usize = 9;
+/// Each: the kernel file, how it is declared there, the words that call it.
+/// `crates/site` is the only caller outside the kernel. A function is seen by
+/// its name; a method by the names its receivers go by, so this is a reading
+/// of text and not of types.
+const OPENED_FOR_SITE: [(&str, &str, &str); OPENED_FOR_SITE_COUNT] = [
+    ("entity/mod.rs", "pub async fn create_in(", "create_in"),
+    ("entity/mod.rs", "pub async fn update_in(", "update_in"),
+    (
+        "entity/mod.rs",
+        "pub async fn piece_versions(",
+        "piece_versions",
+    ),
+    (
+        "entity/mod.rs",
+        "pub fn refuse_place_keys(",
+        "refuse_place_keys",
+    ),
+    // EntityStore::pool and EntityStore::changed.
+    ("entity/mod.rs", "pub fn pool(&self)", "entities.pool("),
+    (
+        "entity/mod.rs",
+        "pub fn changed(&self, def",
+        "entities.changed(",
+    ),
+    // EntityDef::validate.
+    ("entity/mod.rs", "pub fn validate(", "def.validate("),
+    // Closed again with the second move.
+    (
+        "site/library.rs",
+        "pub async fn prepare(",
+        "library::prepare",
+    ),
+    ("site/library.rs", "pub fn validate(", "library::validate"),
+];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
@@ -394,8 +444,12 @@ fn writes(line: &str) -> bool {
 
 fn sql_writes_outside_the_kernel() -> usize {
     let mut n = 0;
-    let counted_apart =
-        ["crates/files/src/store", "crates/engine/src/store"].map(|d| root().join(d));
+    let counted_apart = [
+        "crates/files/src/store",
+        "crates/engine/src/store",
+        "crates/site/src/store",
+    ]
+    .map(|d| root().join(d));
     for dir in crates_outside_the_kernel() {
         for file in src_files(&dir) {
             if counted_apart.iter().any(|dir| file.starts_with(dir)) {
@@ -1159,6 +1213,113 @@ fn the_engine_writes_its_own_tables_from_one_folder() {
         ENGINE_WRITES_IN_STORE,
         "a new write goes through the kernel: a command, a record or a side table",
     );
+}
+
+#[test]
+fn the_change_sets_write_their_own_table_from_one_folder() {
+    let (mut writing, mut unexplained) = (0, Vec::new());
+    for file in src_files(&root().join("crates/site")) {
+        let text = read(&file);
+        let inside = file.components().any(|part| part.as_os_str() == "store");
+        assert!(
+            inside || written_or_read(&lex(&text, true)).is_empty(),
+            "{}: its SQL stands in crates/site/src/store",
+            file.display()
+        );
+        for item in text.split("\n\n").filter(|_| inside) {
+            let code = lex(item, true);
+            let lines = lines_with(&code, writes);
+            writing += lines;
+            if lines > 0 && !item.contains("/// Why here: ") {
+                unexplained.push(item.to_owned());
+            }
+            for name in written_or_read(&code) {
+                let own = name == "changeset";
+                assert!(own || name == "site_page", "not its own table: {name}");
+            }
+            let theirs = |l: &str| writes(l) && written_or_read(l).contains(&"site_page");
+            assert_eq!(
+                lines_with(&code, theirs),
+                0,
+                "a page is written through the kernel"
+            );
+        }
+    }
+    assert!(unexplained.is_empty(), "no `Why here:` {unexplained:?}");
+    hold(
+        "lines in crates/site/src/store whose SQL writes",
+        writing,
+        SITE_WRITES_IN_STORE,
+        "a new write goes through the kernel: a record, or a side table",
+    );
+}
+
+#[test]
+fn who_else_asks_the_changeset_table_is_listed() {
+    let mut found = BTreeMap::new();
+    let kernel = root().join("crates/core");
+    let own = root().join("crates/site");
+    let others = crates_outside_the_kernel();
+    for dir in others.iter().chain([&kernel]).filter(|d| **d != own) {
+        for file in src_files(dir) {
+            let code = lex(&read(&file), true);
+            let asks = |l: &str| written_or_read(l).contains(&"changeset");
+            let n = lines_with(&code, asks);
+            if n > 0 {
+                let name = file.strip_prefix(root()).unwrap_or(&file);
+                found.insert(name.to_string_lossy().into_owned(), n);
+            }
+        }
+    }
+    let listed = ASKS_THE_CHANGESET_TABLE.map(|(file, n)| (file.to_owned(), n));
+    assert_eq!(found, BTreeMap::from(listed), "ask karb-site instead");
+}
+
+/// Whether `code` holds `words` with no name running on before or after them.
+fn says(code: &str, words: &str) -> bool {
+    let of_a_name = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(words).any(|(at, _)| {
+        let before = code[..at].chars().next_back();
+        let after = code[at + words.len()..].chars().next();
+        !before.is_some_and(of_a_name) && (words.ends_with('(') || !after.is_some_and(of_a_name))
+    })
+}
+
+#[test]
+fn what_the_kernel_opened_for_the_site_library_has_no_other_caller() {
+    assert!(says("entity::create_in(tx)", "create_in"), "must be seen");
+    assert!(!says("recreate_in(tx)", "create_in"));
+    let site = root().join("crates/site");
+    let code_of = |dir: &Path| {
+        let files = src_files(dir).into_iter();
+        files
+            .map(|f| (lex(&read(&f), false), f))
+            .collect::<Vec<_>>()
+    };
+    let ours = code_of(&site);
+    let others: Vec<_> = crates_outside_the_kernel()
+        .iter()
+        .filter(|d| **d != site)
+        .flat_map(|d| code_of(d))
+        .collect();
+    for (file, declared, call) in OPENED_FOR_SITE {
+        let kernel = read(&root().join("crates/core/src").join(file));
+        assert!(
+            kernel.contains(declared),
+            "{file}: `{declared}` is not there: if it is closed again, delete its line"
+        );
+        assert!(
+            ours.iter().any(|(code, _)| says(code, call)),
+            "karb-site no longer calls `{call}`: close it in the kernel and delete its line"
+        );
+        for (code, path) in &others {
+            assert!(
+                !says(code, call),
+                "{}: `{call}` is open for karb-site only",
+                path.display()
+            );
+        }
+    }
 }
 
 #[test]

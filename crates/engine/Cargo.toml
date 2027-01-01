@@ -16,6 +16,7 @@ chrono-tz = "0.10.4"
 karb-core = { path = "../core" }
 karb-docs = { path = "../docs" }
 karb-files = { path = "../files" }
+karb-site = { path = "../site" }
 karb-words = { path = "../words" }
 serde_json = "1.0.154"
 schemars = "1"

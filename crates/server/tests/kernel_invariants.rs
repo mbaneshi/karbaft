@@ -22,7 +22,6 @@ use karb_core::{
         FakeMessenger, FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError,
         PaymentProvider, PaymentStart, Report, SmsProvider, Update, Verified,
     },
-    changeset::Op,
     config::Config,
     ctx::Ctx,
     module::Module,
@@ -30,6 +29,7 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_server::app::{AppState, build_state};
+use karb_site::changeset::Op;
 use karb_visits::analytics::Visit;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
