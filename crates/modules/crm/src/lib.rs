@@ -164,15 +164,6 @@ impl Entity for Business {
         "notes",
     ];
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
-        ctx: &Ctx,
-        _id: &str,
-        data: &Value,
-    ) -> anyhow::Result<()> {
-        said_no::stop_the_rest(tx, ctx, data).await
-    }
-
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         offer::forget_business(tx, id).await
     }

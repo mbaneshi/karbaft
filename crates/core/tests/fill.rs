@@ -216,3 +216,29 @@ async fn a_dry_run_does_not_fill() {
     assert!(dry.is_ok(), "{dry:?}");
     assert!(commands.run(&ctx, "card.create", input).await.is_err());
 }
+
+/// A person writes a row nobody can read anew: what the program filled is lost
+/// with it, so its field is judged as in a new record, in the dry run too.
+#[tokio::test]
+async fn a_program_field_of_a_row_nobody_can_read_is_judged_as_in_a_new_one() {
+    let s = TestSite::new(vec![Box::new(Cards)]).await;
+    let id = s.create("card", json!({"text": "ab"})).await.unwrap();
+    for (stored, version) in [("{bad", 1), (r#"{"text":"a","length":4,"length":5}"#, 2)] {
+        sqlx::query("UPDATE card_card SET data = ? WHERE id = ?")
+            .bind(stored)
+            .bind(&id)
+            .execute(s.pool())
+            .await
+            .unwrap();
+        let update = |data: Value| json!({"id": id, "data": data, "version": version});
+        let sent = s.run("card.update", update(json!({"text": "b", "length": 4})));
+        let Err(CommandError::Invalid(no)) = sent.await else {
+            panic!("a filled field was taken from a person: {stored}")
+        };
+        assert_eq!(no.codes["/data/length"], "field.locked", "{stored}");
+        let unsent = update(json!({"text": "abc"}));
+        s.run("card.update", unsent).await.unwrap();
+        let row = s.get("card", &id).await.unwrap();
+        assert_eq!(row["data"]["length"], 3, "filled anew: {stored}");
+    }
+}

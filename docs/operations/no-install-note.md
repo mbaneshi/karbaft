@@ -1,6 +1,6 @@
 # Before the set of the "no" goes onto a real site
 
-For `claude/no-closes-chat` and what joins with it. The founder's word, 1 January 2027: two read-only counts come first. **Each of these is asked of the founder by itself, for each site: the counts, and the install.** The yes to the four tests is neither.
+For v0.18.62 (`claude/no-set`: the "no" closes number and chat, takes back what waits, and crm's direct writes). The founder's word, 1 January 2027: two read-only counts come first. **Each of these is asked of the founder by itself, for each site: the counts, and the install.** The yes to the four tests is neither.
 
 ## 1. The two counts
 
@@ -25,6 +25,7 @@ Both 0: the two rules cost nothing today (F).
 
 - While a record can't be read, no message to clients leaves: notices, drafts, single messages, a request's follow-up, **and a booking approved with word to the patient** (`approve_and_tell` goes through crm). A booking's reminder and the sign-in code don't go that way and arrive.
 - The owner sees it in the inbox and on the page of the client message, and writes the record anew or deletes it there. **Writing anew ends the broken text for good**; it stands only in the backup. The number it had closed is open again unless it is written again; the form says so.
+- What waits in the queue for that person is taken back, and "send again" asks first: [no-withdraws-queued.md](no-withdraws-queued.md).
 - Fewer messages go out than before: an odd "no" counts, a contact's own number counts without a business, and the Bale chat closes with the number.
 
 ## 3. The install

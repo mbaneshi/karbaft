@@ -13,6 +13,7 @@ Asked for by session 5 on 31 December 2026, after F2's look at `claude/no-closes
 - **"Send again"** (`outbox.retry`) asks for the "no" first, of the messages in the table below that are taken back: refused with `do_not_contact`, or `unreadable_no` while one can't be read, with words in three languages. How (F): each module that queues messages has a read for the program alone, `<module>.ask_again`, narrowed by `id`; its answer gives `why`, a code, or null when the message may go or is another's. An error refuses too. The write takes the lock first and asks then, so no "no" can come in between. `crates/modules/all/tests/ask_again.rs` sees that no module is left out in silence: one that calls `outbox::enqueue` has the read or stands there with its reason.
 - For later, on F's list: `OTHER_CLIENTS` and `OTHERS` in crm are functions one module sets for another; a named read each instead.
 - A "no" taken back brings no message back: what was withdrawn stays withdrawn.
+- A business that is **made** with a "no" already on it takes back nothing in that write; the notices' job does within a minute. (A type may not take the old creation hook any more.)
 - While a "no" can't be read, nothing is taken back on a guess. Once it can, the next round does it.
 - A draft becomes "rejected", with a line on the deal that it was taken back; a notice's receiver becomes "left out: said no". What was queued counted for the day, and that stays: the day's cap isn't given back.
 
