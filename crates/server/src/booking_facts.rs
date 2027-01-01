@@ -22,9 +22,6 @@ pub type BookingContact = (Option<String>, Option<String>);
 pub type PendingBooking = (String, Value);
 /// A provider's weekly hours rule: weekday, start and end text.
 pub type HoursRow = (String, String, String);
-/// Whether the site has booking hours, whether any hours or provider is still
-/// as a pack wrote it, and whether it has a provider.
-pub type HoursState = (bool, bool, bool);
 
 /// What a booking's pages say about its service, place and provider; a field
 /// is `None` when its row or the field is missing. The server's own copy of
@@ -45,11 +42,6 @@ mod with {
 
     /// What the site's modules know booking by.
     const ID: &str = karb_module_appointments::ID;
-
-    pub async fn hours_as_seeded((modules, pool): Asked<'_>) -> Result<HoursState, CommandError> {
-        let mut read = modules.read(ID, pool).await?;
-        karb_module_appointments::hours_as_seeded(&mut read).await
-    }
 
     pub async fn booking_contact(
         (modules, pool): Asked<'_>,
@@ -115,10 +107,6 @@ pub use with::*;
 #[cfg(not(feature = "appointments"))]
 mod without {
     use super::*;
-
-    pub async fn hours_as_seeded(_: Asked<'_>) -> Result<HoursState, CommandError> {
-        Ok((false, false, false))
-    }
 
     pub async fn booking_contact(
         _: Asked<'_>,
