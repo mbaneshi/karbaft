@@ -54,7 +54,7 @@ impl Readiness for Bookings {
             (false, _) if providers => OwnerStep::open(key, href),
             (false, _) => return Ok(Vec::new()),
         };
-        Ok(vec![step])
+        Ok(vec![step.at(50)])
     }
 }
 
