@@ -8,13 +8,13 @@ import { expect, open, quiet, test } from './fixtures';
  * nothing.
  */
 // Switched on in the code (screens/switch.ts): these load it either way.
-const ON = ['guide', 'outbox', 'daftar', 'translations'];
+const ON = ['guide', 'outbox', 'daftar', 'translations', 'shop', 'files'];
 
 // /daftar/query is not here: a chunk it shares already held the tree before it had a switch.
 for (const tree of [false, true]) {
 	test.describe(`switch ${tree ? 'on' : 'off'}`, () => {
 		test.use({ tree });
-		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'crm/import', 'charges/setup', 'crm', 'appointments', 'content/week', 'crm/queue', 'modules', 'shop/orders', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases'])
+		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'crm/import', 'charges/setup', 'crm', 'appointments', 'content/week', 'crm/queue', 'modules', 'shop/orders', 'shop', 'files', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases'])
 			test(`/${path} ${tree || ON.includes(path) ? 'loads' : 'does not load'} the view tree`, async ({ page, external }) => {
 				void external;
 				const scripts: Promise<string>[] = [];

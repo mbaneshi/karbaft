@@ -1451,6 +1451,45 @@
       "version": 1
     },
     {
+      "description": "The site's files as tiles, with preview, download, share link and delete, and the upload itself. It answers a head button that asks \"upload\". A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "files-grid"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "شبکهٔ فایل‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object",
+        "x-answers": [
+          "upload"
+        ]
+      },
+      "slots": [],
+      "type": "files-grid",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "files",
+          "label": "شبکهٔ فایل‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
       "accepts": "views",
       "description": "The head of a screen that follows its read: following or paused, the time of the last answer, and what it holds.",
       "fixtures": [
@@ -3551,6 +3590,42 @@
       "version": 1
     },
     {
+      "description": "The shop's products as cards, with a search and a category filter. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "shop-products"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کارت‌های کالا",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "shop-products",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "products",
+          "label": "کارت‌های کالا"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One headline number with its change against the previous period, in words and an arrow; optional trend strip.",
       "fixtures": [
         {
@@ -3845,6 +3920,16 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "asks": {
+            "enum": [
+              "upload"
+            ],
+            "type": "string",
+            "x-label": "خواسته",
+            "x-labels": [
+              "بارگذاری فایل"
+            ]
+          },
           "href": {
             "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$",
             "type": "string",
@@ -3907,6 +3992,7 @@
         "x-order": [
           "label",
           "href",
+          "asks",
           "may",
           "icon",
           "look"

@@ -74,6 +74,8 @@ const ENTRIES = [
 	'select',
 	'sheet',
 	'shop-orders',
+	'shop-products',
+	'files-grid',
 	'skeleton',
 	'sparkline',
 	'stacked-bar-chart',

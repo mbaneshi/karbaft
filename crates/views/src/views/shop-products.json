@@ -1,0 +1,32 @@
+{
+  "type": "shop-products",
+  "label": "کارت‌های کالا",
+  "hint": "",
+  "description": "The shop's products as cards, with a search and a category filter. A whole piece: it reads by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "products",
+      "label": "کارت‌های کالا",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "shop-products",
+        "props": {}
+      }
+    }
+  ]
+}

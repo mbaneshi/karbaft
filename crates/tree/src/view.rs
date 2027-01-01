@@ -19,6 +19,10 @@ pub const VIEW_ROOT: &str = "view";
 /// A button that goes somewhere: all that a head or a table's rows hold.
 const ACTION: &str = "view-action";
 
+/// What a button may ask of the view that answers it (`asks`, instead of an
+/// address). The view names what it answers in its schema's `x-answers`.
+const ASKS: [&str; 1] = ["upload"];
+
 /// What a view holds: nothing (a leaf), other views (a layout view) or only
 /// [`ACTION`]s (a head, a table's rows).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -528,6 +532,8 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
             node: c,
         })
         .collect();
+    let mut asking: Vec<(String, String)> = Vec::new();
+    let mut answering: Vec<&str> = Vec::new();
     while let Some(p) = stack.pop() {
         let n = p.node;
         let fresh = seen.insert(n.id.clone());
@@ -555,6 +561,19 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
             || !lookup(&p.parent).is_some_and(|x| x.decl.accepts == ViewAccepts::Actions);
         // A button that runs a command: never the assistant's, never with an address.
         let press = !strict && n.type_ == ACTION && n.on.as_ref().is_some_and(is_press);
+        // A head's button that asks a view of the screen, instead of going somewhere.
+        let asks = n.props["asks"].as_str().filter(|_| n.type_ == ACTION);
+        if let Some(word) = asks {
+            asking.push((format!("{}/props/asks", p.at), word.to_owned()));
+        }
+        for word in ASKS {
+            if d.schema["x-answers"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|x| x == word))
+            {
+                answering.push(word);
+            }
+        }
         let structural = if !crate::change::id_ok(&n.id) {
             Some(("/id", "node.id"))
         } else if !fresh {
@@ -564,6 +583,12 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         } else if href.is_some_and(|h| no_row && h.contains("{{")) {
             Some(("/props/href", "view.path"))
         } else if href.is_some_and(|h| h.ends_with("/new")) && n.props["may"].is_null() {
+            Some(("/props/may", "required"))
+        } else if asks.is_some() && p.parent != "view-head" {
+            Some(("/props/asks", "view.path"))
+        } else if asks.is_some() && href.is_some() {
+            Some(("/props/asks", "invalid"))
+        } else if asks.is_some() && n.props["may"].is_null() {
             Some(("/props/may", "required"))
         } else if n.style.is_some() {
             Some(("/style", "style.not_allowed"))
@@ -576,6 +601,7 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         } else if n.type_ == ACTION
             && n.on.is_none()
             && href.is_none()
+            && asks.is_none()
             && !d.schema["properties"]["href"].is_null()
         {
             Some(("/props/href", "required"))
@@ -619,6 +645,12 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
                 repeat: repeat.or(p.repeat),
                 node: c,
             });
+        }
+    }
+    // A button that asks is answered by exactly one view: never a dead button.
+    for (at, word) in asking {
+        if answering.iter().filter(|w| **w == word).count() != 1 {
+            out.push((at, "view.unanswered".to_owned()));
         }
     }
     out

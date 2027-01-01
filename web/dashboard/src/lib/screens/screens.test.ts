@@ -37,7 +37,7 @@ const NAMES = Object.keys(SCREENS) as ScreenName[];
 const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources', 'bazdid-pages', 'bazdid-clicks', 'bazdid-devices', 'bazdid-paths', 'bazdid-places', 'sales-numbers'].includes(n)) as SwitchedScreen[];
 
 /** The screens that are on: the founder's yes of 1 January 2027, for pages the reviewer found the same off and on. */
-const ON: string[] = ['shop-category', 'shop-delivery-method', 'shop-product', 'shop-request', 'daftar-table', 'guide', 'outbox', 'translations', 'daftar', 'daftar-query', 'languages', 'usage', 'end-users', 'sales', 'colleagues', 'appointments-settings'];
+const ON: string[] = ['shop-products', 'files', 'shop-category', 'shop-delivery-method', 'shop-product', 'shop-request', 'daftar-table', 'guide', 'outbox', 'translations', 'daftar', 'daftar-query', 'languages', 'usage', 'end-users', 'sales', 'colleagues', 'appointments-settings'];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -101,9 +101,9 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is on for the listed screens and no other', () => {
-		expect(NAMES.length).toBe(44);
+		expect(NAMES.length).toBe(46);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(34);
+		expect(SWITCHED.length).toBe(36);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(ON.includes(name));
 			expect(useTree(name), name).toBe(ON.includes(name));

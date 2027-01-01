@@ -63,5 +63,5 @@
 	title={name ?? (shut ? title : (rules.newName ?? title))}
 	{pending}
 	description={shut ? undefined : description}
-	actions={shut || (pending && badge) || (!children && !state) ? undefined : actions}
+	actions={shut || screen.held || (pending && badge) || (!children && !state) ? undefined : actions}
 />
