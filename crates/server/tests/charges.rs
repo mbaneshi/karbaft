@@ -82,3 +82,59 @@ async fn an_older_reminder_table_is_taken_as_it_is() {
         .unwrap();
     assert_eq!(rows, 1);
 }
+
+/// The owner hears of tenants the clean-up had to leave: by count alone, on
+/// Saturdays, a week after they should have gone, until none is there.
+#[tokio::test]
+async fn a_tenant_left_behind_is_said_on_saturdays() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let on = json!({"module": "charges", "enabled": true});
+    // Long due: one that goes, one that holds no object, one refused. The
+    // last is due, but not yet for a week on the day asked.
+    let rows = [
+        ("a", r#"{"name":"مستأجر نمونه"}"#),
+        ("b", "null"),
+        ("c", r#"{"name":"مستأجر نمونه","until":5}"#),
+        ("d", r#"{"name":"مستأجر نمونه","until":"2024-12-29"}"#),
+    ];
+    let run = async |command: &str, input: Value| {
+        let actor = karb_core::auth::Actor::job(&[
+            "modules:write",
+            "job:manage",
+            "charges_tenant:system",
+            "charges_tenant:write",
+        ]);
+        let ctx = karb_core::ctx::Ctx::system(actor);
+        state.commands.run(&ctx, command, input).await.unwrap()
+    };
+    // The site's own round would come first by chance, once the module is on.
+    let still = json!({"name": "charges.retention", "on": true});
+    run("job.pause", still).await;
+    run("modules.set_enabled", on).await;
+    for (id, data) in rows {
+        sqlx::query(
+            "INSERT INTO charges_charges_tenant
+                 (id, version, data, search_key, created_at, updated_at)
+             VALUES (?1, 1, ?2, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(data)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
+    let counted = state.modules.waiting_counts();
+    let (_, charges) = counted.iter().find(|(m, _)| m == "charges").unwrap();
+    let said = async |day: &str| charges.counts(day).await.unwrap()[0].count;
+    // 2027-01-02 is a Saturday.
+    assert_eq!(said("2027-01-02").await, 3, "no round yet");
+    run("charges.retention", json!({})).await;
+    assert_eq!(said("2027-01-02").await, 2);
+    assert_eq!(said("2027-01-03").await, 0);
+    sqlx::query("DELETE FROM charges_charges_tenant WHERE id IN ('b', 'c')")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(said("2027-01-02").await, 0);
+}

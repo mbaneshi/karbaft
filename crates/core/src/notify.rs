@@ -9,10 +9,10 @@ use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::outbox;
-use crate::settings::site::SiteSettings;
 use crate::settings::{SettingsGroup, SettingsStore};
 use crate::text::search_key;
 use crate::types::phone::{Country, local_mobile};
+use anyhow::Context as _;
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use rand::Rng;
@@ -245,17 +245,18 @@ async fn link(
             version,
         )
         .await
-        .map_err(|e| anyhow::anyhow!("linking the Bale chat: {e}"))?;
+        .context("linking the Bale chat")?;
 
-    let site = read_group::<SiteSettings>(&mut tx)
-        .await?
-        .unwrap_or_default();
+    let site = crate::site_facts::site_in(&mut tx).await?;
+    let name = site
+        .name
+        .unwrap_or_else(|| crate::site_facts::UNWRITTEN_NAME.to_owned());
     outbox::enqueue(
         &mut tx,
         &ctx,
         "bale",
         chat_id,
-        &format!("گفتگوی بله به سایت {} وصل شد.", site.name),
+        &format!("گفتگوی بله به سایت {name} وصل شد."),
     )
     .await?;
     tx.commit().await?;

@@ -376,6 +376,10 @@ pub trait Entitlements: Send + Sync {
     }
 
     fn entitled(&self, feature: &str) -> Entitled;
+    /// The price list of the site config, which wins over the stored one.
+    fn config_prices(&self) -> Option<crate::wallet::PriceList> {
+        None
+    }
     /// When a feature's period ran out, by the clock; `None` for one never
     /// given, still running, or taken back by the operator.
     fn ended_at(&self, _feature: &str) -> Option<String> {

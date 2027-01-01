@@ -3,7 +3,6 @@
 
 pub mod commands;
 pub mod languages;
-pub mod site;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -188,7 +187,14 @@ pub(crate) fn typed_group<G: SettingsGroup>(value: Value) -> anyhow::Result<G> {
     let mut value = G::upgrade(value);
     if let Some(row) = value.as_object_mut() {
         let schema = schema_of::<G>()?;
-        row.retain(|key, _| schema["properties"].get(key).is_some());
+        let known = |key: &str| schema["properties"].get(key).is_some();
+        // A newer version's row still holds fields this one has. A value with
+        // none of them is something else: it is read as it stands, so a group
+        // that refuses unknown keys says it cannot read it instead of taking
+        // its defaults for the site's choice.
+        if row.keys().any(|key| known(key)) {
+            row.retain(|key, _| known(key));
+        }
     }
     Ok(serde_json::from_value(value)?)
 }
@@ -441,6 +447,22 @@ impl SettingsStore {
             registry,
             bus,
         }
+    }
+
+    /// The default of a registered group, as stored JSON.
+    pub(crate) fn default_of(&self, group: &str) -> Option<Value> {
+        self.registry.entry(group).map(|e| e.default.clone())
+    }
+
+    /// What `value` breaks of a registered group's schema, one line each.
+    pub(crate) fn schema_problems(&self, group: &str, value: &Value) -> Vec<String> {
+        let Some(e) = self.registry.entry(group) else {
+            return Vec::new();
+        };
+        crate::validate::schema_errors(&e.validator, value)
+            .into_iter()
+            .map(|(p, _, m)| format!("{p}: {m}"))
+            .collect()
     }
 
     /// [`base_lang_in`] on a pooled connection.

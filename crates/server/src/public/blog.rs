@@ -134,21 +134,6 @@ fn date_key(post: &Post) -> Option<&str> {
     ok.then_some(s)
 }
 
-/// Whether the blog has anything to show (the automatic menu links to it
-/// only then). If the lookup fails the link stays, as it always was.
-pub(super) async fn has_published_post(state: &AppState) -> bool {
-    let found: Result<bool, sqlx::Error> = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM site_post p WHERE json_extract(p.data, '$.published') = 1
-            AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id))",
-    )
-    .fetch_one(&state.pool)
-    .await;
-    found.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "published-post lookup failed");
-        true
-    })
-}
-
 /// The order of `/blog` in SQL, the same as [`sort_newest`].
 pub(crate) use karb_core::newest_first;
 
