@@ -1018,6 +1018,28 @@ async fn a_watch_ends_at_its_cap() {
     assert_eq!(w.row(&id).await["state"], "suspended");
 }
 
+/// A host whose capabilities cannot be read gets one look of the watch, as a
+/// silent one does: the round every `poll_secs` asks it again.
+#[tokio::test]
+async fn a_mute_host_is_not_watched() {
+    let w = world().await;
+    w.agent.silent.store(true, Ordering::SeqCst);
+    let input = json!({"site": "demo-one", "pack": "dental",
+        "business_name": "کلینیک نمونه", "city": "شیراز", "phone": "09120000000",
+        "purpose": "sample", "sample_data": true, "consent": true, "host_id": "h1"});
+    let id = w.run("fleet.site.request", input).await["id"].clone();
+    let id = id.as_str().unwrap();
+    w.run("fleet.site.accept", json!({"id": id})).await;
+    assert_eq!(waiting_job(&w).await, [format!("follow:{id}:1")]);
+    let mut looks = 0;
+    while !waiting_job(&w).await.is_empty() && looks < 5 {
+        step(&w).await;
+        looks += 1;
+    }
+    assert_eq!(looks, 1);
+    assert!(w.agent.posts().is_empty());
+}
+
 /// Two that wake the watch at one moment make one chain.
 #[tokio::test]
 async fn two_wakers_at_one_moment_make_one_watch() {
