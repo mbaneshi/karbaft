@@ -1,6 +1,7 @@
 //! The frame of a page: the look, the header and footer, the menu, the not-found
 //! page and the reads of a stored page.
 
+use super::stored::{contact, page_by_id, published_page};
 use crate::{
     app::AppState,
     language::{self, PageLang},
@@ -261,75 +262,18 @@ fn menu_pages(pages: Vec<(String, String)>) -> Vec<Value> {
         .collect()
 }
 
-/// The business's own way to be reached, from its published pages: the
-/// first phone in a contact block, else the contact page.
-pub(crate) async fn business_contact(state: &AppState) -> Option<String> {
-    let rows: Vec<String> = sqlx::query_scalar(
-        "SELECT data FROM site_page
-         WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.published') = 'true' ELSE 0 END
-         ORDER BY created_at, id",
-    )
-    .fetch_all(&state.pool)
-    .await
-    .unwrap_or_default();
-    let pages: Vec<Page> = rows
-        .iter()
-        .filter_map(|d| Page::lenient(&serde_json::from_str(d).ok()?))
-        .collect();
-    let phone = pages
-        .iter()
-        .flat_map(|p| p.doc.blocks().filter(|b| b.type_ == "contact"))
-        .flat_map(|b| [&b.props["mobile"], &b.props["phone"]])
-        .filter_map(|v| v.as_str())
-        .map(|v| {
-            v.chars()
-                .filter_map(|c| match c {
-                    '+' => Some(c),
-                    '۰'..='۹' => char::from_digit(u32::from(c) - u32::from('۰'), 10),
-                    '٠'..='٩' => char::from_digit(u32::from(c) - u32::from('٠'), 10),
-                    c => c.is_ascii_digit().then_some(c),
-                })
-                .collect::<String>()
-        })
-        .find(|v| !v.is_empty());
-    match phone {
-        Some(p) => Some(format!("tel:{p}")),
-        None => pages
-            .iter()
-            .any(|p| p.slug == "contact")
-            .then(|| "/contact".to_owned()),
-    }
-}
-
 pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
     published_page(&state.pool, slug).await
 }
 
-/// [`load_page`] for who holds the database alone.
-pub(crate) async fn published_page(
-    pool: &sqlx::SqlitePool,
-    slug: &str,
-) -> anyhow::Result<Option<Page>> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT data FROM site_page WHERE json_extract(data, '$.slug') = ?")
-            .bind(slug)
-            .fetch_optional(pool)
-            .await?;
-    let Some((data,)) = row else { return Ok(None) };
-    let v: serde_json::Value = serde_json::from_str(&data)?;
-    Ok(Page::lenient(&v).filter(|p| p.published))
+/// [`page_by_id`] of this site (the changeset preview of a theme-only draft).
+pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Result<Option<Page>> {
+    page_by_id(&state.pool, id).await
 }
 
-/// A stored page by id, published or not (the changeset preview of a
-/// theme-only draft).
-pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Result<Option<Page>> {
-    let row: Option<(String,)> = sqlx::query_as("SELECT data FROM site_page WHERE id = ?")
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await?;
-    let Some((data,)) = row else { return Ok(None) };
-    let v: serde_json::Value = serde_json::from_str(&data)?;
-    Ok(Page::lenient(&v))
+/// How a visitor reaches the business ([`contact`]).
+pub(crate) async fn business_contact(state: &AppState) -> Option<String> {
+    contact(&state.pool).await
 }
 
 #[cfg(test)]

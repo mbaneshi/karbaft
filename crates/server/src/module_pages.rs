@@ -698,15 +698,14 @@ async fn submit(
     }
     let path = uri.path();
     let sent = || see(state, format!("{path}?sent=1"));
-    let Some(mut act) = action::of_module_page(target, path) else {
+    let Some(act) = action::of_module_page(target, path) else {
         return forms::closed(state).await;
     };
-    act.own = Some((at.clone(), path.to_owned()));
     let lang = match lane {
         Lane::Base => None,
         Lane::Lang(l, _) => Some(*l),
     };
-    match action::run(state, &act, client, &fields, lang, "").await {
+    match action::run(state, &act, Some((at, path)), client, &fields, lang, "").await {
         Outcome::Created { next: Some(next) } => see(
             state,
             match lang {

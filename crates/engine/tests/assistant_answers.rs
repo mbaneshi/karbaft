@@ -10,7 +10,6 @@ use karb_core::capability::{
     AiGate, AiRequest, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Role,
     ToolCall,
 };
-use karb_core::changeset::Changesets;
 use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
 use karb_core::db;
@@ -36,6 +35,7 @@ use karb_engine::{
     ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, Budgets, ChatError,
     Control, FakeAlertSink, MAX_MODEL_CALLS, TurnOutcome, schema,
 };
+use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once};

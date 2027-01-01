@@ -11,26 +11,27 @@
 //! late-bound, weak handle to that registry, set by [`Changesets::bind`].
 //! `partial` is no longer written; older rows keep it (CHECK in 0008).
 
-use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
-use crate::ctx::Ctx;
-use crate::entity::{self, EntityDef, EntityStore};
-use crate::eventlog::{self, NewEvent};
-use crate::inbox_item::{Call, InboxItem, InboxSource};
-use crate::settings::{SettingsError, SettingsStore};
-use crate::site::Page;
-use crate::site::change::{
-    AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, apply_with, set_block,
-};
-use crate::site::composition::{PieceDef, with_drafts};
-use crate::site::library::{self, Composition, SaveInput};
-use crate::text::Lang;
+use crate::store::{self, Row};
 use anyhow::anyhow;
 use async_trait::async_trait;
+use karb_core::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
+use karb_core::ctx::Ctx;
+use karb_core::entity::{self, EntityDef, EntityStore};
+use karb_core::eventlog::{self, NewEvent};
+use karb_core::inbox_item::{Call, InboxItem, InboxSource};
+use karb_core::settings::{SettingsError, SettingsStore};
+use karb_core::site::Page;
+use karb_core::site::change::{
+    AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, apply_with, set_block,
+};
+use karb_core::site::composition::{PieceDef, with_drafts};
+use karb_core::site::library::{self, Composition, SaveInput};
+use karb_core::text::Lang;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, Weak};
 use tokio::sync::Mutex;
@@ -57,7 +58,7 @@ fn settings_key(group: &str) -> String {
     format!("settings:{group}")
 }
 
-pub use crate::changeset_op::Op;
+pub use karb_core::changeset_op::Op;
 
 /// A page as the changeset would leave it. `before` is `None` for a page
 /// the changeset creates; its `page_id` is then the placeholder `new-<op>`
@@ -242,23 +243,6 @@ struct Draft {
     page: Page,
 }
 
-type Row = (
-    String,
-    String,
-    String,
-    String,
-    String,
-    String,
-    Option<String>,
-    String,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-);
-
-const COLUMNS: &str = "id, status, summary, ops, base, proposed_by, conversation_id, created_at, \
-                       decided_at, decided_by, result";
-
 fn stored(r: Row) -> anyhow::Result<ChangesetView> {
     let corrupt = |e: serde_json::Error| anyhow!("stored changeset corrupt: {e}");
     Ok(ChangesetView {
@@ -371,7 +355,7 @@ impl Changesets {
                 "a changeset needs at least one op",
             )));
         }
-        let mut tx = crate::db::begin_write_in(&self.pool)
+        let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         let sim = self
@@ -388,23 +372,20 @@ impl Changesets {
             base.insert(settings_key(&s.group), s.base_version);
         }
         let id = ctx.ids.new_id();
-        let now = crate::clock::to_db(ctx.clock.now());
+        let now = karb_core::clock::to_db(ctx.clock.now());
         let ops_json = serde_json::to_value(&ops).map_err(|e| anyhow!(e))?;
-        sqlx::query(
-            "INSERT INTO changeset (id, status, summary, ops, base, proposed_by, conversation_id,
-                                    created_at)
-             VALUES (?, 'proposed', ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(summary)
-        .bind(ops_json.to_string())
-        .bind(json!(base).to_string())
-        .bind(&ctx.actor.sub)
-        .bind(conversation_id)
-        .bind(&now)
-        .execute(&mut *tx)
-        .await
-        .map_err(anyhow::Error::from)?;
+        let row = store::Proposed {
+            id: &id,
+            summary,
+            ops: ops_json.to_string(),
+            base: json!(base).to_string(),
+            proposed_by: &ctx.actor.sub,
+            conversation_id,
+            created_at: &now,
+        };
+        store::insert(&mut tx, row)
+            .await
+            .map_err(anyhow::Error::from)?;
         eventlog::append(
             &mut tx,
             ctx,
@@ -431,13 +412,7 @@ impl Changesets {
 
     pub async fn get(&self, id: &str) -> anyhow::Result<Option<ChangesetView>> {
         let mut conn = self.pool.acquire().await?;
-        let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM changeset WHERE id = ?"
-        )))
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?;
-        match row {
+        match store::row(&mut *conn, id).await? {
             Some(r) => Ok(Some(self.view(&mut conn, stored(r)?).await?)),
             None => Ok(None),
         }
@@ -446,13 +421,7 @@ impl Changesets {
     /// Newest first, at most 100; `status` filters when given.
     pub async fn list(&self, status: Option<&str>) -> anyhow::Result<Vec<ChangesetView>> {
         let mut conn = self.pool.acquire().await?;
-        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM changeset WHERE (?1 IS NULL OR status = ?1)
-             ORDER BY created_at DESC, id DESC LIMIT 100"
-        )))
-        .bind(status)
-        .fetch_all(&mut *conn)
-        .await?;
+        let rows = store::list(&mut conn, status).await?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             out.push(self.view(&mut conn, stored(r)?).await?);
@@ -463,13 +432,7 @@ impl Changesets {
     /// Proposed changesets, oldest first, at most `limit`, as stored: no
     /// preview is built, so reading costs nothing beyond the rows.
     async fn oldest_proposed(&self, limit: u32) -> anyhow::Result<Vec<ChangesetView>> {
-        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM changeset WHERE status = 'proposed'
-             ORDER BY created_at ASC, id ASC LIMIT ?"
-        )))
-        .bind(i64::from(limit))
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = store::oldest_proposed(&self.pool, limit).await?;
         rows.into_iter().map(stored).collect()
     }
 
@@ -494,30 +457,11 @@ impl Changesets {
     }
 
     async fn load_row(&self, id: &str) -> Result<ChangesetView, CommandError> {
-        let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM changeset WHERE id = ?"
-        )))
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(anyhow::Error::from)?;
+        let row = store::row(&self.pool, id)
+            .await
+            .map_err(anyhow::Error::from)?;
         let row = row.ok_or(CommandError::ChangesetNotFound)?;
         Ok(stored(row)?)
-    }
-
-    async fn page_row(
-        &self,
-        conn: &mut SqliteConnection,
-        def: &EntityDef,
-        id: &str,
-    ) -> anyhow::Result<Option<(i64, String)>> {
-        Ok(sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT version, data FROM {} WHERE id = ?",
-            def.table
-        )))
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?)
     }
 
     /// Any base page whose stored version moved on (or that is gone), or
@@ -544,11 +488,11 @@ impl Changesets {
             }
         }
         let pages = base.iter().filter(|(k, _)| !k.starts_with("settings:"));
-        let Some(def) = self.page.as_deref() else {
+        if self.page.is_none() {
             return Ok(pages.count() > 0);
-        };
+        }
         for (id, version) in pages {
-            match self.page_row(conn, def, id).await? {
+            match store::page_row(conn, id).await? {
                 Some((v, _)) if v == *version => {}
                 _ => return Ok(true),
             }
@@ -584,7 +528,6 @@ impl Changesets {
     async fn draft(
         &self,
         conn: &mut SqliteConnection,
-        def: &EntityDef,
         drafts: &mut Vec<Draft>,
         op: usize,
         id_ptr: &str,
@@ -594,11 +537,7 @@ impl Changesets {
         let i = match drafts.iter().position(|d| d.page_id == page_id) {
             Some(i) => i,
             None => {
-                let Some((v, data)) = self
-                    .page_row(conn, def, page_id)
-                    .await
-                    .map_err(Fail::Other)?
-                else {
+                let Some((v, data)) = store::page_row(conn, page_id).await? else {
                     return Err(at(
                         op,
                         one(id_ptr, "entity.not_found", "no page with this id"),
@@ -634,7 +573,6 @@ impl Changesets {
     async fn slug_taken(
         &self,
         conn: &mut SqliteConnection,
-        def: &EntityDef,
         drafts: &[Draft],
         slug: &str,
         own_id: &str,
@@ -645,14 +583,7 @@ impl Changesets {
         {
             return Ok(true);
         }
-        let other: Option<String> = sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT id FROM {} WHERE json_extract(data, '$.slug') = ? AND id <> ?",
-            def.table
-        )))
-        .bind(slug)
-        .bind(own_id)
-        .fetch_optional(&mut *conn)
-        .await?;
+        let other = store::other_page_at(conn, slug, own_id).await?;
         // A stored page this changeset renames away frees its slug.
         Ok(other.is_some_and(|id| {
             drafts
@@ -719,7 +650,7 @@ impl Changesets {
                 ),
             ));
         }
-        let lang = crate::settings::base_lang_in(conn)
+        let lang = karb_core::settings::base_lang_in(conn)
             .await
             .map_err(Fail::Other)?;
         let after = store.check(&i.group, i.value, lang).map_err(|e| match e {
@@ -733,12 +664,12 @@ impl Changesets {
 
     /// The page builder's switch on the caller's connection.
     async fn rules(conn: &mut SqliteConnection) -> anyhow::Result<ApplyRules> {
-        let layout = crate::settings::layout_on_in(conn).await?;
+        let layout = karb_core::settings::layout_on_in(conn).await?;
         Ok(ApplyRules { layout })
     }
 
     async fn replay(&self, conn: &mut SqliteConnection, ops: &[Op]) -> Result<Simulation, Fail> {
-        let lang = crate::settings::base_lang_in(conn)
+        let lang = karb_core::settings::base_lang_in(conn)
             .await
             .map_err(Fail::Other)?;
         let mut drafts: Vec<Draft> = Vec::new();
@@ -754,7 +685,7 @@ impl Changesets {
                 ("page.change", Some(def)) => {
                     let i: PageChangeInput = parse(n, &op.input)?;
                     let d = self
-                        .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
+                        .draft(conn, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
                     let rules = Self::rules(conn).await.map_err(Fail::Other)?;
                     let page = with_drafts(&pieces, || {
@@ -765,7 +696,7 @@ impl Changesets {
                         Self::canonical(def, n, json!(page), lang, &pieces, Some(&drafts[d].page))?;
                     if i.page.as_ref().is_some_and(|f| f.slug.is_some())
                         && self
-                            .slug_taken(conn, def, &drafts, &page.slug, &i.page_id)
+                            .slug_taken(conn, &drafts, &page.slug, &i.page_id)
                             .await?
                     {
                         return Err(at(
@@ -779,7 +710,7 @@ impl Changesets {
                 ("page.set_block", Some(def)) => {
                     let i: SetBlockInput = parse(n, &op.input)?;
                     let d = self
-                        .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
+                        .draft(conn, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
                     let page =
                         set_block(&drafts[d].page, &i.block_id, &i.props).map_err(|e| at(n, e))?;
@@ -790,7 +721,7 @@ impl Changesets {
                 ("page.add_block", Some(def)) => {
                     let i: AddBlockInput = parse(n, &op.input)?;
                     let d = self
-                        .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
+                        .draft(conn, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
                     let page = i.add(&drafts[d].page).map_err(|e| at(n, e))?;
                     drafts[d].page =
@@ -800,14 +731,11 @@ impl Changesets {
                 ("page.update", Some(def)) => {
                     let i: UpdateIn = parse(n, &op.input)?;
                     let d = self
-                        .draft(conn, def, &mut drafts, n, "/id", &i.id, i.version)
+                        .draft(conn, &mut drafts, n, "/id", &i.id, i.version)
                         .await?;
                     let page =
                         Self::canonical(def, n, i.data, lang, &pieces, Some(&drafts[d].page))?;
-                    if self
-                        .slug_taken(conn, def, &drafts, &page.slug, &i.id)
-                        .await?
-                    {
+                    if self.slug_taken(conn, &drafts, &page.slug, &i.id).await? {
                         return Err(Self::slug_error(n));
                     }
                     drafts[d].page = page;
@@ -817,10 +745,7 @@ impl Changesets {
                     let i: CreateIn = parse(n, &op.input)?;
                     let page = Self::canonical(def, n, i.data, lang, &pieces, None)?;
                     let page_id = format!("new-{n}");
-                    if self
-                        .slug_taken(conn, def, &drafts, &page.slug, &page_id)
-                        .await?
-                    {
+                    if self.slug_taken(conn, &drafts, &page.slug, &page_id).await? {
                         return Err(Self::slug_error(n));
                     }
                     drafts.push(Draft {
@@ -907,20 +832,11 @@ impl Changesets {
         event: &str,
         after: Value,
     ) -> Result<(), CommandError> {
-        let now = crate::clock::to_db(ctx.clock.now());
-        let affected = sqlx::query(
-            "UPDATE changeset SET status = ?, decided_at = ?, decided_by = ?, result = ?
-             WHERE id = ? AND status = 'proposed'",
-        )
-        .bind(status)
-        .bind(&now)
-        .bind(&ctx.actor.sub)
-        .bind(result.map(|r| r.to_string()))
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(anyhow::Error::from)?
-        .rows_affected();
+        let now = karb_core::clock::to_db(ctx.clock.now());
+        let result = result.map(|r| r.to_string());
+        let affected = store::decide(&mut *tx, id, status, &now, &ctx.actor.sub, result)
+            .await
+            .map_err(anyhow::Error::from)?;
         if affected == 0 {
             return Err(CommandError::ChangesetDecided);
         }
@@ -941,8 +857,8 @@ impl Changesets {
         Ok(())
     }
 
-    async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
-        crate::db::begin_write(&self.pool).await
+    async fn begin(&self) -> Result<karb_core::db::WriteTx, CommandError> {
+        karb_core::db::begin_write(&self.pool).await
     }
 
     /// All ops, the `applied` status and its event in one transaction, or
@@ -1063,7 +979,7 @@ impl Changesets {
         let (id, data, version) = match op.command.as_str() {
             "page.change" => {
                 let i: PageChangeInput = input(op)?;
-                let page = Self::load_page(tx, def, &i.page_id).await?;
+                let page = Self::load_page(tx, &i.page_id).await?;
                 let rules = Self::rules(tx).await?;
                 let page = apply_with(&page, &i.ops, i.page.as_ref(), rules)
                     .map_err(CommandError::Invalid)?;
@@ -1072,14 +988,14 @@ impl Changesets {
             }
             "page.set_block" => {
                 let i: SetBlockInput = input(op)?;
-                let page = Self::load_page(tx, def, &i.page_id).await?;
+                let page = Self::load_page(tx, &i.page_id).await?;
                 let page =
                     set_block(&page, &i.block_id, &i.props).map_err(CommandError::Invalid)?;
                 (i.page_id, json!(page), i.version)
             }
             "page.add_block" => {
                 let i: AddBlockInput = input(op)?;
-                let page = Self::load_page(tx, def, &i.page_id).await?;
+                let page = Self::load_page(tx, &i.page_id).await?;
                 let page = i.add(&page).map_err(CommandError::Invalid)?;
                 (i.page_id, json!(page), i.version)
             }
@@ -1118,15 +1034,8 @@ impl Changesets {
         ))
     }
 
-    async fn load_page(
-        tx: &mut SqliteConnection,
-        def: &EntityDef,
-        id: &str,
-    ) -> Result<Page, CommandError> {
-        let sql = format!("SELECT data FROM {} WHERE id = ?", def.table);
-        let data: Option<String> = sqlx::query_scalar(AssertSqlSafe(sql))
-            .bind(id)
-            .fetch_optional(&mut *tx)
+    async fn load_page(tx: &mut SqliteConnection, id: &str) -> Result<Page, CommandError> {
+        let data = store::page_data(tx, id)
             .await
             .map_err(anyhow::Error::from)?;
         let data = data.ok_or(CommandError::EntityNotFound)?;
@@ -1269,9 +1178,7 @@ impl InboxSource for Changesets {
     }
 
     async fn count(&self) -> anyhow::Result<u64> {
-        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changeset WHERE status = 'proposed'")
-            .fetch_one(&self.pool)
-            .await?;
+        let n = store::count_proposed(&self.pool).await?;
         Ok(u64::try_from(n)?)
     }
 }
