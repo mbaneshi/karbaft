@@ -203,7 +203,7 @@ fn declared() -> Vec<String> {
             }
         }
     }
-    let plans = include_str!("../src/plans.rs").lines();
+    let plans = include_str!("../../plans/src/pages.rs").lines();
     let own = plans.filter_map(|l| l.split_once("=> \"/v1")?.1.split_once('"'));
     out.extend(own.map(|(path, _)| path.to_owned()));
     let notices = include_str!("../../notices/src/lib.rs").lines();

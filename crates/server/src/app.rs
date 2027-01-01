@@ -1162,16 +1162,26 @@ async fn build_parts(
     let pay = move |m: &mut ModuleBuilder, db: &SqlitePool| crate::pay::register(m, db, &paid);
     // The languages are read once the settings stand, further down.
     let plans_live = Arc::new(std::sync::OnceLock::new());
-    let host = crate::plans::Host {
+    let languages = plans_live.clone();
+    let pages = pool.clone();
+    let host = karb_plans::pages::Host {
         pool: pool.clone(),
         payments: payments.clone(),
-        live: plans_live.clone(),
+        base_lang: Arc::new(move || languages.get().map(|l: &Arc<crate::live::Live>| l.base())),
+        published: Arc::new(move |slug| {
+            let pool = pages.clone();
+            Box::pin(async move {
+                let found = crate::public::published_page(&pool, slug).await;
+                found.ok().flatten().is_some()
+            })
+        }),
         sign_in: config.end_users.is_some(),
         tz: config.tz(),
         clock: clock.clone(),
         ids: ids.clone(),
     };
-    let plan_part = move |m: &mut ModuleBuilder, _: &SqlitePool| crate::plans::register(m, &host);
+    let plan_part =
+        move |m: &mut ModuleBuilder, _: &SqlitePool| karb_plans::pages::register(m, &host);
     macro_rules! part {
         ($id:literal, $register:expr) => {
             Box::new(Part(

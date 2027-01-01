@@ -33,7 +33,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module; two of its doors are the count that taking a time shares with confirming, until piece 3 | 823 | 24 | 5 |
+| Booking | closed (F, 1 January 2027): taking a time stays in the server, not gone; the rest of the flow is the module's. Moves when the page's form is next changed, or a second module wants its form drawn again on a page of the site. Its 823 lines are counted in Stays: server | 0 | 0 | 0 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
@@ -44,7 +44,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 2,631 | 30 | 16 |
 | Page builder and look | a shared program | 1,244 | 19 | 61 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program. **Gone: `karb-plans`** holds the selling of plans and its seven writes (the kernel has seven fewer); the host keeps customers' sign-in and its cookie, erasing an account, the wiring of `PurchaseSink` and the site's frame | 1,473 | 37 | 9 |
+| Members and plans | closed (F, 1 January 2027): the customer's sign-in and its cookie stay, and a door that opens a session is given to no module; the account page, the export, erasing an account and the list hang on that session, and stay with it (991 lines, counted in Stays: server, not gone). **Gone: `karb-plans`** holds the selling of plans, its seven writes (the kernel has seven fewer) and its pages | 0 | 0 | 0 |
 | Sign-in and staff | closed (the founder's yes, 31 December 2026, 23:48 Tehran, to session 5: the sign-in of staff and customers stays in the kernel; before it `F`, 19:55 UTC): sign-in stays, a door that opens a session is given to no module; its files are counted in Stays: server and Stays: kernel, not gone. Left beside it: `EndTurns` (to be taken out after the big version), the server's short list of ready-role rights (until those two parts have a manifest), and later, for the founder, one kernel function for the order of signing in with a code | 0 | 0 | 0 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, counted in the row Stays: providers; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files. **Stayed, not gone:** in the kernel the contract of the store (`storage/`, `storage_config.rs`, 572 lines; the founder's yes to session 5, 31 December 2026, 23:48 Tehran); in the server (`F`, 31 December, 19:58 UTC) the choice of the store and its sweep, since only the host knows the disk and S3; the disk's own signed addresses `/blob`, since with S3 they are S3's; who is calling, since the host tells a person from a customer; and `POST /small`, since its limit is the site's config and cutting off a slow body is the work of who listens. For the count two pieces of code moved into files of their own, `storage_small.rs` and `storage_links.rs`; no address answers differently | 457 | 5 | 2 |
 | Languages | a shared program; `translation.rs` with its two commands and table has gone with the pages to `karb-site` | 822 | 9 | 52 |
@@ -53,7 +53,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, not gone: 48 in `karb-public`, 164 under Stays: server | 0 | 0 | 0 |
 | Public side | closed (`F`, 31 December): of 212 lines 48 went to `karb-public`, 164 stayed; the gate before all addresses is given to no module, because its owner could shut or change everybody else's answers. Counted under Stays: server | 0 | 0 | 0 |
 | Dashboard shell | closed (`F`, 1 January 2027, 00:27 UTC): what is left stays in the server or goes with the pages, said below; counted in Stays: server, not gone | 0 | 0 | 0 |
-| Stays: server | the program that starts, listens and hands out | 15,826 | – | – |
+| Stays: server | the program that starts, listens and hands out | 17,649 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 32,281 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,358 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
@@ -74,7 +74,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: fleet net | `karb-fleet-net`, what the control room asks of the network; it went out of the server | 354 | – | – |
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 925 | – | – |
 | Stays: languages, library | `karb-languages`, a library under the server only: the rules of a second language that need no site; they went out of the server | 133 | – | – |
-| Stays: plans | `karb-plans`, selling plans: it went out of the kernel whole, with writes to its three old tables only | 1,175 | – | – |
+| Stays: plans | `karb-plans`, selling plans: it went out of the kernel whole, with writes to its three old tables only | 1,660 | – | – |
 | Stays: views | `karb-views`, the shared program of the views; of the kernel it names `core::sdk` only | 5,026 | – | – |
 
 ## The fields of `AppState` that one row reads
@@ -164,7 +164,7 @@ Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link
 
 ## Files
 
-- **Booking** `server/booking.rs`, `server/booking_facts.rs`
+- **Booking** no file left in the server that is to go: taking a time stays
 - **Shop** no file left in the server
 - **Content plan** no file left in the server
 - **Tasks and colleagues' work** no file left in the server
@@ -175,7 +175,7 @@ Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/engine.rs`, `server/proactive.rs`, `core/bot_link.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/views.rs`, `server/api/theme.rs`, `server/posts_source.rs`, `server/public/stored.rs`, `core/site/mod.rs`, `core/site/page.rs`, `server/api/changesets.rs`
 - **Visitor numbers** no file left in the server
-- **Members and plans** `server/api/end_users.rs`, `server/end_users.rs`, `server/plans.rs`
+- **Members and plans** no file left in the server that is to go: sign-in stays
 - **Sign-in and staff** no file left in the server that is to go: all stay
 - **Files** `server/api/storage.rs`, `server/storage_links.rs`
 - **Languages** `server/api/translations.rs`, `server/language.rs`, `server/translations_view.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/wording.rs`
@@ -184,7 +184,7 @@ Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link
 - **Packs and samples** no file left in the server
 - **Public side** no file left in the server
 - **Dashboard shell** no file left in the server that is to go as this row
-- **Stays: server** `server/admin.rs`, `server/api/onboarding.rs`, `server/api/overview.rs`, `server/action.rs`, `server/forms.rs`, `server/public.rs`, `server/public/draw.rs`, `server/public/frame.rs`, `server/public/blog.rs`, `server/render.rs`, `server/storage.rs`, `server/api/storage_small.rs`, `server/brand.rs`, `server/addresses.rs`, `server/api/ai_usage.rs`, `server/api/commands.rs`, `server/api/entities.rs`, `server/api/inbound.rs`, `server/api/mod.rs`, `server/api/modules.rs`, `server/api/settings.rs`, `server/api/site.rs`, `server/api/visits.rs`, `server/app.rs`, `server/app_mounts.rs`, `server/contract.rs`, `server/faults.rs`, `server/flash.rs`, `server/health.rs`, `server/hooks.rs`, `server/inbound_work.rs`, `server/lib.rs`, `server/limiter.rs`, `server/live.rs`, `server/main.rs`, `server/maintenance.rs`, `server/module_pages.rs`, `server/origin.rs`, `server/problem.rs`, `server/readiness.rs`, `server/sample_site.rs`, `server/send_once.rs`, `server/status.rs`, `server/supervise.rs`, `server/to_the_end.rs`, `server/api/auth.rs`, `server/phone_codes.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/sms_alarm.rs`, `server/pages_cli.rs`, `server/translations_import.rs`
+- **Stays: server** `server/admin.rs`, `server/api/onboarding.rs`, `server/api/overview.rs`, `server/action.rs`, `server/forms.rs`, `server/public.rs`, `server/public/draw.rs`, `server/public/frame.rs`, `server/public/blog.rs`, `server/render.rs`, `server/storage.rs`, `server/api/storage_small.rs`, `server/brand.rs`, `server/addresses.rs`, `server/api/ai_usage.rs`, `server/api/commands.rs`, `server/api/entities.rs`, `server/api/inbound.rs`, `server/api/mod.rs`, `server/api/modules.rs`, `server/api/settings.rs`, `server/api/site.rs`, `server/api/visits.rs`, `server/app.rs`, `server/app_mounts.rs`, `server/contract.rs`, `server/faults.rs`, `server/flash.rs`, `server/health.rs`, `server/hooks.rs`, `server/inbound_work.rs`, `server/lib.rs`, `server/limiter.rs`, `server/live.rs`, `server/main.rs`, `server/maintenance.rs`, `server/module_pages.rs`, `server/origin.rs`, `server/problem.rs`, `server/readiness.rs`, `server/sample_site.rs`, `server/send_once.rs`, `server/status.rs`, `server/supervise.rs`, `server/to_the_end.rs`, `server/api/auth.rs`, `server/phone_codes.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/sms_alarm.rs`, `server/pages_cli.rs`, `server/translations_import.rs`, `server/booking.rs`, `server/booking_facts.rs`, `server/api/end_users.rs`, `server/end_users.rs`
 - **Stays: kernel** `core/storage/`, `core/storage_config.rs`, `core/by_creation.rs`, `core/address/`, `core/asked.rs`, `core/inbox.rs`, `core/notify.rs`, `core/agent_door.rs`, `core/side_declaration.rs`, `core/manifest.rs`, `core/actor.rs`, `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/came_from.rs`, `core/capability/`, `core/chat_history.rs`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/customer.rs`, `core/customer_checks.rs`, `core/customer_records.rs`, `core/db.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/inbox_item.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/kernel_reads.rs`, `core/lane.rs`, `core/lib.rs`, `core/limits.rs`, `core/module/`, `core/module_db.rs`, `core/money.rs`, `core/named_read.rs`, `core/outbox.rs`, `core/owner_work.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/record_hook.rs`, `core/record_hook_calls.rs`, `core/ready_roles.rs`, `core/records.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/shape_stamp.rs`, `core/side_rows.rs`, `core/site_facts.rs`, `core/side_table.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/types/`, `core/wallet.rs`, `core/record_type.rs`, `core/command_tools.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`, `core/user_code.rs`, `core/document.rs`, `core/document/`, `core/site/source.rs`, `core/site/action.rs`, `core/end_user.rs`
 - **Stays: look, pure** `look/color.rs`, `look/lib.rs`, `look/style_use.rs`
 - **Stays: base, pure** `base/field_errors.rs`, `base/hash.rs`, `base/lib.rs`, `base/slug.rs`, `base/text.rs`, `base/validate.rs`

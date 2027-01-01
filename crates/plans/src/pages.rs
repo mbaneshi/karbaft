@@ -10,7 +10,7 @@
 //! The page links to sign-in (returning to `/plans`) and to the site's
 //! `terms` and `refund` pages when those are published.
 
-use crate::live::Live;
+use crate::{self as plans, Plan, Purchase, PurchaseStatus, Quotas, quota};
 use async_trait::async_trait;
 use karb_core::sdk::{Address, Answer, Refuse, Who};
 use karb_core::{
@@ -22,18 +22,23 @@ use karb_core::{
     ids::IdGen,
     payment::Payments,
 };
-use karb_plans::{self as plans, Plan, Purchase, PurchaseStatus, Quotas, quota};
 use karb_words::fa::{self, jalali_day};
 use serde_json::{Value, json};
-use std::sync::{Arc, OnceLock};
+use std::pin::Pin;
+use std::sync::Arc;
+
+/// Whether the site has a published page with this slug.
+pub type Published =
+    Arc<dyn Fn(&'static str) -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;
 
 /// What the plan pages are given by the server.
 #[derive(Clone)]
 pub struct Host {
     pub pool: sqlx::SqlitePool,
     pub payments: Payments,
-    /// Set once the languages are read, before the first request.
-    pub live: Arc<OnceLock<Arc<Live>>>,
+    /// The site's base language, once the server has read the languages.
+    pub base_lang: Arc<dyn Fn() -> Option<karb_core::text::Lang> + Send + Sync>,
+    pub published: Published,
     /// Whether customers can sign in here.
     pub sign_in: bool,
     pub tz: chrono_tz::Tz,
@@ -151,7 +156,7 @@ impl Host {
     /// not serve them. One place, for the list, the purchase and the receipt.
     fn persian_words_only(&self) -> Result<(), Refuse> {
         let pt = karb_core::text::Lang::Pt;
-        match self.live.get().is_some_and(|live| live.base() == pt) {
+        match (self.base_lang)() == Some(pt) {
             true => Err(Refuse::NotFound),
             false => Ok(()),
         }
@@ -160,10 +165,7 @@ impl Host {
     /// Paths of the published purchase-terms and refund pages, when the site
     /// has them (pages with the slugs `terms` and `refund`).
     async fn policy_links(&self) -> (Option<&'static str>, Option<&'static str>) {
-        let has = |slug: &'static str| async move {
-            let found = crate::public::published_page(&self.pool, slug).await;
-            found.ok().flatten().is_some()
-        };
+        let has = |slug| (self.published)(slug);
         (
             has("terms").await.then_some("/terms"),
             has("refund").await.then_some("/refund"),
@@ -320,14 +322,14 @@ impl Address for Receipt {
 }
 
 /// The public pages, saving a plan, and giving a purchase back.
-pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, host: &Host) {
+pub fn register(m: &mut karb_core::module::ModuleBuilder, host: &Host) {
     let pool = &host.pool;
     m.limit(CHECKOUTS, 10, std::time::Duration::from_secs(600));
     m.address(List(host.clone()));
     m.address(Buy(host.clone()));
     m.address(Receipt(host.clone()));
-    m.command(karb_plans::SavePlan::new(pool.clone()));
-    m.command(karb_plans::RefundPurchase::new(pool.clone()));
+    m.command(plans::SavePlan::new(pool.clone()));
+    m.command(plans::RefundPurchase::new(pool.clone()));
     for asked in [Asked::Plans, Asked::Purchases, Asked::Held] {
         m.address(Lists(pool.clone(), asked));
     }
