@@ -2734,6 +2734,7 @@ dependencies = [
  "jsonschema",
  "karb-base",
  "karb-core",
+ "karb-languages",
  "karb-module-blocks",
  "karb-pages",
  "karb-tree",

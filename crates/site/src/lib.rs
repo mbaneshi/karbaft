@@ -13,6 +13,7 @@ mod addresses;
 pub mod change;
 pub mod changeset;
 mod changeset_op;
+pub mod language;
 pub mod library;
 pub mod post;
 mod reads;

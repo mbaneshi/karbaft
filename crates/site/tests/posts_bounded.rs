@@ -1,6 +1,6 @@
 //! The bounded post reads give exactly what the whole-list reads gave, on
 //! the same data: one post by slug, and the newest N for the posts block.
-//! The same in a second language is in the server's `public/tests.rs`.
+//! The same in a second language is in `posts_translated.rs`.
 
 mod common;
 
