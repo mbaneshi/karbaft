@@ -1,0 +1,67 @@
+   Compiling karb-look v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/look)
+   Compiling karb-countries v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/countries)
+   Compiling karb-base v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/base)
+   Compiling karb-media v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/docs)
+   Compiling karb-markdown v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/markdown)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/brand)
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/sheet)
+   Compiling karb-fleet-net v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-net)
+   Compiling karb-words v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/words)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-files v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/files)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-plans v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/plans)
+   Compiling karb-languages v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/languages)
+   Compiling karb-pages v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/pages)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-packs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/packs)
+   Compiling karb-public v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/public)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/engine)
+   Compiling karb-provider-fleet-http v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/fleet_http)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zarinpal)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/daftar)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/mellipayamak)
+   Compiling karb-notices v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/notices)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/bale)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/disk)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/kavenegar)
+   Compiling karb-views v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/views)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/s3)
+   Compiling karb-visits v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/visits)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/openai_compat)
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/studio)
+   Compiling karb-module-leads v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 25s
+229 programs in 292 processes, 4 at once
+
+1456 passed, 0 failed, 2 ignored in 233 s; the longest:
+      29 s  cli
+      27 s  addresses
+      24 s  language_public
+      19 s  fleet_demos
+      17 s  fleet_jobs
+      16 s  assistant_parity
+      15 s  node_style
+      15 s  roles
+    Finished `test` profile [unoptimized] target(s) in 0.26s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
