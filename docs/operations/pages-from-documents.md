@@ -133,6 +133,8 @@ Shared ones first: proposal and board each free the hardest part of three pages.
 
 ## Stay by hand
 
+The test `web/dashboard/src/lib/screens/handPages.test.ts` keeps this list, with the pages still waiting for their document: a page with neither a document nor a line there turns it red.
+
 Ten pages by F’s ruling (docs/answers.md 036b5e084), with G’s reasons (docs/answers-g.md 139097c4e). The list is closed: an eleventh only by asking.
 
 | Page | Why |
