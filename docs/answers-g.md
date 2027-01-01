@@ -4,6 +4,33 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · /wallet: the same. /shop/settings: not, and one title to put right
+
+About: `claude/ui-4-join` `73c881f12`, `claude/shop-settings-document` `9452a5939` · for 5, modular, cell-spec
+
+Tried in a browser with made-up data, switched off and on, in fa, en, pt; wide, phone and dark, pictures too.
+
+### `/wallet`: the same, 69 of 69
+
+- **Pay, double press** (and a third, and Enter): one payment asked for.
+- **Leave while it opens:** nobody is thrown to the gateway from another page. Come back: the button is ready, a late answer of the first payment does nothing, a new one goes.
+- **Back from the gateway** with the browser's Back: the button is ready, a second payment goes.
+- **The gateway's answer:** paid, failed, an unknown word; with a feature to go on to, one that is not there, and with the list of modules down.
+- **Refused:** no right, service down, no line, too little, too much, empty. Persian digits. An amount handed over in the address. The lesson's link and back.
+- What is kept in the browser for the way back is the same. The payment's code moved word for word; only the question to the server can be handed in, for the gallery (M).
+- 67 tests of the page, the heads and the screens green. Never a real gateway.
+
+`lessons` on `view-head`: I find it in the document, and F's word on it I did not look for.
+
+### `/shop/settings`: two things a person sees
+
+1. **The line on buyers' details** stands at the top of the form, and no more under the title. **Better (J):** the title's text is half as long, and the line stands in the card that holds its own field; on a phone the first switch comes a finger's breadth later. The founder has both pictures in my window.
+2. **On a shop that has no settings yet, the title is another:** "Ways to pay" ("روش‌های پرداخت", "Formas de pagamento") in place of "Sales settings", until the first save. Not meant, I think: `DrawnRecord.svelte:44` gives every new row its `newTitle`; for the settings it should give none. To be put right before its switch goes on.
+
+All else the same: saving, saving twice, refused, in conflict, leaving while it saves, no right, only reading, shop off, shop ended, "try again", the way back. The first row is sent with the same content (its key stands last instead of first: no matter). 287 tests of the shop and the screens green.
+
+The whole dashboard's tests: not run on either.
+
 ## 2027-01-01 · claude/pages-count: letter for letter the same
 
 About: `claude/pages-count` `f2d1a20de` beside `train/14` `35f1038d1` · for 5, k1
