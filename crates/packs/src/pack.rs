@@ -1912,6 +1912,8 @@ pub(crate) async fn ledger_put(
     type_: &str,
     id: &str,
 ) -> anyhow::Result<()> {
+    // Why direct (`pack_seed`): the pack installer is no module; it writes on the site's pool, and
+    // a kernel table is reached only from a module.
     sqlx::query(
         "INSERT OR IGNORE INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, ?, ?)",
     )

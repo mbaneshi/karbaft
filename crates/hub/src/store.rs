@@ -1,4 +1,8 @@
 //! The hub's SQLite store (WAL, file mode 0600).
+//!
+//! Every write here is direct: the hub is a program of its own with a database
+//! of its own and no module, and the kernel declares and reaches tables only
+//! through a module.
 
 use anyhow::Context;
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -152,6 +156,8 @@ impl Store {
         let at = now();
         let mut out = Vec::with_capacity(updates.len());
         for u in updates {
+            // Why direct (`update_log`): the hub's database (top of this file); one statement also
+            // says whether the update is fresh.
             let n = sqlx::query(
                 "INSERT OR IGNORE INTO update_log (update_id, from_id, chat_id, message_id, state, at) \
                  VALUES (?, ?, ?, ?, 'received', ?)",
@@ -172,6 +178,7 @@ impl Store {
             .await?;
         let current: i64 = current.and_then(|v| v.parse().ok()).unwrap_or(0);
         if next > current {
+            // Why direct (`meta`): the hub's database; the update offset.
             sqlx::query(
                 "INSERT INTO meta (k, v) VALUES ('offset', ?) \
                  ON CONFLICT(k) DO UPDATE SET v = excluded.v",
@@ -185,6 +192,7 @@ impl Store {
     }
 
     pub async fn set_state(&self, update_id: i64, state: State) -> anyhow::Result<()> {
+        // Why direct (`update_log.state`): the hub's database.
         sqlx::query("UPDATE update_log SET state = ? WHERE update_id = ?")
             .bind(state.as_str())
             .bind(update_id)
@@ -210,6 +218,7 @@ impl Store {
         site_id: &str,
         turn_ref: &str,
     ) -> anyhow::Result<()> {
+        // Why direct (`update_log`, one turn begun): the hub's database.
         sqlx::query(
             "UPDATE update_log SET state = 'processing', site_id = ?, turn_ref = ? WHERE update_id = ?",
         )
@@ -229,6 +238,8 @@ impl Store {
     /// the rows that became `unknown`, in update order, so the user can be
     /// told to resend.
     pub async fn recover_interrupted(&self) -> anyhow::Result<Vec<UpdateRow>> {
+        // Why direct (`update_log`, after a restart): the hub's database; and each row's new state
+        // is computed from the row, in one statement that returns it.
         let rows = sqlx::query(
             "UPDATE update_log SET state = CASE \
                WHEN state = 'processing' OR (from_id <> '' AND from_id = chat_id) THEN 'unknown' \
@@ -306,11 +317,13 @@ impl Store {
         .await?;
         for o in &old {
             clear_pointers(&mut tx, o).await?;
+            // Why direct (`link`, the replaced one): the hub's database.
             sqlx::query("DELETE FROM link WHERE id = ?")
                 .bind(o)
                 .execute(&mut *tx)
                 .await?;
         }
+        // Why direct (`link`): the hub's database; the row holds a site's token.
         sqlx::query(
             "INSERT INTO link (id, bale_user_id, site_id, token, expires_at) VALUES (?, ?, ?, ?, ?)",
         )
@@ -346,6 +359,7 @@ impl Store {
 
     async fn revoke(&self, link_id: &str, clear_selection: bool) -> anyhow::Result<()> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
+        // Why direct (`link.revoked_at`): the hub's database.
         sqlx::query("UPDATE link SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
             .bind(now())
             .bind(link_id)
@@ -361,6 +375,7 @@ impl Store {
     }
 
     pub async fn select(&self, user: &str, link_id: &str) -> anyhow::Result<()> {
+        // Why direct (`selection`): the hub's database.
         sqlx::query(
             "INSERT INTO selection (bale_user_id, link_id) VALUES (?, ?) \
              ON CONFLICT(bale_user_id) DO UPDATE SET link_id = excluded.link_id",
@@ -410,6 +425,7 @@ impl Store {
         link_id: &str,
         conversation_id: &str,
     ) -> anyhow::Result<()> {
+        // Why direct (`conversation`): the hub's database.
         sqlx::query(
             "INSERT INTO conversation (link_id, conversation_id) VALUES (?, ?) \
              ON CONFLICT(link_id) DO UPDATE SET conversation_id = excluded.conversation_id",
@@ -423,6 +439,7 @@ impl Store {
 
     /// Forgets the stored conversation (e.g. the site no longer has it).
     pub async fn clear_conversation(&self, link_id: &str) -> anyhow::Result<()> {
+        // Why direct (`conversation`, forgotten): the hub's database.
         sqlx::query("DELETE FROM conversation WHERE link_id = ?")
             .bind(link_id)
             .execute(&self.pool)
@@ -435,6 +452,7 @@ async fn clear_conversation_in(
     tx: &mut sqlx::SqliteConnection,
     link_id: &str,
 ) -> anyhow::Result<()> {
+    // Why direct (`conversation`, with its link): the hub's database.
     sqlx::query("DELETE FROM conversation WHERE link_id = ?")
         .bind(link_id)
         .execute(&mut *tx)
@@ -444,6 +462,7 @@ async fn clear_conversation_in(
 
 async fn clear_pointers(tx: &mut sqlx::SqliteConnection, link_id: &str) -> anyhow::Result<()> {
     clear_conversation_in(&mut *tx, link_id).await?;
+    // Why direct (`selection`, with its link): the hub's database.
     sqlx::query("DELETE FROM selection WHERE link_id = ?")
         .bind(link_id)
         .execute(&mut *tx)
