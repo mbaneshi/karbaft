@@ -1,13 +1,14 @@
 //! The chat links of the signed-in person: a code to make one, the list, and
 //! removing one.
 
-use crate::{failed, filled, not_found};
+use crate::{failed, kept, not_found};
 use karb_core::sdk::{Address, Answer, Method, Refuse, Request, Who, async_trait, json};
-use karb_engine::desk::Desk;
+use karb_engine::desk::Host;
+use std::sync::{OnceLock, Weak};
 
 /// `POST /v1/bot/link-codes`, `{code, expires_at}`; the code is shown once.
 /// Nothing sent with it is read.
-pub(crate) struct Code(pub Desk);
+pub(crate) struct Code(pub Weak<OnceLock<Host>>);
 
 #[async_trait]
 impl Address for Code {
@@ -24,7 +25,9 @@ impl Address for Code {
     }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let issued = filled(&self.0)?.link_code(&req.person()?.sub).await;
+        let desk = kept(&self.0)?;
+        let host = desk.get().expect("filled");
+        let issued = host.link_code(&req.person()?.sub).await;
         let issued = issued.map_err(failed)?;
         let body = json!({ "code": issued.code, "expires_at": issued.expires_at });
         Ok(Answer::Data { status: 200, body })
@@ -33,7 +36,7 @@ impl Address for Code {
 
 /// `GET /v1/bot/links`, `{links: [{id, external_ref, created_at, expires_at,
 /// last_used_at}]}`: the caller's own active links, newest first.
-pub(crate) struct List(pub Desk);
+pub(crate) struct List(pub Weak<OnceLock<Host>>);
 
 #[async_trait]
 impl Address for List {
@@ -46,7 +49,8 @@ impl Address for List {
     }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let links = filled(&self.0)?.links(&req.person()?.sub).await;
+        let desk = kept(&self.0)?;
+        let links = desk.get().expect("filled").links(&req.person()?.sub).await;
         let body = json!({ "links": links.map_err(failed)? });
         Ok(Answer::Data { status: 200, body })
     }
@@ -54,7 +58,7 @@ impl Address for List {
 
 /// `DELETE /v1/bot/links/{id}`: 204, or 404 `bot.link_not_found` unless it is
 /// the caller's active link.
-pub(crate) struct Remove(pub Desk);
+pub(crate) struct Remove(pub Weak<OnceLock<Host>>);
 
 #[async_trait]
 impl Address for Remove {
@@ -71,7 +75,8 @@ impl Address for Remove {
     }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let host = filled(&self.0)?;
+        let desk = kept(&self.0)?;
+        let host = desk.get().expect("filled");
         let revoked = host.unlink(&req.person()?.sub, req.param("id")).await;
         if !revoked.map_err(failed)? {
             return Err(not_found("bot.link_not_found", "link not found"));

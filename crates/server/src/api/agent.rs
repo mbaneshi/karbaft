@@ -332,7 +332,7 @@ async fn engine_turn(
     document: Option<TurnDocument>,
     turn_ref: Option<String>,
 ) -> Result<TurnOutcome, Problem> {
-    let assistant = state.assistant.clone();
+    let assistant = state.assistant.assistant.clone();
     let turn = tokio::spawn(async move {
         let id = conversation_id.as_deref();
         assistant

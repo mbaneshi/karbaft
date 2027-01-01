@@ -5,28 +5,31 @@
 use karb_core::sdk::{
     Address, Answer, Module, ModuleBuilder, Refuse, Request, Who, async_trait, json,
 };
-use karb_engine::brief_today::Reader;
+use karb_engine::brief_today::{self, Reader};
 use karb_engine::chat::History;
 use karb_engine::desk::{Desk, Host};
+use std::sync::{Arc, OnceLock, Weak};
 
 mod brief;
 mod links;
 
 pub struct Assistant {
     history: History,
-    brief: Reader,
-    desk: Desk,
+    brief: Weak<OnceLock<brief_today::Host>>,
+    desk: Weak<OnceLock<Host>>,
 }
 
 impl Assistant {
     /// `history` is the site's conversations, as the engine reads them;
     /// `brief` reads the morning brief and `desk` asks the assistant, once the
-    /// host has filled them.
+    /// host has filled them. Both are the host's to keep: what is in them
+    /// leads back to the site's parts, so a part that held them would keep the
+    /// site for ever.
     pub fn new(history: History, brief: Reader, desk: Desk) -> Assistant {
         Assistant {
             history,
-            brief,
-            desk,
+            brief: Arc::downgrade(&brief),
+            desk: Arc::downgrade(&desk),
         }
     }
 }
@@ -83,9 +86,12 @@ fn not_found(code: &'static str, text: &str) -> Refuse {
     }
 }
 
-fn filled(desk: &Desk) -> Result<&Host, Refuse> {
+/// What the host keeps for a door, while it keeps it and has filled it.
+fn kept<T>(cell: &Weak<OnceLock<T>>) -> Result<Arc<OnceLock<T>>, Refuse> {
     let none = || Refuse::Failed("the assistant has no site yet".to_owned());
-    desk.get().ok_or_else(none)
+    cell.upgrade()
+        .filter(|c| c.get().is_some())
+        .ok_or_else(none)
 }
 
 /// `GET /v1/agent/conversations/{id}`, `{messages: [{role, content, pictures?,
@@ -118,7 +124,7 @@ impl Address for Messages {
 /// is doing: `{state, steps: [{kind, tool, status}]}`. Only a turn on the
 /// engine has steps. 404 `agent.turn_not_found` when the caller has no such
 /// turn (yet).
-struct Turn(Desk);
+struct Turn(Weak<OnceLock<Host>>);
 
 #[async_trait]
 impl Address for Turn {
@@ -131,7 +137,8 @@ impl Address for Turn {
     }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let assistant = &filled(&self.0)?.assistant;
+        let desk = kept(&self.0)?;
+        let assistant = &desk.get().expect("filled").assistant;
         let found = assistant
             .turn_progress(&req.person()?.sub, req.param("turn_ref"))
             .await;
@@ -145,7 +152,7 @@ impl Address for Turn {
 
 /// `GET /v1/agent/tools`, `{tools}`: the caller's permitted commands as
 /// OpenAI-style function tools.
-struct Tools(Desk);
+struct Tools(Weak<OnceLock<Host>>);
 
 #[async_trait]
 impl Address for Tools {
@@ -158,7 +165,9 @@ impl Address for Tools {
     }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let body = json!({ "tools": filled(&self.0)?.tools(req.person()?) });
+        let desk = kept(&self.0)?;
+        let tools = desk.get().expect("filled").tools(req.person()?);
+        let body = json!({ "tools": tools });
         Ok(Answer::Data { status: 200, body })
     }
 }
