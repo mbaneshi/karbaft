@@ -21,12 +21,12 @@ use karb_core::{
     module::Module,
     notify::{self, NotifySettings},
     outbox,
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackChange},
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;

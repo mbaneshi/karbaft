@@ -29,27 +29,26 @@ pub use karb_core::storage::{
 };
 pub use karb_media as media;
 
+mod address;
 mod caller;
 mod shelf;
 mod store;
 mod upload;
 
-pub use caller::{Caller, KeepError, MemberLimits, Sees, SubjectRefused};
+pub use address::{Files, OWN};
+pub use caller::{Caller, KeepError, MEMBER_LIMITS, MemberLimits, Sees, SubjectRefused};
 pub use karb_core::capability::files::FilesRefused;
 pub use shelf::SiteShelf;
 pub use upload::{BodyError, MemberTurn, MemberTurns, UploadTimeouts, read_body};
 
 use chrono::{DateTime, Duration, Utc};
 use karb_core::capability::Picture;
-use karb_core::clock::{Clock, to_db};
-use karb_core::ctx::Ctx;
+use karb_core::clock::Clock;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
-use karb_core::policy::{Decision, Policy, RolePolicy};
+use karb_core::sdk::{Actor, ActorKind, Ctx, Secret, json, to_db};
 use karb_core::wallet::{self, HoldId, PriceList, WalletCtx, WalletError};
-use karb_core::{auth::Actor, auth::ActorKind, sdk::Secret};
 use serde::Serialize;
-use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
@@ -120,11 +119,21 @@ impl From<WalletError> for StorageError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    #[default]
     File,
     Media,
+}
+
+impl std::str::FromStr for Kind {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Kind, ()> {
+        let of = |kind: &Kind| kind.as_str() == s;
+        [Kind::File, Kind::Media].into_iter().find(of).ok_or(())
+    }
 }
 
 impl Kind {
@@ -326,6 +335,13 @@ impl Storage {
         &self.limits
     }
 
+    /// The same store, with `bytes` as the quota of a subject that has none set.
+    pub fn with_quota(&self, bytes: u64) -> Storage {
+        let mut storage = self.clone();
+        storage.limits.default_quota_bytes = bytes;
+        storage
+    }
+
     // ---- quota ----------------------------------------------------------
 
     async fn quota_on(
@@ -365,7 +381,7 @@ impl Storage {
     ) -> Result<(), StorageError> {
         let allowed = match ctx.actor.kind {
             ActorKind::System => true,
-            ActorKind::Human => RolePolicy.check(&ctx.actor, QUOTA_PERMISSION) == Decision::Allow,
+            ActorKind::Human => ctx.actor.can(QUOTA_PERMISSION),
             ActorKind::Agent | ActorKind::Visitor => false,
         };
         if !allowed {
@@ -573,6 +589,20 @@ impl Storage {
         scope: Scope<'_>,
         parts: &[CompletedPart],
     ) -> Result<FileView, StorageError> {
+        let done = self.complete(ctx, id, scope, parts).await;
+        if done.is_err() {
+            self.clear_deleted(id).await;
+        }
+        done
+    }
+
+    async fn complete(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        scope: Scope<'_>,
+        parts: &[CompletedPart],
+    ) -> Result<FileView, StorageError> {
         let r = self.row(id, scope).await?;
         if r.7 == "ready" {
             return Ok(view(&r));
@@ -596,20 +626,13 @@ impl Storage {
             .ok_or(StorageError::Blob(BlobError::NotFound))?
             .size;
         if size > declared as u64 {
-            self.blob.delete(&key).await?;
-            self.mark_deleted(ctx, id, "storage.rejected").await?;
-            self.release_hold(ctx, hold_id).await;
-            return Err(StorageError::Invalid(
-                "the uploaded file is larger than declared".into(),
-            ));
+            let why = StorageError::Invalid("the uploaded file is larger than declared".into());
+            return self.reject(ctx, id, hold_id, why).await;
         }
         if r.2 == "media"
             && let Err(e) = self.make_variants(id, &key, &r.5).await
         {
-            self.blob.delete(&key).await?;
-            self.mark_deleted(ctx, id, "storage.rejected").await?;
-            self.release_hold(ctx, hold_id).await;
-            return Err(e);
+            return self.reject(ctx, id, hold_id, e).await;
         }
         // A private image gets its preview sizes too, best effort: a file
         // that does not decode is still a file (it just shows a type icon).
@@ -620,24 +643,85 @@ impl Storage {
         {
             tracing::debug!(error = %e, "no preview for an uploaded image");
         }
-        self.mark_ready(ctx, id, size).await?;
-        self.charge_upload(ctx, id, hold_id, size).await;
+        match self.mark_ready(ctx, id, size).await {
+            Ok(()) => self.charge_upload(ctx, id, hold_id, size).await,
+            // Finished by another meanwhile: it counted and charged the file.
+            // One deleted meanwhile is not found below.
+            Err(StorageError::NotFound) => {}
+            Err(e) => return Err(e),
+        }
         self.get(id, Scope::All).await
     }
 
+    /// Refuses an upload that is still open; its bytes go with the error
+    /// ([`Self::complete_upload`]). One that another finished meanwhile is a
+    /// file, and stays.
+    async fn reject(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        hold_id: Option<i64>,
+        why: StorageError,
+    ) -> Result<FileView, StorageError> {
+        let open = Some("uploading");
+        if !self.mark_from(open, ctx, id, "storage.rejected").await? {
+            return self.get(id, Scope::All).await;
+        }
+        self.release_hold(ctx, hold_id).await;
+        Err(why)
+    }
+
+    /// Bytes that came after their row was deleted go too, best effort.
+    async fn clear_deleted(&self, id: &str) {
+        let clear = async {
+            let state: Option<String> = sqlx::query_scalar(store::object::STATE)
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+            if state.as_deref() == Some("deleted") {
+                self.drop_bytes(id, &BlobKey::object(id)?).await?;
+            }
+            Ok::<(), StorageError>(())
+        };
+        if let Err(e) = clear.await {
+            tracing::warn!("storage: clearing deleted upload {id} failed: {e}");
+        }
+    }
+
+    /// Removes a file's bytes, and the sizes made of it.
+    async fn drop_bytes(&self, id: &str, key: &BlobKey) -> Result<(), StorageError> {
+        let variants: Vec<String> = sqlx::query_scalar(store::variant::KEYS)
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await?;
+        for v in variants {
+            self.blob.delete(&BlobKey::parse(&v)?).await?;
+        }
+        self.blob.delete(key).await?;
+        sqlx::query(store::variant::REMOVE)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// `NotFound`: the upload is no longer open.
     async fn mark_ready(&self, ctx: &Ctx, id: &str, size: u64) -> Result<(), StorageError> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let (kind, ct): (String, String) = sqlx::query_as(store::object::KIND)
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
-        sqlx::query(store::object::READY)
+        let made = sqlx::query(store::object::READY)
             .bind(size as i64)
             .bind(size as i64)
             .bind(to_db(ctx.clock.now()))
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        if made.rows_affected() == 0 {
+            return Err(StorageError::NotFound);
+        }
         log(
             &mut tx,
             ctx,
@@ -651,12 +735,28 @@ impl Storage {
     }
 
     async fn mark_deleted(&self, ctx: &Ctx, id: &str, event: &str) -> Result<(), StorageError> {
+        self.mark_from(None, ctx, id, event).await?;
+        Ok(())
+    }
+
+    /// Marks a file deleted, with its event; false: it is not in state `from`.
+    async fn mark_from(
+        &self,
+        from: Option<&str>,
+        ctx: &Ctx,
+        id: &str,
+        event: &str,
+    ) -> Result<bool, StorageError> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query(store::object::DELETED)
+        let marked = sqlx::query(store::object::DELETED)
             .bind(to_db(ctx.clock.now()))
             .bind(id)
+            .bind(from)
             .execute(&mut *tx)
             .await?;
+        if marked.rows_affected() == 0 {
+            return Ok(false);
+        }
         sqlx::query(store::share::CLOSE_ALL)
             .bind(to_db(ctx.clock.now()))
             .bind(id)
@@ -664,7 +764,7 @@ impl Storage {
             .await?;
         log(&mut tx, ctx, event, id, json!({})).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     async fn release_hold(&self, ctx: &Ctx, hold_id: Option<i64>) {
@@ -737,8 +837,9 @@ impl Storage {
         if let Some(u) = upload_id {
             self.blob.abort_multipart(&key, &u).await?;
         }
-        self.blob.delete(&key).await?; // a small upload has no id, only the object
+        self.drop_bytes(id, &key).await?; // a small upload has no id, only the object
         self.mark_deleted(ctx, id, event).await?;
+        self.clear_deleted(id).await; // what arrived between the two
         self.release_hold(ctx, hold_id).await;
         Ok(())
     }
@@ -832,7 +933,7 @@ impl Storage {
             self.mark_ready(ctx, &id, size).await
         };
         if let Err(e) = stored.await {
-            let _ = self.blob.delete(&key).await;
+            let _ = self.drop_bytes(&id, &key).await;
             self.mark_deleted(ctx, &id, "storage.aborted").await?;
             self.release_hold(ctx, Some(hold.0)).await;
             return Err(e);
@@ -956,18 +1057,7 @@ impl Storage {
         key: &str,
         event: &str,
     ) -> Result<(), StorageError> {
-        let variants: Vec<String> = sqlx::query_scalar(store::variant::KEYS)
-            .bind(id)
-            .fetch_all(&self.pool)
-            .await?;
-        for v in variants {
-            self.blob.delete(&BlobKey::parse(&v)?).await?;
-        }
-        self.blob.delete(&BlobKey::parse(key)?).await?;
-        sqlx::query(store::variant::REMOVE)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
+        self.drop_bytes(id, &BlobKey::parse(key)?).await?;
         self.mark_deleted(ctx, id, event).await
     }
 
@@ -1088,13 +1178,13 @@ impl Storage {
     /// refuses it, and the download is given back.
     pub async fn redeem_share(
         &self,
+        ctx: &Ctx,
         token: &str,
-        clock: &dyn Clock,
     ) -> Result<(FileView, PresignedRequest), StorageError> {
         if token.is_empty() || token.len() > 100 {
             return Err(StorageError::LinkGone);
         }
-        let now = clock.now();
+        let now = ctx.clock.now();
         let hash = Secret::hash_of(token);
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let spent: Option<(String, String, i64)> = sqlx::query_as(store::share::SPEND)
@@ -1117,8 +1207,8 @@ impl Storage {
         let sys = Ctx {
             lang: None,
             actor: Actor::job(&[]),
-            clock: Arc::new(karb_core::clock::FixedClock(now)),
-            ids: Arc::new(UuidV7),
+            clock: ctx.clock.clone(),
+            ids: ctx.ids.clone(),
             cause: Some(format!("storage.share:{share_id}")),
         };
         let w = WalletCtx::new(&self.pool, &sys);

@@ -26,7 +26,7 @@
           "label": "text:SHOP.categories",
           "pageSize": 25,
           "tools": false,
-          "columns": ["name", "attributes", { "field": "published", "label": "text:SHOP.colStatus" }, "updated_at"],
+          "columns": ["name", { "field": "attributes", "label": "text:SHOP.colAttributes" }, { "field": "published", "label": "text:SHOP.colStatus" }, "updated_at"],
           "emptyTitle": "text:SHOP.categoriesEmptyTitle",
           "emptyText": "text:SHOP.categoriesEmptyText",
           "emptyIcon": "folder",

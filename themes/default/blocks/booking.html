@@ -1,28 +1,31 @@
 {#- No-JS booking: every choice is a button in a GET form (?s=&p=&d=&w= on this page), and each time is a submit button of the POST form that holds it. Choices already made travel as hidden fields. The POST form opens with a hidden, disabled submit button: Enter in a text field submits with the form's first button, and a disabled one blocks it, so only a time the patient presses is ever booked. -#}
-{%- set b = booking -%}
+{%- set a = block.data -%}{%- set b = a.view if a else none -%}
+{%- set prefix = site.home if site.second else "" -%}
+{%- set path = (site.home if page.slug == "home" else prefix ~ "/" ~ page.slug) -%}
+{%- macro to(query) -%}{{ (path ~ query ~ "#" ~ block.id)|safe_url }}{%- endmacro -%}
 {%- set empty -%}<p class="thanks" role="status">{{ icon("calendar") }}{{ t("bk_none") }}</p>{%- endset -%}
 <div id="{{ block.id }}" class="block booking">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
-{% if not b or b.closed %}<p class="note muted">{{ t("not_open" if b and b.not_open else "bk_off") }}</p>
+{% if not b %}<p class="note muted">{{ t("not_open" if a and a.not_open else "bk_off") }}</p>
 {% elif b.no_sms %}<p class="note muted">{{ t("bk_off_call") }}</p>
-{% elif not b.s %}{% if b.services %}<form method="get" action="{{ b.path }}#{{ block.id }}"><p>{{ t("bk_pick_service") }}</p><div class="buttons">{% for s in b.services %}<button name="s" value="{{ s.id }}">{{ s.name }}</button>{% endfor %}</div></form>{% else %}{{ empty }}{% endif %}
+{% elif not b.s %}{% if a.services %}<form method="get" action="{{ to("") }}"><p>{{ t("bk_pick_service") }}</p><div class="buttons">{% for s in a.services %}<button name="s" value="{{ s.id }}">{{ s.name }}</button>{% endfor %}</div></form>{% else %}{{ empty }}{% endif %}
 {% else %}<ul class="price-list">
-{% if b.service %}<li><span>{{ t("bk_service") }}: <strong>{{ b.service.name }}</strong>{% if b.service.price_text %} <span class="muted">({{ b.service.price_text }})</span>{% endif %}</span>{% if not b.fixed %}<a href="{{ b.change_service }}">{{ t("bk_change") }}</a>{% endif %}</li>{% endif %}
-{% if b.provider_name %}<li><span>{{ t("bk_with") }}: <strong>{{ b.provider_name }}</strong></span><a href="{{ b.change_provider }}">{{ t("bk_change") }}</a></li>{% endif %}
-{% if b.day_label %}<li><span>{{ t("bk_day") }}: <strong>{{ b.day_label }}</strong></span><a href="{{ b.change_day }}">{{ t("bk_change") }}</a></li>{% endif %}
+{% if b.service %}<li><span>{{ t("bk_service") }}: <strong>{{ b.service }}</strong>{% if b.price %} <span class="muted">({{ b.price }})</span>{% endif %}</span>{% if not b.fixed %}<a href="{{ to("") }}">{{ t("bk_change") }}</a>{% endif %}</li>{% endif %}
+{% if b.any or b.with %}<li><span>{{ t("bk_with") }}: <strong>{{ t("bk_any") if b.any else b.with }}</strong></span><a href="{{ to(b.change_provider) }}">{{ t("bk_change") }}</a></li>{% endif %}
+{% if b.day %}<li><span>{{ t("bk_day") }}: <strong>{{ b.day }}</strong></span><a href="{{ to(b.change_day) }}">{{ t("bk_change") }}</a></li>{% endif %}
 </ul>
 {% if b.empty_note %}{{ empty }}
-{% elif not b.p %}<form method="get" action="{{ b.path }}#{{ block.id }}"><input type="hidden" name="s" value="{{ b.s }}"><p>{{ b.provider_question|default(t("bk_who")) }}</p><div class="buttons">{% if b.any_provider %}<button name="p" value="any">{{ t("bk_any_soonest") }}</button>{% endif %}{% for p in b.providers %}<button name="p" value="{{ p.id }}">{{ p.name }}{% if p.title %} <span class="note">{{ p.title }}</span>{% endif %}</button>{% endfor %}</div></form>
-{% else %}<form method="get" action="{{ b.path }}#{{ block.id }}"><input type="hidden" name="s" value="{{ b.s }}"><input type="hidden" name="p" value="{{ b.p }}"><p>{{ t("bk_pick_day") }}</p><div class="buttons">{% for day in b.days %}<button name="d" value="{{ day.date }}"{% if not day.free %} disabled{% endif %}{% if day.date == b.d %} aria-pressed="true"{% endif %}>{{ day.label }}</button>{% endfor %}</div>{% if b.earlier or b.later %}<p class="note">{% if b.earlier %}<a href="{{ b.earlier }}">{{ t("bk_earlier") }}</a>{% endif %}{% if b.later %} <a href="{{ b.later }}">{{ t("bk_later") }}</a>{% endif %}</p>{% endif %}</form>
-{% if b.d %}{% if b.slots %}
+{% elif not b.p %}<form method="get" action="{{ to("") }}"><input type="hidden" name="s" value="{{ b.s }}"><p>{{ b.question or t("bk_who") }}</p><div class="buttons">{% if b.any_provider %}<button name="p" value="any">{{ t("bk_any_soonest") }}</button>{% endif %}{% for p in a.providers %}<button name="p" value="{{ p.id }}">{{ p.name }}{% if p.title %} <span class="note">{{ p.title }}</span>{% endif %}</button>{% endfor %}</div></form>
+{% else %}<form method="get" action="{{ to("") }}"><input type="hidden" name="s" value="{{ b.s }}"><input type="hidden" name="p" value="{{ b.p }}"><p>{{ t("bk_pick_day") }}</p><div class="buttons">{% for day in a.days %}<button name="d" value="{{ day.date }}"{% if not day.free %} disabled{% endif %}{% if day.date == b.d %} aria-pressed="true"{% endif %}>{{ day.label }}</button>{% endfor %}</div>{% if b.earlier or b.later %}<p class="note">{% if b.earlier %}<a href="{{ to(b.earlier) }}">{{ t("bk_earlier") }}</a>{% endif %}{% if b.later %} <a href="{{ to(b.later) }}">{{ t("bk_later") }}</a>{% endif %}</p>{% endif %}</form>
+{% if b.d %}{% if a.slots %}
 {%- set first = ["form", "name", "mobile", "q_0", "q_1", "q_2", "q_3", "q_4", "q_5", "q_6", "q_7", "q_8", "q_9"]|select("in", errors)|first|default("") -%}
-<form class="lead" method="post" action="{{ b.action }}"><button type="submit" disabled hidden tabindex="-1" aria-hidden="true">{{ block.props.submit_label|default(t("bk_book")) }}</button>
+<form class="lead" method="post" action="{{ (prefix ~ "/b/" ~ page.slug ~ "/" ~ block.id ~ "/hold")|safe_url }}"><button type="submit" disabled hidden tabindex="-1" aria-hidden="true">{{ block.props.submit_label|default(t("bk_book")) }}</button>
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 {% if errors.form %}<p class="field-error" role="alert" tabindex="-1" autofocus>{{ errors.form }}</p>{% endif %}
-<input type="hidden" name="s" value="{{ b.s }}"><input type="hidden" name="p" value="{{ b.p }}"><input type="hidden" name="d" value="{{ b.d }}"><input type="hidden" name="k" value="{{ b.key }}">
+<input type="hidden" name="s" value="{{ b.s }}"><input type="hidden" name="p" value="{{ b.p }}"><input type="hidden" name="d" value="{{ b.d }}"><input type="hidden" name="k" value="{{ a.key }}">
 <label>{{ t("bk_full_name") }}<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="{{ block.id }}-name-error"{% endif %}{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error" id="{{ block.id }}-name-error">{{ errors.name }}</span>{% endif %}</label>
 <label>{{ t("bk_mobile") }}<input type="tel" name="mobile" value="{{ values.mobile|default("") }}" maxlength="20" required autocomplete="tel" inputmode="tel" dir="ltr"{% if errors.mobile %} aria-invalid="true" aria-describedby="{{ block.id }}-mobile-error"{% endif %}{% if first == "mobile" %} autofocus{% endif %}>{% if errors.mobile %}<span class="field-error" id="{{ block.id }}-mobile-error">{{ errors.mobile }}</span>{% endif %}</label>
-{% if b.service %}{% for q in b.service.questions %}{% set f = "q_" ~ loop.index0 %}<label>{{ q.label }}<input type="text" name="{{ f }}" value="{{ values[f]|default("") }}" maxlength="500"{% if q.required %} required{% endif %}{% if errors[f] %} aria-invalid="true" aria-describedby="{{ block.id }}-{{ f }}-error"{% endif %}{% if first == f %} autofocus{% endif %}>{% if errors[f] %}<span class="field-error" id="{{ block.id }}-{{ f }}-error">{{ errors[f] }}</span>{% endif %}</label>
+{% if b.service %}{% for q in a.questions %}{% set f = "q_" ~ loop.index0 %}<label>{{ q.label }}<input type="text" name="{{ f }}" value="{{ values[f]|default("") }}" maxlength="500"{% if q.required %} required{% endif %}{% if errors[f] %} aria-invalid="true" aria-describedby="{{ block.id }}-{{ f }}-error"{% endif %}{% if first == f %} autofocus{% endif %}>{% if errors[f] %}<span class="field-error" id="{{ block.id }}-{{ f }}-error">{{ errors[f] }}</span>{% endif %}</label>
 {% endfor %}{% endif %}<p>{{ block.props.submit_label|default(t("bk_book")) }}: {{ t("bk_pick_time") }}{% if b.zone %} <span class="muted">({{ b.zone }})</span>{% endif %}</p>
-<div class="buttons">{% for slot in b.slots %}<button name="token" value="{{ slot.token }}">{{ slot.label }}</button>{% endfor %}</div>
+<div class="buttons">{% for slot in a.slots %}<button name="token" value="{{ slot.token }}">{{ slot.label }}</button>{% endfor %}</div>
 </form>{% else %}<p class="note muted">{{ t("bk_day_full") }}</p>{% endif %}{% endif %}
 {% endif %}{% endif %}</div>

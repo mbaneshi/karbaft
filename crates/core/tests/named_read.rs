@@ -439,6 +439,15 @@ async fn what_the_program_alone_asks_no_module_does() {
         .modules
         .ask(&s.pool, "people.by_name", json!({"name": "a"}));
     assert!(got.await.unwrap().is_some());
+    // What a block tells it: only words it takes, and only such a read.
+    let reads = s.modules.screen_reads();
+    assert!(reads.answers_program("people.by_name", &["name"]));
+    assert!(!reads.answers_program("people.by_name", &["name", "phone"]));
+    assert!(!reads.answers_program("people.gone", &[]));
+    assert!(reads.answers_program("nobody.block", &["name"]));
+    let open = site(vec![Box::new(People(good))]).await.unwrap();
+    let open = open.modules.screen_reads();
+    assert!(!open.answers_program("people.by_name", &["name"]));
 }
 
 /// A locked owner answers nobody, also not whose pages show its rows.

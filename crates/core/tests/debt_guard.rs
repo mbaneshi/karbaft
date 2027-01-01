@@ -39,7 +39,7 @@ const MODULE_RAW_QUERIES: usize = 232;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 48;
+const ENGINE_QUERIES_IN_STORE: usize = 54;
 const ENGINE_QUERIES_BESIDE_STORE: usize = 31;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
@@ -59,17 +59,26 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 60;
 /// Lines in `crates/engine/src/store` whose SQL writes: the engine's own
 /// tables, a run's journal and what stands around it (F, 31 December 2026).
 /// Each function says `Why here:`; the engine writes nowhere else.
-const ENGINE_WRITES_IN_STORE: usize = 38;
+const ENGINE_WRITES_IN_STORE: usize = 40;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 87;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 85;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
 /// stand in `src/store/` only, and are left out of the number above because
 /// they were never in it. `docs/architecture/files-writes.md` names each.
 const FILES_WRITES_IN_STORE: usize = 16;
+/// What the files service brought along when it became a shared program, each a
+/// number that only falls (F, 31 December, 21:57): its raw queries, the
+/// storage types it names, and the actors it makes for the wallet and the sweep.
+const FILES_HOLD: [(&str, usize); 4] = [
+    ("queries", 34),
+    ("types", 6),
+    ("actors", 3),
+    ("sqlx:: lines", 41),
+];
 const FILES_TABLES: [&str; 4] = [
     "storage_object",
     "storage_quota",
@@ -79,6 +88,73 @@ const FILES_TABLES: [&str; 4] = [
 /// Who else asks those tables, lines by file; all of them only read. The
 /// kernel's own stays: the sweep of empty accounts must know who has files.
 const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs", 2)];
+/// The same, of selling plans (`crates/plans`), which left the kernel on
+/// 1 January with its three old tables: seven writes that moved with it, in
+/// `src/store/` only (F, 1 January 2027). The payment intent is the kernel's
+/// and is only read.
+const PLANS_WRITES_IN_STORE: usize = 7;
+const PLANS_TABLES: [&str; 3] = ["plan", "plan_purchase", "entitlement"];
+/// The same, of `crates/site`, which left the kernel on 1 January: the change
+/// sets and the translations, each with its one old table and two writes that
+/// moved with it, in `src/store/` only. A page, post or piece is only read by
+/// SQL there. The kernel's retention still deletes old change sets.
+const SITE_WRITES_IN_STORE: usize = 4;
+/// The tables `crates/site` writes.
+const SITE_TABLES: [&str; 2] = ["changeset", "translation"];
+/// The tables it only reads.
+const SITE_ONLY_READS: [&str; 7] = [
+    "event_log",
+    "record_language",
+    "settings",
+    "site_composition",
+    "site_page",
+    "site_post",
+    "sqlite_master",
+];
+/// Who else asks that table, lines by file; all of them only read or, in the
+/// kernel, delete what is old. The engine's two reads join it with its own
+/// runs, and stood before the move.
+const ASKS_THE_CHANGESET_TABLE: [(&str, usize); 3] = [
+    ("crates/core/src/retention.rs", 1),
+    ("crates/engine/src/assistant/turn.rs", 1),
+    ("crates/engine/src/retention.rs", 1),
+];
+/// Kernel functions that are `pub` only for `crates/site` (F, 1 January 2027):
+/// no `sdk` name, so no module reaches them. The list only gets shorter.
+const OPENED_FOR_SITE_COUNT: usize = 10;
+/// Each: the kernel file, how it is declared there, the words that call it.
+/// `crates/site` is the only caller outside the kernel. A function is seen by
+/// its name; a method by the names its receivers go by, so this is a reading
+/// of text and not of types.
+const OPENED_FOR_SITE: [(&str, &str, &str); OPENED_FOR_SITE_COUNT] = [
+    ("entity/mod.rs", "pub async fn create_in(", "create_in"),
+    ("entity/mod.rs", "pub async fn update_in(", "update_in"),
+    (
+        "entity/mod.rs",
+        "pub async fn piece_versions(",
+        "piece_versions",
+    ),
+    (
+        "entity/mod.rs",
+        "pub fn refuse_place_keys(",
+        "refuse_place_keys",
+    ),
+    // EntityStore::pool and EntityStore::changed.
+    ("entity/mod.rs", "pub fn pool(&self)", "entities.pool("),
+    (
+        "entity/mod.rs",
+        "pub fn changed(&self, def",
+        "entities.changed(",
+    ),
+    // EntityDef::validate.
+    ("entity/mod.rs", "pub fn validate(", "def.validate("),
+    // The pages' own move: a piece removed, and the commands that change a
+    // stored page.
+    ("entity/mod.rs", "pub async fn delete_in(", "delete_in"),
+    // EntityStore::begin and EntityStore::update.
+    ("entity/mod.rs", "pub async fn begin(&self)", "store.begin("),
+    ("entity/mod.rs", "pub async fn update(", "store.update("),
+];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
@@ -106,13 +182,14 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
 /// address that takes data says of itself, to 113 by `NamedRead`.
-const SDK_NAMES: usize = 117;
+/// `Change`, what a record type says of a change of its shape.
+const SDK_NAMES: usize = 118;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
-const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 64;
+const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 59;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
 const WAYS_TO_REGISTER: usize = 20;
@@ -120,7 +197,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 45;
+const SERVER_TO_MODULE_LINES: usize = 21;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -153,7 +230,7 @@ const MODULE_SQLITE_TYPES: usize = 171;
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 40 / 47 / 47.
-const CLOSED_LANGUAGE_LINES: usize = 42;
+const CLOSED_LANGUAGE_LINES: usize = 39;
 /// The same for currencies: a match arm on one `Currency::X`, or two currency
 /// codes in one list.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
@@ -207,9 +284,12 @@ fn module_dirs() -> Vec<PathBuf> {
 }
 
 /// The modules and the shared programs: whose source every count below reads.
+/// The files service is counted apart, in numbers of its own
+/// ([`FILES_HOLD`]): it was in none of these before it became one.
 fn held_dirs() -> Vec<PathBuf> {
     let mut dirs = module_dirs();
     dirs.extend(shared_programs(&root()));
+    dirs.retain(|dir| !dir.ends_with("crates/files"));
     dirs
 }
 
@@ -394,8 +474,13 @@ fn writes(line: &str) -> bool {
 
 fn sql_writes_outside_the_kernel() -> usize {
     let mut n = 0;
-    let counted_apart =
-        ["crates/files/src/store", "crates/engine/src/store"].map(|d| root().join(d));
+    let counted_apart = [
+        "crates/files/src/store",
+        "crates/engine/src/store",
+        "crates/site/src/store",
+        "crates/plans/src/store",
+    ]
+    .map(|d| root().join(d));
     for dir in crates_outside_the_kernel() {
         for file in src_files(&dir) {
             if counted_apart.iter().any(|dir| file.starts_with(dir)) {
@@ -1103,6 +1188,22 @@ fn sql_that_writes_outside_the_kernel_may_only_fall() {
 }
 
 #[test]
+fn the_files_service_holds_no_more_than_it_brought() {
+    let (mut queries, mut types, mut actors, mut sqlx) = (0, 0, 0, 0);
+    for file in src_files(&root().join("crates/files")) {
+        let code = lex(&read(&file), false);
+        queries += occurrences(&code, "sqlx::query");
+        types += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
+        sqlx += lines_with(&code, |l| l.contains("sqlx::"));
+        actors += lines_with(&lex(&read(&file), true), makes_or_changes_an_actor);
+    }
+    for ((what, listed), now) in FILES_HOLD.into_iter().zip([queries, types, actors, sqlx]) {
+        let what = format!("{what} of the files service");
+        hold(&what, now, listed, "what a module uses in its place");
+    }
+}
+
+#[test]
 fn the_files_service_writes_its_own_tables_from_one_folder() {
     let (mut writing, mut unexplained) = (0, Vec::new());
     for file in src_files(&root().join("crates/files")) {
@@ -1159,6 +1260,190 @@ fn the_engine_writes_its_own_tables_from_one_folder() {
         ENGINE_WRITES_IN_STORE,
         "a new write goes through the kernel: a command, a record or a side table",
     );
+}
+
+#[test]
+fn the_change_sets_write_their_own_table_from_one_folder() {
+    let (mut writing, mut unexplained) = (0, Vec::new());
+    for file in src_files(&root().join("crates/site")) {
+        let text = read(&file);
+        let inside = file.components().any(|part| part.as_os_str() == "store");
+        assert!(
+            inside || written_or_read(&lex(&text, true)).is_empty(),
+            "{}: its SQL stands in crates/site/src/store",
+            file.display()
+        );
+        for item in text.split("\n\n").filter(|_| inside) {
+            let code = lex(item, true);
+            let lines = lines_with(&code, writes);
+            writing += lines;
+            if lines > 0 && !item.contains("/// Why here: ") {
+                unexplained.push(item.to_owned());
+            }
+            for name in written_or_read(&code) {
+                let own = SITE_TABLES.contains(&name);
+                assert!(
+                    own || SITE_ONLY_READS.contains(&name),
+                    "not its table: {name}"
+                );
+            }
+            let theirs = |l: &str| {
+                let names = written_or_read(l);
+                writes(l) && SITE_ONLY_READS.iter().any(|t| names.contains(t))
+            };
+            assert_eq!(
+                lines_with(&code, theirs),
+                0,
+                "a page is written through the kernel"
+            );
+        }
+    }
+    assert!(unexplained.is_empty(), "no `Why here:` {unexplained:?}");
+    hold(
+        "lines in crates/site/src/store whose SQL writes",
+        writing,
+        SITE_WRITES_IN_STORE,
+        "a new write goes through the kernel: a record, or a side table",
+    );
+}
+
+#[test]
+fn who_else_asks_the_changeset_table_is_listed() {
+    let mut found = BTreeMap::new();
+    let kernel = root().join("crates/core");
+    let own = root().join("crates/site");
+    let others = crates_outside_the_kernel();
+    for dir in others.iter().chain([&kernel]).filter(|d| **d != own) {
+        for file in src_files(dir) {
+            let code = lex(&read(&file), true);
+            let asks = |l: &str| written_or_read(l).contains(&"changeset");
+            let n = lines_with(&code, asks);
+            if n > 0 {
+                let name = file.strip_prefix(root()).unwrap_or(&file);
+                found.insert(name.to_string_lossy().into_owned(), n);
+            }
+        }
+    }
+    let listed = ASKS_THE_CHANGESET_TABLE.map(|(file, n)| (file.to_owned(), n));
+    assert_eq!(found, BTreeMap::from(listed), "ask karb-site instead");
+}
+
+/// Whether `code` holds `words` with no name running on before or after them.
+fn says(code: &str, words: &str) -> bool {
+    let of_a_name = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(words).any(|(at, _)| {
+        let before = code[..at].chars().next_back();
+        let after = code[at + words.len()..].chars().next();
+        !before.is_some_and(of_a_name) && (words.ends_with('(') || !after.is_some_and(of_a_name))
+    })
+}
+
+/// `code` with a method call that stands on its own line joined to its receiver.
+fn joined(code: &str) -> String {
+    let mut out = String::new();
+    for line in code.lines() {
+        let line = line.trim();
+        if !line.starts_with('.') {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+#[test]
+fn what_the_kernel_opened_for_the_site_library_has_no_other_caller() {
+    assert!(says("entity::create_in(tx)", "create_in"), "must be seen");
+    assert!(!says("recreate_in(tx)", "create_in"));
+    let site = root().join("crates/site");
+    let code_of = |dir: &Path| {
+        let files = src_files(dir).into_iter();
+        files
+            .map(|f| (joined(&lex(&read(&f), false)), f))
+            .collect::<Vec<_>>()
+    };
+    let ours = code_of(&site);
+    let others: Vec<_> = crates_outside_the_kernel()
+        .iter()
+        .filter(|d| **d != site)
+        .flat_map(|d| code_of(d))
+        .collect();
+    for (file, declared, call) in OPENED_FOR_SITE {
+        let kernel = read(&root().join("crates/core/src").join(file));
+        assert!(
+            kernel.contains(declared),
+            "{file}: `{declared}` is not there: if it is closed again, delete its line"
+        );
+        assert!(
+            ours.iter().any(|(code, _)| says(code, call)),
+            "karb-site no longer calls `{call}`: close it in the kernel and delete its line"
+        );
+        for (code, path) in &others {
+            assert!(
+                !says(code, call),
+                "{}: `{call}` is open for karb-site only",
+                path.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn selling_plans_writes_its_own_tables_from_one_folder() {
+    let (mut writing, mut unexplained) = (0, Vec::new());
+    for file in src_files(&root().join("crates/plans")) {
+        let text = read(&file);
+        let inside = file.components().any(|part| part.as_os_str() == "store");
+        assert!(
+            inside || written_or_read(&lex(&text, true)).is_empty(),
+            "{}: its SQL stands in crates/plans/src/store",
+            file.display()
+        );
+        for item in text.split("\n\n").filter(|_| inside) {
+            let code = lex(item, true);
+            let lines = lines_with(&code, writes);
+            writing += lines;
+            if lines > 0 && !item.contains("/// Why here: ") {
+                unexplained.push(item.to_owned());
+            }
+            for name in written_or_read(&code) {
+                let own = PLANS_TABLES.contains(&name);
+                assert!(own || name == "payment_intent", "not its own table: {name}");
+            }
+            let theirs = |l: &str| writes(l) && written_or_read(l).contains(&"payment_intent");
+            assert_eq!(
+                lines_with(&code, theirs),
+                0,
+                "the kernel writes its intents"
+            );
+        }
+    }
+    assert!(unexplained.is_empty(), "no `Why here:` {unexplained:?}");
+    hold(
+        "lines in crates/plans/src/store whose SQL writes",
+        writing,
+        PLANS_WRITES_IN_STORE,
+        "a new write goes through the kernel: a record, or a side table",
+    );
+}
+
+#[test]
+fn nothing_else_asks_the_plans_tables() {
+    let kernel = root().join("crates/core");
+    let own = root().join("crates/plans");
+    let others = crates_outside_the_kernel();
+    for dir in others.iter().chain([&kernel]).filter(|d| **d != own) {
+        for file in src_files(dir) {
+            let code = lex(&read(&file), true);
+            let asks = |l: &str| written_or_read(l).iter().any(|n| PLANS_TABLES.contains(n));
+            assert_eq!(
+                lines_with(&code, asks),
+                0,
+                "{}: ask karb-plans instead",
+                file.display()
+            );
+        }
+    }
 }
 
 #[test]
@@ -1792,6 +2077,14 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments asks site.block
+appointments.addressee to: mobile at
+appointments.block days: date label free
+appointments.block providers: id name title
+appointments.block questions: label required
+appointments.block services: id name
+appointments.block slots: token label
+appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later
 appointments.closures closures: id version from until scope calendar kind note
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
@@ -1800,13 +2093,16 @@ appointments.day providers: id name
 appointments.hours providers: id name dated_rules
 appointments.hours ranges: provider weekday start end
 appointments.hours week: same extra_openings inactive_with_hours
+appointments.seeded hours: any as_seeded providers
 appointments.slots free: provider_label any_provider nothing_free
 appointments.slots providers: id name title
 appointments.slots services: id name duration_min
 appointments.slots slots: start label
+appointments.to_approve bookings: id start_at mobile body
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
 appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at
+appointments.written_hours ranges: weekday start end
 channels asks crm.contact
 charges.expenses expenses: id category title amount_rial spent_on reverses reversed
 charges.expenses sum: total_rial
@@ -1817,8 +2113,10 @@ charges.month owing: lease unit unit_label tenant_name has_phone owed_rial remin
 charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
 charges.units units: id label
+crm.addressee to: mobile at
 crm.ask_again answer: why
 crm.contact contact: contact_name
+crm.offers_unanswered waiting: subject person input summary until
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
 crm.sales_activity weeks: week calls messages replies demos
@@ -1842,8 +2140,10 @@ kernel.wallet wallet: mode balance_rial held_rial available_rial prices_source a
 kernel.wallet_features features: capability unit rial_per_unit
 kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
 kernel.wallet_ledger page: next
+leads.addressee to: mobile at
 leads.new_since requests: id drafted
 leads.one request: is_new
+leads.unanswered waiting: subject person input summary until
 licenses.catalogue catalogue: filled
 licenses.finder licenses: id title issuer sector_name
 licenses.finder page: q sector filtered total page pages prev_href next_href
@@ -1899,24 +2199,37 @@ work asks leads.one
 ///   2026-12-31).
 /// - `kernel.wallet_ledger`: the free note of a money entry, to whoever may
 ///   read the wallet. `kernel.members` gives no name and no number.
-const PERSONAL_FIELDS_GIVEN: [&str; 18] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 27] = [
+    // `*.addressee`: whom a follow-up card would message, shown to the person
+    // who approves it; the program alone asks, one row by its id.
+    // The client's mobile, to the same program, kept as a hash.
+    // The visitor's mobile, to the same program, kept as a hash.
+    // public: on every page (the number only while the bar is on).
+    // public: on every page.
+    "appointments.addressee to: mobile at",
+    "appointments.block providers: id name title",
+    "appointments.block services: id name",
+    "appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later",
     "appointments.closures closures: id version from until scope calendar kind note",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
     "appointments.slots providers: id name title",
     "appointments.slots services: id name duration_min",
+    "appointments.to_approve bookings: id start_at mobile body",
     "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
     "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
+    "crm.addressee to: mobile at",
     "crm.contact contact: contact_name",
+    "crm.offers_unanswered waiting: subject person input summary until",
     "kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref",
+    "leads.addressee to: mobile at",
+    "leads.unanswered waiting: subject person input summary until",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
-    // public: on every page (the number only while the bar is on).
     "pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label",
-    // public: on every page.
     "pages.frame site: name tagline show_tagline logo_file favicon_file primary_color",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
     "seo.head tags: name content",

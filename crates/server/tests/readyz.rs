@@ -11,11 +11,10 @@ use axum::{
     http::{Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use karb_core::{
-    capability::Capabilities, clock, config::Config, module::Module, site::SiteModule,
-};
+use karb_core::{capability::Capabilities, clock, config::Config, module::Module};
 use karb_server::app::{AppState, build_state};
 use karb_server::health::{self, AuditState};
+use karb_site::SiteModule;
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};

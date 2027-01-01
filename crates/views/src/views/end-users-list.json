@@ -1,0 +1,32 @@
+{
+  "type": "end-users-list",
+  "label": "اعضای سایت",
+  "hint": "",
+  "description": "The site's members: search, masked phones, erase on request. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "اعضای سایت",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "end-users-list",
+        "props": {}
+      }
+    }
+  ]
+}

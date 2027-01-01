@@ -9,7 +9,7 @@ use crate::forms::too_many;
 use crate::limiter::ClientKey;
 use crate::module_pages::{on_this_site, see};
 use crate::problem::Problem;
-use crate::public::{base_ctx, counted, not_found, server_error};
+use crate::public::{base_ctx, counted, not_found, old_address_or, server_error};
 use axum::{
     Json, Router,
     body::Body,
@@ -44,7 +44,13 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
     // A path is one module's: it alone may answer a second method on it.
     let mut owners = HashMap::new();
     rights_apart(&state.modules.addresses())?;
-    for (module, address) in state.modules.addresses() {
+    let all = state.modules.addresses();
+    for (module, address) in all.iter().copied() {
+        // A customer's side of the files is no route: the host leads there.
+        if address.path.starts_with(karb_files::OWN) {
+            continue;
+        }
+        let own = customers_side(&all, address).map(|(m, a)| Arc::new((m.to_owned(), a.clone())));
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
         if private {
@@ -73,9 +79,20 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             karb_core::address::Method::Put => MethodFilter::PUT,
             karb_core::address::Method::Delete => MethodFilter::DELETE,
         };
+        let old = may_be_old(&address);
         let handler = move |State(state): State<AppState>, request: Request| {
-            let (module, address) = (module.clone(), address.clone());
-            async move { serve(state, &module, &address, request).await }
+            let (module, address, own) = (module.clone(), address.clone(), own.clone());
+            let uri = request.uri().clone();
+            async move {
+                let res = match address.path.starts_with(STORAGE) {
+                    true => led(state.clone(), (&module, &address), own.as_deref(), request).await,
+                    false => serve(state.clone(), &module, &address, request).await,
+                };
+                match old {
+                    true => old_address_or(&state, &uri, res).await,
+                    false => res,
+                }
+            }
         };
         let mut served = on(asked, handler);
         // What is not a read is asked for the same origin, by the kernel.
@@ -97,6 +114,52 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         app = merged.map_err(refused)?;
     }
     Ok(app)
+}
+
+/// The files' addresses, which a person and a customer ask alike.
+const STORAGE: &str = "/v1/storage/";
+
+/// The same address as a customer has it, when they have one.
+fn customers_side<'a>(
+    all: &[(&'a str, &'a Declared)],
+    at: &Declared,
+) -> Option<(&'a str, &'a Declared)> {
+    let rest = at.path.strip_prefix(STORAGE)?;
+    let theirs = format!("{}/{rest}", karb_files::OWN);
+    let same = |a: &Declared| a.path == theirs && a.method == at.method;
+    all.iter().copied().find(|(_, a)| same(a))
+}
+
+/// A call to the files: a person's goes on, a customer's goes to their own
+/// address, and what has none they may not do.
+async fn led(
+    state: AppState,
+    (module, at): (&str, &Declared),
+    own: Option<&(String, Declared)>,
+    request: Request,
+) -> Response {
+    use crate::api::storage_small::{Asks, who_asks};
+    let (mut parts, body) = request.into_parts();
+    let asks = who_asks(&mut parts, &state).await;
+    let request = Request::from_parts(parts, body);
+    match (asks, own) {
+        (Ok(Asks::Person(_)), _) => serve(state, module, at, request).await,
+        (Ok(Asks::Customer(_)), Some((module, at))) => serve(state, module, at, request).await,
+        (Ok(Asks::Customer(_)), None) => Problem::forbidden().into_response(),
+        (Err(refused), _) => refused.into_response(),
+    }
+}
+
+/// Whether a "not found" of this address asks the owner's list of old addresses
+/// first, the module on or off: a deleted row and a module that is gone are the
+/// same to a visitor. Only what anyone reads (a GET, a HEAD with it: a send
+/// answered 301 would lose its body): never the API, nor an address
+/// that is one visitor's own (a token, a cart, a step of something begun).
+pub(crate) fn may_be_old(at: &Declared) -> bool {
+    let own = at.private || at.begun || at.path.contains("{token}");
+    let own = own || karb_visits::analytics::is_private(at.path);
+    let reads = at.method == karb_core::address::Method::Get;
+    reads && at.who == Who::Anyone && !is_api(at.path) && !own
 }
 
 /// A customer's right opens a door to customers alone: a command that accepts
@@ -143,7 +206,11 @@ fn free(app: &Router<AppState>, path: &str) -> std::thread::Result<()> {
 fn said(at: &Declared) -> Result<(), &'static str> {
     use karb_core::address::Method;
     let (reads, bare) = (at.method == Method::Get, at.takes == Takes::Nothing);
-    if at.page.is_some() && !(reads && bare) {
+    // A form of one page may lead to another, which draws what came of it.
+    let sent = at.method == Method::Post
+        && matches!((at.takes, at.who), (Takes::Form(_), Who::Visitor(_)));
+    let bare_page = at.page.is_none_or(|p| p.intake.is_none()) && at.runs.is_none();
+    if at.page.is_some() && !(reads && bare) && !(sent && bare_page) {
         return Err("is a page, which says neither method nor body");
     }
     if reads && !bare {
@@ -154,6 +221,10 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     }
     if at.who == Who::Anyone && !(reads && bare) {
         return Err("is for anyone, who changes nothing but by a page's form");
+    }
+    let signed = !reads && matches!(at.takes, Takes::Bytes(_)) && is_api(at.path);
+    if at.who == Who::Machine && !signed {
+        return Err("is for a machine, which sends signed bytes by POST under /v1/");
     }
     let member = matches!(at.who, Who::Member(_) | Who::MaybeMember(_));
     // A customer writes by POST, never by opening a link.
@@ -249,7 +320,7 @@ async fn caller(
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
-        Who::Visitor(_) | Who::Anyone | Who::Key => None,
+        Who::Visitor(_) | Who::Anyone | Who::Key | Who::Machine => None,
         // The customer's own session, read before anything else of the call.
         Who::Member(_) => {
             let subject = Subject::from_request_parts(parts, state).await;
@@ -279,6 +350,8 @@ async fn caller(
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
+            // Nothing is checked while off, so nothing is told apart.
+            Who::Machine => StatusCode::UNAUTHORIZED.into_response(),
             Who::Person(_) | Who::Staff | Who::Key => Problem::module_disabled().into_response(),
             Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) => {
                 match is_api(parts.uri.path()) {
@@ -317,7 +390,8 @@ async fn caller(
             Ok((actor, params))
         }
         // A page is mounted by `module_pages`; anyone runs no command here.
-        (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
+        // A machine is nobody here; the module checks its signature.
+        (Who::Anyone | Who::Machine, _) => Ok((Actor::visitor(Vec::new()), params)),
         (Who::Staff, Some(user)) => Ok((user, params)),
         (Who::Person(_) | Who::Staff, None) => Err(Problem::unauthorized().into_response()),
         // Answered by `keyed`, never here.
@@ -356,7 +430,12 @@ fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
 fn staffs(who: Who) -> bool {
     match who {
         Who::Person(_) | Who::Staff => true,
-        Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) | Who::Key => false,
+        Who::Visitor(_)
+        | Who::Anyone
+        | Who::Member(_)
+        | Who::MaybeMember(_)
+        | Who::Key
+        | Who::Machine => false,
     }
 }
 
@@ -370,13 +449,24 @@ fn only_reads(who: Who, method: &Method, writes_on_get: &[&str]) -> bool {
 /// caller does not compile until it is said here.
 fn one_callers_own(who: Who) -> bool {
     match who {
-        Who::Person(_) | Who::Staff | Who::Member(_) | Who::MaybeMember(_) | Who::Key => true,
+        Who::Person(_)
+        | Who::Staff
+        | Who::Member(_)
+        | Who::MaybeMember(_)
+        | Who::Key
+        | Who::Machine => true,
         Who::Visitor(_) | Who::Anyone => false,
     }
 }
 
 /// Never kept by anyone on the way.
 async fn not_kept(mut res: Response) -> Response {
+    let none = HeaderValue::from_static("no-store");
+    res.headers_mut().insert(header::CACHE_CONTROL, none);
+    res
+}
+
+fn not_stored(mut res: Response) -> Response {
     let none = HeaderValue::from_static("no-store");
     res.headers_mut().insert(header::CACHE_CONTROL, none);
     res
@@ -477,6 +567,22 @@ async fn draw(
     }
 }
 
+/// What a machine is told: its data, or a status and nothing else.
+fn to_a_machine(what: &str, answered: Result<Answer, Refuse>) -> Response {
+    match answered {
+        Ok(Answer::Data { status: 200, body }) => not_stored(Json(body).into_response()),
+        Ok(_) => {
+            tracing::error!(path = what, "a machine is answered with data only");
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+        Err(Refuse::Failed(why)) => {
+            tracing::warn!(path = what, error = %why, "a machine's call failed");
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+        Err(_) => StatusCode::UNAUTHORIZED.into_response(),
+    }
+}
+
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
     let (actor, params, holder) = if at.who == Who::Key {
@@ -511,7 +617,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let house = Arc::new(state.agent_house());
     request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
-    request.query = match one_of_each(&parts.uri) {
+    let query = match at.who {
+        // A query is no part of what a machine signs, and is never read.
+        Who::Machine => Ok(BTreeMap::new()),
+        _ => one_of_each(&parts.uri),
+    };
+    request.query = match query {
         Ok(query) => query,
         Err(why) => return Problem::from(CommandError::Invalid(why)).into_response(),
     };
@@ -545,7 +656,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let Ok(ClientKey(client)) = ClientKey::from_request_parts(&mut parts, &state).await;
     request.called_from(&client);
     let what = at.path;
-    match at.answer(request).await {
+    let answered = at.answer(request).await;
+    if at.who == Who::Machine {
+        return to_a_machine(what, answered);
+    }
+    match answered {
         Ok(Answer::Page {
             status,
             template,
@@ -564,14 +679,24 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         Ok(Answer::Published { .. }) => server_error(&state, what, &"is not a page"),
         Ok(Answer::Go(to)) if on_this_site(&to) => kept_by_nobody(at, see(&state, to)),
         Ok(Answer::Go(_)) => server_error(&state, what, &"may lead on only within the site"),
-        Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
+        Ok(Answer::Leave { to, keep }) => match HeaderValue::from_str(&to) {
             Ok(url) if at.leaves_site => {
-                // After a send the other site is asked with a GET.
-                let status = match at.method {
-                    karb_core::address::Method::Get => StatusCode::FOUND,
-                    _ => StatusCode::SEE_OTHER,
+                let to = [(header::LOCATION, url)];
+                if at.method != karb_core::address::Method::Get {
+                    // The other site is asked with a GET. It is told from
+                    // where: a payment gateway may refuse one that isn't.
+                    return (StatusCode::SEE_OTHER, to).into_response();
+                }
+                let kept = match keep {
+                    Some(secs) if one_callers_own(at.who) => format!("private, max-age={secs}"),
+                    Some(secs) => format!("public, max-age={secs}"),
+                    None => "no-store".to_owned(),
                 };
-                (status, [(header::LOCATION, url)]).into_response()
+                let headers = [
+                    (header::CACHE_CONTROL, kept),
+                    (header::REFERRER_POLICY, "no-referrer".to_owned()),
+                ];
+                (StatusCode::FOUND, to, headers).into_response()
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
@@ -599,7 +724,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             bytes,
         }) => {
             let sent_as = content::normalize_type(&content_type);
-            let mut res = inert(at, content::served_type(&sent_as), bytes);
+            // A table's export is read by its charset too.
+            let served = match sent_as.as_str() {
+                "text/csv" => "text/csv; charset=utf-8",
+                other => content::served_type(other),
+            };
+            let mut res = inert(at, served, bytes);
             let keep = content::content_disposition(false, &name);
             match HeaderValue::from_str(&keep) {
                 Ok(keep) => res.headers_mut().insert(header::CONTENT_DISPOSITION, keep),
@@ -615,7 +745,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             body,
             keep: Some(seconds),
         }) if text_type(content_type).is_some() => {
-            let tag = crate::public::static_etag(body.as_bytes());
+            let tag = karb_public::static_etag(body.as_bytes());
             let held = parts.headers.get(header::IF_NONE_MATCH);
             let held = held.and_then(|v| v.to_str().ok());
             let mut res = match held.is_some_and(|v| none_match(v, &tag)) {
@@ -667,7 +797,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         }
         Err(Refuse::Said { status, code, text }) => match StatusCode::from_u16(status) {
             Ok(status) if status.is_client_error() || status.is_server_error() => {
-                said_problem(status, code, &text)
+                said_problem(at.who, status, code, &text)
             }
             _ => Problem::internal(&anyhow::anyhow!("{what}: {code} is no error")).into_response(),
         },
@@ -702,10 +832,15 @@ fn shown_again(tag: &str, mut res: Response) -> Response {
     res
 }
 
-/// A module's own refusal: a problem of no registered type.
-fn said_problem(status: StatusCode, code: &str, text: &str) -> Response {
+/// A module's own refusal. Its type is `/errors/<code>`, as the contract says;
+/// a key's doors keep `about:blank`, which outside programs already read.
+fn said_problem(who: Who, status: StatusCode, code: &str, text: &str) -> Response {
+    let kind = match who {
+        Who::Key => "about:blank".to_owned(),
+        _ => format!("/errors/{code}"),
+    };
     let body = serde_json::json!({
-        "type": "about:blank",
+        "type": kind,
         "title": status.canonical_reason().unwrap_or_default(),
         "status": status.as_u16(),
         "code": code,

@@ -189,10 +189,85 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'files-grid': {
+		busy: 'the page head’s: the piece says while a file is going up'
+	},
+	'shop-products': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shut: 'the page head’s: the piece says when the shop is off or unread',
+		held: 'the page head’s: the piece says while its cards have not arrived'
+	},
 	'shop-orders': {
 		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		waiting: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		shut: 'the page head’s: the piece says when it was refused'
+	},
+	'language-switches': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		save: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'usage-figures': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		invocations: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		money: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ledger: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'end-users-list': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		erasure: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'sales-board': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		paymentsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		offersOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		closedOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'colleague-list': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'booking-switches': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		readRow: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		keep: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		overview: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'client-notice': {
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-fleet': {
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		requestsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-requests': {
+		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		attach: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		readEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		saveEntity: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		command: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'plans-board': {
+		listOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		boughtOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		save: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		refundOf: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'studio-list': {
+		modulesOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		insert: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		closed: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
 	'modules-list': {
 		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
@@ -220,7 +295,8 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		shiftTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		remove: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
-		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one',
+		closed: 'told to the hand page, whose head button stands grey until there is a week'
 	},
 	'appointments-day': {
 		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
@@ -257,6 +333,9 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'wallet-topup': {
+		open: 'a function: the piece asks for the payment by itself; the gallery hands it one that opens nothing'
 	},
 	'access-key-form': {
 		typesOf: 'a function: the piece reads by itself; the gallery hands it a sample',

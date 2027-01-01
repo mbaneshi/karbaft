@@ -2,6 +2,7 @@
 	import RecordPanel from '$lib/RecordPanel.svelte';
 	import { useReadOnly } from '$lib/readOnly';
 	import { goto } from '$app/navigation';
+	import { whileHere } from '$lib/whileHere';
 	import { base } from '$app/paths';
 	import { getEntity } from '$lib/api/entities';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -63,6 +64,7 @@
 
 	const readOnly = useReadOnly();
 	const isNew = $derived(id === 'new');
+	const go = whileHere();
 	const listHref = $derived(`${base}${list}`);
 
 	async function load() {
@@ -92,7 +94,7 @@
 
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
-			if (!oncreated) return rules.created(r, list);
+			if (!oncreated) return rules.created(r, list, go);
 			const unseen = type in RECORDS && hiddenBy(type, r.data, rules.published()).length > 0;
 			toasts.show(unseen ? SHOP.seen.savedHidden : ENTITIES.created, unseen ? 'info' : 'success');
 			return oncreated();
@@ -104,7 +106,7 @@
 
 	async function ondeleted() {
 		toasts.show(ENTITIES.deleted, 'success');
-		await goto(listHref);
+		await go(listHref);
 	}
 
 	$effect(() => {

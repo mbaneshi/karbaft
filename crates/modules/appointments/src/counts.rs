@@ -1,7 +1,6 @@
-//! Counts and one-row lookups the server's owner brief, task rules and booking
-//! pages ask of the booking records. Direct calls from the server, like [`crate::first_missing_step`]
-//! (a hook the module declares would replace them): read only, the same
-//! answer whether the module is on or off, and only asked while it is on.
+//! Counts and one-row lookups the owner brief, the task rules and the booking
+//! pages ask of the booking records, by the names in [`crate::reads`]: read
+//! only, the same answer whether the module is on or off.
 //! A stored row that is not JSON is an error, never left out. The counts of a
 //! day are in `sql::counts`.
 

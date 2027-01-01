@@ -9,12 +9,12 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::auth::{Actor, ActorKind, create_user};
-use karb_core::changeset::Op;
 use karb_core::command::CommandError;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
 use karb_server::app::{AppState, build_app};
 use karb_server::pack::{self, PackVars};
+use karb_site::changeset::Op;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -168,4 +168,22 @@ async fn a_pack_refuses_it() {
     let e = format!("{e:#}");
     assert!(e.contains("/slug"), "{e}");
     assert!(slugs(state).await.is_empty());
+}
+
+/// The steps of a booking stand under `/b/…`, and nothing at `/b`: an owner's
+/// page may have that name, as before those steps were a module's.
+#[tokio::test]
+async fn a_word_that_only_starts_a_step_is_free() {
+    let s = site().await;
+    let page = json!({"slug": "b", "title": "t", "published": true, "doc": {"sections": []}});
+    let made = s
+        .state
+        .commands
+        .run(&s.owner, "page.create", json!({"data": page}));
+    made.await.unwrap();
+    let res = s
+        .app
+        .clone()
+        .oneshot(Request::get("/b").body(Body::empty()).unwrap());
+    assert_eq!(res.await.unwrap().status(), 200);
 }

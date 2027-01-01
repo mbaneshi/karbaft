@@ -9,8 +9,10 @@ repository.workspace = true
 
 [dependencies]
 karb-core = { path = "../core" }
+karb-plans = { path = "../plans" }
 karb-files = { path = "../files" }
 karb-pages = { path = "../pages" }
+karb-site = { path = "../site" }
 karb-words = { path = "../words" }
 anyhow = "1.0.105"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }

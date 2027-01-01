@@ -32,7 +32,6 @@ type Reason = 'look' | 'readonly' | 'right' | 'window';
 
 const EXCEPTIONS: Record<string, Reason[]> = {
 	'./AppointmentsDay.svelte': ['look', 'window', 'readonly', 'right'],
-	'./ContentWeek.svelte': ['window'],
 	'./CrmPipeline.svelte': ['look', 'readonly', 'right'],
 	'./DaftarQuery.svelte': ['right'],
 	'./DaftarTables.svelte': ['right']
@@ -61,15 +60,15 @@ const BUILT: Record<Reason, () => boolean> = {
 			session.perms = [];
 		}
 	},
-	// A button that opens a window leads to no address, so `href` is no longer required of it.
+	// Built the day a button can open one: `asks` knows the word. An address that is not required says nothing of it.
 	window: () => {
-		const schema = DEFS.find((d) => d.type === 'view-action')!.schema as { required: string[] };
-		return DEFS.some((d) => d.type === 'command-form') && !schema.required.includes('href');
+		const schema = DEFS.find((d) => d.type === 'view-action')!.schema as { properties: { asks?: { enum: string[] } } };
+		return DEFS.some((d) => d.type === 'command-form') && (schema.properties.asks?.enum.includes('window') ?? false);
 	}
 };
 
 describe('a page head belongs to the frame', () => {
-	it('five pieces draw their own, by name, and no sixth', () => {
+	it('four pieces draw their own, by name, and no fifth', () => {
 		const own = Object.entries(PIECES)
 			.filter(([file, code]) => file !== './ViewHead.svelte' && /PageHeader|<h1[\s>]/.test(code))
 			.map(([file]) => file)

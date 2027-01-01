@@ -4,7 +4,11 @@
 		"en": {},
 		"pt": {}
 	},
-	"about": {},
+	"about": {
+		"fa": "کلیدهای دسترسی برای عامل‌های بیرونی، مثل دستیار رومیزی یا برنامهٔ گوشی، که به سایت وصل می‌شوند.",
+		"en": "Access keys for outside agents, such as a desktop assistant or a phone app, that connect to the site.",
+		"pt": "Chaves de acesso para agentes externos, como um assistente de computador ou uma aplicação de telemóvel, que se ligam ao site."
+	},
 	"feature": {
 		"fa": "درِ عامل‌های بیرونی (MCP)",
 		"en": "Door for outside agents (MCP)",

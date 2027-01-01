@@ -549,6 +549,42 @@
       "version": 1
     },
     {
+      "description": "The site's booking hours and switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "booking-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "تنظیمات نوبت‌دهی",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "booking-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "تنظیمات نوبت‌دهی"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "A building's units made from one number to another, then tenants and leases from a pasted table. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -580,6 +616,42 @@
           "hint": "",
           "id": "setup",
           "label": "راه‌اندازی شارژ"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One message to several clients: pick, preview, confirm once. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "client-notice"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پیام به مشتری‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "client-notice",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "پیام به مشتری‌ها"
         }
       ],
       "version": 1
@@ -621,7 +693,43 @@
       "version": 1
     },
     {
-      "description": "One week of the content plan, Saturday first, with its own head, the planned posts and the windows that plan, move and publish them. A whole piece: it reads and writes by itself and takes no option.",
+      "description": "The dashboard's users: add, role, link, off and on. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "colleague-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "همکاران",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "colleague-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "همکاران"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One week of the content plan, Saturday first, the planned posts and the windows that plan, move and publish them. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
           "id": "sample",
@@ -1262,6 +1370,42 @@
       "version": 1
     },
     {
+      "description": "The site's members: search, masked phones, erase on request. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "end-users-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "اعضای سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "end-users-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "اعضای سایت"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "Creates or edits one entity through its own commands; the server's field errors appear under each field.",
       "fixtures": [
         {
@@ -1338,6 +1482,42 @@
           "hint": "",
           "id": "edit",
           "label": "ویرایش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The site's files as tiles, with preview, download, share link and delete, and the upload itself. It answers a head button that asks \"upload\". A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "files-grid"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "شبکهٔ فایل‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "files-grid",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "files",
+          "label": "شبکهٔ فایل‌ها"
         }
       ],
       "version": 1
@@ -1909,6 +2089,42 @@
       "version": 1
     },
     {
+      "description": "The site's languages as switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "language-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "زبان‌های سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "language-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "زبان‌های سایت"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "Values over days for up to six series; Jalali day labels, Persian digits, a data-table fallback.",
       "fixtures": [
         {
@@ -2428,6 +2644,42 @@
           "hint": "",
           "id": "cards",
           "label": "پیام‌های نرسیده"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The plans end users buy and the purchases with their refunds. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "plans-board"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "طرح‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "plans-board",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "طرح‌ها"
         }
       ],
       "version": 1
@@ -3335,6 +3587,42 @@
       "version": 1
     },
     {
+      "description": "The sales desk: today's list, stages, filters and every deal. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "sales-board"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "میز فروش",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "sales-board",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "میز فروش"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "The shop's orders, newest first, with the day's three questions as counted buttons, a search and the table. A whole piece: it reads by itself and takes no option.",
       "fixtures": [
         {
@@ -3366,6 +3654,114 @@
           "hint": "",
           "id": "orders",
           "label": "سفارش‌های فروشگاه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The shop's products as cards, with a search and a category filter. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "shop-products"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کارت‌های کالا",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "shop-products",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "products",
+          "label": "کارت‌های کالا"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The operator's hosts and their sites. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "site-fleet"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "سایت‌ها و سرورها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "site-fleet",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "سایت‌ها و سرورها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The operator's form for a new site and the requests so far. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "site-requests"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "درخواست‌های سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "site-requests",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "درخواست‌های سایت"
         }
       ],
       "version": 1
@@ -3567,6 +3963,42 @@
       "version": 1
     },
     {
+      "description": "The carousels of the site, newest first, and the window that starts one. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "studio-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "استودیو",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "studio-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "استودیو"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "The site's pages, posts and names in a second language: the base text beside its translation, saved by language. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -3603,7 +4035,43 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
+      "description": "The wallet's figures, spend, prices and ledger. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "usage-figures"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "مصرف و دفتر کیف پول",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "usage-figures",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "مصرف و دفتر کیف پول"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nIn a head, `asks` stands instead of `href`: the button asks the view of the screen that answers it (\"upload\" opens the file chooser). Exactly one view of the screen must answer, and `may` names the right.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -3629,6 +4097,18 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "asks": {
+            "enum": [
+              "upload",
+              "new"
+            ],
+            "type": "string",
+            "x-label": "خواسته",
+            "x-labels": [
+              "بارگذاری فایل",
+              "ساختن تازه"
+            ]
+          },
           "href": {
             "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$",
             "type": "string",
@@ -3641,7 +4121,10 @@
               "chevron-end",
               "phone",
               "calendar",
-              "trash"
+              "trash",
+              "chart",
+              "columns",
+              "table"
             ],
             "type": "string",
             "x-label": "نشانه",
@@ -3651,7 +4134,10 @@
               "باز کردن",
               "تلفن",
               "تقویم",
-              "برداشتن"
+              "برداشتن",
+              "نمودار",
+              "ستون‌ها",
+              "جدول"
             ]
           },
           "label": {
@@ -3685,6 +4171,7 @@
         "x-order": [
           "label",
           "href",
+          "asks",
           "may",
           "icon",
           "look"
@@ -3879,7 +4366,7 @@
     },
     {
       "accepts": "actions",
-      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name. badge: the name of a yes/no field of that record which has two words of its own; its word is shown beside the buttons.",
+      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name. badge: the name of a yes/no field of that record which has two words of its own; its word is shown beside the buttons. lessons: the names of the guide's lessons that explain the page; the dashboard knows the address and the words of each and links to it beside the buttons.",
       "fixtures": [
         {
           "id": "with-action",
@@ -3927,6 +4414,15 @@
             "type": "string",
             "x-label": "توضیح"
           },
+          "lessons": {
+            "items": {
+              "pattern": "^[a-z][a-zA-Z0-9-]*$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array",
+            "x-label": "درس‌ها"
+          },
           "title": {
             "type": "string",
             "x-label": "عنوان"
@@ -3939,7 +4435,8 @@
         "x-order": [
           "title",
           "description",
-          "badge"
+          "badge",
+          "lessons"
         ]
       },
       "slots": [],
@@ -4676,6 +5173,42 @@
           "hint": "",
           "id": "figures",
           "label": "رقم‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The form that opens a payment for the wallet, and what became of the one a person comes back from. A whole piece: it asks for the payment and leaves for the gateway by itself, and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "wallet-topup"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "افزایش اعتبار",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "wallet-topup",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "form",
+          "label": "افزایش اعتبار"
         }
       ],
       "version": 1

@@ -790,15 +790,20 @@ impl Command for Result_ {
             .await
             .map_err(anyhow::Error::from)?,
         };
+        // Gone from the outbox: taken back after a "no" (`take_back`).
         // `failed` with its delivery unknown may have arrived: not said to have failed.
         let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
             "SELECT t.business_id, CASE WHEN json_valid(b.data)
                          THEN COALESCE(json_extract(b.data, '$.name'), '') ELSE '' END, t.channel,
                     CASE WHEN t.state = 'queued' AND o.status = 'failed'
                               AND o.delivery = 'unknown' THEN 'unknown'
+                         WHEN t.state = 'queued' AND o.id IS NULL
+                              AND t.outbox_id IS NOT NULL THEN 'left'
                          WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
                          ELSE t.state END,
-                    t.why
+                    CASE WHEN t.state = 'queued' AND o.id IS NULL
+                              AND t.outbox_id IS NOT NULL THEN 'do_not_contact'
+                         ELSE t.why END
              FROM crm_notice_to t
              LEFT JOIN crm_crm_business b ON b.id = t.business_id
              LEFT JOIN outbox o ON o.id = t.outbox_id

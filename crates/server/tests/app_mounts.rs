@@ -18,9 +18,9 @@ use karb_core::{
     db::DB_FILE,
     module::Module,
     sdk::{AppMount, ModuleBuilder},
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::json;
 use std::net::SocketAddr;
 use std::os::unix::fs::symlink;

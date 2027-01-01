@@ -2,7 +2,7 @@
 //! with no `[control_room]` gives none: no settings group and no address of
 //! the room, while the records and commands stand everywhere.
 
-use crate::Sample;
+use crate::{Outbound, Sample, Signer};
 use karb_fleet_net::{DemoProbe, Names};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,4 +17,10 @@ pub struct Room {
     pub probe: Arc<dyn DemoProbe>,
     /// What a sample site of this program writes of itself.
     pub sample: Sample<'static>,
+    /// The ids of the hosts the room polls: none of them may also check in.
+    pub polled: Vec<String>,
+    /// What the check-in remembers between requests.
+    pub outbound: Arc<Outbound>,
+    /// Signs the commands a check-in is answered with.
+    pub signer: Arc<dyn Signer>,
 }

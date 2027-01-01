@@ -15,7 +15,7 @@ Asked for by session 5 on 31 December 2026, after F2's look at `claude/no-closes
 - A "no" taken back brings no message back: what was withdrawn stays withdrawn.
 - A business that is **made** with a "no" already on it takes back nothing in that write; the notices' job does within a minute. (A type may not take the old creation hook any more.)
 - While a "no" can't be read, nothing is taken back on a guess. Once it can, the next round does it.
-- A draft becomes "rejected", with a line on the deal that it was taken back; a notice's receiver becomes "left out: said no". What was queued counted for the day, and that stays: the day's cap isn't given back.
+- A draft becomes "rejected", with a line on the deal that it was taken back; a notice's receiver becomes "left out: said no". Nothing is written for that: a message that is gone from the outbox was taken back, since only this removes one, and the page says so from that. (An older program, gone back to, says "sent" of it.) What was queued counted for the day, and that stays: the day's cap isn't given back.
 
 ## Whose messages
 

@@ -4,19 +4,19 @@
 use super::*;
 use crate::{
     app::AppState,
-    booking::{self},
     language::{self, PageLang},
 };
 use axum::{
     http::header,
     response::{Html, IntoResponse, Response},
 };
+use karb_core::command::CommandError;
 use karb_core::site::source;
-use karb_core::site::{Page, theme::ThemeSettings};
+use karb_core::site::{Page, all_asks, asks_of, theme::ThemeSettings};
 use karb_pages::settings::site::SiteSettings;
 pub use karb_public::draw::PREVIEW_BANNER;
-use karb_public::draw::{Filled, RenderCx, Sections, draw_sections, page_css, with_banner};
-use minijinja::{Value, context};
+use karb_public::draw::{Drawn, Filled, Shown, page_html, with_banner};
+use serde_json::json;
 use std::collections::BTreeMap;
 
 /// How long a source's read may take before its block is skipped.
@@ -86,6 +86,92 @@ async fn bound_data(
     out
 }
 
+/// The longest word of a page's address a block is told.
+const WORD: usize = 100;
+
+/// What every such read is told beside the words and props a block names:
+/// where the block stands, the page's language, the time, and whether the
+/// site can send a text message.
+const TOLD: [&str; 5] = ["slug", "block", "lang", "now", "can_text"];
+
+/// The start fails where a module of this build lacks what a block of the
+/// catalogue asks of it.
+pub fn asks_are_answered(modules: &karb_core::module::ModuleRegistry) -> anyhow::Result<()> {
+    for (type_, ask) in all_asks() {
+        let told = [ask.words, ask.props, &TOLD].concat();
+        let fits = modules.screen_reads().answers_program(ask.read, &told);
+        anyhow::ensure!(
+            fits,
+            "block {type_}: no read {} that takes {told:?}",
+            ask.read
+        );
+    }
+    Ok(())
+}
+
+/// What the page's blocks ask of a module for this visitor, by block id. A
+/// block with no entry says its closed sentence: the module is not here or
+/// switched off, or it did not answer in time.
+async fn asked_data(
+    state: &AppState,
+    page: &Page,
+    chosen: &BTreeMap<String, String>,
+    lang: karb_core::text::Lang,
+) -> BTreeMap<String, serde_json::Value> {
+    let mut out = BTreeMap::new();
+    for b in page.doc.blocks() {
+        let Some(ask) = asks_of(&b.type_) else {
+            continue;
+        };
+        let owner = ask.read.split('.').next().unwrap_or_default();
+        if !state.modules.is_enabled(owner) {
+            continue;
+        }
+        if crate::readiness::missing(state, owner).await.is_some() {
+            out.insert(b.id.clone(), json!({"not_open": true}));
+            continue;
+        }
+        let mut told = json!({
+            "slug": page.slug, "block": b.id, "lang": lang.as_str(),
+            "now": karb_core::clock::to_db(state.clock.now()),
+            "can_text": state.end_users.sms.configured(),
+        });
+        let words = ask
+            .words
+            .iter()
+            .map(|w| (w, chosen.get(*w).map(String::as_str)));
+        let props = ask.props.iter().map(|p| (p, b.props[*p].as_str()));
+        for (name, text) in words.chain(props) {
+            let text = text.map(str::trim);
+            if let Some(text) = text.filter(|t| !t.is_empty() && t.len() <= WORD) {
+                told[*name] = json!(text);
+            }
+        }
+        let asked = state.modules.ask(&state.read_pool, ask.read, told);
+        match tokio::time::timeout(SOURCE_READ_LIMIT, asked).await {
+            Ok(Ok(Some(mut answer))) => {
+                // A fresh key per render: a form sent twice is one send.
+                answer["key"] = json!(state.ids.new_id());
+                out.insert(b.id.clone(), answer);
+            }
+            Ok(Ok(None)) => {}
+            // The variant only: a message may quote the visitor's words.
+            Ok(Err(e)) => {
+                let why = match e {
+                    CommandError::Invalid(_) => "invalid".to_owned(),
+                    CommandError::Other(e) => format!("{e:#}"),
+                    _ => "refused".to_owned(),
+                };
+                tracing::warn!(page = %page.slug, block = %b.id, why, "a block's question failed");
+            }
+            Err(_) => {
+                tracing::warn!(page = %page.slug, block = %b.id, "a block's question timed out");
+            }
+        }
+    }
+    out
+}
+
 impl<'a> From<&'a FormState> for Filled<'a> {
     fn from(form: &'a FormState) -> Self {
         Filled {
@@ -142,68 +228,36 @@ pub(crate) async fn render_page_in(
     // Pieces become the nodes of their bodies (UI primitives stage 5c).
     let mut expanded = karb_core::site::expand::expanded(page);
     let page = &expanded;
-    // Each booking block reads the free times for the visitor's choices.
-    let mut bookings = BTreeMap::new();
-    for b in page.doc.blocks() {
-        if b.type_ == "booking" {
-            let view = booking::with_lang(
-                pl.lang,
-                !pl.prefix.is_empty(),
-                booking::block_view(state, page, b, &form.booking),
-            )
-            .await;
-            bookings.insert(b.id.clone(), view);
-        }
-    }
     let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
-    let bound = bound_data(state, page, lang).await;
+    let mut bound = bound_data(state, page, lang).await;
+    // What a module answers one visitor is kept by nobody.
+    let for_one = page.doc.blocks().any(|b| asks_of(&b.type_).is_some());
+    bound.extend(asked_data(state, page, &form.chosen, pl.lang).await);
     // Each repeat over a source gets one child per item it read.
     karb_core::site::expand::unroll(&mut expanded, &|id, bind| {
         let key = source::source(&bind.from).map(|(_, d)| d.key)?;
         bound.get(id)?[key].as_array().cloned()
     });
     let page = &expanded;
-    // A section whose blocks all draw nothing is left out whole, its style
-    // too. A preview (of a changeset, or of a draft) keeps it.
-    let keep_empty = preview || theme.is_some();
     let mut seen = look(state).await;
     if let Some(t) = theme {
         seen.theme = t.clone();
     }
     let (site, theme_ctx) = base_ctx_of(state, &seen, site_draft, pl).await;
-    let block_site = context! {
-        lang => pl.lang.as_str(),
-        // A form's consent line links the privacy notice only once it is published.
-        privacy_page => site.get_attr("privacy_page").is_ok_and(|p| p.is_true()),
-        home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
-        // The page is in a second language of the site (it has a prefix).
-        second => !pl.prefix.is_empty(),
-        // The editor's private preview: a block may say why it is empty.
-        preview => preview,
-        // The page editor's render of an unsaved page: the same, and nothing else.
-        draft => draft,
-        // Someone signed in is drawing the page, never a visitor.
-        signed_in => preview || draft || theme.is_some(),
-    };
-    let cx = RenderCx {
-        renderer: &state.renderer,
+    let shown = Shown {
         form: form.into(),
-        bookings: &bookings,
         bound: &bound,
-        site: &block_site,
     };
-    let Sections {
-        sections,
-        uses,
-        surfaces,
-        drawn,
-    } = draw_sections(page, &cx, keep_empty);
-    let page_css = page_css(page, &seen.theme, &uses, surfaces, &drawn);
-    let page_css = Value::from_safe_string(page_css);
-    match state.renderer.render(
-        "page.html",
-        context! { site, theme => theme_ctx, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
-    ) {
+    let drawn_for = Drawn {
+        lang: pl.lang,
+        prefix: &pl.prefix,
+        preview,
+        draft,
+        theme_draft: theme.is_some(),
+    };
+    let around = (site, theme_ctx);
+    let html = page_html(&state.renderer, page, shown, drawn_for, around, &seen.theme);
+    match html {
         Ok(html) if preview => (
             [
                 (header::HeaderName::from_static("x-robots-tag"), "noindex"),
@@ -212,6 +266,7 @@ pub(crate) async fn render_page_in(
             Html(with_banner(html)),
         )
             .into_response(),
+        Ok(html) if for_one => ([(header::CACHE_CONTROL, "no-store")], Html(html)).into_response(),
         Ok(html) => ok_html(html),
         Err(e) => server_error(state, "page.html", &e),
     }

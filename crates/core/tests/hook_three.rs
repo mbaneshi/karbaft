@@ -443,3 +443,31 @@ async fn a_key_said_twice_is_a_doubt_only_with_two_values() {
         }
     }
 }
+
+/// Erasing carries nothing of the row on, so two values don't stop it: a
+/// person who asked to be forgotten is, by a program too.
+#[tokio::test]
+async fn a_row_with_two_values_can_be_erased() {
+    let s = site().await;
+    let data = json!({"data": {"text": "a"}});
+    let made = s.commands.run(&s.owner, "note.create", data).await.unwrap();
+    let id = made["id"].as_str().unwrap();
+    sqlx::query("UPDATE rec_note SET data = ? WHERE id = ?")
+        .bind(r#"{"text":"name","text":"other name"}"#)
+        .bind(id)
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    let mut tx = s.db.write("rec.fill").await.unwrap();
+    let job = Ctx::system(Actor::system());
+    tx.forget(&job, "note", id, json!({"text": "-"}), 1)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let now: String = sqlx::query_scalar("SELECT data FROM rec_note WHERE id = ?")
+        .bind(id)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    assert!(!now.contains("name"), "{now}");
+}

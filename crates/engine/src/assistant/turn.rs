@@ -31,13 +31,13 @@ use karb_core::auth::Actor;
 use karb_core::capability::{
     AiGate, AiGateError, AiUsage, Message, Picture, Role, ToolCall, ToolSpec,
 };
-use karb_core::changeset::Op;
 use karb_core::clock::{Clock, to_db};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::IdGen;
 use karb_core::proposal::{Provenance, Submitted, Why};
 use karb_core::wallet::{self, HoldId};
+use karb_site::changeset::Op;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -1293,7 +1293,6 @@ mod tests {
     use crate::alert::FakeAlertSink;
     use crate::journal::Provenance as Source;
     use karb_core::capability::{AiSender, AiSettings, FakeAi};
-    use karb_core::changeset::Changesets;
     use karb_core::command::Commands;
     use karb_core::entity::EntityStore;
     use karb_core::events::Bus;
@@ -1301,7 +1300,8 @@ mod tests {
     use karb_core::policy::RolePolicy;
     use karb_core::proposal::Proposals;
     use karb_core::settings::{Registry, SettingsStore};
-    use karb_core::site::SiteModule;
+    use karb_site::SiteModule;
+    use karb_site::changeset::Changesets;
 
     async fn assistant(dir: &std::path::Path) -> (Assistant, SqlitePool, Actor) {
         karb_module_blocks::install();

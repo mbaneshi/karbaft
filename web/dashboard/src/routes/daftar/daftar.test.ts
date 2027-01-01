@@ -18,6 +18,12 @@ vi.mock('$lib/api/daftar', async (orig) => ({
 	exportCsv: vi.fn(),
 	runQuery: vi.fn()
 }));
+// The daftar pages are switched on in the code. Here the switch follows the
+// browser's own only, so both drawings can still be drawn and compared.
+vi.mock('$lib/screens/switch', async (orig) => {
+	const real = await orig<typeof import('$lib/screens/switch')>();
+	return { ...real, useTree: () => real.localTree() };
+});
 // The real module, with `fill` watched: a reset puts a mock back to the function it was made with.
 vi.mock('$lib/screens', async (orig) => {
 	const real = await orig<typeof import('$lib/screens')>();

@@ -14,7 +14,7 @@ pub fn install_brand_name(name: &str) {
     karb_module_crm::first_contact::install_brand_name(name)
 }
 
-pub use karb_module_fleet::{Room, Sample};
+pub use karb_module_fleet::{NoSigner, Outbound, Room, Sample, Signer};
 
 pub fn all() -> Vec<Box<dyn Module>> {
     all_with(None)

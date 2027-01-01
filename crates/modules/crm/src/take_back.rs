@@ -156,8 +156,10 @@ async fn closed_of(conn: &mut SqliteConnection, unsent: &[Message]) -> Result<Ou
     Ok(Ours::Closed(out))
 }
 
-/// Takes them back, on the caller's write; how many. A notice's receiver is
-/// marked as left out here; a draft is by `crm.outreach.reconcile`.
+/// Takes them back, on the caller's write; how many. Nothing else is written: a
+/// message that is gone from the outbox was taken back, and only this takes one,
+/// so a notice says of its receiver that they were left out
+/// (`crm.notice.result`), and `crm.outreach.reconcile` of a draft.
 pub(crate) async fn take_back(conn: &mut SqliteConnection, ctx: &Ctx) -> Result<u64, CommandError> {
     let ids = closed_unsent(conn).await?;
     take_these(conn, ctx, &ids).await
@@ -175,15 +177,6 @@ pub(crate) async fn take_these(
     let taken = outbox::withdraw(conn, ctx, ids)
         .await
         .map_err(CommandError::Other)?;
-    sqlx::query(
-        "UPDATE crm_notice_to SET state = 'left', why = 'do_not_contact', outbox_id = NULL
-         WHERE state = 'queued' AND outbox_id IN (SELECT value FROM json_each(?))
-           AND outbox_id NOT IN (SELECT id FROM outbox)",
-    )
-    .bind(json!(ids).to_string())
-    .execute(conn)
-    .await
-    .map_err(other)?;
     if taken > 0 {
         tracing::info!(taken, "messages taken back: their person said no");
     }

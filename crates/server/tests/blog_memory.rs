@@ -18,8 +18,8 @@ use karb_core::auth::create_user;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
 use karb_core::module::{Capabilities, Module};
-use karb_core::site::SiteModule;
 use karb_server::app::build_app_with;
+use karb_site::SiteModule;
 use serde_json::json;
 use tower::ServiceExt;
 

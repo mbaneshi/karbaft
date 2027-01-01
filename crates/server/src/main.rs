@@ -1415,7 +1415,9 @@ async fn pack_apply(
     // Hours are only ever added, so a second set would offer the times of
     // both: a site that has some keeps them as they are.
     if vars.open.is_some() {
-        let has = karb_server::booking_facts::has_any_hours((&state.modules, &state.pool)).await?;
+        let asked = serde_json::json!({});
+        let got = state.modules.ask(&state.pool, "appointments.seeded", asked);
+        let has = got.await?.is_some_and(|got| got["hours"]["any"] == true);
         if has && pack::without_sample_hours(&mut pack) {
             println!("booking hours: the site already has some; they are left as they are");
         }
@@ -1534,12 +1536,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         "listening on {}",
         listener.local_addr()?
     );
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown())
-    .await?;
+    let wait = std::time::Duration::from_secs(10);
+    karb_server::to_the_end::serve(listener, app, wait, shutdown()).await?;
     // Counts buffered since the last tick would otherwise be lost.
     match state.analytics.flush(&state.pool).await {
         Ok(n) => tracing::info!(keys = n, "analytics flushed"),

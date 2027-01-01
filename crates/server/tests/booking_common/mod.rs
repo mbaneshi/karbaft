@@ -19,9 +19,9 @@ use karb_core::{
     config::{AppointmentsConfig, Config, EndUsersConfig},
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_state};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -91,10 +91,11 @@ pub struct T {
     _dir: tempfile::TempDir,
 }
 
-/// The public routes plus end-user sign-in, on `state`.
+/// The public routes, the modules' addresses and end-user sign-in, on `state`.
 fn router(state: &AppState) -> Router {
-    karb_server::public::public_router()
-        .merge(karb_server::end_users::routes())
+    let ours = karb_server::public::public_router().merge(karb_server::end_users::routes());
+    karb_server::addresses::mount(state, ours)
+        .unwrap()
         .with_state(state.clone())
         .layer(axum::middleware::from_fn(karb_server::to_the_end::run))
 }

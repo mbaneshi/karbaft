@@ -1,3 +1,4 @@
+import { lessonById } from '$lib/lessons';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadInfo, ViewDefinition, ViewNode } from '$lib/api/views';
 import { buildMenu, routeMenus } from '$lib/menu';
@@ -18,7 +19,7 @@ import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
 import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
-import { fill, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { draws, fill, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
 import { frameErrors } from './check';
 import homeFa from './operator-home.json';
 
@@ -35,6 +36,15 @@ const FILES: Record<string, ScreenDocument> = {
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
 const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources', 'bazdid-pages', 'bazdid-clicks', 'bazdid-devices', 'bazdid-paths', 'bazdid-places', 'sales-numbers'].includes(n)) as SwitchedScreen[];
+
+/** The screens that are on: the founder's yes of 1 January 2027, for pages the reviewer found the same off and on. */
+const ON: string[] = ['shop-products', 'files', 'shop-category', 'shop-delivery-method', 'shop-product', 'shop-request', 'daftar-table', 'guide', 'outbox', 'translations', 'daftar', 'daftar-query', 'languages', 'usage', 'end-users', 'sales', 'colleagues', 'appointments-settings', 'wallet',
+	// One switch, one line: the next one is added without touching another.
+	'crm-notice',
+	'fleet-sites',
+	'fleet-requests',
+	'plans',
+];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -97,13 +107,24 @@ describe('screen documents', () => {
 		}
 	});
 
-	it('the switch is off for every screen on merge', () => {
-		expect(NAMES.length).toBe(38);
+	it('every lesson a document names is one', () => {
+		const named: string[] = [];
+		const walk = (node: { props?: object; children?: unknown[] }) => {
+			named.push(...((node.props as { lessons?: string[] } | undefined)?.lessons ?? []));
+			for (const child of node.children ?? []) walk(child as typeof node);
+		};
+		for (const name of NAMES) walk(SCREENS[name].root as never);
+		expect(named).toContain('payment');
+		expect(named.filter((id) => !lessonById(id))).toEqual([]);
+	});
+
+	it('the switch is on for the listed screens and no other', () => {
+		expect(NAMES.length).toBe(53);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(28);
+		expect(SWITCHED.length).toBe(43);
 		for (const name of SWITCHED) {
-			expect(TREE_SCREENS[name], name).toBe(false);
-			expect(useTree(name), name).toBe(false);
+			expect(TREE_SCREENS[name], name).toBe(ON.includes(name));
+			expect(useTree(name), name).toBe(ON.includes(name));
 		}
 	});
 
@@ -118,7 +139,7 @@ describe('screen documents', () => {
 	it('the local switch turns every screen on', () => {
 		for (const other of ['0', 'true', 'on', '']) {
 			localStorage.setItem(TREE_KEY, other);
-			for (const name of SWITCHED) expect(useTree(name), `${name} with ${JSON.stringify(other)}`).toBe(false);
+			for (const name of SWITCHED) expect(useTree(name), `${name} with ${JSON.stringify(other)}`).toBe(ON.includes(name));
 		}
 		localStorage.setItem(TREE_KEY, '1');
 		for (const name of SWITCHED) expect(useTree(name), name).toBe(true);
@@ -191,7 +212,7 @@ describe('screen documents', () => {
 			// a document without words is the same in every language
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 			expect(english.SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('en')));
-			expect(Object.values(english.TREE_SCREENS)).toEqual(SWITCHED.map(() => false));
+			expect(english.TREE_SCREENS).toEqual(TREE_SCREENS);
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
 			vi.resetModules();
@@ -349,6 +370,13 @@ describe('screen documents', () => {
 		expect(fill(d)).not.toBe(one);
 		expect(() => fill(d, { limit: 50 })).toThrow(/limit/);
 		expect(d).toEqual(before);
+	});
+});
+
+describe('every document draws', () => {
+	// A document that names a word it was not given is drawn by nobody: the page falls back to its own drawing in silence.
+	it.each(Object.keys(SCREENS) as ScreenName[])('%s', (name) => {
+		expect(draws(SCREENS[name])).toBe(true);
 	});
 });
 

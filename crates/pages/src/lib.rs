@@ -5,6 +5,9 @@
 mod frame;
 mod look;
 pub mod settings;
+mod verdict;
+
+pub use verdict::theme_verdict;
 
 use karb_core::sdk::{Module, ModuleBuilder};
 use settings::chrome::ChromeSettings;

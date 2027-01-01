@@ -9,14 +9,14 @@
 mod addresses;
 mod module_reads;
 pub use addresses::Views;
-pub use module_reads::install_module_reads;
+pub use module_reads::install_module_read;
 
-use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
+use karb_tree::view::{self, Offer, ReadDecl, Shape, ViewDecl};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 38] = [
+pub const DEFINITIONS: [(&str, &str); 52] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -41,7 +41,26 @@ pub const DEFINITIONS: [(&str, &str); 38] = [
     ("view-range", include_str!("views/view-range.json")),
     ("view-map", include_str!("views/view-map.json")),
     ("shop-orders", include_str!("views/shop-orders.json")),
+    ("files-grid", include_str!("views/files-grid.json")),
+    ("shop-products", include_str!("views/shop-products.json")),
     ("modules-list", include_str!("views/modules-list.json")),
+    ("studio-list", include_str!("views/studio-list.json")),
+    ("plans-board", include_str!("views/plans-board.json")),
+    ("site-requests", include_str!("views/site-requests.json")),
+    ("site-fleet", include_str!("views/site-fleet.json")),
+    ("client-notice", include_str!("views/client-notice.json")),
+    (
+        "booking-switches",
+        include_str!("views/booking-switches.json"),
+    ),
+    ("colleague-list", include_str!("views/colleague-list.json")),
+    ("sales-board", include_str!("views/sales-board.json")),
+    ("end-users-list", include_str!("views/end-users-list.json")),
+    ("usage-figures", include_str!("views/usage-figures.json")),
+    (
+        "language-switches",
+        include_str!("views/language-switches.json"),
+    ),
     ("crm-queue", include_str!("views/crm-queue.json")),
     ("content-week", include_str!("views/content-week.json")),
     (
@@ -64,6 +83,7 @@ pub const DEFINITIONS: [(&str, &str); 38] = [
         "access-key-form",
         include_str!("views/access-key-form.json"),
     ),
+    ("wallet-topup", include_str!("views/wallet-topup.json")),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view

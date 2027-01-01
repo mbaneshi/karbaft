@@ -21,7 +21,6 @@ use anyhow::{Context, anyhow};
 use karb_core::capability::{
     AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
-use karb_core::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use karb_core::command::{Autonomy, CommandError, Commands, FieldErrors};
 use karb_core::command_tools::{OUR_NOTES, command_name, command_tools};
 use karb_core::ctx::Ctx;
@@ -30,6 +29,7 @@ use karb_core::eventlog::{self, NewEvent};
 use karb_core::proposal::{Proposals, Provenance, Submitted, Why};
 use karb_core::settings::SettingsStore;
 use karb_core::wallet::WalletError;
+use karb_site::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::{BTreeMap, BTreeSet, HashMap};

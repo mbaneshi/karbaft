@@ -2,6 +2,7 @@
 //! the page's own CSS. It asks nobody: what a block shows is handed in.
 
 use crate::render::Renderer;
+use karb_core::sdk::Lang;
 use karb_sheet::style::{self, StyleUse};
 use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use karb_theme::settings::ThemeSettings;
@@ -20,12 +21,11 @@ pub struct Filled<'a> {
     pub values: &'a BTreeMap<String, String>,
 }
 
-/// Per-block data, by block id, at any depth: form state, booking views,
+/// Per-block data, by block id, at any depth: form state,
 /// bound data, and the site the block templates read, and the renderer.
 pub struct RenderCx<'a> {
     pub renderer: &'a Renderer,
     pub form: Filled<'a>,
-    pub bookings: &'a BTreeMap<String, Value>,
     pub bound: &'a BTreeMap<String, serde_json::Value>,
     pub site: &'a Value,
 }
@@ -219,11 +219,7 @@ fn render_container<'a>(
 /// Renders one block; any problem skips the block (never a 500).
 fn render_block(page: &Page, block: &Block, cx: &RenderCx) -> Option<String> {
     let RenderCx {
-        form,
-        bookings,
-        bound,
-        site,
-        ..
+        form, bound, site, ..
     } = cx;
     let module = module_block(&block.type_).map(|m| m.0);
     let def = builtin_blocks()
@@ -278,7 +274,6 @@ fn render_block(page: &Page, block: &Block, cx: &RenderCx) -> Option<String> {
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => (*site).clone(),
-        booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
         qv => questions_mark(&block.props),
         errors => if mine { form.errors } else { &empty },
@@ -482,6 +477,78 @@ pub fn page_css(
     page_css += &style::schemes_css(resolved, &surfaces);
     page_css += &style::joins_css(&resolved.scales(), drawn);
     page_css
+}
+
+/// What the blocks of a page show, read by the host.
+pub struct Shown<'a> {
+    pub form: Filled<'a>,
+    pub bound: &'a BTreeMap<String, serde_json::Value>,
+}
+
+/// Which page is being drawn, and for whom.
+pub struct Drawn<'a> {
+    pub lang: Lang,
+    /// `/en` for a second language, empty for the site's own.
+    pub prefix: &'a str,
+    pub preview: bool,
+    /// The page editor's render of an unsaved page.
+    pub draft: bool,
+    /// Drawn with a theme that is not the live one.
+    pub theme_draft: bool,
+}
+
+/// The page's HTML from what it shows and the `site` and `theme` contexts
+/// around it.
+pub fn page_html(
+    renderer: &Renderer,
+    page: &Page,
+    shown: Shown<'_>,
+    drawn_for: Drawn<'_>,
+    (site, theme_ctx): (Value, Value),
+    theme: &ThemeSettings,
+) -> Result<String, minijinja::Error> {
+    let Drawn {
+        lang,
+        prefix,
+        preview,
+        draft,
+        theme_draft,
+    } = drawn_for;
+    // A section whose blocks all draw nothing is left out whole, its style
+    // too. A preview (of a changeset, or of a draft) keeps it.
+    let keep_empty = preview || theme_draft;
+    let block_site = context! {
+        lang => lang.as_str(),
+        // A form's consent line links the privacy notice only once it is published.
+        privacy_page => site.get_attr("privacy_page").is_ok_and(|p| p.is_true()),
+        home => if prefix.is_empty() { "/" } else { prefix },
+        // The page is in a second language of the site (it has a prefix).
+        second => !prefix.is_empty(),
+        // The editor's private preview: a block may say why it is empty.
+        preview => preview,
+        // The page editor's render of an unsaved page: the same, and nothing else.
+        draft => draft,
+        // Someone signed in is drawing the page, never a visitor.
+        signed_in => preview || draft || theme_draft,
+    };
+    let cx = RenderCx {
+        renderer,
+        form: shown.form,
+        bound: shown.bound,
+        site: &block_site,
+    };
+    let Sections {
+        sections,
+        uses,
+        surfaces,
+        drawn,
+    } = draw_sections(page, &cx, keep_empty);
+    let page_css = page_css(page, theme, &uses, surfaces, &drawn);
+    let page_css = Value::from_safe_string(page_css);
+    renderer.render(
+        "page.html",
+        context! { site, theme => theme_ctx, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
+    )
 }
 
 #[cfg(test)]

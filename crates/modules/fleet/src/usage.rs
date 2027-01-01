@@ -8,9 +8,7 @@
 //! old run used after its last report is lost, never counted twice. The first
 //! report of a site counts nothing.
 
-use karb_core::sdk::{
-    Column, Command, CommandError, Db, Find, Read, SideTable, Value, anyhow, json, sqlx,
-};
+use karb_core::sdk::{Column, CommandError, Find, Read, SideTable, Tx, Value, anyhow, json, sqlx};
 use karb_fleet_proto::{SiteUsage, StatusReport};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -168,7 +166,7 @@ fn fits_key(name: &str) -> bool {
 /// Counts one host report into the day's lines. A site without `usage` (an
 /// old host) gets none.
 pub(crate) async fn record(
-    db: &Db,
+    mut tx: Tx,
     host_id: &str,
     at: &str,
     report: &StatusReport,
@@ -178,7 +176,6 @@ pub(crate) async fn record(
     };
     let mut new_day = false;
     let table = days_table();
-    let mut tx = db.write(crate::store::KeepReport::NAME).await?;
     let mut skipped = Vec::new();
     for site in &report.sites {
         let Some(u) = &site.usage else { continue };

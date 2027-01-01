@@ -17,9 +17,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with, build_state};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -47,7 +47,7 @@ async fn pause_the_jobs(dir: &std::path::Path) {
         .await
         .unwrap();
     state.jobs.sync().await.unwrap();
-    for name in ["brief.send", karb_server::proactive::JOB.name] {
+    for name in ["brief.send", karb_engine::proactive::JOB.name] {
         run(
             &state,
             owner(),
@@ -179,10 +179,10 @@ async fn with_cards(state: &AppState, phones: &[&str]) {
         old_lead(state, phone).await;
     }
     let mut proactive =
-        serde_json::to_value(karb_server::proactive::ProactiveSettings::default()).unwrap();
+        serde_json::to_value(karb_engine::proactive::ProactiveSettings::default()).unwrap();
     proactive["lead_enabled"] = json!(true);
     set(state, "proactive", proactive).await;
-    let job = Actor::job(karb_server::proactive::JOB.perms);
+    let job = Actor::job(karb_engine::proactive::JOB.perms);
     assert_eq!(
         run(state, job, 0, "proactive.scan", json!({})).await["filed"],
         phones.len()

@@ -11,6 +11,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
+use karb_core::address::Method;
 use karb_core::{auth::create_user, config::Config};
 use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
@@ -236,8 +237,10 @@ fn answers_get(methods: &str) -> bool {
         .any(|(i, _)| !methods[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
-/// Every GET route under `/v1`: those of each group the router merges.
-fn get_routes() -> BTreeSet<String> {
+/// Every GET route under `/v1`: those of each group the router merges, and
+/// every address a part of the site registered, from the list the server
+/// serves by, so that a route which moves to a part is still tried.
+fn get_routes(t: &T) -> BTreeSet<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let router = std::fs::read_to_string(format!("{dir}/api/mod.rs")).unwrap();
     let groups = router.split_once("const GROUPS").unwrap().1;
@@ -275,6 +278,13 @@ fn get_routes() -> BTreeSet<String> {
                 !source.contains(other),
                 "{file}: the walk does not read {other}"
             );
+        }
+    }
+    for (_, at) in t.state.modules.addresses() {
+        if at.method == Method::Get
+            && let Some(path) = at.path.strip_prefix("/v1")
+        {
+            out.insert(path.to_owned());
         }
     }
     assert!(out.len() > 40, "{out:?}");
@@ -335,7 +345,7 @@ fn filled(path: &str) -> String {
 }
 
 async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
-    for path in get_routes() {
+    for path in get_routes(t) {
         if ANYONE.contains(&path.as_str()) || NOT_A_SCREEN.contains(&path.as_str()) {
             continue;
         }
@@ -368,6 +378,12 @@ async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
             // Not the control room, or no access keys in this build: there is
             // no such address at all.
             assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
+        } else if path.starts_with("/storage/own") {
+            // A customer's own files: a session of the staff is nobody there.
+            assert!(
+                status == StatusCode::UNAUTHORIZED || status == StatusCode::NOT_FOUND,
+                "{path}: {status} {body}"
+            );
         } else {
             assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {body}");
         }

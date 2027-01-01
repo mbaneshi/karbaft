@@ -48,13 +48,13 @@ impl Readiness for Shop {
         let mut read = self.db.read().await?;
         let (delivers, paid) = crate::facts::delivery_and_payment(read.conn()).await?;
         let own = crate::facts::has_own_product(read.conn()).await?;
-        let step = |key, done: bool, href| {
+        let step = |key, done: bool, href, order| {
             let said = if done {
                 OwnerStep::done(key, href)
             } else {
                 OwnerStep::open(key, href)
             };
-            said.skippable()
+            said.skippable().at(order)
         };
         // Done, or with nothing to deliver by: the delivery methods.
         let missing = if delivers && !paid {
@@ -63,8 +63,8 @@ impl Readiness for Shop {
             "/shop/delivery"
         };
         Ok(vec![
-            step("first_product", own, "/shop/products/new"),
-            step("delivery", delivers && paid, missing),
+            step("first_product", own, "/shop/products/new", 90),
+            step("delivery", delivers && paid, missing, 110),
         ])
     }
 }

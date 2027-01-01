@@ -92,7 +92,10 @@ impl Address for Door {
         });
         if ready {
             // Built from the validated host: nothing from the request is in it.
-            return Ok(Answer::Leave(format!("https://{host}/")));
+            return Ok(Answer::Leave {
+                to: format!("https://{host}/"),
+                keep: None,
+            });
         }
         Ok(Answer::Page {
             status: 200,

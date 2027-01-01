@@ -30,9 +30,9 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Capabilities,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;

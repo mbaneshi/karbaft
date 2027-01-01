@@ -4,7 +4,9 @@
 //! Public routes (none under `/v1`):
 //! - `PUT /blob/part?…` and `GET /blob/get?…`: the local adapter's signed
 //!   URLs (bytes pass through here only with the local adapter);
-//! - `/s/{token}` and `/media/{id}` stand in [`crate::storage_links`].
+//! - `/s/{token}`, `/media/{id}` and what stands under `/v1/storage` are the
+//!   addresses of `karb-files`; the upload through here is
+//!   [`crate::api::storage_small`].
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
 //! [`SubjectResolver`] is the seam it plugs into. The app attaches
@@ -26,9 +28,9 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use karb_core::config::Config;
-use karb_core::wallet::PriceList;
 use karb_files::{
-    Backend, FilesRefused, Limits, MemberTurns, Storage, StorageError, content, read_body,
+    Backend, FilesRefused, Limits, MEMBER_LIMITS, MemberTurns, Storage, StorageError, content,
+    read_body,
 };
 pub use karb_files::{BodyError, MemberLimits, MemberTurn, UploadTimeouts};
 use karb_provider_disk::{LocalDisk, signing_secret};
@@ -46,9 +48,9 @@ use tokio::time::MissedTickBehavior;
 pub trait SubjectResolver: Send + Sync {
     async fn subject(&self, parts: &Parts) -> Option<String>;
 
-    /// `Some` narrows these end users to private small files under a quota.
-    fn limits(&self) -> Option<MemberLimits> {
-        None
+    /// Every end user has private small files under a quota, and no more.
+    fn limits(&self) -> MemberLimits {
+        MEMBER_LIMITS
     }
 }
 
@@ -73,24 +75,11 @@ pub struct Files {
     member_turns: MemberTurns,
     /// How long an upload body may stall, and take in all.
     upload_timeouts: RwLock<UploadTimeouts>,
-    pool: SqlitePool,
-    prices: Option<PriceList>,
 }
 
 impl Files {
     pub fn subjects(&self) -> Arc<dyn SubjectResolver> {
         self.subjects.read().expect("not poisoned").clone()
-    }
-
-    /// The same store, with `quota_bytes` as the quota of a subject that
-    /// has none set.
-    pub fn with_default_quota(&self, quota_bytes: u64) -> Storage {
-        let limits = Limits {
-            default_quota_bytes: quota_bytes,
-            ..self.storage.limits().clone()
-        };
-        let blob = self.storage.blob().clone();
-        Storage::new(self.pool.clone(), blob, limits, self.prices.clone())
     }
 
     /// Refuses with 507 when `incoming` more bytes would pass
@@ -120,7 +109,7 @@ impl Files {
 
     /// Plugs in the end-user resolver (the sign-in capability, or a test stub).
     pub fn set_subjects(&self, r: Arc<dyn SubjectResolver>) {
-        let per_hour = r.limits().map_or(0, |l| l.uploads_per_hour);
+        let per_hour = r.limits().uploads_per_hour;
         *self.member_uploads.write().expect("not poisoned") = member_uploads(per_hour);
         *self.subjects.write().expect("not poisoned") = r;
     }
@@ -189,14 +178,12 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         }
     };
     Ok(Files {
-        storage: Storage::new(pool.clone(), blob, Limits::from(c), prices.clone()),
+        storage: Storage::new(pool, blob, Limits::from(c), prices),
         local,
         subjects: RwLock::new(Arc::new(NoEndUsers)),
         member_uploads: RwLock::new(member_uploads(0)),
         member_turns: MemberTurns::default(),
         upload_timeouts: RwLock::new(UploadTimeouts::default()),
-        pool,
-        prices,
     })
 }
 

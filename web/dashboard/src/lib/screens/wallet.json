@@ -1,0 +1,27 @@
+{
+  "shape": 1,
+  "screen": "wallet",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:WALLET.title",
+          "lessons": [
+            "payment"
+          ]
+        }
+      },
+      {
+        "id": "topup",
+        "type": "wallet-topup",
+        "props": {}
+      }
+    ]
+  }
+}

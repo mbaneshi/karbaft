@@ -65,10 +65,10 @@ export class ShopRules {
 	};
 
 	/** After a new row: one a buyer cannot see yet stays open, with the reason and the switch. */
-	created = (row: { id: string; data: Record<string, unknown> }, list: string) => {
+	created = (row: { id: string; data: Record<string, unknown> }, list: string, go: (path: string) => unknown = goto) => {
 		const type = this.type();
 		const unseen = type in RECORDS && hiddenBy(type, row.data, this.published()).length > 0;
 		toasts.show(unseen ? SHOP.seen.savedHidden : ENTITIES.created, unseen ? 'info' : 'success');
-		void goto(unseen ? `${base}${RECORDS[type]}/${encodeURIComponent(row.id)}` : `${base}${list}`);
+		void go(unseen ? `${base}${RECORDS[type]}/${encodeURIComponent(row.id)}` : `${base}${list}`);
 	};
 }

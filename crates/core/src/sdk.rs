@@ -127,6 +127,7 @@ pub use crate::record_hook::RecordHook;
 pub use crate::records::{Find, Records};
 pub use crate::settings::{SettingsGroup, base_lang_in};
 pub use crate::settings::{country_in, currency_in, mobile_in, zone_in};
+pub use crate::shape_change::Change;
 pub use crate::side_table::{Column, SideTable};
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery};

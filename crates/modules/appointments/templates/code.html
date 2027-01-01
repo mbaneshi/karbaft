@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ t("bk_code_title") }} · {{ site.name }}{% endblock %}
+{% block main %}<main class="centered" data-code="booking.code"><div><h1>{{ t("bk_code_h") }}</h1><p>{{ t("bk_code_p") }}</p>
+{% if data.service or data.day or data.time %}<ul class="price-list">{% if data.service %}<li><span>{{ t("bk_service") }}</span><strong>{{ data.service }}</strong></li>{% endif %}{% if data.day %}<li><span>{{ t("bk_day") }}</span><strong>{{ data.day }}</strong></li>{% endif %}{% if data.time %}<li><span>{{ t("bk_time") }}</span><strong>{{ data.time }}</strong></li>{% endif %}</ul>{% endif %}
+<form class="lead" method="post" action="{{ data.action|safe_url }}"><input type="hidden" name="booking" value="{{ data.booking }}">
+<label>{{ t("bk_code_label") }}<input type="text" name="code" value="" maxlength="12" required autocomplete="one-time-code" inputmode="numeric" dir="ltr" autofocus{% if data.error %} aria-invalid="true" aria-describedby="code-error"{% endif %}>{% if data.error %}<span class="field-error" id="code-error">{{ t("err_busy") if data.error.busy else t("bk_wrongcode")|replace("{n}", data.error.left) }}</span>{% endif %}</label>
+<button type="submit">{{ t("bk_confirm") }}</button>
+</form></div></main>{% endblock %}

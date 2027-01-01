@@ -8,7 +8,10 @@ use assert_cmd::Command;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use karb_core::{
-    auth::Actor, config::Config, ctx::Ctx, module::Capabilities, module::Module, site::SiteModule,
+    auth::Actor,
+    config::Config,
+    ctx::Ctx,
+    module::{Capabilities, Module},
 };
 use karb_server::{
     app::{AppState, build_app_with},
@@ -18,6 +21,7 @@ use karb_server::{
         DEMO_TYPES, Demo, demo_phone_ok,
     },
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

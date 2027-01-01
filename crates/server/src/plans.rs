@@ -21,8 +21,8 @@ use karb_core::{
     ctx::Ctx,
     ids::IdGen,
     payment::Payments,
-    plans::{self, Plan, Purchase, PurchaseStatus, Quotas, quota},
 };
+use karb_plans::{self as plans, Plan, Purchase, PurchaseStatus, Quotas, quota};
 use karb_words::fa::{self, jalali_day};
 use serde_json::{Value, json};
 use std::sync::{Arc, OnceLock};
@@ -254,7 +254,10 @@ impl Address for Buy {
         };
         let slug = req.param("slug");
         match plans::checkout(&host.payments, &host.pool, &ctx, subject, slug).await {
-            Ok(start) => Ok(Answer::Leave(start.redirect_url)),
+            Ok(start) => Ok(Answer::Leave {
+                to: start.redirect_url,
+                keep: None,
+            }),
             Err(CommandError::NotFound(_)) => Ok(notice(
                 404,
                 "plans.not_found",
@@ -326,8 +329,8 @@ pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, host: &Host) {
     m.address(List(host.clone()));
     m.address(Buy(host.clone()));
     m.address(Receipt(host.clone()));
-    m.command(karb_core::plans::SavePlan::new(pool.clone()));
-    m.command(karb_core::plans::RefundPurchase::new(pool.clone()));
+    m.command(karb_plans::SavePlan::new(pool.clone()));
+    m.command(karb_plans::RefundPurchase::new(pool.clone()));
     for asked in [Asked::Plans, Asked::Purchases, Asked::Held] {
         m.address(Lists(pool.clone(), asked));
     }
