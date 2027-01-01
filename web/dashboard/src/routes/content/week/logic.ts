@@ -1,5 +1,6 @@
 import { runCommand } from '$lib/api/commands';
 import { getEntity, updateEntity } from '$lib/api/entities';
+import type { Call } from '$lib/door/press';
 
 export interface Planned {
 	id: string;
@@ -61,17 +62,22 @@ export async function look(postId: string): Promise<Look> {
 	return { version: row.version, data, published: data.published === true, text };
 }
 
+/** The command that sends this post to its channel. */
+export const sendCall = (item: Planned, version: number): Call => ({
+	name: 'content.post.send',
+	// `again` only after an unclear end, which the owner has confirmed by looking.
+	input: { post_id: item.post_id, post_version: version, again: item.state === 'unclear' }
+});
+
 /**
- * Publishes what was looked at. A changed post is refused by its version. A
- * channel only takes a post that is on the website, so that goes first.
+ * Publishes what was looked at on the website, when it is not there yet (a channel only
+ * takes a post that is). A changed post is refused by its version. Gives back the send
+ * that is still to be confirmed at the door, or nothing for a website item.
  */
-export async function publishNow(item: Planned, seen: Look): Promise<void> {
+export async function publishNow(item: Planned, seen: Look): Promise<Call | null> {
 	let version = seen.version;
 	if (!seen.published) {
 		version = (await updateEntity('post', item.post_id, { ...seen.data, published: true }, version)).version;
 	}
-	if (item.channel === 'bale') {
-		// `again` only after an unclear end, which the owner has confirmed by looking.
-		await runCommand('content.post.send', { post_id: item.post_id, post_version: version, again: item.state === 'unclear' });
-	}
+	return item.channel === 'bale' ? sendCall(item, version) : null;
 }

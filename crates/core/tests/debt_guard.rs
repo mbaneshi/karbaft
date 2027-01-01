@@ -194,7 +194,9 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// taken back. F, 31 December 12:57: "not in sdk until a module wants it"; F's
 /// yes, 1 January 16:40 UTC: the CRM wants it, for what passed its own "no"
 /// (`outbox_withdraw.rs` lists who calls it).
-const SDK_NAMES: usize = 119;
+/// To 121 by `Effect` and `OnceBy`: what a command does outside, and what stops
+/// a second time (F).
+const SDK_NAMES: usize = 121;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;

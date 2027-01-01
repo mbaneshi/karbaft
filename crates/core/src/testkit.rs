@@ -172,6 +172,20 @@ impl TestSite {
             .await
     }
 
+    /// Runs a command as the owner, who confirms what the door asks.
+    pub async fn confirm(&self, command: &str, input: Value) -> Result<Value, CommandError> {
+        let ctx = Ctx::system(self.owner.clone());
+        match self.commands.run(&ctx, command, input.clone()).await {
+            Err(CommandError::ConfirmationNeeded { confirm, .. }) => {
+                let confirm = Some(confirm.as_str());
+                self.commands
+                    .run_confirmed(&ctx, command, input, confirm)
+                    .await
+            }
+            other => other,
+        }
+    }
+
     /// Like [`TestSite::run_as`], with the clock frozen at `now`.
     pub async fn run_at(
         &self,

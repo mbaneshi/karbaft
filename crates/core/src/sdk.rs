@@ -104,7 +104,7 @@ pub use crate::agent_door::{Offered, Refused as AgentRefused};
 pub use crate::auth::{Actor, ActorKind};
 /// The stored text of a time: fixed width, so text order is time order.
 pub use crate::clock::to_db;
-pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
+pub use crate::command::{Autonomy, Caller, Command, CommandError, Effect, FieldErrors, OnceBy};
 pub use crate::ctx::Ctx;
 pub use crate::customer::Customer;
 pub use crate::entity::{Entity, PublicRule};

@@ -901,7 +901,7 @@ impl Changesets {
         let mut announce = Vec::with_capacity(row.ops.len());
         for (n, op) in row.ops.iter().enumerate() {
             let applied = async {
-                commands.authorize(&op_ctx, &op.command)?;
+                commands.may_apply(&op_ctx, &op.command)?;
                 self.apply_op(&mut tx, &op_ctx, op).await
             }
             .await;

@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// The content type of every error answer.
@@ -34,6 +35,14 @@ pub struct Problem {
     /// `entity.referenced`: a reason that has words of its own, at `""`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_codes: Option<BTreeMap<String, String>>,
+    /// With `command.confirmation_needed`: what the command would do now, in
+    /// its own form, by convention `{"before": .., "after": ..}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Value>,
+    /// With `command.confirmation_needed`: send the same request again with
+    /// this in the header [`crate::command::CONFIRM_HEADER`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<String>,
 }
 
 impl Problem {
@@ -57,6 +66,10 @@ pub mod codes {
     pub const COMMAND_NOT_FOUND: &str = "command.not_found";
     /// An agent asked for a command a person must approve.
     pub const COMMAND_NEEDS_APPROVAL: &str = "command.needs_approval";
+    /// A person confirms what `preview` says, or it has changed since.
+    pub const COMMAND_CONFIRMATION_NEEDED: &str = "command.confirmation_needed";
+    /// The command must be confirmed and has no preview: it does not run.
+    pub const COMMAND_NO_PREVIEW: &str = "command.no_preview";
     pub const ENTITY_NOT_FOUND: &str = "entity.not_found";
     pub const ENTITY_CONFLICT: &str = "entity.conflict";
     pub const ENTITY_REFERENCED: &str = "entity.referenced";

@@ -376,7 +376,7 @@ impl Proposals {
     ) -> Result<Submitted, CommandError> {
         let registry = self.registry()?;
         match registry.authorize(ctx, command) {
-            Ok(cmd) => return Ok(Submitted::Ran(cmd.run(ctx, input).await?)),
+            Ok(_) => return Ok(Submitted::Ran(registry.run(ctx, command, input).await?)),
             Err(CommandError::NeedsApproval) => {}
             Err(e) => return Err(e),
         }

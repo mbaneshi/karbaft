@@ -3,6 +3,12 @@ import { named } from '$lib/serverNames';
 import type { Errors } from '$lib/types';
 
 /** A non-2xx API response, parsed from application/problem+json. */
+/** What the server says it would do before a command that reaches outside, pays or erases. */
+export interface Asked {
+	preview: { before?: Record<string, unknown> | null; after?: Record<string, unknown> | null };
+	confirm: string;
+}
+
 export class Problem extends Error {
 	status: number;
 	title: string;
@@ -11,6 +17,8 @@ export class Problem extends Error {
 	errors?: Errors;
 	error_codes?: Errors;
 	current_version?: number;
+	/** The door's question (`command.confirmation_needed`): what would happen, and what to send back. */
+	asked?: Asked;
 	/** One-time codes (#192): tries left. */
 	left?: number;
 	/** A stopped assistant turn that had started, and what the wallet took for it. */
@@ -25,6 +33,7 @@ export class Problem extends Error {
 		errors?: Errors;
 		error_codes?: Errors;
 		current_version?: number;
+		asked?: Asked;
 		left?: number;
 		unfinished?: boolean;
 		charged_rial?: number;
@@ -38,6 +47,7 @@ export class Problem extends Error {
 		this.errors = init.errors;
 		this.error_codes = init.error_codes;
 		this.current_version = init.current_version;
+		this.asked = init.asked;
 		this.left = init.left;
 		this.unfinished = init.unfinished;
 		this.charged_rial = init.charged_rial;
@@ -108,6 +118,8 @@ const underway = new Map<string, { at: number; answer: Promise<unknown> }>();
 export interface CallOptions {
 	/** A POST that only reads (a command that answers a question): it is not a write. */
 	read?: boolean;
+	/** The person's yes to what the door showed: the `confirm` of its question. */
+	confirm?: string;
 }
 
 /**
@@ -131,19 +143,22 @@ export function request<T>(method: string, path: string, body?: unknown, signal?
 		mine.answer.then(done, done);
 		return (mine.answer as Promise<T>).then((v) => structuredClone(v));
 	}
-	const call = send<T>(method, path, body, signal);
+	const call = send<T>(method, path, body, signal, options?.confirm);
 	if (!write) return call;
 	const after = () => void writes++;
 	call.then(after, after);
 	return call;
 }
 
-async function send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, confirm?: string): Promise<T> {
+	const sent: Record<string, string> = {};
+	if (body !== undefined) sent['content-type'] = 'application/json';
+	if (confirm) sent['x-karb-confirm'] = confirm;
 	const res = await fetch(path, {
 		method,
 		signal,
 		credentials: 'same-origin',
-		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+		headers: body === undefined ? undefined : sent,
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (!res.ok) {
@@ -168,6 +183,7 @@ async function send<T>(method: string, path: string, body?: unknown, signal?: Ab
 					? (p.error_codes as Errors)
 					: undefined,
 			current_version: typeof p.current_version === 'number' ? p.current_version : undefined,
+			asked: typeof p.confirm === 'string' ? { confirm: p.confirm, preview: (p.preview ?? {}) as Asked['preview'] } : undefined,
 			left: typeof p.left === 'number' ? p.left : undefined,
 			unfinished: p.unfinished === true || undefined,
 			charged_rial: typeof p.charged_rial === 'number' ? p.charged_rial : undefined

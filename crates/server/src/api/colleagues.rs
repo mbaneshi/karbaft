@@ -134,9 +134,9 @@ async fn switch_off(
     };
     // One transaction: the person off, the alerts moved and the review logged,
     // or none of it.
-    state.commands.authorize(&ctx, "users.set_active")?;
+    state.commands.may_apply(&ctx, "users.set_active")?;
     if change.is_some() {
-        state.commands.authorize(&ctx, "settings.update")?;
+        state.commands.may_apply(&ctx, "settings.update")?;
     }
     let mut tx = karb_core::db::begin_write_in(&state.pool)
         .await

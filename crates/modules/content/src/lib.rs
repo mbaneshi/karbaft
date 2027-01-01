@@ -14,8 +14,8 @@
 
 use karb_core::sdk::sqlx::{self, SqliteConnection};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder,
-    SubscriptionDecl, Value, async_trait, json,
+    Audit, Autonomy, Command, CommandError, Ctx, Db, Effect, Entity, FieldErrors, Module,
+    ModuleBuilder, OnceBy, SubscriptionDecl, Value, async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -286,6 +286,9 @@ impl Command for SendPost {
     const DESCRIPTION: &'static str = "Send a published post to the business's Bale channel, as text. It cannot be taken back. A post goes to a channel once; after an unclear end, only with `again`.";
     const PERMISSION: &'static str = "content:publish";
     const AUTONOMY: Autonomy = Autonomy::Ask;
+    const EFFECT: Option<Effect> = Some(Effect::Outward(OnceBy::State(
+        "one row a post for the channel; its state is read inside the write",
+    )));
     type Input = SendInput;
     type Output = Value;
 
@@ -339,15 +342,17 @@ impl Command for SendPost {
 
     async fn dry_run(&self, _ctx: &Ctx, input: SendInput) -> Result<Option<Value>, CommandError> {
         let mut read = self.db.read().await?;
-        if let Some(p) = publications(read.conn(), Some(&input.post_id), Some("bale"))
+        let earlier = publications(read.conn(), Some(&input.post_id), Some("bale"))
             .await?
-            .pop()
-            && !may_send(&p, input.again)
+            .pop();
+        if let Some(p) = &earlier
+            && !may_send(p, input.again)
         {
             return Ok(Some(json!({"before": p, "after": p})));
         }
         let (handle, text) = prepare(read.conn(), &input).await?;
-        Ok(Some(json!({"before": null, "after": {
+        // An earlier try with its time: a confirmation is for this try alone.
+        Ok(Some(json!({"before": earlier, "after": {
             "channel": "bale", "handle": handle, "text": text,
             "note": "پیام کانال را از این‌جا نمی‌توان پس گرفت.",
         }})))

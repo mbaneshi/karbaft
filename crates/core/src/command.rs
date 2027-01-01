@@ -25,6 +25,47 @@ pub enum Autonomy {
     Never,
 }
 
+/// What a command does beyond this site's own records, declared and never
+/// guessed. A person confirms every one but `Inside` (`docs/door-asks.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    /// It changes this site's records only.
+    Inside,
+    /// Someone outside gets something: a message, a post in a channel.
+    Outward(OnceBy),
+    /// Money moves.
+    Money(OnceBy),
+    /// Something is gone for good.
+    Erases,
+}
+
+/// What stops the same thing from happening twice, inside the command's own
+/// write: two requests at one moment carry the same confirmation. That it
+/// holds, only a test can say (`crates/server/tests/once_lock.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OnceBy {
+    /// The input field with the version the person saw, which the run moves on.
+    Version(&'static str),
+    /// The input field with a key of its own, stored, made when the window
+    /// opens; with another input the same key is refused.
+    Key(&'static str),
+    /// The state the command finds inside its write, in a sentence.
+    State(&'static str),
+}
+
+impl Effect {
+    /// Its word in the list, and what it holds on to.
+    fn said(self) -> (&'static str, Option<OnceBy>) {
+        match self {
+            Effect::Inside => ("inside", None),
+            Effect::Outward(once) => ("outward", Some(once)),
+            Effect::Money(once) => ("money", Some(once)),
+            Effect::Erases => ("erases", None),
+        }
+    }
+}
+
 /// Who is calling a command, and who a command accepts
 /// (`docs/who-may-call.md`): the same names for both. A new name may come (a
 /// signed-in member is a visitor who signed in), so a `match` keeps a
@@ -90,6 +131,8 @@ pub trait Command: Send + Sync {
     /// reviewed list lives in `crates/server/tests/h0_safety.rs`
     /// (`VISITOR_COMMANDS`).
     const CALLERS: &'static [Caller] = Caller::DEFAULT;
+    /// See [`Effect`]. `None`: not said yet, and nobody is asked.
+    const EFFECT: Option<Effect> = None;
     /// True only when it changes nothing, tells nobody outside and starts
     /// nothing. Such a command still answers a person on the dashboard after
     /// the module's paid period ended. Declared, never guessed.
@@ -126,6 +169,14 @@ pub trait ErasedCommand: Send + Sync {
     /// See [`Command::CALLERS`].
     fn callers(&self) -> &'static [Caller] {
         Caller::DEFAULT
+    }
+    /// See [`Command::EFFECT`].
+    fn effect(&self) -> Option<Effect> {
+        None
+    }
+    /// A person confirms it before it runs, and nobody runs it unseen.
+    fn asks(&self) -> bool {
+        !matches!(self.effect(), None | Some(Effect::Inside))
     }
     /// An entity's generated intake command: the visitor's form path, which
     /// the list does not mark as one of the reviewed visitor commands.
@@ -178,6 +229,9 @@ impl<C: Command + 'static> ErasedCommand for C {
     fn callers(&self) -> &'static [Caller] {
         C::CALLERS
     }
+    fn effect(&self) -> Option<Effect> {
+        C::EFFECT
+    }
     fn input_schema(&self) -> Value {
         serde_json::to_value(schemars::schema_for!(C::Input)).expect("schema serializes")
     }
@@ -213,12 +267,26 @@ impl Commands {
         self.register_erased(Box::new(cmd));
     }
 
-    /// Panics on a duplicate name, like `register`.
+    /// Panics on a duplicate name, like `register`, on a once-lock whose field
+    /// a caller could leave out, and on an effect an assistant could reach
+    /// without a person (`Auto`).
     pub fn register_erased(&mut self, cmd: Box<dyn ErasedCommand>) {
         let name = cmd.name().to_owned();
         assert!(
             !name.contains("__"),
             "command name must not contain `__` (reserved for agent tool names): {name}"
+        );
+        if let Some((_, Some(OnceBy::Version(field) | OnceBy::Key(field)))) =
+            cmd.effect().map(Effect::said)
+        {
+            let required = cmd.input_schema()["required"].to_string();
+            let there = required.contains(&format!("\"{field}\""));
+            assert!(there, "{name}: once-lock `{field}` is not a required input");
+        }
+        let alone = cmd.autonomy() == Autonomy::Auto && cmd.callers().contains(&Caller::Agent);
+        assert!(
+            !(cmd.asks() && alone),
+            "{name}: an agent would run it unasked"
         );
         let previous = self.by_name.insert(name.clone(), cmd);
         assert!(previous.is_none(), "duplicate command: {name}");
@@ -229,19 +297,64 @@ impl Commands {
         self.by_name.get(name).map(|c| c.autonomy())
     }
 
-    /// Order is fixed: not-found, policy, agent/visitor autonomy, input, execute.
-    /// Policy runs before deserialization so an unauthorised caller learns
-    /// nothing about the input shape.
+    /// Whether a registered command declares that it only reads
+    /// ([`Command::reads`]); `None` for an unknown name.
+    pub fn reads(&self, name: &str) -> Option<bool> {
+        self.by_name.get(name).map(|c| c.reads())
+    }
+
+    /// [`Commands::run_confirmed`] with nothing confirmed: a person is refused
+    /// a command that must be.
     pub async fn run(&self, ctx: &Ctx, name: &str, input: Value) -> Result<Value, CommandError> {
-        self.authorize(ctx, name)?.run(ctx, input).await
+        self.run_confirmed(ctx, name, input, None).await
+    }
+
+    /// Order is fixed: not-found, policy, agent/visitor autonomy, input,
+    /// a person's confirmation, execute. Policy runs before deserialization
+    /// so an unauthorised caller learns nothing about the input shape.
+    pub async fn run_confirmed(
+        &self,
+        ctx: &Ctx,
+        name: &str,
+        input: Value,
+        confirm: Option<&str>,
+    ) -> Result<Value, CommandError> {
+        let cmd = self.authorize(ctx, name)?;
+        if cmd.asks() && ctx.caller() == Caller::Person {
+            let preview = cmd.dry_run(ctx, input.clone()).await?;
+            let preview = preview.ok_or(CommandError::NoPreview)?;
+            let exactly = json!([ctx.actor.sub, name, input, preview]).to_string();
+            let now = crate::hash::sha256_hex(exactly.as_bytes());
+            if confirm != Some(now.as_str()) {
+                let confirm = now;
+                return Err(CommandError::ConfirmationNeeded { preview, confirm });
+            }
+        }
+        cmd.run(ctx, input).await
     }
 
     /// The checks [`Commands::run`] makes before it executes: not-found,
-    /// policy, agent/visitor autonomy. For a caller that applies a
-    /// command's effect itself on its own transaction (an approved
-    /// changeset), so the registry's checks keep applying to it.
-    pub fn authorize(&self, ctx: &Ctx, name: &str) -> Result<&dyn ErasedCommand, CommandError> {
+    /// policy, agent/visitor autonomy; not a person's confirmation. For the
+    /// kernel alone: it runs what a person approved in the inbox, where they
+    /// saw its preview, so they are not asked again.
+    pub(crate) fn authorize(
+        &self,
+        ctx: &Ctx,
+        name: &str,
+    ) -> Result<&dyn ErasedCommand, CommandError> {
         self.gate(ctx, name, false)
+    }
+
+    /// Those checks for a caller outside the kernel that applies the effect
+    /// itself on its own transaction (an approved changeset). It is handed no
+    /// command to run, and one that asks a person is refused: here nobody
+    /// would ask them.
+    pub fn may_apply(&self, ctx: &Ctx, name: &str) -> Result<(), CommandError> {
+        let cmd = self.authorize(ctx, name)?;
+        if cmd.asks() && ctx.caller() == Caller::Person {
+            return Err(CommandError::NoPreview);
+        }
+        Ok(())
     }
 
     /// What the command would do with this input, without writing
@@ -305,7 +418,7 @@ impl Commands {
         self.by_name.get(name).map(|c| served_schema(c.as_ref()))
     }
 
-    /// `[{ name, description, permission, autonomy, visitor, input_schema }]`, sorted by name.
+    /// `[{ name, description, permission, autonomy, visitor, effect, once, input_schema }]`, sorted by name.
     pub fn list(&self) -> Value {
         self.describe(|_| true)
     }
@@ -317,7 +430,7 @@ impl Commands {
     }
 
     /// Like `list`, but only available commands the actor's permissions
-    /// allow, and never a `Never` command for an agent.
+    /// allow and that accept such a caller; no `Never` command for an agent.
     pub fn list_for(&self, actor: &Actor) -> Value {
         self.describe(|c| {
             // A job's command is in no person's and no assistant's list.
@@ -345,6 +458,8 @@ impl Commands {
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
                         "visitor": c.callers().contains(&Caller::Visitor) && !c.generated_intake(),
+                        "effect": c.effect().map(|e| e.said().0),
+                        "once": c.effect().and_then(|e| e.said().1),
                         "input_schema": served_schema(c),
                     })
                 })

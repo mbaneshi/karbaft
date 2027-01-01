@@ -22,6 +22,7 @@ use karb_core::{
         FakeMessenger, FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError,
         PaymentProvider, PaymentStart, Report, SmsProvider, Update, Verified,
     },
+    command::CommandError,
     config::Config,
     ctx::Ctx,
     module::Module,
@@ -1149,10 +1150,21 @@ fn caller(w: &World, cmd: &str) -> Ctx {
     w.owner.clone()
 }
 
+/// Runs a command as its caller, who confirms what the door asks.
+async fn confirmed(w: &World, who: &Ctx, cmd: &str, input: Value) -> Result<Value, CommandError> {
+    let commands = &w.state.commands;
+    match commands.run(who, cmd, input.clone()).await {
+        Err(CommandError::ConfirmationNeeded { confirm, .. }) => {
+            commands
+                .run_confirmed(who, cmd, input, Some(&confirm))
+                .await
+        }
+        out => out,
+    }
+}
+
 async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
-    w.state
-        .commands
-        .run(&caller(w, cmd), cmd, input)
+    confirmed(w, &caller(w, cmd), cmd, input)
         .await
         .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
 }
@@ -2990,7 +3002,7 @@ async fn run_ok(name: &str) -> Run {
         .fetch_one(&w.state.pool)
         .await
         .unwrap();
-    let out = w.state.commands.run(&caller(&w, name), name, input).await;
+    let out = confirmed(&w, &caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     let names = sqlx::query_scalar("SELECT event FROM event_log WHERE seq > ? ORDER BY seq")
@@ -3030,7 +3042,7 @@ async fn run_with_cause(name: &str) -> CauseRun {
         .fetch_one(&w.state.pool)
         .await
         .unwrap();
-    let out = w.state.commands.run(&ctx, name, input).await;
+    let out = confirmed(&w, &ctx, name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     let causes: Vec<Option<String>> =
@@ -3073,7 +3085,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize, only: Option<&str>, 
         let fault = sqlx::query(fault).bind(only);
         fault.execute(&w.state.pool).await.unwrap();
     }
-    let out = w.state.commands.run(&caller(&w, name), name, input).await;
+    let out = confirmed(&w, &caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     let keeps = KEEPS_FILES.iter().any(|(keeps, _)| *keeps == name);
     if keeps && metering && out.is_ok() {
@@ -3246,10 +3258,8 @@ async fn approved_runs_leave_their_mark(part: usize) {
             continue;
         }
         let w = world().await;
-        let owner = caller(&w, &name);
-        let command = w.state.commands.authorize(&owner, &name);
-        let reads = command.unwrap_or_else(|e| panic!("{name}: {e}")).reads();
-        if reads {
+        let reads = w.state.commands.reads(&name);
+        if reads.unwrap_or_else(|| panic!("{name} is not registered")) {
             let run = run_ok(&name).await;
             assert!(
                 run.business.is_empty() && run.events == 0 && run.outbox == 0,
@@ -3270,7 +3280,7 @@ async fn approved_runs_leave_their_mark(part: usize) {
             cause: Some(cause.clone()),
             ..caller(&w, &name)
         };
-        let out = w.state.commands.run(&ctx, &name, input).await;
+        let out = confirmed(&w, &ctx, &name, input).await;
         assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
         let marks: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM event_log WHERE cause = ? AND entity_type != 'proposal'",
