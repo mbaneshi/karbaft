@@ -637,7 +637,7 @@ fn the_page_builder_is_named_only_where_listed() {
 /// (`entity/mod.rs`, knot 2). No new area came into a circle.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 9_694;
+const LINES_IN_A_CIRCLE: usize = 9_692;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;
