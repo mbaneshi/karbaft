@@ -111,6 +111,7 @@ fn leaf(type_: &str, fact: Option<(&str, &str)>, reads: Option<&str>) -> ViewDec
         }),
         variants: vec![variant("plain"), variant("wide")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: reads.map(str::to_owned),
         fixtures: vec![ViewFixture {
             id: "one".into(),
@@ -137,6 +138,7 @@ fn pile() -> ViewDecl {
         }),
         variants: vec![variant("stack")],
         accepts: ViewAccepts::Views,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![ViewFixture {
             id: "empty".into(),

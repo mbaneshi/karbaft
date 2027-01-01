@@ -83,6 +83,7 @@ fn card_named(type_: &str, reads: Option<&str>) -> ViewDecl {
         }),
         variants: vec![variant("plain")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: reads.map(str::to_owned),
         fixtures: vec![ViewFixture {
             id: "one".into(),
@@ -109,6 +110,7 @@ fn pile() -> ViewDecl {
         }),
         variants: vec![variant("stack")],
         accepts: ViewAccepts::Views,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![ViewFixture {
             id: "two".into(),
@@ -138,6 +140,7 @@ fn list() -> ViewDecl {
         }),
         variants: vec![variant("plain")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![ViewFixture {
             id: "one".into(),
@@ -1143,4 +1146,14 @@ fn the_offer_may_hold_the_assistant_to_some_values_of_a_prop() {
     // that prop, whatever else it changed. Not for good: the day a person's
     // document reaches the assistant, the rule becomes "don't make worse what
     // was there".
+}
+
+/// A view says what it answers with the asks a head's button has, or it is
+/// not registered.
+#[test]
+fn a_view_that_answers_no_such_ask_is_not_registered() {
+    let mut v = card_named("test-answers", None);
+    v.answers = vec!["print".into()];
+    let e = view::register("t", v).unwrap_err().to_string();
+    assert!(e.contains("is not something a button asks"), "{e}");
 }

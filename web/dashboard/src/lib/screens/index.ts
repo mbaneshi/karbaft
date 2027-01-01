@@ -11,7 +11,7 @@
  * `check_view`, as written and with its arguments' examples filled in.
  *
  * A screen that also has a route's own drawing draws from its document
- * only when its switch is on. Every switch is off: to try the documents in
+ * only when its switch is on (`switch.ts`). To try every document in
  * one browser, run
  * `localStorage.setItem('karb.screens.tree', '1'); location.reload()` in
  * the console, and `localStorage.removeItem('karb.screens.tree')` to go back.
@@ -70,6 +70,8 @@ import contentWeek from './content-week.json';
 import crmQueue from './crm-queue.json';
 import modulesList from './modules-list.json';
 import shopOrders from './shop-orders.json';
+import shopProducts from './shop-products.json';
+import files from './files.json';
 import { MODULES } from '$lib/messages/modules';
 import { guideFor } from '$lib/messages/guides';
 import mcpKeys from './mcp-keys.json';
@@ -77,11 +79,22 @@ import walletScreen from './wallet.json';
 import { WALLET } from '$lib/wallet';
 import { MCP } from '../../routes/mcp/messages';
 import { APPT, CLOSED } from '../../routes/appointments/messages';
+import { FILES } from '$lib/messages/files';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 import { SALES } from '../../routes/sales/messages';
 import { DAYS, WEEKS } from '../../routes/sales/numbers/span';
 
-export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys' | 'wallet';
+import languagesScreen from './languages.json';
+import { LANGUAGES } from '$lib/messages/languages';
+import usageScreen from './usage.json';
+import endUsersScreen from './end-users.json';
+import { END_USERS } from '$lib/messages/end-users';
+import salesScreen from './sales.json';
+import colleaguesScreen from './colleagues.json';
+import { COLLEAGUES } from '$lib/messages/colleagues';
+import bookingSettingsScreen from './appointments-settings.json';
+import { SWITCHES } from '../../routes/appointments/messages';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys' | 'languages' | 'usage' | 'end-users' | 'sales' | 'colleagues' | 'appointments-settings' | 'shop-products' | 'files' | 'wallet';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -168,6 +181,12 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'appointments-closed': document(worded(appointmentsClosed, { APPT, CLOSED })),
 	'mcp-keys': document(worded(mcpKeys, { MCP })),
 	wallet: document(worded(walletScreen, { WALLET, GUIDE })),
+	'appointments-settings': document(worded(bookingSettingsScreen, { SWITCHES })),
+	colleagues: document(worded(colleaguesScreen, { COLLEAGUES })),
+	sales: document(worded(salesScreen, { SALES })),
+	'end-users': document(worded(endUsersScreen, { END_USERS })),
+	usage: document(worded(usageScreen, { USAGE })),
+	languages: document(worded(languagesScreen, { LANGUAGES })),
 	'guide': document(worded(guide, { GUIDE })),
 	'outbox': document(worded(outbox, { OUTBOX })),
 	translations: document(worded(translations, { T: TRANSLATIONS })),
@@ -184,6 +203,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'crm-queue': document(worded(crmQueue, { CRM })),
 	'modules-list': document(worded(modulesList, { MODULES })),
 	'shop-orders': document(worded(shopOrders, { ORDERS, why: guideFor('/shop/orders')?.why })),
+	files: document(worded(files, { FILES })),
+	'shop-products': document(worded(shopProducts, { SHOP, why: guideFor('/shop')?.why })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(

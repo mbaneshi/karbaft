@@ -7,12 +7,15 @@ import { expect, open, quiet, test } from './fixtures';
  * it holds the tree. With the switch on it must be there, or this test sees
  * nothing.
  */
+// Switched on in the code (screens/switch.ts): these load it either way.
+const ON = ['guide', 'outbox', 'daftar', 'translations', 'shop', 'files'];
+
 // /daftar/query is not here: a chunk it shares already held the tree before it had a switch.
 for (const tree of [false, true]) {
 	test.describe(`switch ${tree ? 'on' : 'off'}`, () => {
 		test.use({ tree });
-		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'crm/import', 'charges/setup', 'crm', 'appointments', 'content/week', 'crm/queue', 'modules', 'shop/orders', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases', 'wallet'])
-			test(`/${path} ${tree ? 'loads' : 'does not load'} the view tree`, async ({ page, external }) => {
+		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'crm/import', 'charges/setup', 'crm', 'appointments', 'content/week', 'crm/queue', 'modules', 'shop/orders', 'shop', 'files', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases', 'wallet'])
+			test(`/${path} ${tree || ON.includes(path) ? 'loads' : 'does not load'} the view tree`, async ({ page, external }) => {
 				void external;
 				const scripts: Promise<string>[] = [];
 				page.on('response', (r) => {
@@ -20,7 +23,7 @@ for (const tree of [false, true]) {
 				});
 				await open(page, `/${path}`, 'light');
 				await quiet(page);
-				expect((await Promise.all(scripts)).some((s) => s.includes('hidden-parts'))).toBe(tree);
+				expect((await Promise.all(scripts)).some((s) => s.includes('hidden-parts'))).toBe(tree || ON.includes(path));
 			});
 	});
 }

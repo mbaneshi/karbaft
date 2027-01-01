@@ -1,0 +1,37 @@
+{
+	"shape": 1,
+	"screen": "files",
+	"arguments": {},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "head",
+				"type": "view-head",
+				"props": {
+					"title": "text:FILES.title",
+					"description": "text:FILES.intro"
+				},
+				"children": [
+					{
+						"id": "upload",
+						"type": "view-action",
+						"props": {
+							"label": "text:FILES.upload",
+							"asks": "upload",
+							"may": "storage:write",
+							"icon": "plus"
+						}
+					}
+				]
+			},
+			{
+				"id": "body",
+				"type": "files-grid",
+				"props": {}
+			}
+		]
+	}
+}

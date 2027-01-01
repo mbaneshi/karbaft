@@ -549,6 +549,42 @@
       "version": 1
     },
     {
+      "description": "The site's booking hours and switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "booking-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "تنظیمات نوبت‌دهی",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "booking-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "تنظیمات نوبت‌دهی"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "A building's units made from one number to another, then tenants and leases from a pasted table. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -616,6 +652,42 @@
           "hint": "",
           "id": "form",
           "label": "بستنِ روز"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The dashboard's users: add, role, link, off and on. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "colleague-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "همکاران",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "colleague-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "همکاران"
         }
       ],
       "version": 1
@@ -1262,6 +1334,42 @@
       "version": 1
     },
     {
+      "description": "The site's members: search, masked phones, erase on request. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "end-users-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "اعضای سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "end-users-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "اعضای سایت"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "Creates or edits one entity through its own commands; the server's field errors appear under each field.",
       "fixtures": [
         {
@@ -1338,6 +1446,42 @@
           "hint": "",
           "id": "edit",
           "label": "ویرایش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The site's files as tiles, with preview, download, share link and delete, and the upload itself. It answers a head button that asks \"upload\". A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "files-grid"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "شبکهٔ فایل‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "files-grid",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "files",
+          "label": "شبکهٔ فایل‌ها"
         }
       ],
       "version": 1
@@ -1904,6 +2048,42 @@
           "hint": "",
           "id": "list",
           "label": "فهرست"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The site's languages as switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "language-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "زبان‌های سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "language-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "زبان‌های سایت"
         }
       ],
       "version": 1
@@ -3335,6 +3515,42 @@
       "version": 1
     },
     {
+      "description": "The sales desk: today's list, stages, filters and every deal. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "sales-board"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "میز فروش",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "sales-board",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "میز فروش"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "The shop's orders, newest first, with the day's three questions as counted buttons, a search and the table. A whole piece: it reads by itself and takes no option.",
       "fixtures": [
         {
@@ -3366,6 +3582,42 @@
           "hint": "",
           "id": "orders",
           "label": "سفارش‌های فروشگاه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The shop's products as cards, with a search and a category filter. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "shop-products"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کارت‌های کالا",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "shop-products",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "products",
+          "label": "کارت‌های کالا"
         }
       ],
       "version": 1
@@ -3603,7 +3855,43 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
+      "description": "The wallet's figures, spend, prices and ledger. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "usage-figures"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "مصرف و دفتر کیف پول",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "usage-figures",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "مصرف و دفتر کیف پول"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nIn a head, `asks` stands instead of `href`: the button asks the view of the screen that answers it (\"upload\" opens the file chooser). Exactly one view of the screen must answer, and `may` names the right.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -3629,6 +3917,16 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "asks": {
+            "enum": [
+              "upload"
+            ],
+            "type": "string",
+            "x-label": "خواسته",
+            "x-labels": [
+              "بارگذاری فایل"
+            ]
+          },
           "href": {
             "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$",
             "type": "string",
@@ -3641,7 +3939,10 @@
               "chevron-end",
               "phone",
               "calendar",
-              "trash"
+              "trash",
+              "chart",
+              "columns",
+              "table"
             ],
             "type": "string",
             "x-label": "نشانه",
@@ -3651,7 +3952,10 @@
               "باز کردن",
               "تلفن",
               "تقویم",
-              "برداشتن"
+              "برداشتن",
+              "نمودار",
+              "ستون‌ها",
+              "جدول"
             ]
           },
           "label": {
@@ -3685,6 +3989,7 @@
         "x-order": [
           "label",
           "href",
+          "asks",
           "may",
           "icon",
           "look"

@@ -1271,6 +1271,7 @@ fn pc_views() {
             "label": {"type": "string"}, "value": {"type": "number", "x-fact": true}}}),
         variants: vec![variant("plain"), variant("trend")],
         accepts: ViewAccepts::Nothing,
+        answers: Vec::new(),
         reads: Some("pc.totals".into()),
         fixtures: vec![fixture(
             json!({"id": "c", "type": "pc-card", "props": {"label": "x"}}),
@@ -1286,6 +1287,7 @@ fn pc_views() {
         schema: json!({"type": "object", "properties": {"gap": {"type": "string"}}}),
         variants: vec![variant("stack")],
         accepts: ViewAccepts::Views,
+        answers: Vec::new(),
         reads: None,
         fixtures: vec![fixture(json!({"id": "p", "type": "pc-pile", "props": {}}))],
     };

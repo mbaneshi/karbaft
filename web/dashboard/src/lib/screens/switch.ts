@@ -11,28 +11,33 @@ export const TREE_KEY = 'karb.screens.tree';
  * Which screens draw from their document for everyone. All off on merge:
  * turning one on is its own one-line change, after the founder has looked.
  */
+// On by the founder's yes of 1 January 2027: the pages of which the reviewer
+// has written that they are the same as the hand-drawn ones, off and on. The shop's clearer "No access"
+// counts as the same (the founder's answer, given to the reviewer).
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'daftar-table': false,
+	'daftar-table': true,
 	'shop-categories': false,
 	'shop-delivery': false,
 	'shop-requests': false,
-	'shop-request': false,
-	'guide': false,
-	'outbox': false,
-	translations: false,
-	daftar: false,
-	'daftar-query': false,
+	'shop-request': true,
+	'guide': true,
+	'outbox': true,
+	translations: true,
+	daftar: true,
+	'daftar-query': true,
 	'crm-import': false,
 	'charges-setup': false,
-	'shop-category': false,
-	'shop-delivery-method': false,
+	'shop-category': true,
+	'shop-delivery-method': true,
 	'crm-pipeline': false,
 	'appointments-day': false,
 	'content-week': false,
 	'crm-queue': false,
 	'modules-list': false,
 	'shop-orders': false,
-	'shop-product': false,
+	'shop-product': true,
+	'shop-products': true,
+	files: true,
 	'appointments-all': false,
 	'appointments-past': false,
 	'charges-overview': false,
@@ -40,7 +45,13 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'charges-leases': false,
 	'appointments-closed': false,
 	'mcp-keys': false,
-	wallet: false
+	wallet: false,
+	languages: true,
+	usage: true,
+	'end-users': true,
+	sales: true,
+	colleagues: true,
+	'appointments-settings': true
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */
@@ -68,6 +79,8 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'shop-request': /\/shop\/requests\/[^/]+$/,
 	'shop-product': /\/shop\/products\/[^/]+$/,
 	'shop-orders': /\/shop\/orders$/,
+	'shop-products': /\/shop$/,
+	files: /\/files$/,
 	guide: /\/guide$/,
 	outbox: /\/outbox$/,
 	translations: /\/translations$/,
@@ -87,7 +100,13 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'charges-leases': /\/charges\/leases$/,
 	'appointments-closed': /\/appointments\/closed$/,
 	'mcp-keys': /\/mcp$/,
-	wallet: /\/wallet$/
+	wallet: /\/wallet$/,
+	languages: /\/languages$/,
+	usage: /\/usage$/,
+	'end-users': /\/end-users$/,
+	sales: /\/sales$/,
+	colleagues: /\/colleagues$/,
+	'appointments-settings': /\/appointments\/settings$/
 };
 
 /** Does the page at this address draw from its document? */
