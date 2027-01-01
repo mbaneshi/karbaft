@@ -1,0 +1,16 @@
+part=mcp
+tree=0ba61f33c63bffd7010789be4a55649c3d2bdc6a
+commit=ab17533fdf4fabf83f190f4343f3f3f16955e6ce
+dev=9f7de4005978e73899d5f585d55b4fdcfbae4c69
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=1
+seconds=354
+build_seconds=92
+test_seconds=262
+log=6b3de8cd5c550f4379e2d65f3470adb691cf9a70
+passed=241
+failed=4
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
