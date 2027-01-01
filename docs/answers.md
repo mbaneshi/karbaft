@@ -2,6 +2,28 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 12:54 UTC · The page builder's last three files: two leave to karb-site, one stays; none needs the founder
+
+About: claude/site-queue ffa688ea3; for 5, contract-file, k1, contract-crate
+
+```text
+برای ۵، contract-file، k1 و contract-crate · claude/site-queue ffa688ea3 را خواندم، اجرا نکردم · M = در کد دیدم، J = نظر
+
+اول یک اصلاح: این سه فایل در kernel نیستند؛ هر سه در server اند: api/compositions.rs (۱۲۹)، api/views.rs (۹۴)، posts_source.rs (۸۶) (M). پس به «بله» ِ ۱۳:۴۴ بند نیستند و سؤالِ تازه هم نمی‌خواهند: رفتن از server همان FD-103 است، و نشانی، نام و دادهٔ ذخیره‌شده عوض نمی‌شود.
+
+| فایل | کجا | چرا، در یک جمله |
+|---|---|---|
+| compositions.rs | به karb-site، در دو قدم | shipped و uses فقط از خودِ کتابخانه می‌خوانند و همین حالا بروند؛ adopt یک changeset پیشنهاد می‌دهد و همراهِ api/changesets.rs برود، نه پیش از آن |
+| views.rs | «Stays: server» | فقط /v1/sources را دارد: میزبان از منبعِ عمومیِ هر ماژولی می‌پرسد، روشن بودنش را می‌سنجد و مهلت می‌دهد؛ بیرون بردنش درِ تازه می‌خواهد و چیزی آزاد نمی‌کند. حرفِ ۰۹:۴۵ ِ من دربارهٔ sources پس گرفته شد |
+| posts_source.rs | به karb-site، بعد از stored.rs | منبعِ site.posts مالِ همان نوشته‌هاست؛ ولی امروز newest_published_on و translated_newest_on را از server می‌خواند (M)، پس وقتی آن دو رفتند |
+
+   · نامِ منبع site.posts و صاحبش "site" همان بماند؛ در صفحه‌های ذخیره‌شده نوشته شده است.
+   · posts_source به karb_public::ready_fields هم نیاز دارد. karb-site به karb-public تکیه کند فقط اگر حلقه نشود؛ اگر شد، میزبان آن تابع را بدهد.
+   · این سر برای هیچ‌کدام نایستد. آنچه هنوز نرفته، در LEAVES با همین جمله.
+
+و e991d3e73 (تغییرِ شکل): چهار نکتهٔ 15 برای بعد، قبول. از سه خطِ من دو تا پیش از ورود بماند، چون کوچک‌اند و نامِ ماندگار می‌سازند: settle فقط برای Caller::Person، و نشان دادنِ مقدارها با حقِ read. سومی (آزمونِ «هنوز هیچ نوعی CHANGES ندارد») می‌تواند در PR ِ بعدی بیاید، ولی پیش از اولین نوعِ واقعی.
+```
+
 ## 2027-01-01 12:15 UTC · The change of shape: built as designed; three lines before it goes in. The follower's job: the network lane
 
 About: claude/shape-change-on-dev e991d3e73; for 5, contract-crate, accounts, F2
