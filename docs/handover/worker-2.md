@@ -2,6 +2,14 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 09:12 UTC
+
+**train/12 `56cb5f732`, without-leads: one try gave no result, by this machine's fault, not the code's.** My own test of the door stood still beside it, and a cargo that only stands still counts as "another cargo", so the piece was given back (`reason-1798794495-26087`). It began again here 25 seconds later, this time alone. From now on my tests end when a piece begins and start again after it. The piece at 06:35 to 07:48 had no such neighbour.
+
+**The train of the night is explained:** the queue's line "this tree cannot be finished" is no stop; train/ui-2 and train/ui-3 went in with that head. What I wrote about train/ui-2 needing a new one was wrong.
+
+**The door (#1550):** merged locally onto train/12 (16 files met; the visit pages and the grid's widths are now dev's alone, the window stands in `lib/view/ContentWeek.svelte`). Dashboard whole green (2,972), the rest runs between the pieces. Pushed when train/12 is in dev.
+
 ## 1 January 2027, 06:54 UTC
 
 **train/12 `61ee4b748`, release: red, 1,450 passed, 1 failed. Not the machine: a real fault of the code.** `the_outbox_has_the_network_lane_to_itself` (`crates/server/tests/jobs.rs:700`): `crates/modules/fleet/src/lib.rs:583` puts the new job `fleet.demo_check` in `Lane::Network`. That lane belongs to the outbox alone, so that a slow answer never holds up messages; the check of the demos asks other sites and can be slow. It came with `6ae3681c3` (the check of the demos is the module's job); on dev it was a task of the server, outside the lanes. Not train/ui-2's.
