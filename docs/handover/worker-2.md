@@ -2,6 +2,13 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 14:45 UTC
+
+**The door (#1550) is pushed: `292ed411a`, on dev 9f7de4005 (train/17 in it), no conflict, the door alone (36 files).** Green on exactly this tree: clippy, core whole (1,383), k1 (18), "every approved run leaves its mark" (8), 20 of the server's test programs (257), the content module (10), join-current, the dashboard whole (3,076). It is ready for the 22 parts and its turn: each train that goes in before it costs another merge and about half an hour of an empty queue, so its turn is best now, between two trains.
+Not done: nobody has used the window by hand since the week's page moved to `lib/view/ContentWeek.svelte` (15's round was on 4dcc23c03). F has not seen `Commands::reads`, nor that the change sets ask `may_apply`.
+
+**train/17 `cd98c3f58`:** its pieces here were green; it is in dev.
+
 ## 1 January 2027, 12:42 UTC
 
 **The queue here:** trains 13, 14, 15 and 16 each had their pieces here green; train/17 runs. Once, at 11:01, a piece was not taken for want of room on the disk: my own test files; cleared within a minute, and another machine took it.
