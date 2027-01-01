@@ -127,6 +127,53 @@ async fn one_odd_row_keeps_nobody_elses_data() {
     assert_eq!(stays, known(&KEEPS_ITSELF), "are never taken");
 }
 
+/// One old row of what every build cleans, the smallest too: a visit, a
+/// provider's event and a turn of the bot.
+async fn old_rows_of_every_build(pool: &SqlitePool) {
+    let day = "2020-01-01T00:00:00.000Z";
+    for sql in [
+        format!(
+            "INSERT INTO visit_session (id, key, day, started_at, last_at, entry_path,
+                 exit_path, paths, views, device)
+             VALUES ('old', 'k', '2020-01-01', '{day}', '{day}', '/', '/', '[]', 1, 'mobile')"
+        ),
+        format!(
+            "INSERT INTO inbound_event (id, provider, event_id, received_at, body)
+             VALUES ('old', 'bale', '1', '{day}', 'x')"
+        ),
+        format!(
+            "INSERT INTO bot_turn (key, conversation_id, state, at)
+             VALUES ('old', 'c', 'done', '{day}')"
+        ),
+    ] {
+        run(pool, sql).await.unwrap();
+    }
+}
+
+/// What the count says of [`old_rows_of_every_build`].
+fn says_the_rows_of_every_build(told: &str) {
+    for line in [
+        "  1  visit sessions\n",
+        "  1  provider events\n",
+        "  1  provider events' bodies emptied\n",
+        "  1  bot turns\n",
+    ] {
+        assert!(told.contains(line), "{line:?} in {told}");
+    }
+}
+
+/// The table of requests, whose records go by their age. The smallest build
+/// has no type with such a rule; one with `leads` must have this one.
+fn requests(state: &karb_server::app::AppState) -> Option<String> {
+    let defs = state.modules.retained_entities();
+    let def = defs.iter().find(|d| d.type_ == "lead");
+    assert!(
+        def.is_some() || !cfg!(feature = "leads"),
+        "no rule for requests"
+    );
+    def.map(|d| d.table.clone())
+}
+
 /// `karb retention-count` says what would go and takes nothing.
 #[tokio::test]
 async fn counting_what_would_go_removes_nothing() {
@@ -137,19 +184,29 @@ async fn counting_what_would_go_removes_nothing() {
     let state = karb_server::app::build_state(config, modules, Default::default());
     let state = state.await.unwrap();
     let pool = &state.pool;
-    let defs = state.modules.retained_entities();
-    let def = defs.iter().find(|d| d.type_ == "lead");
-    let table = def.expect("a type with a rule").table.clone();
-    let old = row(&table, "old", "{}", "2020-01-01");
-    run(pool, old).await.unwrap();
-    let odd = row(&table, "odd", "{cut off", "2020-01-01");
-    run(pool, odd).await.unwrap();
+    old_rows_of_every_build(pool).await;
+    let table = requests(&state);
+    let mut records = 0;
+    if let Some(table) = &table {
+        let old = row(table, "old", "{}", "2020-01-01");
+        run(pool, old).await.unwrap();
+        let odd = row(table, "odd", "{cut off", "2020-01-01");
+        run(pool, odd).await.unwrap();
+        // A request goes by its age, whatever it holds.
+        records = 2;
+    }
     let told = karb_server::app::count_due(Config::minimal(dir.path())).await;
     let told = told.unwrap();
-    // A request goes by its age, whatever it holds.
-    assert!(told.contains("  2  records past their time"), "{told}");
-    let rows = format!("SELECT COUNT(*) FROM {table}");
-    assert_eq!(count(pool, rows).await, 2);
+    says_the_rows_of_every_build(&told);
+    let line = format!("  {records}  records past their time\n");
+    assert!(told.contains(&line), "{told}");
+    let rows = "SELECT (SELECT COUNT(*) FROM visit_session) + (SELECT COUNT(*) FROM inbound_event)
+                    + (SELECT COUNT(*) FROM bot_turn)";
+    assert_eq!(count(pool, rows.to_owned()).await, 3);
+    if let Some(table) = table {
+        let rows = format!("SELECT COUNT(*) FROM {table}");
+        assert_eq!(count(pool, rows).await, records);
+    }
     assert!(count_folders(dir.path()).is_empty());
 }
 
@@ -171,15 +228,19 @@ async fn two_counts_at_once_both_count() {
     let modules = karb_server::app::modules(&config);
     let state = karb_server::app::build_state(config, modules, Default::default());
     let state = state.await.unwrap();
-    let defs = state.modules.retained_entities();
-    let def = defs.iter().find(|d| d.type_ == "lead");
-    let table = def.expect("a type with a rule").table.clone();
-    let old = row(&table, "old", "{}", "2020-01-01");
-    run(&state.pool, old).await.unwrap();
+    old_rows_of_every_build(&state.pool).await;
+    let mut records = 0;
+    if let Some(table) = requests(&state) {
+        let old = row(&table, "old", "{}", "2020-01-01");
+        run(&state.pool, old).await.unwrap();
+        records = 1;
+    }
     let count_due = || karb_server::app::count_due(Config::minimal(dir.path()));
     let (one, two) = tokio::join!(count_due(), count_due());
     for told in [one.unwrap(), two.unwrap()] {
-        assert!(told.contains("  1  records past their time"), "{told}");
+        says_the_rows_of_every_build(&told);
+        let line = format!("  {records}  records past their time\n");
+        assert!(told.contains(&line), "{told}");
     }
     assert!(count_folders(dir.path()).is_empty());
 }
