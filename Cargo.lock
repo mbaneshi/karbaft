@@ -1849,6 +1849,7 @@ dependencies = [
 name = "karb-assistant"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "karb-core",
  "karb-engine",
 ]

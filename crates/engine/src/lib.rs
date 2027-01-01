@@ -12,6 +12,7 @@ pub mod commands;
 pub mod config;
 pub mod control;
 pub mod credit;
+pub mod desk;
 pub mod gateway;
 pub mod identity;
 pub mod journal;

@@ -10,3 +10,4 @@ repository.workspace = true
 [dependencies]
 karb-core = { path = "../core" }
 karb-engine = { path = "../engine" }
+anyhow = "1.0.105"

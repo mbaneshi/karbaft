@@ -7,19 +7,26 @@ use karb_core::sdk::{
 };
 use karb_engine::brief_today::Reader;
 use karb_engine::chat::History;
+use karb_engine::desk::{Desk, Host};
 
 mod brief;
 
 pub struct Assistant {
     history: History,
     brief: Reader,
+    desk: Desk,
 }
 
 impl Assistant {
-    /// `history` is the site's conversations, as the engine reads them, and
-    /// `brief` reads the morning brief once the host has filled it.
-    pub fn new(history: History, brief: Reader) -> Assistant {
-        Assistant { history, brief }
+    /// `history` is the site's conversations, as the engine reads them;
+    /// `brief` reads the morning brief and `desk` asks the assistant, once the
+    /// host has filled them.
+    pub fn new(history: History, brief: Reader, desk: Desk) -> Assistant {
+        Assistant {
+            history,
+            brief,
+            desk,
+        }
     }
 }
 
@@ -31,6 +38,9 @@ impl Module for Assistant {
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(Conversations(self.history.clone()));
         m.address(brief::Today(self.brief.clone()));
+        m.address(Messages(self.history.clone()));
+        m.address(Turn(self.desk.clone()));
+        m.address(Tools(self.desk.clone()));
     }
 }
 
@@ -52,6 +62,99 @@ impl Address for Conversations {
         let listed = self.0.conversations(&req.person()?.sub).await;
         let conversations = listed.map_err(|e| Refuse::Failed(format!("{e:#}")))?;
         let body = json!({ "conversations": conversations });
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+fn failed(e: anyhow::Error) -> Refuse {
+    Refuse::Failed(format!("{e:#}"))
+}
+
+fn not_found(code: &'static str, text: &str) -> Refuse {
+    let text = text.to_owned();
+    Refuse::Said {
+        status: 404,
+        code,
+        text,
+    }
+}
+
+fn filled(desk: &Desk) -> Result<&Host, Refuse> {
+    let none = || Refuse::Failed("the assistant has no site yet".to_owned());
+    desk.get().ok_or_else(none)
+}
+
+/// `GET /v1/agent/conversations/{id}`, `{messages: [{role, content, pictures?,
+/// view?}]}`, oldest first, without tool messages; `view` only on a reply that
+/// carries one and still passes the check. 404
+/// `agent.conversation_not_found` unless it is the caller's.
+struct Messages(History);
+
+#[async_trait]
+impl Address for Messages {
+    fn path(&self) -> &'static str {
+        "/v1/agent/conversations/{id}"
+    }
+
+    fn who(&self) -> Who {
+        Who::Person(&["agent:chat"])
+    }
+
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let found = self.0.messages(&req.person()?.sub, req.param("id")).await;
+        let messages = found
+            .map_err(failed)?
+            .ok_or_else(|| not_found("agent.conversation_not_found", "conversation not found"))?;
+        let body = json!({ "messages": messages });
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+/// `GET /v1/agent/turns/{turn_ref}`: what the caller's turn marked `turn_ref`
+/// is doing: `{state, steps: [{kind, tool, status}]}`. Only a turn on the
+/// engine has steps. 404 `agent.turn_not_found` when the caller has no such
+/// turn (yet).
+struct Turn(Desk);
+
+#[async_trait]
+impl Address for Turn {
+    fn path(&self) -> &'static str {
+        "/v1/agent/turns/{turn_ref}"
+    }
+
+    fn who(&self) -> Who {
+        Who::Person(&["agent:chat"])
+    }
+
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let assistant = &filled(&self.0)?.assistant;
+        let found = assistant
+            .turn_progress(&req.person()?.sub, req.param("turn_ref"))
+            .await;
+        let turn = found
+            .map_err(failed)?
+            .ok_or_else(|| not_found("agent.turn_not_found", "turn not found"))?;
+        let body = json!(turn);
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+/// `GET /v1/agent/tools`, `{tools}`: the caller's permitted commands as
+/// OpenAI-style function tools.
+struct Tools(Desk);
+
+#[async_trait]
+impl Address for Tools {
+    fn path(&self) -> &'static str {
+        "/v1/agent/tools"
+    }
+
+    fn who(&self) -> Who {
+        Who::Staff
+    }
+
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let body = json!({ "tools": filled(&self.0)?.tools(req.person()?) });
         Ok(Answer::Data { status: 200, body })
     }
 }

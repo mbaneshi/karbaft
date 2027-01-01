@@ -211,8 +211,10 @@ fn declared() -> Vec<String> {
     let studio = include_str!("../../modules/studio/src/addresses.rs").lines();
     let studio = studio.filter(|l| !l.contains("/export\""));
     let assistant = include_str!("../../assistant/src/lib.rs").lines();
+    let brief = include_str!("../../assistant/src/brief.rs").lines();
     let own = notices
         .chain(assistant)
+        .chain(brief)
         .chain(studio)
         .filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
     out.extend(own.map(str::to_owned));

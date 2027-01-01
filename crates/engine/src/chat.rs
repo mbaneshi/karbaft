@@ -206,6 +206,11 @@ impl History {
     pub async fn conversations(&self, owner: &str) -> anyhow::Result<Vec<Value>> {
         conversations(&self.0, owner).await
     }
+
+    /// As [`messages`].
+    pub async fn messages(&self, owner: &str, id: &str) -> anyhow::Result<Option<Vec<Value>>> {
+        messages(&self.0, owner, id).await
+    }
 }
 
 /// `[{role, content, pictures?, view?}]`, oldest first, without tool

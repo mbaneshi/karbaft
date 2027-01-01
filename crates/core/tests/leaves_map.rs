@@ -70,6 +70,7 @@ const PARTS: [(&str, &[&str]); 1] = [(
         "brief.rs",
         "brief_today.rs",
         "store/brief.rs",
+        "desk.rs",
         "proactive.rs",
         "store/proactive.rs",
     ],

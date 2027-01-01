@@ -1204,6 +1204,7 @@ async fn build_parts(
     };
     // The morning brief is read from what is built after the parts.
     let brief_reader = karb_engine::brief_today::Reader::default();
+    let desk = karb_engine::desk::Desk::default();
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1218,6 +1219,7 @@ async fn build_parts(
         Box::new(karb_assistant::Assistant::new(
             karb_engine::chat::History::new(pool.clone()),
             brief_reader.clone(),
+            desk.clone(),
         )),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
@@ -1434,6 +1436,10 @@ async fn build_parts(
     let modules = Arc::new(modules);
     // Held weakly: the list holds the parts, and Daftar is one of them.
     let _ = daftar.modules.set(Arc::downgrade(&modules));
+    let _ = desk.set(karb_engine::desk::Host {
+        assistant: assistant.clone(),
+        commands: commands.clone(),
+    });
     let state = AppState {
         sample_forms: Default::default(),
         files,

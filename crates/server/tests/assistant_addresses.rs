@@ -204,3 +204,34 @@ async fn a_write_from_another_site_is_refused() {
         assert_eq!(res.status().as_u16(), 403);
     }
 }
+
+#[tokio::test]
+async fn the_tools_are_the_callers_own_commands_as_functions() {
+    let t = setup().await;
+    let said = ask(&t, "GET", "/v1/agent/tools", None).await;
+    let detail = "authentication required";
+    refused(&said, 401, "Unauthorized", "auth.unauthenticated", detail);
+
+    let names = |said: &Said| -> Vec<String> {
+        assert_eq!((said.status, said.kind.as_str()), (200, "application/json"));
+        let tools = said.body["tools"].as_array().unwrap();
+        for tool in tools {
+            assert_eq!(tool["type"], "function");
+            let function = tool["function"].as_object().unwrap();
+            let keys: Vec<&String> = function.keys().collect();
+            assert_eq!(keys, ["description", "name", "parameters"]);
+        }
+        tools
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let all = names(&ask(&t, "GET", "/v1/agent/tools", Some(&t.admin)).await);
+    assert!(all.iter().any(|n| n == "page__create"), "{all:?}");
+    // Without the right to chat the list is still answered, and holds only
+    // what that person may run.
+    let cookie = reader(&t).await;
+    let few = names(&ask(&t, "GET", "/v1/agent/tools", Some(&cookie)).await);
+    assert!(few.len() < all.len() && few.iter().all(|n| all.contains(n)));
+    assert!(!few.iter().any(|n| n == "page__create"), "{few:?}");
+}

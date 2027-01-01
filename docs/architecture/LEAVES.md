@@ -41,7 +41,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Keys and MCP | the `mcp` module | 0 | 0 | 0 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 999 | 12 | 7 |
-| Agent and brief | a consumer of the kernel: the agent loop | 807 | 17 | 2 |
+| Agent and brief | a consumer of the kernel: the agent loop | 746 | 16 | 2 |
 | Page builder and look | a shared program | 5,730 | 56 | 99 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program. **Gone: `karb-plans`** holds the selling of plans and its seven writes (the kernel has seven fewer); the host keeps customers' sign-in and its cookie, erasing an account, the wiring of `PurchaseSink` and the site's frame | 1,473 | 37 | 9 |
@@ -53,7 +53,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, not gone: 48 in `karb-public`, 164 under Stays: server | 0 | 0 | 0 |
 | Public side | closed (`F`, 31 December): of 212 lines 48 went to `karb-public`, 164 stayed; the gate before all addresses is given to no module, because its owner could shut or change everybody else's answers. Counted under Stays: server | 0 | 0 | 0 |
 | Dashboard shell | closed (`F`, 1 January 2027, 00:27 UTC): what is left stays in the server or goes with the pages, said below; counted in Stays: server, not gone | 0 | 0 | 0 |
-| Stays: server | the program that starts, listens and hands out | 14,615 | – | – |
+| Stays: server | the program that starts, listens and hands out | 14,621 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 32,514 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,316 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
@@ -70,8 +70,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: public side | `karb-public`, the shared program of the public side; it went out of the server | 3,326 | – | – |
 | Stays: visits | `karb-visits`, the visitor numbers as a shared program; it went out of the server | 3,143 | – | – |
 | Stays: notices | `karb-notices`, the addresses of what waits and what did not go out; they went out of the server | 76 | – | – |
-| Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 3,973 | – | – |
-| Stays: assistant | `karb-assistant`, the assistant's doors as a shared program; they went out of the server and are carried on here | 84 | – | – |
+| Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 4,013 | – | – |
+| Stays: assistant | `karb-assistant`, the assistant's doors as a shared program; they went out of the server and are carried on here | 187 | – | – |
 | Stays: fleet net | `karb-fleet-net`, what the control room asks of the network; it went out of the server | 354 | – | – |
 | Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 925 | – | – |
 | Stays: languages, library | `karb-languages`, a library under the server only: the rules of a second language that need no site; they went out of the server | 133 | – | – |
@@ -171,7 +171,7 @@ Those 821 now stand under the rows where they stay: `server/engine.rs` (the engi
 - **Stays: public side** `public/`
 - **Stays: visits** `visits/`
 - **Stays: notices** `notices/`
-- **Stays: engine** `engine/agent/`, `engine/owner_alerts.rs`, `engine/chat.rs`, `engine/brief.rs`, `engine/brief_today.rs`, `engine/store/brief.rs`, `engine/proactive.rs`, `engine/store/proactive.rs`
+- **Stays: engine** `engine/agent/`, `engine/owner_alerts.rs`, `engine/chat.rs`, `engine/brief.rs`, `engine/brief_today.rs`, `engine/desk.rs`, `engine/store/brief.rs`, `engine/proactive.rs`, `engine/store/proactive.rs`
 - **Stays: assistant** `assistant/`
 - **Stays: fleet net** `fleet-net/`
 - **Stays: providers** `providers/disk/`, `providers/fleet_http/`
