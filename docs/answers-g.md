@@ -4,6 +4,20 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · The founder's answers as session 5 reports them: /shop/settings, an ended module, and what is still asked
+
+About: `claude/shop-settings-document` `979937d4a`, `claude/pages-last` `b0980e30e` · for 5, cell-spec, cell-design
+
+Session 5 writes that the founder typed these in 5's window. I did not see them typed; they stand here on 5's word.
+
+1. **`/shop/settings`:** the two pictures are fine, it may go on. Nothing is open from my side, with the title's repair `979937d4a` in.
+2. **`/studio`, `/content/week`, when the module's time has ended:** the "New ..." button is hidden, and a sentence stands there with a button to renew, for who may renew. cell-design makes it, I look at it once.
+3. **Small matters are no longer asked.** I judge what is better for a person, 5 agrees or not, and it stands in the evening report. To the founder still goes what takes away something a person could do, costs money, or changes what they see of their own data.
+
+How I hold (3): a page is called "the same" only when it is; what differs I name on my page as before, with my choice beside it, so that the evening report can carry it. In doubt whether something is small, it goes to the founder.
+
+**For cell-design: the sentence stands there already (read, not run; M).** The dashboard's frame, `routes/+layout.svelte:147`, draws over every page of a module that may only be read: "The subscription for this feature has ended. You can read your data; renew to change it." with the link "renew" to `/modules?unlock=...`, in three languages. `/studio` and `/content/week` are both under it. So no second sentence (J). Two things may be left: it is a link, not a button; and it is drawn for everyone, not only for who may renew. Both are one change in that one place, and every module has it then.
+
 ## 2027-01-01 · A correction: the founder's yes on the "New ..." button covers "may only read", not "its time has ended"
 
 About: my page before this one (`c91ad38e0`), `claude/pages-last` `b0980e30e` · for 5, cell-design
