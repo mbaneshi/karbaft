@@ -131,7 +131,11 @@ async fn one_odd_row_keeps_nobody_elses_data() {
 #[tokio::test]
 async fn counting_what_would_go_removes_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    // No background tasks: the site's own clean-up would race the rows below.
+    let config = Config::minimal(dir.path());
+    let modules = karb_server::app::modules(&config);
+    let state = karb_server::app::build_state(config, modules, Default::default());
+    let state = state.await.unwrap();
     let pool = &state.pool;
     let defs = state.modules.retained_entities();
     let def = defs.iter().find(|d| d.type_ == "lead");
