@@ -1,8 +1,6 @@
 {
   "L1": {
-    "crates/packs/src/home_links.rs": 2,
     "crates/server/src/api/brief.rs": 1,
-    "crates/server/src/api/studio.rs": 1,
     "crates/server/src/proactive.rs": 3,
     "crates/server/src/problem.rs": 1
   },
@@ -37,8 +35,8 @@
     "crates/modules/crm/src/direct.rs": 5,
     "crates/modules/crm/src/history.rs": 4,
     "crates/modules/crm/src/lib.rs": 1,
-    "crates/modules/crm/src/notice.rs": 11,
-    "crates/modules/crm/src/nudge.rs": 7,
+    "crates/modules/crm/src/notice.rs": 10,
+    "crates/modules/crm/src/nudge.rs": 6,
     "crates/modules/crm/src/offer.rs": 20,
     "crates/modules/crm/src/outreach.rs": 5,
     "crates/modules/crm/src/payments.rs": 6,
@@ -51,8 +49,7 @@
     "crates/modules/fleet/src/usage.rs": 2,
     "crates/modules/knowledge/src/store.rs": 4,
     "crates/modules/licenses/src/compare_page.rs": 3,
-    "crates/modules/licenses/src/derive_cmd.rs": 7,
-    "crates/modules/licenses/src/import.rs": 8,
+    "crates/modules/licenses/src/derive_cmd.rs": 3,
     "crates/modules/licenses/src/items.rs": 8,
     "crates/modules/licenses/src/owner.rs": 1,
     "crates/modules/licenses/src/pages.rs": 5,
@@ -77,13 +74,10 @@
     "crates/visits/src/store/visits.rs": 11
   },
   "L4": {
-    "crates/server/src/api/mod.rs": 2,
-    "crates/server/src/api/studio.rs": 1,
     "crates/server/src/app.rs": 3,
     "crates/server/src/booking.rs": 1,
     "crates/server/src/booking_facts.rs": 4,
     "crates/packs/src/pack.rs": 1,
-    "crates/server/src/lib.rs": 1,
     "crates/server/src/proactive.rs": 6,
     "crates/server/src/status.rs": 1
   },
