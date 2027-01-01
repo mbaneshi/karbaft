@@ -2772,7 +2772,7 @@ async fn bytes_come_as_sent_and_a_post_outlives_its_caller() {
     let (status, _, got) = send(&t, ask("", "123456789")).await;
     assert_eq!(status.as_u16(), 400, "{got}");
     assert!(
-        got.contains("\"raw.body\"") && got.contains("about:blank"),
+        got.contains("\"raw.body\"") && got.contains("/errors/raw.body"),
         "{got}"
     );
     let wait = std::time::Duration::from_millis(50);
