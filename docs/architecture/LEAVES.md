@@ -54,7 +54,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Public side | closed (`F`, 31 December): of 212 lines 48 went to `karb-public`, 164 stayed; the gate before all addresses is given to no module, because its owner could shut or change everybody else's answers. Counted under Stays: server | 0 | 0 | 0 |
 | Dashboard shell | a shared program | 1,452 | 31 | 3 |
 | Stays: server | the program that starts, listens and hands out | 12,873 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 31,929 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 31,980 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,316 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
