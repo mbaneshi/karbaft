@@ -126,3 +126,31 @@ async fn one_odd_row_keeps_nobody_elses_data() {
     };
     assert_eq!(stays, known(&KEEPS_ITSELF), "are never taken");
 }
+
+/// `karb retention-count` says what would go and takes nothing.
+#[tokio::test]
+async fn counting_what_would_go_removes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let pool = &state.pool;
+    let defs = state.modules.retained_entities();
+    let def = defs.iter().find(|d| d.type_ == "lead");
+    let table = def.expect("a type with a rule").table.clone();
+    let old = row(&table, "old", "{}", "2020-01-01");
+    run(pool, old).await.unwrap();
+    let odd = row(&table, "odd", "{cut off", "2020-01-01");
+    run(pool, odd).await.unwrap();
+    let told = karb_server::app::count_due(Config::minimal(dir.path())).await;
+    let told = told.unwrap();
+    assert!(
+        told.contains("        1  records past their time"),
+        "{told}"
+    );
+    assert!(
+        told.contains("        1  rows that can't be read"),
+        "{told}"
+    );
+    let rows = format!("SELECT COUNT(*) FROM {table}");
+    assert_eq!(count(pool, rows).await, 2);
+    assert!(!dir.path().join(".retention-count").exists());
+}

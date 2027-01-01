@@ -1073,6 +1073,69 @@ pub async fn build_state(
     Ok(state)
 }
 
+/// `karb retention-count`: what the next clean-up of old data would remove.
+/// It is that clean-up, run on a copy of the database which is then thrown
+/// away; the site's database is only read. Files are not looked at.
+pub async fn count_due(config: Config) -> anyhow::Result<String> {
+    let live = karb_core::db::open_read_only(&config.data_dir).await?;
+    let room = config.data_dir.join(".retention-count");
+    // One that a cut off run left.
+    let _ = std::fs::remove_dir_all(&room);
+    let told = count_on_a_copy(config, &live, &room).await;
+    // The copy holds people's data: saying that it is still there matters more
+    // than the numbers.
+    if room.exists() {
+        std::fs::remove_dir_all(&room)
+            .with_context(|| format!("the copy is still in {}: remove it", room.display()))?;
+    }
+    told
+}
+
+async fn count_on_a_copy(
+    mut config: Config,
+    live: &SqlitePool,
+    room: &std::path::Path,
+) -> anyhow::Result<String> {
+    // It can't note the backup's time in a database it may only read.
+    let copy = karb_core::backup::backup_into(live, room, chrono::Utc::now()).await?;
+    std::fs::rename(copy, room.join(karb_core::db::DB_FILE))?;
+    config.data_dir = room.to_owned();
+    let state = build_state(config.clone(), modules(&config), Capabilities::default()).await?;
+    let now = state.clock.now();
+    let runs = karb_engine::retention::sweep_records(&state.pool, now).await?;
+    let defs = state.modules.retained_entities();
+    let r = karb_core::retention::sweep(&state.pool, &defs, state.clock.clone()).await?;
+    state.pool.close().await;
+    let lines = [
+        ("records past their time", r.purged),
+        ("rows that can't be read (they stay)", r.left_out),
+        ("assistant messages", r.agent_messages),
+        ("bot turns", r.bot_turns),
+        ("AI call records", r.ai_invocations),
+        ("changesets", r.changesets),
+        ("sent message texts emptied", r.outbox_bodies),
+        ("sent message numbers emptied", r.outbox_recipients),
+        ("visit sessions", r.visit_sessions),
+        ("records of erased accounts", r.customer_records),
+        ("unused visitor accounts", r.end_users.accounts),
+        ("visitor sessions", r.end_users.sessions),
+        ("visitor codes", r.end_users.codes),
+        ("chat link codes", r.chat_links.codes),
+        ("ended chat links", r.chat_links.links),
+        ("sign-in codes", r.user_codes),
+        ("finished one-time jobs", r.run_once_jobs),
+        ("finished assistant runs", runs.runs),
+    ];
+    let mut told = String::from("What the next clean-up would remove (nothing was removed):\n");
+    for (what, n) in lines {
+        told += &format!("{n:>9}  {what}\n");
+    }
+    if !r.failed.is_empty() {
+        told += &format!("Nothing of these could go: {}\n", r.failed.join(", "));
+    }
+    Ok(told)
+}
+
 /// Says loudly when the config and the stored currency disagree; the site
 /// runs on the stored one (ADR 0609, decision 2).
 pub fn report_currency(note: karb_core::settings::CurrencyNote) {
