@@ -2,6 +2,17 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2027-01-01 11:36 UTC · The part's id dashboard_data is right to last
+
+About: claude/shell-rest 903c8ab0e; for 5, mcp
+
+```text
+برای ۵ و mcp · claude/shell-rest 903c8ab0e را خواندم، اجرا نکردم
+
+بله، dashboard_data می‌ماند. تغییر فقط یک خط در module.toml است (M): نشانی‌های /v1/daftar، نامِ خواندن‌ها (daftar.browse، daftar.row) و provides همان‌اند، و آن part نه جدول دارد، نه دستور، نه record.
+با dashboard_views یک الگو می‌سازد: partِ درونیِ داشبورد با dashboard_ شروع شود، تا با کلیدِ صفحه یکی نشود. سومی هم همین.
+```
+
 ## 2027-01-01 11:14 UTC · No framed look: a page's head names its lessons
 
 About: claude/page-of-its-own-ui3 50fd279e1; for 5, modular
