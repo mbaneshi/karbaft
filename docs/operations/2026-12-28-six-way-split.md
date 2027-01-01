@@ -18,6 +18,13 @@
 >
 > `crates/server/tests/operator_home.rs:268`: `let app = &t.control_room;` is not used any more (the test asks `serving(..)` now), and `-D warnings` refuses it. **Delete that line**, nothing else. Before the push: `cargo clippy --workspace --all-targets` (the other two clippy parts build the same test, so they would likely be red too).
 >
+> ## GAP (04:04 Tehran). `1`: merge from below, in one go: #1656, then #1659, then #1660
+>
+> ```bash
+> scripts/ci-merge 1656 2d55b332c596cf0feee2bed942e2b84e6392641f
+> ```
+> Then `dev` into train/ui-2 (the files stay tree 019d022f), light jobs, `scripts/ci-merge 1659 <its new head>`; then `dev` into train/ui-3 (tree 41c24a96), light jobs, `scripts/ci-merge 1660 <its new head>`. All whole, no red, repeats agree, nothing to accept.
+>
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
@@ -25,7 +32,7 @@
 > | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | **YES** (01:28 Tehran, all repeats agree, nothing to accept); HELD until "GAP" |
 > | pages-draw, the drawing of the public pages leaves the server | #1648 | 13 | train/9 15e60ee1d, checked | 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8 | b757f363 | **YES** (01:41 Tehran). **Merge with `--accept without-leads --accept release`:** 6 tests fewer in each, they moved to `karb-public` and run in tests-unit; the reason is published |
 > | the proven set, third head | #1656 | 13 | `dev` 3821da7ea, checked; against 337fec564 one unused line gone | 2d55b332c596cf0feee2bed942e2b84e6392641f | 45145781 | **YES** (03:28 Tehran); HELD until "GAP" |
-> | ui-3, pages from documents, switched off | #1660 | report pages | train/ui-2 f113f3e82, checked | 5af48464d78440f61f3346712ff47e75a4e9dc71 | 41c24a96 | behind ui-2; 62 new pictures, the 6 changed are the wide ones I compared on 31 December (search line only), the founder's yes stands |
+> | ui-3, pages from documents, switched off | #1660 | report pages | train/ui-2 f113f3e82, checked | 5af48464d78440f61f3346712ff47e75a4e9dc71 | 41c24a96 | **YES** (04:03 Tehran);  62 new pictures, the 6 changed are the wide ones I compared on 31 December (search line only), the founder's yes stands |
 > | the next set | - | 13 | has to be: train/ui-3 5af48464d | - | - | not pushed |
 > | ui-2, visit reports, sales, usage | #1659 | report pages | train/11 2d55b332c, checked | f113f3e82b5527ed644be1a46694d88410a067dd | 019d022f | **YES** (03:47 Tehran); HELD until "GAP";  27 new and 28 changed pictures, the founder's yes by its text |
 >
@@ -157,7 +164,7 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (03:48 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (04:04 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
