@@ -158,16 +158,27 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
             Who::Person(_) | Who::Staff | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) => {
                 None
             }
-            Who::Key => None,
+            Who::Key | Who::Machine => None,
         })
         .collect();
-    assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
+    let cancel = ("/b/cancel/{token}", "appointment:visit");
+    let mut listed = vec![("/d/{tag}", "crm:demo_open")];
+    // The code of a held time, and where its form is sent.
+    let code = ("/b/{slug}/{block_id}/code/{booking}", "appointment:visit");
+    let confirm = ("/b/{slug}/{block_id}/confirm", "appointment:visit");
+    if cfg!(feature = "appointments") {
+        listed.extend([cancel, code, confirm]);
+    }
+    listed.sort();
+    let mut visitors = visitors;
+    visitors.sort();
+    assert_eq!(visitors, listed);
     let customers: Vec<(&str, &str)> = all
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Member(right) => Some((a.path, right)),
             Who::Person(_) | Who::Staff | Who::Anyone | Who::Visitor(_) => None,
-            Who::MaybeMember(_) | Who::Key => None,
+            Who::MaybeMember(_) | Who::Key | Who::Machine => None,
         })
         .collect();
     assert_eq!(customers, [] as [(&str, &str); 0]);
@@ -201,9 +212,13 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     assert_eq!(failed, Some(Who::Person(&["outbox:retry"])));
     // Anyone's addresses are the pages, which `h0_safety` lists one by one,
     // and these texts of the shared program for the public side.
+    // The fleet module's demo door is no text: it sends a visitor on.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
     let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
-    assert_eq!(pages.len(), t.state.modules.public_pages().len());
+    // A page with a form for a command is a visitor's with a right, listed above.
+    let with_right = |a: &karb_core::address::Declared| a.page.is_some() && a.who != Who::Anyone;
+    let sends = all.iter().filter(|(_, a)| with_right(a)).count();
+    assert_eq!(pages.len() + sends, t.state.modules.public_pages().len());
     let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
     let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml", "/whats-new"];
     // The fleet module's demo door is no text: it sends a visitor on.
@@ -2336,6 +2351,107 @@ async fn a_customers_address_that_writes_on_a_get_stops_the_start() {
     assert!(said.contains("writes nothing on a GET"), "{said}");
 }
 
+/// A machine's address that does what the header `x-do` says.
+struct Machines(Asks);
+
+#[async_trait]
+impl Address for Machines {
+    fn path(&self) -> &'static str {
+        "/v1/theirs/machine"
+    }
+    fn who(&self) -> Who {
+        Who::Machine
+    }
+    fn method(&self) -> Asks {
+        self.0
+    }
+    fn takes(&self) -> Takes {
+        match self.0 {
+            Asks::Get => Takes::Nothing,
+            _ => Takes::Bytes(16),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        match req.header("x-do").unwrap_or("") {
+            "data" => Ok(Answer::Data {
+                status: 200,
+                body: json!({}),
+            }),
+            "fail" => Err(Refuse::Failed("the disk".into())),
+            "said" => Err(Refuse::Said {
+                status: 418,
+                code: "which",
+                text: "why".into(),
+            }),
+            "full" => Err(Refuse::Full(std::time::Duration::from_secs(9))),
+            "run" => {
+                req.run("theirs.see", json!({})).await?;
+                Ok(Answer::Data {
+                    status: 200,
+                    body: json!({}),
+                })
+            }
+            _ => {
+                req.bytes()?;
+                Err(Refuse::NotFound)
+            }
+        }
+    }
+}
+
+struct Machined(Asks);
+
+impl Module for Machined {
+    fn manifest(&self) -> &'static str {
+        "id = \"machined\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Machines(self.0));
+    }
+}
+
+#[tokio::test]
+async fn a_machine_is_told_nothing_but_its_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Machined(Asks::Post)));
+    let (app, _) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let ask = async |what: &str, body: &'static str| {
+        let req = Request::post("/v1/theirs/machine?a=1&a=2")
+            .header("x-do", what)
+            .body(Body::from(body))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let names: Vec<String> = headers.keys().map(ToString::to_string).collect();
+        (status, names, body.to_vec())
+    };
+    assert_eq!(ask("data", "").await.0, StatusCode::OK);
+    let refused = ask("", "").await;
+    assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
+    assert!(refused.2.is_empty());
+    for what in ["said", "full", "run"] {
+        assert_eq!(ask(what, "").await, refused, "{what}");
+    }
+    assert_eq!(ask("", "more than sixteen bytes").await, refused);
+    let failed = ask("fail", "").await;
+    assert_eq!(failed.0, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(failed.2.is_empty());
+}
+
+#[tokio::test]
+async fn a_machines_address_that_reads_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Machined(Asks::Get)));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("is for a machine"), "{said}");
+}
+
 /// A record holding what a customer wrote.
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 struct Said {
@@ -2775,7 +2891,7 @@ async fn bytes_come_as_sent_and_a_post_outlives_its_caller() {
     let (status, _, got) = send(&t, ask("", "123456789")).await;
     assert_eq!(status.as_u16(), 400, "{got}");
     assert!(
-        got.contains("\"raw.body\"") && got.contains("about:blank"),
+        got.contains("\"raw.body\"") && got.contains("/errors/raw.body"),
         "{got}"
     );
     let wait = std::time::Duration::from_millis(50);
@@ -3323,6 +3439,20 @@ async fn a_link_with_a_tag_twice_still_opens() {
     }
 }
 
+/// A machine's key opens a door: the doors it opens are listed here.
+#[tokio::test]
+async fn the_machines_addresses_are_these() {
+    let dir = tempfile::tempdir().unwrap();
+    let rooms = karb_server::app::modules_of_a_room(dir.path());
+    let (_, state) = build_app_with(Config::minimal(dir.path()), rooms, Default::default())
+        .await
+        .unwrap();
+    let all = state.modules.addresses();
+    let machines = all.iter().filter(|(_, a)| a.who == Who::Machine);
+    let machines: Vec<&str> = machines.map(|(_, a)| a.path).collect();
+    assert_eq!(machines, ["/v1/fleet/checkin"]);
+}
+
 /// A picture with a tag, of the kind its address names.
 struct Shows;
 
@@ -3387,4 +3517,240 @@ async fn a_picture_is_kept_by_its_browser_and_asked_for_again() {
     assert!(!sent.contains("made up"));
     let (status, _, _) = call(&t, Method::GET, "/v1/shows/png", "").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// A page whose form runs a command of its module's own.
+static STEP: PublicPage = PublicPage {
+    path: "/step/{place}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "steps/page.html",
+    intake: None,
+};
+
+/// `.0` is who may call, `.1` whether it says it is private.
+struct Step(Who, bool);
+
+#[async_trait]
+impl Address for Step {
+    fn path(&self) -> &'static str {
+        STEP.path
+    }
+    fn who(&self) -> Who {
+        self.0
+    }
+    fn private(&self) -> bool {
+        self.1
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&STEP)
+    }
+    fn runs(&self) -> Option<&'static str> {
+        Some(TakeStep::NAME)
+    }
+    fn fill(&self, sent: &mut Map<String, Value>, path: &str, _key: &str) {
+        sent.insert("path".into(), json!(path));
+    }
+    fn then(&self, sent: &Map<String, Value>, path: &str) -> String {
+        match sent["n"].as_str() {
+            Some("9") => "/next".to_owned(),
+            Some("8") => "//evil.example".to_owned(),
+            _ => format!("{path}?sent=1"),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let place = req.param("place");
+        if place == "few" {
+            let _ = req.limit(&[("steps", req.caller())])?;
+        }
+        Ok(Answer::Page {
+            status: if place == "shut" { 410 } else { 200 },
+            template: STEP.template,
+            data: json!({"place": place}),
+            path: "/told",
+        })
+    }
+}
+
+static STEPS_TAKEN: AtomicUsize = AtomicUsize::new(0);
+
+struct TakeStep;
+
+#[async_trait]
+impl Command for TakeStep {
+    const NAME: &'static str = "steps.take";
+    const DESCRIPTION: &'static str = "One step.";
+    const PERMISSION: &'static str = "steps:take";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        STEPS_TAKEN.fetch_add(1, Ordering::SeqCst);
+        let n = input["n"].as_str().unwrap_or("");
+        if n == "busy" {
+            return Err(CommandError::Busy);
+        }
+        if n.parse::<u8>().is_err() {
+            let mut e = karb_core::sdk::FieldErrors::default();
+            e.insert("/n".into(), "choice".into(), "not a number".into());
+            return Err(CommandError::Invalid(e));
+        }
+        Ok(
+            json!({"place": input["place"], "n": n, "path": input["path"],
+                  "lang": ctx.lang.map(|l| l.as_str())}),
+        )
+    }
+}
+
+struct Steps(Who, bool);
+
+impl Module for Steps {
+    fn manifest(&self) -> &'static str {
+        "id = \"steps\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(TakeStep);
+        m.limit("steps", 2, std::time::Duration::from_secs(600));
+        m.address(Step(self.0, self.1));
+        m.templates(&[(
+            "steps/page.html",
+            "{{ data.place }},{{ data.n }},{{ data.path|safe }},{{ data.lang or '' }},\
+             {{ 'sent' if sent else 'open' }},{{ values.n }},{{ 'wrong' if errors.n else 'right' }}",
+        )]);
+    }
+}
+
+#[tokio::test]
+async fn a_pages_own_form_runs_its_command_and_shows_what_it_gave() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Steps(Who::Visitor("steps:take"), true)));
+    let config = Config::minimal(dir.path());
+    let built = build_app_with(config, all, Default::default()).await;
+    let (app, state) = built.unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let to = |headers: &HeaderMap| headers[header::LOCATION].to_str().unwrap().to_owned();
+    let open = async |uri: &str| {
+        let (status, _, body) = call(&t, Method::GET, uri, "").await;
+        (status.as_u16(), body)
+    };
+
+    // The address's own parameter stands, whatever was sent under its name.
+    let (status, headers, _) = send(&t, posted("/step/a", "n=2&place=evil&path=evil")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let there = to(&headers);
+    assert!(there.starts_with("/step/a?sent="), "{there}");
+    let shown = (200, "a,2,/step/a,,sent,,right".to_owned());
+    assert_eq!(open(&there).await, shown);
+    assert_eq!(open(&there).await, shown, "a reload sends nothing");
+    // It is that page's alone, and a made-up name shows the page as it is.
+    let id = there.split('=').next_back().unwrap();
+    for uri in [format!("/step/b?sent={id}"), "/step/b?sent=made-up".into()] {
+        assert_eq!(open(&uri).await.1, "b,,,,open,,right", "{uri}");
+    }
+
+    // Refused: back to the page, with the error and what was typed.
+    let (status, headers, _) = send(&t, posted("/step/a", "n=x")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let again = to(&headers);
+    assert!(again.starts_with("/step/a?again="), "{again}");
+    assert_eq!(open(&again).await.1, "a,,,,open,x,wrong");
+    let (_, headers, _) = send(&t, posted("/step/a", "n=busy")).await;
+    assert_eq!(open(&to(&headers)).await.0, 503);
+
+    // On to another page, and never out of the site; nothing runs then.
+    let (_, headers, _) = send(&t, posted("/step/a", "n=9")).await;
+    assert_eq!(to(&headers), "/next");
+    let before = STEPS_TAKEN.load(Ordering::SeqCst);
+    let (status, headers, _) = send(&t, posted("/step/a", "n=8")).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!headers.contains_key(header::LOCATION));
+    // Nor where the page is not there to send from.
+    let (status, headers, body) = send(&t, posted("/step/shut", "n=2")).await;
+    assert_eq!(status, StatusCode::GONE, "{body}");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let mut foreign = posted("/step/a", "n=2");
+    let origin = "https://evil.example".parse().unwrap();
+    foreign.headers_mut().insert(header::ORIGIN, origin);
+    assert_eq!(send(&t, foreign).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(STEPS_TAKEN.load(Ordering::SeqCst), before);
+
+    // In a second language it stays in it, and the command is told.
+    with_english(&t).await;
+    let (_, headers, _) = send(&t, posted("/en/step/a", "n=3")).await;
+    let there = to(&headers);
+    assert!(there.starts_with("/en/step/a?sent="), "{there}");
+    assert_eq!(open(&there).await.1, "a,3,/step/a,en,sent,,right");
+    let (_, headers, _) = send(&t, posted("/en/step/a", "n=9")).await;
+    assert_eq!(to(&headers), "/en/next");
+
+    // Switched off, neither the page nor what it kept is shown.
+    let off = json!({"module": "steps", "enabled": false});
+    let owner = Ctx::system(Actor {
+        sub: "o".into(),
+        username: "o".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let done = t.state.commands.run(&owner, "modules.set_enabled", off);
+    done.await.unwrap();
+    assert_eq!(open(&there).await.0, 404);
+    let (status, _, _) = send(&t, posted("/step/a", "n=2")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Two tries are two, each with its error shown; the third is one too many,
+/// and so is a look then.
+#[tokio::test]
+async fn a_refused_send_counts_once_and_a_full_limit_is_a_429() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Steps(Who::Visitor("steps:take"), true)));
+    let config = Config::minimal(dir.path());
+    let built = build_app_with(config, all, Default::default()).await;
+    let (app, state) = built.unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    for _ in 0..2 {
+        let (status, headers, _) = send(&t, posted("/step/few", "n=x")).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        let again = headers[header::LOCATION].to_str().unwrap().to_owned();
+        for _ in 0..2 {
+            let (status, _, body) = call(&t, Method::GET, &again, "").await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body, "few,,,,open,x,wrong");
+        }
+    }
+    let third = send(&t, posted("/step/few", "n=x")).await;
+    let look = call(&t, Method::GET, "/step/few", "").await;
+    let made_up = call(&t, Method::GET, "/step/few?again=made-up", "").await;
+    for (status, headers, body) in [third, look, made_up] {
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        let wait: u64 = headers[header::RETRY_AFTER]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((1..=600).contains(&wait), "{wait}");
+        assert!(body.contains("intake.rate_limited"), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_that_runs_a_command_is_private_and_names_a_right() {
+    for (who, private) in [(Who::Visitor("steps:take"), false), (Who::Anyone, true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Steps(who, private)));
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let e = format!("{:#}", built.err().expect("the start must stop"));
+        assert!(e.contains("/step/{place}: a page that runs"), "{e}");
+    }
 }

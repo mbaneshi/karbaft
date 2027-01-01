@@ -1434,3 +1434,15 @@ async fn an_agent_with_every_right_and_a_bad_body_is_refused() {
         assert!(got.2.contains("data.forbidden"), "{uri}: {}", got.2);
     }
 }
+
+/// A refusal of the data page's own has the type the contract says.
+#[tokio::test]
+async fn a_refusal_of_its_own_says_its_type() {
+    let (app, _state, _d) = setup().await;
+    let admin = login(&app, "admin").await;
+    let uri = "/v1/daftar/tables/nothing/rows";
+    let got = answered(&app, req("GET", uri, Some(&admin), None)).await;
+    assert_eq!(got.0, 404, "{}", got.2);
+    let kind = "\"type\":\"/errors/data.table_not_found\"";
+    assert!(got.2.contains(kind), "{}", got.2);
+}

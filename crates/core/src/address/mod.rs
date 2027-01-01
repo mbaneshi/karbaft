@@ -7,6 +7,7 @@ use crate::inbox_item::Waits;
 use crate::limits::{Limits, Refused, Used, opaque};
 use crate::module_db::{Db, Hand, Read, Tx};
 use crate::public_page::PublicPage;
+use crate::text::Lang;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -65,6 +66,23 @@ pub trait Address: Send + Sync + 'static {
     fn page(&self) -> Option<&PublicPage> {
         None
     }
+    /// The command the page's own form runs, in place of an intake; such a
+    /// page is for [`Who::Visitor`]. A send is taken only where the page
+    /// itself answers 200, asked first and as the same visitor. The command
+    /// gets what was sent, with the address's own parameters written over it
+    /// and then [`Address::fill`]. Done, it is a 303 to [`Address::then`];
+    /// left as it is, that leads back here and the page's own template draws
+    /// what the command gave, `sent` true, without asking the page again.
+    /// Refused, the page comes back with the errors and what was typed.
+    fn runs(&self) -> Option<&'static str> {
+        None
+    }
+    /// Whether the page is a step of something its visitor has begun, as one
+    /// whose form runs a command is. It stays open while its module is off,
+    /// does not wait for the owner to fill the module, and is no visit.
+    fn begun(&self) -> bool {
+        self.runs().is_some()
+    }
     /// Before the intake of the page's form: writes into what was sent,
     /// intake fields only. `path` is the page's address, without a language
     /// before it; `key` is made from all that was sent, so the same words
@@ -89,6 +107,8 @@ pub struct Declared {
     pub private: bool,
     pub leaves_site: bool,
     pub page: Option<PublicPage>,
+    pub runs: Option<&'static str>,
+    pub begun: bool,
     writes_on_get: &'static [&'static str],
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
@@ -108,6 +128,8 @@ impl Declared {
             private: address.private(),
             leaves_site: address.leaves_site(),
             page: address.page().copied(),
+            runs: address.runs(),
+            begun: address.begun(),
             writes_on_get: address.writes_on_get(),
             address,
             own: Hand::default(),
@@ -116,10 +138,40 @@ impl Declared {
         }
     }
 
+    /// Whether no page of the owner may be called `word`: this one stands at or
+    /// under it. A step of something begun takes only the word it stands on itself:
+    /// to the first word of a longer address nobody is led.
+    pub(crate) fn takes(&self, word: &str) -> bool {
+        self.page.is_some_and(|p| {
+            let mut parts = p.path.split('/').skip(1);
+            parts.next() == Some(word) && (!self.begun || parts.next().is_none())
+        })
+    }
+
     /// The limits its module declared.
     pub(crate) fn limited_by(mut self, limits: Arc<Limits>) -> Declared {
         self.limits = limits;
         self
+    }
+
+    /// What a page may be; checked at the start.
+    pub(crate) fn page_stands(&self) -> Result<(), &'static str> {
+        let stands = self.page.is_none_or(|p| {
+            // A step of something begun may be a visitor's with a right.
+            let step = self.begun && self.private && matches!(self.who, Who::Visitor(_));
+            p.path == self.path && (self.who == Who::Anyone || self.runs.is_some() || step)
+        });
+        if !stands {
+            return Err("a page is for anyone and stands at its address");
+        }
+        let bare = self.page.is_some_and(|p| p.intake.is_none());
+        let right = matches!(self.who, Who::Visitor(_));
+        if self.runs.is_some() && !(bare && right && self.private) {
+            return Err(
+                "a page that runs a command has no intake, is private and is for a visitor with a right",
+            );
+        }
+        Ok(())
     }
 
     pub fn limits(&self) -> &Arc<Limits> {
@@ -167,7 +219,7 @@ impl Declared {
         // Nobody signed in at a `MaybeMember` address runs nothing, as for
         // anyone.
         let nobody = matches!(self.who, Who::MaybeMember(_)) && ctx.actor.customer().is_none();
-        let runs = !matches!(self.who, Who::Anyone | Who::Key) && !nobody;
+        let runs = !matches!(self.who, Who::Anyone | Who::Key | Who::Machine) && !nobody;
         Request {
             params: BTreeMap::new(),
             query: BTreeMap::new(),
@@ -177,7 +229,9 @@ impl Declared {
             ctx,
             commands,
             writes: runs.then_some(self.writes_on_get),
-            notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
+            notes: (self.db.clone()).filter(|_| {
+                matches!(self.who, Who::Key | Who::Machine) && self.method != Method::Get
+            }),
             pictures: self.db.as_ref().and_then(Db::pictures),
             house: None,
             holder: None,
@@ -191,6 +245,9 @@ impl Declared {
             own: self.own.clone(),
             limits: self.limits.clone(),
             caller: String::new(),
+            counted: false,
+            off: false,
+            lang: None,
             inbox: None,
         }
     }
@@ -226,6 +283,10 @@ pub struct Request {
     own: Hand,
     limits: Arc<Limits>,
     caller: String,
+    lang: Option<Lang>,
+    off: bool,
+    /// Its use of the limits is counted already.
+    counted: bool,
     inbox: Option<Arc<dyn Waits>>,
     /// What [`Request::agent`] works with; kept without its type, so that
     /// addresses do not reach back to the door built on them.
@@ -255,9 +316,16 @@ impl Request {
         self.caller = opaque(address);
     }
 
+    /// The server says that this call only shows again what a call before it,
+    /// counted then, was told: no limit is asked a second time.
+    pub fn counted_before(&mut self) {
+        self.counted = true;
+    }
+
     /// One use of each `(limit, key)`, all or none. Refused, it is
     /// [`Refuse::Full`] with the longest of the waits.
     pub fn limit(&self, asks: &[(&str, &str)]) -> Result<Used, Refuse> {
+        let asks = if self.counted { &[] } else { asks };
         let taken = self.limits.take(asks, self.ctx.clock.now());
         taken.map_err(|no| match no {
             Refused::Full(wait) => Refuse::Full(wait),
@@ -331,6 +399,28 @@ impl Request {
         })
     }
 
+    /// The second language it was asked for in; `None` is the site's own, which
+    /// [`Site::lang`](crate::site_facts::Site) names.
+    pub fn lang(&self) -> Option<Lang> {
+        self.lang
+    }
+
+    /// The server says which.
+    pub fn asked_in(&mut self, lang: Lang) {
+        self.lang = Some(lang);
+    }
+
+    /// Whether the module is switched off: a page of something begun
+    /// ([`Address::begun`]) is asked then too.
+    pub fn switched_off(&self) -> bool {
+        self.off
+    }
+
+    /// The server says that it is.
+    pub fn while_off(&mut self) {
+        self.off = true;
+    }
+
     /// The time of the call.
     pub fn now(&self) -> chrono::DateTime<chrono::Utc> {
         self.ctx.clock.now()
@@ -356,8 +446,8 @@ impl Request {
         Ok(read)
     }
 
-    /// A write of an address for a key that is not a GET: the module's own
-    /// unlogged tables, and nothing else is kept. Recorded as `operation`.
+    /// A write of an address for a key or a machine that is not a GET: the
+    /// module's own unlogged tables, and nothing else is kept. Recorded as `operation`.
     pub async fn write(&self, operation: &str) -> Result<Tx, CommandError> {
         let Some(db) = &self.notes else {
             let reason = format!("{operation}: this address writes by commands");

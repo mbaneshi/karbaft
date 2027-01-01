@@ -67,6 +67,7 @@ pub struct NamedRead {
     load: Option<Load>,
     screen: Option<(&'static str, &'static str)>,
     mine: bool,
+    program: bool,
 }
 
 struct Part {
@@ -90,6 +91,7 @@ impl NamedRead {
             load,
             screen: None,
             mine: false,
+            program: false,
         }
     }
 
@@ -149,6 +151,12 @@ impl NamedRead {
 
     pub fn load(mut self, load: Load) -> NamedRead {
         self.load = Some(load);
+        self
+    }
+
+    /// The program alone asks it: a module that says it does stops the start.
+    pub fn for_the_program(mut self) -> NamedRead {
+        self.program = true;
         self
     }
 
@@ -364,6 +372,11 @@ impl Reads {
                 false => absent || all.contains_key(name.as_str()),
             };
             ensure!(known, "module {asker} asks {name}: no such read");
+            let closed = all.get(name.as_str()).is_some_and(|(_, r)| r.program);
+            ensure!(
+                !closed,
+                "module {asker} asks {name}: the program alone does"
+            );
         }
         for r in kernel.screens() {
             ensure!(!kernel.has(r.name), "{}: for a module or a screen", r.name);
@@ -464,6 +477,14 @@ impl Reads {
             return Err(fault.into());
         }
         Ok(r.given(&answer).context(r.name)?)
+    }
+
+    /// Whether the program may ask `name` and tell it all these `words`: a
+    /// read for the program alone, or none because its owner is not here.
+    pub fn answers_program(&self, name: &str, words: &[&str]) -> bool {
+        let owner = name.split('.').next().unwrap_or_default();
+        let fits = |r: &NamedRead| r.program && words.iter().all(|w| r.narrow.contains(w));
+        !self.own.contains_key(owner) || self.all.get(name).is_some_and(|(_, r)| fits(r))
     }
 
     /// Every read with a screen names a right that `exists`, so a misspelt one

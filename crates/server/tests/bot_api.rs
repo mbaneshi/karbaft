@@ -385,11 +385,9 @@ const PUBLIC: &[(&str, &str)] = &[
     // credential, like a password on login.
     ("POST", "/v1/auth/setup"),
     ("POST", "/v1/bot/links/redeem"),
-    // A host agent's check-in (outbound mode): the Ed25519 signature over the
-    // body, from a key registered in the control room's settings, is the
-    // credential; every failure is one bare 401. Off the control room it is
-    // a 404 problem, like `/v1/fleet/status`.
-    ("POST", "/v1/fleet/checkin"),
+    // The check-in of a host agent is not here: it is the fleet module's
+    // address, only on a control room, for a machine that signs its body
+    // (`fleet_checkin` asks it without a signature).
 ];
 
 #[tokio::test]

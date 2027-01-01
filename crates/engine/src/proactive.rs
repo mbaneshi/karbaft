@@ -13,8 +13,7 @@
 //! clinic's working hours are written, they decide only when such a card
 //! appears: at the next opening once it is due.
 //!
-//! It is the engine's: it reads what waits by each module's named read, and
-//! the host hands it the one thing it cannot ask so, the working hours. The
+//! It is the engine's: it reads what waits by each module's named read. The
 //! cards send no message to the owner themselves; they are counted by the
 //! inbox like any proposal.
 
@@ -36,8 +35,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, OnceLock, Weak};
 
 /// The proposals' origin; the dashboard words the buttons of these cards.
@@ -175,16 +172,6 @@ struct Rule {
     rival: Option<&'static str>,
 }
 
-const BOOKING: Rule = Rule {
-    rule: "booking",
-    read: "appointments.unapproved",
-    command: "appointment.approve_and_tell",
-    // A card that cannot be sent this evening is no help.
-    skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
-    claim: None,
-    rival: None,
-};
-
 const OFFER: Rule = Rule {
     rule: "offer",
     read: "crm.offers_unanswered",
@@ -211,15 +198,6 @@ fn hash(phone: &str) -> String {
         .collect()
 }
 
-/// The weekly hours written for the clinic's providers, each a weekday with a
-/// start and an end (`HH:MM`); none where there is no booking. The host's to
-/// answer.
-pub type Hours = Arc<
-    dyn Fn() -> Pin<Box<dyn Future<Output = anyhow::Result<Vec<(String, String, String)>>> + Send>>
-        + Send
-        + Sync,
->;
-
 /// `proactive.scan`.
 pub struct Scan {
     pub pool: SqlitePool,
@@ -229,7 +207,6 @@ pub struct Scan {
     /// Bound once the registry exists.
     pub commands: Arc<OnceLock<Weak<Commands>>>,
     pub tz: Tz,
-    pub hours: Hours,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -387,16 +364,49 @@ impl Scan {
         run: &mut Run,
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
-        let local = ctx.clock.now().with_timezone(&self.tz);
+        let now = ctx.clock.now();
+        let local = now.with_timezone(&self.tz);
         if chrono::Timelike::hour(&local) < settings.booking_hour {
             return Ok(());
         }
         let Some(tomorrow) = local.date_naive().succ_opt() else {
             return Ok(());
         };
-        let day = tomorrow.format("%Y-%m-%d").to_string();
-        self.waiting(ctx, run, &BOOKING, json!({ "day": day }))
+        let day = json!({"day": tomorrow.format("%Y-%m-%d").to_string()});
+        let got = self.modules.ask(&self.pool, "appointments.to_approve", day);
+        let got = got
             .await
+            .map_err(|_| anyhow::anyhow!("tomorrow's bookings or their messages failed"))?
+            .unwrap_or_default();
+        for b in got["bookings"].as_array().into_iter().flatten() {
+            let Some(start) = b["start_at"]
+                .as_str()
+                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+            else {
+                continue;
+            };
+            let ttl = start.with_timezone(&Utc) - now;
+            if ttl <= Duration::zero() {
+                continue;
+            }
+            let text = |field: &str| b[field].as_str().unwrap_or_default().to_owned();
+            let (id, body) = (text("id"), text("body"));
+            let card = Card {
+                rule: "booking",
+                phone: text("mobile"),
+                command: "appointment.approve_and_tell",
+                input: json!({"booking": id, "body": body}),
+                summary: format!(
+                    "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
+                ),
+                ttl,
+                // A card that cannot be sent this evening is no help.
+                skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
+                subject: id,
+            };
+            self.file(ctx, run, card).await?;
+        }
+        Ok(())
     }
 
     async fn offers(
@@ -416,16 +426,21 @@ impl Scan {
         if !self.modules.is_enabled("appointments") {
             return Ok(week);
         }
-        let rows = (self.hours)().await?;
+        let got = self
+            .modules
+            .ask(&self.pool, "appointments.written_hours", json!({}));
+        let got = got.await?.unwrap_or_default();
         let minutes = |t: &str| {
             let (h, m) = t.split_once(':')?;
             Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)
         };
-        for (day, start, end) in rows {
+        for row in got["ranges"].as_array().into_iter().flatten() {
+            let of = |field: &str| row[field].as_str().unwrap_or_default();
+            let (day, start, end) = (of("weekday"), of("start"), of("end"));
             let day = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
                 .iter()
                 .position(|d| day.eq_ignore_ascii_case(d));
-            if let (Some(day), Some(a), Some(b)) = (day, minutes(&start), minutes(&end))
+            if let (Some(day), Some(a), Some(b)) = (day, minutes(start), minutes(end))
                 && a < b
             {
                 week[day].push((a, b));
@@ -530,7 +545,6 @@ pub async fn register(
     settings: &Arc<SettingsStore>,
     modules: &ModuleRegistry,
     proposals: &Proposals,
-    hours: Hours,
 ) -> anyhow::Result<Arc<OnceLock<Weak<Commands>>>> {
     // Its own table: the cases that had a card.
     store::setup(pool).await?;
@@ -543,7 +557,6 @@ pub async fn register(
         proposals: proposals.clone(),
         commands: scan_commands.clone(),
         tz,
-        hours,
     });
     Ok(scan_commands)
 }
