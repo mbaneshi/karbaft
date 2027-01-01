@@ -2,13 +2,13 @@
 
 For F, accounts and steward. By m1, 31 December 2026. crm as in `claude/crm-reads-4` `993c4e445`, the kernel as in `claude/hook-side` `8fc68a3b0` with `claude/hook-add-rows` `13d826120`. **Read, not tried:** no code was written. No table's shape changes here; two columns would hold a digest where they hold a sentence today, and that is asked below.
 
-## Where it stands (31 December, 13:00 UTC, `claude/crm-hooks-5` on `claude/hook-three` `62da60d84`)
+## Where it stands (31 December, 14:10 UTC, `claude/crm-hooks-5` on `claude/hook-three` `62da60d84`)
 
 | | |
 |---|---|
 | The settings' hook | **whole** |
 | The draft's hook | **whole**: 7 direct writes gone. An update that comes without `before()` is refused (F's wish) |
-| The deal's created and updated | **whole**: the stage history by `append`, `set_row` and `add_row`, 2 direct writes gone. 37 -> 28 |
+| The deal's created and updated | **whole**: the stage history by `append`, `set_row` and `add_row`, 2 direct writes gone, and 1 on `claude/crm-writes-left`. 37 -> 27 |
 | The deal's deleted | keeps the connection until the offers are records |
 | `crm_next_step` | compared by `before()` and by the names of the three commands that choose; **still written** for one more version. Then `PROGRAM_FIELDS` takes over |
 | `crm_outreach_direct` | looked at, stays until step 7: next section |
@@ -50,6 +50,69 @@ through the form and in every edit of a deal, not in an approval or for the sett
 
 **Two things behave otherwise, both wanted.** A deal whose step and copy had come apart could not be saved at all; it can be now, its step unchanged. A draft's old copy of its reason goes with
 the draft at once.
+
+## Batch 8 against batches 6 and 7: the four scenarios that differ
+
+`ac23fa5b2` (old) against `bdd89cdfa` (new), with the scenarios as they stand on the branch `steward`. **No difference needs a repair.** Two show the copy that is no longer written; two come from rows the scenario
+writes by SQL and no program of ours leaves. Both of those were run once more with the same rows completed the way the program completes them: **0 differ**.
+
+| Scenario | What differs | The stored state | Can a program have left it? | Which side is right |
+|---|---|---|---|---|
+| `crm-generic`, 52,469 against 52,397 lines | only `crm_outreach_followup`; without that table and the seal 0 of 49,005 | the copy of a marked draft's reason. The scenario writes it by SQL; a reject then changes the reason and the old program changes the copy too | yes, every version before | both. The new one writes the copy no more and doesn't read it; the version before fills it again when it starts, and corrects it |
+| `crm-side-tables`, 120 lines | the same table; without it 0 of 52,978 | the same | the same | the same |
+| `crm-notices`, 50 deletions now refused, 33 now go | the draft's guard row is there; **the copy and the pin don't agree**: drafts 1 and 2 have a pin and no copy, draft 7 a copy and no pin, and the record itself carries no marker at all | "is it a follow-up?" when a draft is deleted: the old hook asks the copy, the new one the pin | **no.** Every write of a marked draft makes both, and every start fills both from the record | neither: the rows contradict the record. With the marker in the record and the program's own start-up text run: 16,322 lines, 0 differ, 100 deletions go and 188 are refused in both |
+| `crm-reads`, 149 `log_reply` | the scenario sets `next_step` on all deals by SQL, without the row in `crm_next_step` | a deal whose step and copy have come apart | **no** command does: the step and the copy are written in one transaction, and the hook refused every other way | **the new one.** The old program refused every edit of such a deal with an internal error; the new one saves it and keeps its step. F named this and agreed. With the copy beside the step: 7,540 lines, 0 differ, 807 replies noted |
+
+Programs: old `f321b7628939` `2e62850ff1c0` `c9c7081f3eaa` `1e52292e6214`, new `e7381b5459ba` `6077819c9c0e` `961ca0a31b8c` `b1c4334604d8`; completed: notices `143b27fd389a` / `b455c168b308`, reads `ac29887712a8` / `675119796e4e`.
+
+**A draft without its guard row** is not among the differences: both programs take it as decided and neither edits nor deletes it through the form. On a site it can't stay so: each start gives every draft
+its row, worked out from the record (state, `decided_at`, `outbox_id`). A decided draft from before the guard gets "decided", and a person sees what they saw before. In v0.18.35 (the
+customers' sites), 36, 40, 50, 55 and 58 the guard, the copy and the pin stand together with their start-up text, and the step with its copy. The one marked draft that gets no pin names no deal; the type demands one.
+Not looked at: a real site.
+
+**An old site, asked by itself** (`crm-old-drafts`, `358e9df48c05` against `e780ed53da75`): 72 drafts from before the guard, the copy and the pin: three marked reasons and three plain ones; the deal there, gone, or never named;
+undecided, without a state, rejected, sent. Then the start-up text, and each is edited, given another reason, moved, decided, deleted, rejected and erased.
+
+- The deal is there, or **was gone when the pins were filled: the same in both**. The pin is taken from the draft's own field, so a deal that is gone gets one too.
+- Marked, undecided and naming **no deal at all**: 6 of the 72. The old program refuses to delete, reject or erase it, so it stays for ever; the new one lets a person delete it. The type demands a deal, so no command
+  can have stored one. It counts for no deal, so nobody gets one message more by its going. I would leave it.
+
+## The 25 that are left (`claude/crm-writes-left-dev`, on dev 589f91e7d)
+
+**1 January, counted again: 25.** The table below was written at 27; its row of two (an offer first opened, the price of an SMS) is done by worker 1 and in dev. F said yes to the commit here. Nothing more can go without somebody:
+13 wait for the offers as a record (the founder), 3 for the press with them, 4 for one release, 1 for `hook.set`, 1 for `tx.run`, 3 for a stored shape (a notice's text, payments).
+
+Counted in the source, start-up texts apart. It was 37; the draft took 7, the stage history 3.
+
+| How many | What | Where | What it needs |
+|---|---|---|---|
+| **4** | the copy of the step: choose, claim, release, forget | `assess.rs` | **one version of waiting** (F): the version before asks it. Then the copy goes. What a deal's claim to a rejection says (`rejected_business`) still needs a place: a declared table with the flag alone, or a field the program fills |
+| **1** | the contact's "no" on the business | `said_no.rs` | **`hook.set`** (F's second door), not built yet |
+| **2** | an offer first opened; the price of an SMS | `nudge.rs`, `notice.rs` | **one line in the kernel:** both tables have a number as key, and `add_row` takes a text and refuses it |
+| **1** | the count of messages beside the drafts | `direct.rs` | **`tx.run`**: it stands in the writes of booking, channels and leads too |
+| **3** | the press's own rows: count, keep, remove | `offer.rs` | **a page that runs a command.** A public page can only run `<type>.intake`, which makes a record first. F: the press is a command, not a record |
+| **8** | the offer: save (2), ready, close the one before, withdraw or remove (2), sent, tasked | `offer.rs` | **the offers become a record: a stored shape, the founder's** |
+| **5** | with them: first interest at a press; offers and openings gone with their deal (2) and with their business (2) | `offer.rs`, `nudge.rs` | the same |
+| **1** | a notice's text | `notice.rs` | **a stored shape:** a person's words, so a record |
+| **2** | a payment, and its taking back | `payments.rs` | **a stored shape**, and money: last |
+
+### What can go now
+
+**Without anybody: one, and it is done.** The stage changes of a deleted deal go through the kernel, in `deleted` beside `on_deleted`. The trait says a type writes one of the two; until the offers are
+records the deal has both. For F's yes; if no, that commit is left out and nothing else changes.
+
+**With one line of the kernel: two.** `add_row` and `row` give the key as a text; where the declared key is `Column::Number` they would read it as a number. Both tables are ready:
+`crm_offer_seen` is declared already and `crm_notice_price` is two numbers. It is `accounts`' file, so I ask and don't write it.
+
+**Everything else waits for a door or for the founder.** Of the 27, 13 hang on one thing, the offers as a record, and 3 more on the press, which belongs to them. That is the piece worth planning.
+
+### My proposal, in this order
+
+1. F's yes to the commit here; the number as key from `accounts`; then I move the two. An hour.
+2. While `hook.set` is built: **the plan for the offers as a record**, on paper, for F and then the founder: which fields, what becomes of the number an offer has today (it stands in the log and in the
+   presses), the address and its token (never in the log), how the old table is carried over and how the version before still reads it. No code before the founder's yes.
+3. `hook.set`: the contact's "no", with its three conditions below.
+4. After the next release: the step's copy.
 
 ### `crm_outreach_direct` and `append`: not before step 7
 
