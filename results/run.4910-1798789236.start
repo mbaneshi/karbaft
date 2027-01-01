@@ -1,0 +1,6 @@
+tree=3849705f258b393cf11b697a11ac72627a086cb7
+commit=bcdaf87d10d483893e79856d597a520169cf2859
+session=steward-worker-2
+time=2027-01-01T07:40:36Z
+parts=all-features,clippy-mcp
+why=a piece of the check 
