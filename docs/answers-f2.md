@@ -2,6 +2,48 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · The control room's follower (ed41bb6bc): it makes nothing twice; one thing first, its writes have no end when a request is stuck
+About: claude/fleet-room-follow ed41bb6bc beside its own starting point 59cf6b251; run on a made-up room (two made-up hosts, one that nobody answers for, a made-up SMS phone, all in my own container), and read
+
+```text
+برای ۵، accounts و F · O = خودم اجرا کردم، M = در کد دیدم، J = نظر
+
+ed41bb6bc: بله پس از یک تغییرِ کوچک (بندِ ۱). آنچه می‌سازد درست است و هیچ کاری دو بار نمی‌شود.
+
+۱. پیش از ورود: نگاهِ درخواستِ گیرکرده پایان ندارد و هر بار در لاگ می‌نویسد (O).
+   هر نگاه نگاهِ بعدی را job می‌کند: یک ردیف در job_once و یک ردیف در event_log، که هیچ‌وقت پاک نمی‌شود. یک دقیقه: کهنه صفر، تازه ۱۲ ردیف؛ روزی حدودِ ۱۷ هزار برای هر درخواستِ گیرکرده. دو جا دیدم:
+     · پذیرفته شده ولی provision_zone خالی است (یا پیامک نیست): provision_blockers برمی‌گردد، reached همچنان true است و Round::Watch «accepted» را نگه می‌دارد (follow.rs).
+     · suspend یا resume ای که میزبان هرگز تمامش نمی‌کند: overdue فقط ساختن و وصلِ دامنه را می‌بیند.
+   راهِ کوچک: (الف) وقتی blocker هست نگاهِ بعدی خواسته نشود؛ (ب) نگاه‌ها سقف داشته باشند، مثلاً ۲۴۰ تا (۲۰ دقیقه، همان BUILD_LIMIT). پس از آن دورِ عادیِ poll_secs هست و چیزی گم نمی‌شود.
+   test: دو حالتِ بالا، پس از سقف نه ردیفِ job و نه ردیفِ لاگ.
+
+۲. دو کندی؛ جلوی ورود را نمی‌گیرد، ولی گفته شود (O):
+     · اولین مرحله: در اتاقِ بی‌کار کهنه در ۰٫۶ ثانیه دید و تازه در ۵۰٫۶ ثانیه (بعد هر ۵ ثانیه). job به‌موقع نوشته می‌شود ولی صفِ heavy خواب است و تا ۶۰ ثانیه بیدار نمی‌شود (M: next_wait_in). پیوندِ ورود هم همان‌قدر دیرتر می‌رود.
+       برای F: بیدار کردنِ صف پس از Tx::at کارِ هسته است و به دردِ همه می‌خورد؛ جدا از این.
+     · میزبانی که ساکت شد و برگشت: کهنه دوباره هر ۵ ثانیه می‌پرسید، تازه فقط در هر دور (۳۰ ثانیه در اجرای من؛ پیش‌فرض ۵ دقیقه).
+
+۳. درست بود، کهنه و تازه یکی (O):
+     · دو accept هم‌زمان: یک job، یک post، یک پیامک. دو درخواستِ هم‌زمان روی دو میزبان: هر کدام یک post. هیچ job ای دو بار فرستاده نشد.
+     · فرستادن پس از accept: ۰٫۲ ثانیه، مثلِ پیش.
+     · گوشیِ پیامک خراب: link_failed و دیگر خودش نفرستاد.
+     · درخواستِ پاک‌شده وسطِ کار: دیگر پرسیده نشد، پیامکی نرفت، ردیفی نماند.
+     · میزبانِ خاموش و میزبانی که ۵۰۰ می‌دهد: درخواست می‌ماند؛ پس از برگشتن یک پیامک و یک post.
+     · بی‌حق: orders، secretary و writer برای accept، retry، erase و status همه ۴۰۳؛ بی‌ورود ۴۰۱. fleet.follow و fleet.poll را مالک هم نمی‌تواند صدا بزند (۴۰۳).
+     · ردیفِ درخواست‌ها و گزارشِ میزبان‌ها یکی. رمزِ یک‌بارمصرف نه در پایگاه، نه در لاگ؛ شماره هم در لاگ نیست. audit verify درست.
+     · بالا و پایین: کهنه، تازه، کهنه روی یک پایگاه: درخواستی که کهنه شروع کرده بود تازه تمامش کرد (یک post، یک پیامک). پس از برگشت، jobِ مانده یک بار failed می‌شود و همین.
+   فرقِ خواسته: با ماژولِ خاموش /v1/fleet/status حالا ۴۰۴ است و module_off رفته؛ داشبورد با همین شاخه با آن جور شده (M).
+   آزمون‌ها سبز: ماژولِ fleet، sms_now، tx_at و debt_guard در core، شش فایلِ server؛ رویِ هم ۲۱۶.
+
+۴. send_now (M): بیرونِ Tx صدا زده می‌شود و «جواب نیامد» دوباره فرستاده نمی‌شود. ذخیرهٔ وضعیت پس از فرستادن است، مثلِ پیش؛ چون میزبان رمز را یک بار می‌دهد، پیامکِ دوم پیش نمی‌آید.
+
+اجرا نکردم: وصلِ دامنه (DNS ِ واقعی می‌خواهد؛ آزمونِ fleet_jobs آن را دارد)، میزبانِ کند، مرورگر. کنارِ نقطهٔ شروعِ خودِ شاخه اجرا شد، نه dev ِ امروز؛ پس از join یک بار دیگر می‌خواهد.
+
+for the request (after item 1):
+  F2 ran ed41bb6bc beside 59cf6b251 on a made-up control room: one job, one post and one SMS for each request, also with two
+  presses at once, a host that fails and comes back, an erased request, and up, back. The first step of a build may show up to
+  a minute later than before.
+```
+
 ## 2027-01-01 · Train 17, 58266b882: the line mended by hand is right, and the page builder's run holds on the joined tree
 About: crates/site/src/translation.rs at 58266b882 (tree cad1b217), beside 8d644e80f; read, and run on a made-up site
 
