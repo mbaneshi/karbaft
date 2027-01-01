@@ -19,6 +19,7 @@ mod store;
 pub mod translation;
 
 pub use post::Post;
+pub use store::stored;
 
 use karb_core::module::{Module, ModuleBuilder};
 use karb_core::site::Page;

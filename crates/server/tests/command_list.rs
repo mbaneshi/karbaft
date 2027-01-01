@@ -245,7 +245,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
 /// Files that still hand `site` in among their modules, as they all did once.
 /// The server takes it once; when none is left, the lines that do go, and a
 /// module named twice stops the start again. Only downwards.
-const HAND_IN_SITE: usize = 110;
+const HAND_IN_SITE: usize = 109;
 
 #[test]
 fn fewer_files_hand_site_in() {
