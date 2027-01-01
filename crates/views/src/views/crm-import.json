@@ -1,0 +1,32 @@
+{
+  "type": "crm-import",
+  "label": "ورود کسب‌وکارها از فایل",
+  "hint": "",
+  "description": "A file of businesses read in the browser, each line with its verdict, then created through the ordinary commands. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "import",
+      "label": "ورود کسب‌وکارها از فایل",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "crm-import",
+        "props": {}
+      }
+    }
+  ]
+}

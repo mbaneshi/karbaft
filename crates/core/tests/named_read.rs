@@ -524,6 +524,22 @@ async fn the_kernel_answers_its_own_reads_from_a_closed_list() {
     assert!(says(e.unwrap_err()).contains("does not say"));
 }
 
+#[tokio::test]
+async fn the_packs_a_site_was_made_from_are_ids_and_nothing_else() {
+    let asks =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.packs']";
+    let s = site(vec![Box::new(Desk(asks))]).await.unwrap();
+    let got = s.read().await.ask("kernel.packs", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"ids": []})));
+    for (pack, key) in [("salon", "a"), ("salon", "b"), ("dental", "a")] {
+        let row = "INSERT INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, 'page', 'x')";
+        let row = sqlx::query(row).bind(pack).bind(key);
+        row.execute(&s.pool).await.unwrap();
+    }
+    let got = s.read().await.ask("kernel.packs", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"ids": ["dental", "salon"]})));
+}
+
 fn with_screen(right: &'static str) -> NamedRead {
     NamedRead::new("people.by_screen")
         .value("first")
@@ -731,4 +747,21 @@ async fn only_a_signed_in_person_reads_their_own() {
     let e = reads.load_screen(&s.pool, "people.mine", json!({})).await;
     assert!(matches!(e, Err(CommandError::Forbidden { .. })));
     assert!(s.read().await.me().is_err());
+}
+
+/// Asked at the read itself, with no door before it.
+#[tokio::test]
+async fn an_agent_with_every_right_does_not_read_the_members() {
+    let s = site(Vec::new()).await.unwrap();
+    let reads = s.modules.screen_reads();
+    let members = "kernel.members";
+    let owner = Ctx::system(s.owner.clone());
+    let got = reads.load_screen_as(&owner, &s.pool, members, json!({}));
+    assert!(got.await.is_ok());
+    let agent = Ctx::system(Actor::agent_for(&s.owner));
+    let by_agent = reads.load_screen_as(&agent, &s.pool, members, json!({}));
+    let by_nobody = reads.load_screen(&s.pool, members, json!({}));
+    for e in [by_agent.await, by_nobody.await] {
+        assert!(matches!(e, Err(CommandError::Forbidden { .. })), "{e:?}");
+    }
 }

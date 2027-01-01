@@ -6,10 +6,13 @@
 //! laid flat, each inner row with the id of the outer one.
 
 use crate::browse::{FindSlots, FindSlotsInput};
-use crate::hours::Get;
-use crate::model::{BookingStatus, Weekday};
+use crate::hours::{Get, load, today};
+use crate::model::{
+    AvailabilityOverride, BookingStatus, OverrideKind, Provider, ResourceUnit, Weekday,
+};
 use crate::staff::{Day, DayInput};
 use crate::upcoming::{UpcomingInput, answer};
+use chrono::{DateTime, Utc};
 use karb_core::sdk::{CommandError, FieldErrors, ModuleBuilder, NamedRead, Read, Value, json};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -42,6 +45,8 @@ struct Booking {
     status: String,
     #[schemars(extend("x-label" = "کد پیگیری"))]
     tracking_code: String,
+    #[schemars(extend("x-label" = "آخرین تغییر", "x-widget" = "datetime"))]
+    updated_at: String,
 }
 
 /// One day of the schedule.
@@ -183,6 +188,81 @@ struct Slot {
     label: String,
 }
 
+/// Whose calendar an override is for. The record says it by which of its two
+/// fields is empty; a page says it in words.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["همه", "یک نفر", "یک منبع"]))]
+enum Scope {
+    Everybody,
+    Provider,
+    Unit,
+}
+
+/// A day, or a run of days, closed or specially open, that is not over.
+#[derive(Serialize, JsonSchema)]
+struct Closure {
+    #[schemars(extend("x-label" = "شناسه"))]
+    id: String,
+    #[schemars(extend("x-label" = "نسخه"))]
+    version: i64,
+    #[schemars(extend("x-label" = "از تاریخ", "x-widget" = "date"))]
+    from: String,
+    #[schemars(extend("x-label" = "تا تاریخ", "x-widget" = "date"))]
+    until: String,
+    #[schemars(extend("x-label" = "برای"))]
+    scope: Scope,
+    /// The calendar's name; empty for everybody. Not `name`: a table calls a
+    /// row by that, and the question before a removal says the day.
+    #[schemars(extend("x-label" = "نام"))]
+    calendar: String,
+    #[schemars(with = "OverrideKind", extend("x-label" = "نوع"))]
+    kind: OverrideKind,
+    /// Free text: given to the holder of the override's own right only.
+    #[schemars(extend("x-label" = "یادداشت"))]
+    note: String,
+}
+
+async fn closures(read: &mut Read, now: DateTime<Utc>) -> Result<Value, CommandError> {
+    let today = today(read, now).await?;
+    let records = &mut read.records();
+    let mut ahead = load::<AvailabilityOverride>(records).await?;
+    ahead.retain(|(_, _, o)| o.until >= today);
+    ahead.sort_by(|(a, _, x), (b, _, y)| (&x.from, a).cmp(&(&y.from, b)));
+    let mut names: Vec<(String, String)> = load::<Provider>(records)
+        .await?
+        .into_iter()
+        .map(|(id, _, p)| (id, p.name))
+        .collect();
+    let units = load::<ResourceUnit>(records).await?.into_iter();
+    names.extend(units.map(|(id, _, u)| (id, u.label)));
+    let name_of = |id: String| {
+        let found = names.iter().find(|(known, _)| *known == id);
+        found.map_or(id, |(_, name)| name.clone())
+    };
+    let rows: Vec<Closure> = ahead
+        .into_iter()
+        .map(|(id, version, o)| {
+            let (scope, id_of) = match (o.provider, o.unit) {
+                (Some(provider), _) => (Scope::Provider, Some(provider)),
+                (None, Some(unit)) => (Scope::Unit, Some(unit)),
+                (None, None) => (Scope::Everybody, None),
+            };
+            Closure {
+                id,
+                version,
+                from: o.from,
+                until: o.until,
+                scope,
+                calendar: id_of.map(name_of).unwrap_or_default(),
+                kind: o.kind,
+                note: o.note,
+            }
+        })
+        .collect();
+    Ok(json!({"closures": rows}))
+}
+
 pub(crate) fn register(m: &mut ModuleBuilder) {
     // For the program that files the follow-up cards; no module asks it.
     m.named_read(
@@ -191,6 +271,13 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             .gives(&["subject", "person", "input", "summary", "until"])
             .narrow_by(&["day"])
             .load(|read, asked| Box::pin(unapproved(read, asked))),
+    );
+    m.named_read(
+        NamedRead::new("appointments.closures")
+            .rows("closures")
+            .of::<Closure>()
+            .screen("روزهای بسته و بازِ پیشِ رو", "availability_override:read")
+            .load(|read, _| Box::pin(closures(read, Utc::now()))),
     );
     m.named_read(
         NamedRead::new("appointments.unconfirmed")
@@ -321,6 +408,7 @@ async fn upcoming(read: &mut Read, asked: Value) -> Result<Value, CommandError> 
         name: b.name,
         status: b.status,
         tracking_code: b.tracking_code,
+        updated_at: b.updated_at,
     };
     let bookings: Vec<Booking> = out.bookings.into_iter().map(shown).collect();
     let ahead = Ahead {

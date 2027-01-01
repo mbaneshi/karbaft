@@ -31,9 +31,10 @@ use tower::ServiceExt;
 
 const HOST: &str = "ger";
 
-fn modules() -> Vec<Box<dyn Module>> {
+/// The site's own list: with the room's parts where the config has one.
+fn modules(config: &Config) -> Vec<Box<dyn Module>> {
     let mut m: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    m.extend(karb_modules::all());
+    m.extend(karb_server::app::modules(config));
     m
 }
 
@@ -82,7 +83,7 @@ async fn rig_with(polled: Vec<karb_core::config::FleetHost>) -> Rig {
         }),
         ..Config::minimal(dir.path())
     };
-    let (_app, state) = build_app_with(config, modules(), Capabilities::default())
+    let (_app, state) = build_app_with(config.clone(), modules(&config), Capabilities::default())
         .await
         .unwrap();
     create_user(&state.pool, "owner", pw(), "admin")
@@ -423,7 +424,7 @@ async fn a_site_that_is_not_the_control_room_has_no_such_route() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app_with(
         Config::minimal(dir.path()),
-        modules(),
+        modules(&Config::minimal(dir.path())),
         Capabilities::default(),
     )
     .await

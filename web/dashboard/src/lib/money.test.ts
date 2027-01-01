@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closedHere } from './menu';
+import { MONEY } from '$lib/messages/money';
 import { isForeign, majorText, ownCurrency, parseMajor, showAmount, unitLabel } from './money';
 
 describe('the site currency on the dashboard', () => {
@@ -60,7 +61,7 @@ describe('the site currency on the dashboard', () => {
 		expect(ownCurrency({ currency: 'EUR' })).toBe('EUR');
 	});
 
-	it('writes an amount as a person reads it, and bare while the currency is unknown', () => {
+	it('writes an amount as a person reads it, and as unknown while the currency is', () => {
 		expect(showAmount(2_600_000, 'IRR')).toContain('۲۶۰٬۰۰۰');
 		expect(showAmount(2_600_000, 'IRR')).toContain('تومان');
 		expect(showAmount(2_600_000, 'IRR', 'rial')).toContain('ریال');
@@ -68,8 +69,11 @@ describe('the site currency on the dashboard', () => {
 		expect(euro).toContain('€');
 		expect(euro).not.toContain('تومان');
 		expect(euro).not.toContain('ریال');
-		expect(showAmount(1999, undefined)).not.toMatch(/€|تومان|ریال/);
-		expect(showAmount(1999, '')).not.toMatch(/€|تومان|ریال/);
+		// Not known yet: no unit, and no number either, which would be read in some unit.
+		for (const code of [undefined, '']) {
+			expect(showAmount(1999, code)).toBe(MONEY.unknown);
+			expect(showAmount(1999, code)).not.toMatch(/[0-9۰-۹]/);
+		}
 	});
 });
 
@@ -92,5 +96,17 @@ describe('on a Portuguese dashboard', () => {
 		const { MONEY } = await import('$lib/messages/money');
 		expect(MONEY.closed).not.toMatch(/[\u0600-\u06ff]/);
 		expect(MONEY.closed).toContain('ecrã');
+	});
+});
+
+describe('an amount below zero in Persian', () => {
+	// Persian writes a negative with a hidden left-to-right mark first: a cell that takes its direction from its
+	// first letter turned round, and read the unit before the number.
+	it.each(['toman', 'rial'] as const)('keeps the direction of its words (%s)', (style) => {
+		const text = showAmount(-5_000_000, 'IRR', style);
+		const first = /[\u200e\u200f\p{L}]/u.exec(text)![0];
+		expect(first).toMatch(/[\u200f؀-ۿ]/);
+		expect(text).toContain('−');
+		expect(showAmount(5_000_000, 'IRR', style)).not.toMatch(/[\u200e\u200f]/);
 	});
 });

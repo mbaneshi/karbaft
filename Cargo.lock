@@ -2188,6 +2188,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "karb-core",
+ "karb-fleet-net",
  "karb-fleet-proto",
  "karb-module-crm",
  "schemars",
@@ -2195,6 +2196,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2304,6 +2306,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "karb-core",
+ "karb-theme",
  "schemars",
  "serde",
  "serde_json",

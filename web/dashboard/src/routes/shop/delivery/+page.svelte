@@ -10,7 +10,7 @@
 	/** The ways an order reaches its buyer: name, price (in rials, as the form takes it) and whether it is offered. */
 	const columns: TableColumn[] = [
 		{ key: 'name', label: ORDERS.colMethod, kind: 'text' },
-		{ key: 'price', label: ORDERS.colPrice, kind: 'text' },
+		{ key: 'price', label: ORDERS.colPrice, kind: 'money-form' },
 		{ key: 'position', label: ORDERS.colPosition, kind: 'integer' },
 		{ key: 'status', label: ORDERS.colActive, kind: 'text' }
 	];

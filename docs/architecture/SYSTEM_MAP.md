@@ -22,7 +22,7 @@
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 | `work` | کارها | 0.1.0 |  | tasks |
 
-## Commands (231)
+## Commands (232)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -135,7 +135,7 @@
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
-| `fleet.demo.record` | `fleet_demo:write` | never | Record what the control room's check found on a demo. |
+| `fleet.demo.check` | `fleet_demo:write` | never | Check the listed demos that are due. |
 | `fleet.report.keep` | `fleet_report:write` | never | System only: keep what a host's agent answered. |
 | `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
 | `fleet.site.check_certificate` | `fleet:lifecycle` | ask | Check a connected domain's certificate again after the checks stopped. |
@@ -248,6 +248,7 @@
 | `studio_composition.change` | `studio_composition:write` | ask | Edit a stored composition (a carousel) with a list of ops applied as a whole on the version you last saw. Either every op applies and the result is valid, or nothing changes. |
 | `studio_composition.create` | `studio_composition:write` | ask | Create a studio_composition (کاروسل); returns its id and version. |
 | `studio_composition.delete` | `studio_composition:write` | ask | Delete a studio_composition (کاروسل); optimistic lock by version, needs approval for agents. |
+| `studio_composition.export` | `studio_composition:write` | never | Store every page of a composition (a carousel) as a PNG file of the site. Either every page is stored or none. |
 | `studio_composition.update` | `studio_composition:write` | ask | Update a studio_composition (کاروسل); optimistic lock by version. |
 | `subscription.scan` | `subscription:system` | never | System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them. |
 | `work.close` | `work:system` | never | Close the task a rule kept for one thing |

@@ -65,11 +65,15 @@
 		touch();
 	}
 
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
 	async function load() {
+		const mine = ++latest;
 		failure = '';
 		clearTimeout(timer);
 		try {
 			const c = await loadCarousel(id);
+			if (mine !== latest) return;
 			title = c.title;
 			doc = c.document;
 			version = c.version;
@@ -80,7 +84,7 @@
 			saveError = '';
 			refused = undefined;
 		} catch (e) {
-			failure = message(e);
+			if (mine === latest) failure = message(e);
 		}
 	}
 

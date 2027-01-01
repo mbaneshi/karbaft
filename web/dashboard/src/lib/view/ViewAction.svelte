@@ -14,6 +14,6 @@
 	{#if look === 'link'}
 		<Link href="{base}{href}">{label}</Link>
 	{:else}
-	<Button variant="primary" {icon} onclick={() => go({ label, href })}>{label}</Button>
+	<Button variant={look === 'secondary' ? 'secondary' : 'primary'} {icon} onclick={() => go({ label, href })}>{label}</Button>
 	{/if}
 {/if}

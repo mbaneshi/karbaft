@@ -56,13 +56,13 @@ charges_reminder.lease_id: kernel
 charges_reminder.by_user: door core/src/staff.rs "username.chars().count() > MAX_USERNAME"
 charges_reminder.at: kernel
 content_plan.id: kernel
-fleet_host_report.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door server/src/fleet/settings.rs "!valid_host_id(&h.id)"
+fleet_host_report.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door modules/fleet/src/settings.rs "!valid_host_id(&h.id)"
 fleet_host_report.received_at: program
 fleet_host_report.ok: program
 fleet_host_report.error: program
 fleet_host_report.report_json: door providers/fleet_http/src/lib.rs "push_capped(&mut body, &chunk, BODY_LIMIT)" + door server/src/fleet/checkin.rs "to_bytes(body, MAX_CHECKIN_BODY)"
 fleet_host_report.last_ok_at: program
-fleet_site_day.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door server/src/fleet/settings.rs "!valid_host_id(&h.id)"
+fleet_site_day.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door modules/fleet/src/settings.rs "!valid_host_id(&h.id)"
 fleet_site_day.site: door modules/fleet/src/usage.rs "!fits_key(&site.site)"
 fleet_site_day.day: program
 fleet_site_day.line_json: door modules/fleet/src/usage.rs "line.len() > LINE_MAX"
@@ -77,6 +77,8 @@ crm_notice_to.channel: program
 crm_notice_to.state: program
 crm_notice_to.why: program
 crm_notice_to.outbox_id: kernel
+crm_notice_price.one: program
+crm_notice_price.sms_part_rial: door modules/crm/src/notice.rs "return Err(invalid("sms_part_rial""
 crm_offer_seen.offer: program
 crm_offer_seen.opened_at: kernel
 crm_offer_seen.nudged_at: kernel
@@ -97,6 +99,54 @@ crm_stage_seen.stage: field crm_opportunity.stage
 leads_follow_up.lead: kernel
 leads_follow_up.asked_at: kernel
 leads_follow_up.sent_at: kernel
+licenses_check.answered_by: door modules/licenses/src/import.rs "check(&input)?"
+licenses_check.is_base_kit: program
+licenses_check.label: door modules/licenses/src/import.rs "check(&input)?"
+licenses_check.license_count: program
+licenses_check.offline: program
+licenses_family.id: door modules/licenses/src/import.rs "check(&input)?"
+licenses_family.sample_title: door modules/licenses/src/import.rs "check(&input)?"
+licenses_family.size: program
+licenses_finder.issue_working_days: program
+licenses_finder.issuer_n: program
+licenses_finder.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_finder.offline_check_count: program
+licenses_finder.requirement_count: program
+licenses_finder.tags_n: program
+licenses_finder.title_n: program
+licenses_item.amount: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item.description: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item.kind: door modules/licenses/src/import.rs "!KINDS.contains(&it.kind.as_str())"
+licenses_item.label: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_item.seq: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.answered_by: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.gateway: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.kind: door modules/licenses/src/import.rs "!KINDS.contains(&it.kind.as_str())"
+licenses_item_meta.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_item_meta.mode: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.seq: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.code: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.guide: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_license.introduction: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.issue_duration: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.issuer: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.official_title: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.receive_method: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.retrieved_at: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.sector: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.source_url: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.title: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.validity: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license_meta.family_id: program
+licenses_license_meta.for_company: program
+licenses_license_meta.for_foreign: program
+licenses_license_meta.for_person: program
+licenses_license_meta.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_license_meta.receiver_types: door modules/licenses/src/import.rs "check(&input)?"
+licenses_sector.name: door modules/licenses/src/import.rs "check(&input)?"
+licenses_sector.slug: door modules/licenses/src/import.rs "check(&input)?"
 mcp_api_grant.key_id: kernel
 mcp_api_grant.name: door modules/mcp/src/lib.rs "(3..=96).contains(&n.len())"
 mcp_api_idempotency.key_id: kernel

@@ -1,4 +1,5 @@
 use super::*;
+use crate::usage::month;
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{CommandError, json, sqlx};
 use karb_fleet_proto::{SiteStatus, SiteUsage, StatusReport};
@@ -65,7 +66,11 @@ impl Kept {
 }
 
 async fn store() -> (std::sync::Arc<TestSite>, Kept) {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
     site.set_enabled("fleet", true).await;
     let site = std::sync::Arc::new(site);
     (site.clone(), Kept(site))
@@ -73,7 +78,11 @@ async fn store() -> (std::sync::Arc<TestSite>, Kept) {
 
 #[tokio::test]
 async fn entity_registers() {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
     site.set_enabled("crm", true).await;
     site.set_enabled("fleet", true).await;
     let id = site
@@ -97,7 +106,11 @@ async fn entity_registers() {
 
 #[tokio::test]
 async fn a_domains_last_day_is_a_day_of_the_calendar_or_nothing() {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
     site.set_enabled("crm", true).await;
     site.set_enabled("fleet", true).await;
     let body = |day: serde_json::Value| json!({"site_id": "s1", "host_id": "h1", "domain": "a.ir", "domain_expires_on": day});
@@ -219,7 +232,11 @@ async fn a_report_over_the_size_limit_is_refused_whole() {
 // ------------------------------------------------------------ site requests
 
 async fn requests_site() -> TestSite {
-    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    let site = TestSite::new(vec![
+        Box::new(karb_module_crm::Crm),
+        Box::new(Fleet::default()),
+    ])
+    .await;
     site.set_enabled("fleet", true).await;
     site
 }
@@ -909,7 +926,9 @@ async fn a_day_holds_what_the_counters_grew_by_and_a_reset_is_not_counted_twice(
     ] {
         s.record_ok("h1", at, &used(u)).await.unwrap();
     }
-    let days = month(site.pool(), "h1", "x").await.unwrap();
+    let days = month(&mut site.read_as("fleet").await, "h1", "x")
+        .await
+        .unwrap();
     assert_eq!(days.len(), 1);
     let d = &days[0];
     assert_eq!(d.cpu_used_nsec, 500 + 200 + 100);
@@ -941,7 +960,9 @@ async fn days_are_tehran_days_and_disk_not_read_keeps_the_last_reading() {
     )
     .await
     .unwrap();
-    let days = month(site.pool(), "h1", "x").await.unwrap();
+    let days = month(&mut site.read_as("fleet").await, "h1", "x")
+        .await
+        .unwrap();
     let seen: Vec<_> = days
         .iter()
         .map(|d| (d.day.as_str(), d.cpu_used_nsec, d.data_bytes))
@@ -958,7 +979,12 @@ async fn an_old_host_gets_no_line() {
     s.record_ok("h1", "2026-12-11T06:00:00.000Z", &report("h1", &["x"]))
         .await
         .unwrap();
-    assert!(month(site.pool(), "h1", "x").await.unwrap().is_empty());
+    assert!(
+        month(&mut site.read_as("fleet").await, "h1", "x")
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(
         of_day(site.pool(), "h1", "2026-12-11")
             .await
@@ -980,7 +1006,7 @@ async fn a_line_is_deleted_after_its_keep_time() {
             .unwrap();
     }
     // 2026-01-01 is 400 days before 2027-02-05, and 401 before the 6th.
-    let days: Vec<_> = month(site.pool(), "h1", "x")
+    let days: Vec<_> = month(&mut site.read_as("fleet").await, "h1", "x")
         .await
         .unwrap()
         .into_iter()
@@ -1024,7 +1050,9 @@ async fn a_site_the_table_would_refuse_is_left_out_alone() {
         .await
         .unwrap();
     for (name, days) in [("a b", 0), ("a\u{7}b", 0), ("long", 0), ("x", 1)] {
-        let kept = month(site.pool(), "h1", name).await.unwrap();
+        let kept = month(&mut site.read_as("fleet").await, "h1", name)
+            .await
+            .unwrap();
         assert_eq!(kept.len(), days, "{name}");
     }
 }

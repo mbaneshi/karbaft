@@ -168,6 +168,22 @@ const PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[
 /// intent open (`retry`), as the reconcile loop always did.
 const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 
+/// Commands that keep files of the site (`db.files()`), each with its reason.
+/// Bytes lie outside the transaction, so a file is kept in one of its own and
+/// taken back when the command fails, which leaves its row as a mark until the
+/// sweep. After a failure such a command may leave those marks, `deleted`, and
+/// the files' own events; no other file, and of other tables only the wallet's
+/// record of what went up, which is counted (F, 31 December).
+const KEEPS_FILES: &[(&str, &str)] = &[(
+    "studio_composition.export",
+    "draws every page of a carousel and keeps each as a file",
+)];
+
+/// The events of metering an upload. When one can't be written the files
+/// service lets the file stand and says so in the log of the server: it was so
+/// before any command could keep a file. The command then does not fail.
+const METERING: &[&str] = &["job_once.cancelled", "wallet.capture"];
+
 /// Infrastructure runs as commands: they change only infrastructure tables
 /// and write no event (K2), so K1's fault injection has nothing to bite on.
 /// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
@@ -180,6 +196,8 @@ const INFRA_RUNS: &[&str] = &[
     "outbox.delivery",
     "inbound.process",
     "fleet.report.keep",
+    // Without the control room's parts there is nothing to check.
+    "fleet.demo.check",
 ];
 
 // ---------------------------------------------------------------- fakes
@@ -545,19 +563,23 @@ async fn world() -> World {
 async fn install_faults(pool: &SqlitePool) {
     sqlx::query(
         "CREATE TABLE k1_fault (target TEXT PRIMARY KEY, fail_at INTEGER NOT NULL,
-                                seen INTEGER NOT NULL)",
+                                seen INTEGER NOT NULL, only TEXT)",
     )
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO k1_fault VALUES ('event_log', 0, 0), ('outbox', 0, 0)")
-        .execute(pool)
-        .await
-        .unwrap();
-    for t in ["event_log", "outbox"] {
+    sqlx::query(
+        "INSERT INTO k1_fault (target, fail_at, seen) VALUES ('event_log', 0, 0), ('outbox', 0, 0)",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let one = "AND NEW.event = COALESCE((SELECT only FROM k1_fault WHERE target = 'event_log'),
+                                        NEW.event)";
+    for (t, one) in [("event_log", one), ("outbox", "")] {
         sqlx::query(AssertSqlSafe(format!(
             "CREATE TRIGGER k1_fault_{t} AFTER INSERT ON {t}
-             WHEN (SELECT fail_at FROM k1_fault WHERE target = '{t}') > 0
+             WHEN (SELECT fail_at FROM k1_fault WHERE target = '{t}') > 0 {one}
              BEGIN
                UPDATE k1_fault SET seen = seen + 1 WHERE target = '{t}';
                SELECT RAISE(ABORT, 'k1: injected failure')
@@ -940,19 +962,6 @@ async fn channels_sendable(w: &World) {
     channels_parents(w).await;
 }
 
-/// Threads and messages are written only by the module's own commands, which
-/// seal each write (channels `guard.rs`); an unsealed generic write is
-/// refused by the entity hook. The generic commands are still registered, so
-/// their K1 fixtures stand in for the module's commands: a seal written here (setup only) lets exactly one generic write
-/// of `type_` through.
-async fn channels_seal(w: &World, type_: &str) {
-    sqlx::query("INSERT INTO channels_seal (kind) VALUES (?)")
-        .bind(type_)
-        .execute(&w.state.pool)
-        .await
-        .unwrap();
-}
-
 /// `k1-biz` as a client with a Bale contact, outside quiet hours.
 async fn client(w: &World) {
     outreach_parents(w).await;
@@ -1114,7 +1123,7 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "payment.reconcile" => Some("payment:system"),
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
-        "fleet.demo.record" => Some("fleet_demo:write"),
+        "fleet.demo.check" => Some("fleet_demo:write"),
         "fleet.report.keep" => Some("fleet_report:write"),
         _ => None,
     };
@@ -1169,15 +1178,30 @@ async fn outreach_draft(w: &World, channel: &str) -> String {
         .to_owned()
 }
 
-/// The outreach settings row is written only by `crm.outreach.settings_set`:
-/// its hook asks which command a write belongs to (crm `guard.rs`), so the
-/// generic commands, still registered, can never write it. Each is held to
-/// refuse, to change nothing and to call nobody.
-const ALWAYS_REFUSED: [&str; 3] = [
-    "crm_outreach_settings.create",
-    "crm_outreach_settings.update",
-    "crm_outreach_settings.delete",
+/// The outreach settings row is written only by `crm.outreach.settings_set`,
+/// threads and messages only by their module's own commands: each hook asks
+/// which command a write belongs to (crm and channels `guard.rs`), so the
+/// generic commands, still registered, can never write them. Each is held to
+/// refuse, to change nothing and to call nobody. Beside each name, the words of
+/// its refusal.
+const ALWAYS_REFUSED: [(&str, &str); 11] = [
+    ("crm_outreach_settings.create", "outreach guard"),
+    ("crm_outreach_settings.update", "outreach guard"),
+    ("crm_outreach_settings.delete", "outreach guard"),
+    ("channels_thread.create", CHANNELS_REFUSAL),
+    ("channels_thread.update", CHANNELS_REFUSAL),
+    ("channels_thread.delete", CHANNELS_REFUSAL),
+    ("channels_thread.erase", CHANNELS_REFUSAL),
+    ("channels_message.create", CHANNELS_REFUSAL),
+    ("channels_message.update", CHANNELS_REFUSAL),
+    ("channels_message.delete", CHANNELS_REFUSAL),
+    ("channels_message.erase", CHANNELS_REFUSAL),
 ];
+const CHANNELS_REFUSAL: &str = "written only by its own commands";
+
+fn always_refused(name: &str) -> Option<&'static str> {
+    ALWAYS_REFUSED.iter().find(|r| r.0 == name).map(|r| r.1)
+}
 
 /// Runs one of [`ALWAYS_REFUSED`] with an input that is good in itself.
 async fn assert_refused(name: &str) {
@@ -1187,7 +1211,8 @@ async fn assert_refused(name: &str) {
     let before = snapshot(&w.state.pool).await;
     let out = w.state.commands.run(&caller(&w, name), name, input).await;
     let refusal = format!("{:?}", out.expect_err(name));
-    assert!(refusal.contains("outreach guard"), "{name}: {refusal}");
+    let words = always_refused(name).expect(name);
+    assert!(refusal.contains(words), "{name}: {refusal}");
     let after = snapshot(&w.state.pool).await;
     let changed = changed_tables(&before, &after);
     assert!(
@@ -1212,7 +1237,7 @@ async fn create(w: &World, type_: &str) -> String {
     }
     if type_.starts_with("channels_") {
         channels_parents(w).await;
-        channels_seal(w, type_).await;
+        return channels_row(w, type_).await;
     }
     let out = w
         .state
@@ -1225,6 +1250,16 @@ async fn create(w: &World, type_: &str) -> String {
         .await
         .unwrap_or_else(|e| panic!("creating a {type_}: {e:?}"));
     out["id"].as_str().unwrap().to_owned()
+}
+
+/// A thread or a message written directly (setup only): their generic create
+/// is refused ([`ALWAYS_REFUSED`]).
+async fn channels_row(w: &World, type_: &str) -> String {
+    let id = format!("k1-row-{type_}");
+    let data = sample(type_, 1).to_string();
+    let table = format!("channels_{type_}");
+    insert_row(w, &table, &id, &data, "2026-12-10T00:00:00Z").await;
+    id
 }
 
 /// A lead that still waits for a follow-up: new, and its form had the
@@ -2320,17 +2355,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.set_host" => {
             json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
         }
-        "fleet.demo.record" => {
-            let input = json!({"data": sample("fleet_demo", 1)});
-            let out = w
-                .state
-                .commands
-                .run(&w.owner, "fleet_demo.create", input)
-                .await
-                .unwrap_or_else(|e| panic!("creating a demo: {e:?}"));
-            json!({"id": out["id"], "version": 1, "check_result": "up", "failed": "",
-                "advice": "", "failures": 0, "checked_at": "2026-12-11T10:00:00.000Z"})
-        }
+        "fleet.demo.check" => json!({}),
         "fleet.site.check_certificate" => {
             let mut data = sample("fleet_site_request", 1);
             data["state"] = json!("ready");
@@ -2357,6 +2382,17 @@ async fn prepare(w: &World, name: &str) -> Value {
                 "item": {"id": "k1-title", "at": {"page": 0},
                     "content": {"type": "text", "text": "تیتر"},
                     "props": {"role": "title", "background": "#0f766e"}}}]})
+        }
+        // One page, kept as a file of the site.
+        "studio_composition.export" => {
+            let id = create(w, "studio_composition").await;
+            let ops = json!([{"op": "add_item", "track": "title",
+                "item": {"id": "k1-title", "at": {"page": 0},
+                    "content": {"type": "text", "text": "تیتر"},
+                    "props": {"role": "title", "background": "#0f766e"}}}]);
+            let change = json!({"id": id, "base": 1, "ops": ops});
+            run_owner(w, "studio_composition.change", change).await;
+            json!({ "id": id })
         }
         // H0-9 (K7): a message that failed for good, text still kept.
         "outbox.retry" => {
@@ -2703,9 +2739,6 @@ async fn prepare(w: &World, name: &str) -> Value {
             let input = generic_input(w, type_, verb).await;
             if type_.starts_with("channels_") {
                 channels_parents(w).await;
-                if matches!(verb, "create" | "update" | "delete" | "erase") {
-                    channels_seal(w, type_).await;
-                }
             }
             input
         }
@@ -2936,6 +2969,8 @@ async fn command_names() -> Vec<String> {
 struct Run {
     business: BTreeSet<String>,
     events: usize,
+    /// The events' names, in order.
+    names: Vec<String>,
     outbox: usize,
     calls: Vec<String>,
 }
@@ -2945,10 +2980,21 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
+    let mark = "SELECT COALESCE(MAX(seq), 0) FROM event_log";
+    let mark: i64 = sqlx::query_scalar(mark)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
     let out = w.state.commands.run(&caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
+    let names = sqlx::query_scalar("SELECT event FROM event_log WHERE seq > ? ORDER BY seq")
+        .bind(mark)
+        .fetch_all(&w.state.pool)
+        .await
+        .unwrap();
     Run {
+        names,
         business: changed_tables(&before, &after)
             .into_iter()
             .filter(|t| is_business(t))
@@ -3009,20 +3055,77 @@ async fn carries_cause(name: &str) -> Option<bool> {
 }
 
 /// Runs `name` with a failure at the `at`-th insert into `target`; the
-/// command must fail and the database must be exactly as before.
-async fn assert_atomic(name: &str, target: &str, at: usize) {
+/// command must fail and the database must be exactly as before. With `only`
+/// that event alone fails and the log takes every other, so that a command of
+/// `KEEPS_FILES` can take back what it kept.
+async fn assert_atomic(name: &str, target: &str, at: usize, only: Option<&str>, metering: bool) {
     let w = world().await;
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
+    if let Some(only) = only {
+        let fault = "UPDATE k1_fault SET only = ? WHERE target = 'event_log'";
+        let fault = sqlx::query(fault).bind(only);
+        fault.execute(&w.state.pool).await.unwrap();
+    }
     let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
+    let keeps = KEEPS_FILES.iter().any(|(keeps, _)| *keeps == name);
+    if keeps && metering && out.is_ok() {
+        let done = "SELECT COUNT(*) FROM event_log WHERE command = ?";
+        let done = sqlx::query_scalar::<_, i64>(done).bind(name);
+        let done = done.fetch_one(&w.state.pool).await.unwrap();
+        assert_eq!(done, 1, "{name}: unmetered, and not said to be done");
+        return;
+    }
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
-        "{name}: a failure at {target} insert #{at} was swallowed: {out:?}"
+        "{name}: a failure at {target} insert #{at} {only:?} was swallowed: {out:?}"
     );
     let after = snapshot(&w.state.pool).await;
-    let changed = changed_tables(&before, &after);
+    let mut changed = changed_tables(&before, &after);
+    if keeps {
+        let old = before.get("storage_object").cloned().unwrap_or_default();
+        let lost = old.iter().any(|row| !after["storage_object"].contains(row));
+        assert!(!lost, "{name}: a file of before is gone");
+        let files = "SELECT id, state FROM storage_object WHERE state <> 'deleted'";
+        let files: Vec<(String, String)> = sqlx::query_as(files)
+            .fetch_all(&w.state.pool)
+            .await
+            .unwrap();
+        // Where the log takes nothing at all, no file can be marked deleted:
+        // the sweep takes an unfinished one, and the error names the rest.
+        let said = format!("{out:?}");
+        let told = |(id, state): &(String, String)| state == "uploading" || said.contains(id);
+        assert!(
+            files.is_empty() || only.is_none() && files.iter().all(told),
+            "K1 broken: {name} with a failure at {target} insert #{at} {only:?} left {files:?}: {said}"
+        );
+        let done = "SELECT COUNT(*) FROM event_log WHERE command = ?";
+        let done: i64 = sqlx::query_scalar(done)
+            .bind(name)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+        assert_eq!(done, 0, "{name}: it failed and says that it was done");
+        // What went up is paid for, and the money book is only added to: one
+        // entry for each file that was there, and nothing held open.
+        let count = async |sql: &'static str| -> i64 {
+            let n = sqlx::query_scalar(sql).fetch_one(&w.state.pool).await;
+            n.unwrap()
+        };
+        let up = "SELECT COUNT(*) FROM event_log WHERE event = 'storage.uploaded'";
+        let paid = "SELECT COUNT(*) FROM ledger_entry WHERE kind = 'capture'
+                    AND capability = 'storage'";
+        let open = "SELECT COUNT(*) FROM wallet_hold WHERE state = 'open'";
+        let (up, paid, open) = (count(up).await, count(paid).await, count(open).await);
+        assert!(
+            only.is_none() || (paid, open) == (up, 0),
+            "{name}: {only:?}: {up} went up, {paid} paid for, {open} held open"
+        );
+        let left = ["storage_object", "ledger_entry", "wallet_hold", "job_once"];
+        changed.retain(|t| !left.contains(&t.as_str()) && !AUDIT_TRAIL.contains(&t.as_str()));
+    }
     assert!(
         changed.is_empty(),
         "K1 broken: {name} with a failure at {target} insert #{at} left changes in {changed:?}"
@@ -3073,7 +3176,7 @@ async fn the_parts_are_all_the_commands() {
 async fn audited(part: usize) {
     let mut checked = 0;
     for name in commands_of(part).await {
-        if ALWAYS_REFUSED.contains(&name.as_str()) {
+        if always_refused(&name).is_some() {
             assert_refused(&name).await;
             continue;
         }
@@ -3105,10 +3208,17 @@ async fn audited(part: usize) {
         // Every event, `changeset.approve` included: an approval applies
         // all its ops or none (audit delta 2026-12-13, item 1).
         for at in 1..=run.events {
-            assert_atomic(&name, "event_log", at).await;
+            let metering = METERING.contains(&run.names[at - 1].as_str());
+            assert_atomic(&name, "event_log", at, None, metering).await;
         }
         for at in 1..=run.outbox {
-            assert_atomic(&name, "outbox", at).await;
+            assert_atomic(&name, "outbox", at, None, false).await;
+        }
+        if KEEPS_FILES.iter().any(|(keeps, _)| *keeps == name) {
+            for only in &run.names {
+                let metering = METERING.contains(&only.as_str());
+                assert_atomic(&name, "event_log", 1, Some(only), metering).await;
+            }
         }
         checked += 1;
     }
@@ -3126,6 +3236,10 @@ in_parts!(
 /// or a refusal that changes nothing is not held to this.
 async fn approved_runs_leave_their_mark(part: usize) {
     for name in commands_of(part).await {
+        if always_refused(&name).is_some() {
+            assert_refused(&name).await;
+            continue;
+        }
         let w = world().await;
         let owner = caller(&w, &name);
         let command = w.state.commands.authorize(&owner, &name);
@@ -3141,7 +3255,7 @@ async fn approved_runs_leave_their_mark(part: usize) {
         if w.state.commands.autonomy(&name) != Some(karb_core::command::Autonomy::Ask) {
             continue;
         }
-        if ALWAYS_REFUSED.contains(&name.as_str()) {
+        if always_refused(&name).is_some() {
             assert_refused(&name).await;
             continue;
         }
@@ -3181,6 +3295,8 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // Without the control room's parts there is no demo to check.
+    "fleet.demo.check",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
@@ -3318,7 +3434,7 @@ async fn carried(part: usize) {
     let names = commands_of(part).await;
     for name in names.clone() {
         // One that never writes has no cause to carry; `audited` holds it to that.
-        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) || ALWAYS_REFUSED.contains(&name.as_str()) {
+        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) || always_refused(&name).is_some() {
             continue;
         }
         match carries_cause(&name).await {
@@ -3446,7 +3562,7 @@ async fn k3_lead_effects_go_through_the_outbox() {
 async fn without_providers(part: usize) {
     let mut leaks = vec![];
     for name in commands_of(part).await {
-        if ALWAYS_REFUSED.contains(&name.as_str()) {
+        if always_refused(&name).is_some() {
             assert_refused(&name).await;
             continue;
         }

@@ -20,7 +20,9 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, KeyHolder, Refuse, Takes, Who, page_status, text_type};
+use karb_core::address::{
+    Answer, Declared, KeyHolder, Refuse, Takes, Who, page_status, picture_type, text_type,
+};
 use karb_core::{
     auth::{self, Actor, ActorKind},
     command::{CommandError, FieldErrors},
@@ -267,6 +269,13 @@ async fn caller(
     let staff_reads =
         only_reads(who, &parts.method, at.writes_on_get()) && state.modules.open_to_read(module);
     if !state.modules.is_enabled(module) && !staff_reads {
+        // The demo door of a switched-off module still asks the owner's old
+        // addresses, as the server's route did. Goes when every public 404
+        // asks them.
+        if parts.uri.path().starts_with("/demo/") {
+            let (method, uri) = (parts.method.clone(), parts.uri.clone());
+            return Err(crate::public::fallback(State(state.clone()), method, uri).await);
+        }
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
@@ -626,6 +635,18 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         Ok(Answer::Text {
             content_type, body, ..
         }) => text(&state, module, at, content_type, body),
+        Ok(Answer::Picture {
+            content_type,
+            bytes,
+            tag,
+        }) if picture_type(content_type) => {
+            let kind = [(header::CONTENT_TYPE, content_type)];
+            shown_again(&tag, (kind, bytes).into_response())
+        }
+        Ok(Answer::Picture { .. }) => {
+            server_error(&state, what, &"is not a type of picture the kernel sends")
+        }
+        Ok(Answer::Held(tag)) => shown_again(&tag, StatusCode::NOT_MODIFIED.into_response()),
         Err(Refuse::Full(wait)) => {
             let secs = whole_seconds(wait);
             if !is_api(what) {
@@ -665,6 +686,20 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         }
         Err(Refuse::Failed(e)) => server_error(&state, what, &e),
     }
+}
+
+/// A picture for whoever asked, and nobody on the way. `no-cache` makes the
+/// browser ask again with the tag: the address stays when the picture changes.
+fn shown_again(tag: &str, mut res: Response) -> Response {
+    let headers = res.headers_mut();
+    if let Ok(tag) = HeaderValue::from_str(&format!("\"{tag}\"")) {
+        headers.insert(header::ETAG, tag);
+    }
+    let kept = HeaderValue::from_static("private, no-cache");
+    headers.insert(header::CACHE_CONTROL, kept);
+    let nosniff = HeaderValue::from_static("nosniff");
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, nosniff);
+    res
 }
 
 /// A module's own refusal: a problem of no registered type.

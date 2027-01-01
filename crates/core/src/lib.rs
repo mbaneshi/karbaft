@@ -56,6 +56,7 @@ pub mod policy;
 pub mod portuguese;
 pub mod proposal;
 pub mod public_page;
+mod ready_roles;
 pub mod record_hook;
 mod record_hook_calls;
 mod record_type;

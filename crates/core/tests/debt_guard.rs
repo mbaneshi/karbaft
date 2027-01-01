@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 251;
+const MODULE_RAW_QUERIES: usize = 232;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -53,9 +53,9 @@ const VISITS_QUERIES_IN_STORE: usize = 29;
 /// `MODULE_SQLITE_ONLY_QUERIES` leave these folders out; before that day there
 /// were none, so their older columns stand. A read that moves into a folder
 /// makes those fall and this rise: that is no gain by itself.
-const SQL_TEXTS_IN_THE_FOLDERS: usize = 14;
+const SQL_TEXTS_IN_THE_FOLDERS: usize = 15;
 /// The lines of those texts that only SQLite understands.
-const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
+const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 60;
 /// Lines in `crates/engine/src/store` whose SQL writes: the engine's own
 /// tables, a run's journal and what stands around it (F, 31 December 2026).
 /// Each function says `Why here:`; the engine writes nowhere else.
@@ -63,7 +63,7 @@ const ENGINE_WRITES_IN_STORE: usize = 38;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 108;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 87;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -82,7 +82,7 @@ const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 307;
+const MODULE_CONNECTIONS_TAKEN: usize = 292;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -120,7 +120,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 49;
+const SERVER_TO_MODULE_LINES: usize = 40;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -135,7 +135,7 @@ const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
 /// makes a change in that module build and test the other crate too.
-const CRATES_TIED_TO_A_MODULE: usize = 9;
+const CRATES_TIED_TO_A_MODULE: usize = 8;
 /// Module crates some crate depends on without `optional = true`: no build can
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;
@@ -144,11 +144,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 333;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 324;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 186;
+const MODULE_SQLITE_TYPES: usize = 171;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -1728,7 +1728,7 @@ fn no_record_type_writes_both_update_hooks() {
 
 /// Record types that still write `on_updated`; `updated` replaces it. This
 /// number may only fall.
-const OLD_UPDATE_HOOKS: usize = 10;
+const OLD_UPDATE_HOOKS: usize = 8;
 
 #[test]
 fn types_on_the_old_update_hook_may_only_fall() {
@@ -1749,7 +1749,7 @@ fn types_on_the_old_update_hook_may_only_fall() {
 
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 11;
+const OLD_CREATION_HOOKS: usize = 9;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
@@ -1772,6 +1772,7 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments.closures closures: id version from until scope calendar kind note
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
 appointments.day moves: booking status
@@ -1786,15 +1787,17 @@ appointments.slots slots: start label
 appointments.unapproved waiting: subject person input summary until
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
-appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
+appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at
 channels asks crm.contact
 charges.expenses expenses: id category title amount_rial spent_on reverses reversed
 charges.expenses sum: total_rial
+charges.leases leases: id unit_label tenant_name rent_rial until ends_soon
 charges.leases_ending leases: lease unit_label tenant_name until
 charges.month month: month posted expected_rial received_rial owed_rial
 charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at
 charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
+charges.units units: id label
 crm.contact contact: contact_name
 crm.offers_unanswered waiting: subject person input summary until
 crm.sales_activity activity: demos_presented contacts replies reply_rate
@@ -1829,7 +1832,7 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
-mcp.keys keys: id label created_at expires_at last_used_at types unpublished api
+mcp.keys keys: id label created_at expires_at last_used_at reach types unpublished api
 pages.frame chrome: json
 pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label
 pages.frame site: name tagline show_tagline logo_file favicon_file primary_color
@@ -1851,6 +1854,8 @@ seo.head tags: name content
 seo.hidden hidden: path
 seo.hidden marked: count
 shop.unpublished products: slug unpublished
+studio asks kernel.packs
+studio asks pages.look
 work asks appointments.unconfirmed
 work asks leads.new_since
 work asks leads.one
@@ -1870,9 +1875,14 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
+/// - `appointments.closures`: whose day is closed, by the calendar's name, and
+///   a note that is free text: a screen's only, to whoever may read the
+///   overrides (`availability_override:read`). No module asks it (F,
+///   2026-12-31).
 /// - `kernel.wallet_ledger`: the free note of a money entry, to whoever may
 ///   read the wallet. `kernel.members` gives no name and no number.
-const PERSONAL_FIELDS_GIVEN: [&str; 19] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 21] = [
+    "appointments.closures closures: id version from until scope calendar kind note",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
@@ -1881,7 +1891,8 @@ const PERSONAL_FIELDS_GIVEN: [&str; 19] = [
     // The patient's mobile, to the program that files the follow-up card:
     // only its hash is kept.
     "appointments.unapproved waiting: subject person input summary until",
-    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
+        "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
+    "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",

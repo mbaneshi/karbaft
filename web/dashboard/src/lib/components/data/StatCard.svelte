@@ -8,7 +8,9 @@
 	/**
 	 * One headline number with its change against the previous period. The
 	 * change reads as words and an arrow, not colour alone; `better` says
-	 * which direction is good (bounce rate: `down`).
+	 * which direction is good (bounce rate: `down`). How tall it is, the row says
+	 * (`data-cards` on what holds the row): low when no card of it has anything to
+	 * compare, one height for all. A card in no row is the page's own number: tall.
 	 */
 	let {
 		label,
@@ -22,7 +24,8 @@
 		ends
 	}: {
 		label: string;
-		value: number;
+		/** `null`: a number nobody could count, said so and never shown as zero. */
+		value: number | null;
 		previous?: number | null;
 		format?: ValueFormat;
 		better?: 'up' | 'down';
@@ -35,8 +38,10 @@
 		compare?: boolean;
 	} = $props();
 
+	/** It has more to show than its number: then its whole row is tall. */
+	const full = $derived(compare || (!!series && series.length > 1));
 	let stripW = $state(0);
-	const t = $derived(trend(value, previous));
+	const t = $derived(trend(value ?? 0, value === null ? null : previous));
 	const moved = $derived(t.direction === 'up' || t.direction === 'down');
 	const tone = $derived(moved ? (t.direction === better ? 'success' : 'danger') : 'neutral');
 	const pct = $derived(t.ratio === null ? '' : faPercent(t.ratio));
@@ -51,9 +56,9 @@
 	);
 </script>
 
-<article class="stat" aria-label={label}>
+<article class={["stat", { full }]} aria-label={label}>
 	<p class="label" aria-hidden="true">{label}</p>
-	<p class="value">{formatValue(value, format)}</p>
+	<p class="value">{value === null ? KIT_DATA.unknown : formatValue(value, format)}</p>
 	{#if compare}
 	<p class="trend" data-direction={t.direction}>
 		{#if moved}
@@ -94,6 +99,15 @@
 		border-radius: var(--radius-card);
 		color: var(--color-text-default);
 		min-inline-size: 0;
+	}
+	:global([data-cards]:not(:has(.stat.full))) .stat {
+		gap: 0;
+		padding-block: 0.6rem;
+	}
+	:global([data-cards]:not(:has(.stat.full))) .value {
+		font-size: var(--font-size-lg);
+		font-weight: 600;
+		line-height: inherit;
 	}
 	.label {
 		margin: 0;

@@ -63,7 +63,6 @@ const PARTS: [(&str, &[&str]); 1] = [(
     &[
         "agent/",
         "owner_alerts.rs",
-        "store/alerts.rs",
         "chat.rs",
         "brief.rs",
         "store/brief.rs",

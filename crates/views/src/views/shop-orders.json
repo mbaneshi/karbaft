@@ -1,0 +1,32 @@
+{
+  "type": "shop-orders",
+  "label": "سفارش‌های فروشگاه",
+  "hint": "",
+  "description": "The shop's orders, newest first, with the day's three questions as counted buttons, a search and the table. A whole piece: it reads by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "orders",
+      "label": "سفارش‌های فروشگاه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "shop-orders",
+        "props": {}
+      }
+    }
+  ]
+}
