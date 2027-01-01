@@ -39,6 +39,36 @@ const NOT_FOR_MODULES: [&str; 5] = [
 const PAGE_PROGRAMS: [&str; 2] = ["pages", "public"];
 const PURE_FOR_PAGE_PROGRAMS: [&str; 2] = ["karb_sheet", "karb_tree"];
 
+/// What the files service names of the kernel beside the sdk, lines by name, and
+/// why (F, 31 December, 21:57 UTC). Every number only falls.
+const FILES_NAMES: [(&str, usize, &str); 9] = [
+    ("storage", 1, "the contract of the bytes, which it fulfils"),
+    ("capability::files", 3, "the same: what a module is lent"),
+    (
+        "capability::Picture",
+        1,
+        "the same: what an assistant is shown",
+    ),
+    ("wallet", 1, "until the day of the money"),
+    (
+        "db::begin_write_in",
+        9,
+        "five writes log no event, and Tx refuses that",
+    ),
+    (
+        "eventlog",
+        1,
+        "`storage.uploaded` names the declared type, a text",
+    ),
+    (
+        "end_user",
+        1,
+        "whether an account is still there, asked once",
+    ),
+    ("clock::Clock", 1, "the sweep's"),
+    ("ids::UuidV7", 1, "the sweep's"),
+];
+
 /// What a file of the crate in `dir` may name of [`NOT_FOR_MODULES`].
 fn allowed_to(dir: &str) -> &'static [&'static str] {
     if PAGE_PROGRAMS.contains(&dir) {
@@ -88,7 +118,16 @@ fn modules_use_only_the_sdk() {
     for program in shared_programs(&modules.join("../..")) {
         let allowed = allowed_to(&program.file_name().unwrap().to_string_lossy());
         let mut own = Vec::new();
-        rust_files(&program, &mut own);
+        // The tests of the files service make its sites and its wallet themselves.
+        let src_only = program.ends_with("crates/files");
+        rust_files(
+            &if src_only {
+                program.join("src")
+            } else {
+                program
+            },
+            &mut own,
+        );
         files.extend(own.into_iter().map(|f| (f, allowed)));
     }
     assert!(
@@ -97,11 +136,25 @@ fn modules_use_only_the_sdk() {
         files.len()
     );
     let mut bad = Vec::new();
+    let mut named = [0; FILES_NAMES.len()];
+    let of_files = modules.join("../../crates/files");
     for (f, allowed) in &files {
         let src = std::fs::read_to_string(f).unwrap();
         for v in violations(&src, allowed) {
-            bad.push(format!("{}:{v}", f.display()));
+            let known = FILES_NAMES.iter().position(|(name, ..)| {
+                f.starts_with(&of_files) && v.contains(&format!("karb_core::{name}"))
+            });
+            match known {
+                Some(at) => named[at] += 1,
+                None => bad.push(format!("{}:{v}", f.display())),
+            }
         }
+    }
+    for ((name, listed, _), now) in FILES_NAMES.iter().zip(named) {
+        assert_eq!(
+            now, *listed,
+            "lines of crates/files that name karb_core::{name}: the number only falls"
+        );
     }
     assert!(
         bad.is_empty(),

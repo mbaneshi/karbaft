@@ -70,6 +70,15 @@ const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 87;
 /// stand in `src/store/` only, and are left out of the number above because
 /// they were never in it. `docs/architecture/files-writes.md` names each.
 const FILES_WRITES_IN_STORE: usize = 16;
+/// What the files service brought along when it became a shared program, each a
+/// number that only falls (F, 31 December, 21:57): its raw queries, the
+/// storage types it names, and the actors it makes for the wallet and the sweep.
+const FILES_HOLD: [(&str, usize); 4] = [
+    ("queries", 34),
+    ("types", 6),
+    ("actors", 3),
+    ("sqlx:: lines", 41),
+];
 const FILES_TABLES: [&str; 4] = [
     "storage_object",
     "storage_quota",
@@ -257,9 +266,12 @@ fn module_dirs() -> Vec<PathBuf> {
 }
 
 /// The modules and the shared programs: whose source every count below reads.
+/// The files service is counted apart, in numbers of its own
+/// ([`FILES_HOLD`]): it was in none of these before it became one.
 fn held_dirs() -> Vec<PathBuf> {
     let mut dirs = module_dirs();
     dirs.extend(shared_programs(&root()));
+    dirs.retain(|dir| !dir.ends_with("crates/files"));
     dirs
 }
 
@@ -1154,6 +1166,22 @@ fn sql_that_writes_outside_the_kernel_may_only_fall() {
         SQL_WRITES_OUTSIDE_THE_KERNEL,
         "write through the kernel: a record with Tx::create, update or delete, a side table with add_row or set_row",
     );
+}
+
+#[test]
+fn the_files_service_holds_no_more_than_it_brought() {
+    let (mut queries, mut types, mut actors, mut sqlx) = (0, 0, 0, 0);
+    for file in src_files(&root().join("crates/files")) {
+        let code = lex(&read(&file), false);
+        queries += occurrences(&code, "sqlx::query");
+        types += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
+        sqlx += lines_with(&code, |l| l.contains("sqlx::"));
+        actors += lines_with(&lex(&read(&file), true), makes_or_changes_an_actor);
+    }
+    for ((what, listed), now) in FILES_HOLD.into_iter().zip([queries, types, actors, sqlx]) {
+        let what = format!("{what} of the files service");
+        hold(&what, now, listed, "what a module uses in its place");
+    }
 }
 
 #[test]

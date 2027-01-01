@@ -4,7 +4,8 @@
 
 use crate::{CHAT_SUBJECT, FileView, Kind, SITE_SUBJECT, Scope, Storage, StorageError};
 use crate::{delete_if_there, valid_subject};
-use karb_core::{ctx::Ctx, end_user};
+use karb_core::end_user;
+use karb_core::sdk::Ctx;
 
 /// What a signed-in member gets instead of the whole end-user surface.
 #[derive(Debug, Clone, Copy)]

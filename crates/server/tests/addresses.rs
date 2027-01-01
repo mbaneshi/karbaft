@@ -163,6 +163,8 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .collect();
     let cancel = ("/b/cancel/{token}", "appointment:visit");
     let mut listed = vec![("/d/{tag}", "crm:demo_open")];
+    // A picture of the site, led to where the store keeps it.
+    listed.push(("/media/{id}", "storage:media"));
     // The code of a held time, and where its form is sent.
     let code = ("/b/{slug}/{block_id}/code/{booking}", "appointment:visit");
     let confirm = ("/b/{slug}/{block_id}/confirm", "appointment:visit");
@@ -226,7 +228,13 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .filter(|(_, a)| a.leaves_site)
         .map(|(_, a)| a.path)
         .collect();
-    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}", "/demo/{trade}"]);
+    let ours = [
+        "/media/{id}",
+        "/plans/{slug}/buy",
+        "/d/{tag}",
+        "/demo/{trade}",
+    ];
+    assert_eq!(leaves, ours);
 }
 
 #[tokio::test]

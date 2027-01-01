@@ -1203,6 +1203,9 @@ async fn build_parts(
         }),
         Box::new(events),
         Box::new(karb_notices::Notices),
+        Box::new(karb_files::Files {
+            storage: files.storage.clone(),
+        }),
         Box::new(karb_views::Views),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),

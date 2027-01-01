@@ -111,11 +111,13 @@ fn module_dirs() -> Vec<String> {
 }
 
 /// The directories whose code is held as a module's: every module, and the
-/// shared programs beside them.
+/// shared programs beside them. The files service brought its own SQL along;
+/// `debt_guard.rs` counts it apart (`FILES_HOLD`), its `sqlx::` lines too.
 fn held_dirs() -> Vec<PathBuf> {
     let modules = root().join("crates/modules");
     let mut dirs: Vec<PathBuf> = module_dirs().iter().map(|m| modules.join(m)).collect();
     dirs.extend(shared_programs(&root()));
+    dirs.retain(|dir| !dir.ends_with("crates/files"));
     dirs
 }
 

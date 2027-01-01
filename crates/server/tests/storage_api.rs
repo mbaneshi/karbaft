@@ -519,11 +519,24 @@ async fn small_files_and_site_media() {
     )
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
-    // Unknown media is a 404.
-    assert_eq!(
-        send(&app, "GET", "/media/nope", &[], vec![]).await.status,
-        StatusCode::NOT_FOUND
-    );
+    // Unknown media is a 404, a problem and no page of the site, for a HEAD too.
+    for (method, uri, status, code) in [
+        ("GET", "/media/nope", 404, "storage.not_found"),
+        ("HEAD", "/media/nope", 404, ""),
+        ("GET", "/media/nope?w=640", 404, "storage.not_found"),
+        ("GET", "/media/nope?w=wide", 400, ""),
+        ("POST", "/media/nope", 405, ""),
+    ] {
+        let r = send(&app, method, uri, &[], vec![]).await;
+        assert_eq!(r.status.as_u16(), status, "{method} {uri}");
+        if !code.is_empty() {
+            assert_eq!(r.headers["content-type"], "application/problem+json");
+            assert_eq!(r.json()["code"], code, "{method} {uri}");
+        }
+    }
+    let r = send(&app, "HEAD", &format!("/media/{id}?w=600"), &[], vec![]).await;
+    assert_eq!(r.status, StatusCode::FOUND);
+    assert!(r.headers.contains_key("location"));
 }
 
 #[tokio::test]
