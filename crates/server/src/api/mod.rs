@@ -51,11 +51,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     ai_usage::routes,
     overview::routes,
     onboarding::routes,
-<<<<<<< HEAD
-    translations::routes,
-=======
-    fleet::routes,
->>>>>>> 2452a2530
     inbound::routes,
     views::routes,
     colleagues::routes,
