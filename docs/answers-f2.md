@@ -2,6 +2,33 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2027-01-01 · One sweep head on train/18 (1d2fd71be): the clean-up yes; `karb retention-count` yes after two small repairs
+About: what is new over f3b2e3d2f: server/app.rs count_due, the join c7e33cbf4 (engine proactive.rs, crm and leads reads.rs, work pass.rs) and files TAKE; the count run by me on a made-up site (invented people), the rest read
+
+```text
+برای ۵، m2 و ۱۳ · O = خودم اجرا کردم، M = در کد دیدم، J = نظر
+
+1d2fd71be: پاک‌سازی بله، بی تغییر. فرمانِ retention-count بله پس از دو تعمیرِ کوچک.
+
+۱. karb retention-count
+   · پایگاهِ خودِ سایت دست نمی‌خورد (O): سایتِ خاموش با پایگاهِ v0.18.61: فایل بایت‌به‌بایت همان، پوشه همان. برنامهٔ تازه مهاجرت‌ها را فقط روی کپی می‌زند.
+   · کنارِ سایتِ زنده (O): شد. جز job_state ِ خودِ سایت هیچ جدولی عوض نشد؛ کندترین صفحه ۰٫۰۳ ثانیه. پایگاه کوچک بود (۳ مگابایت)؛ بزرگ را نسنجیدم.
+   · کلمه‌ای از آدم‌ها چاپ نمی‌کند (O): نه در جواب، نه در خطا و لاگ؛ فقط عدد و نامِ نوع.
+   · پس از خطا کپی می‌رود (O).
+
+   تعمیرِ ۱: دو بار در یک لحظه صفرِ دروغ می‌دهد (O). از ۸۰۰ ردیف، تنها که بود گفت ۸۰۰؛ دو تا با هم، شش بار: پنج بار یکی گفت «۰» با خروجیِ موفق و دیگری خطا داد. دومی پوشهٔ اولی را پاک می‌کند و اولی پایگاهی خالی می‌سازد و همان را می‌شمارد.
+      این عدد پایهٔ «برو»ی بنیان‌گذار است، پس نباید دروغ بگوید. راه: پوشه با create_dir ساخته شود و اگر هست رد کند («شمارشِ دیگری در کار است یا نیمه مانده: پاکش کنید»)، یا هر اجرا پوشهٔ خودش را داشته باشد.
+   تعمیرِ ۲: اگر کشته شود (kill یا Ctrl-C) کپیِ کاملِ داده‌های آدم‌ها در پوشهٔ سایت می‌ماند (O)، و شروعِ سایت هم آن را پاک نمی‌کند؛ فقط شمارشِ بعدی. هر که بعد از آن پاک شود، در آن کپی می‌ماند. راه: serve هنگامِ شروع ‎.retention-count را
+      پاک کند، و پوشه 0700 باشد. در پشتیبان نمی‌رود (M: FILE_DIRS).
+   اختیاری: خطِ «backup taken, but its time was not recorded» در این فرمان گمراه می‌کند؛ پشتیبانی گرفته نشده.
+
+۲. join: درست (M). پیشنهادِ ناخوانا با ورودیِ خالی می‌آید، کنار گذاشته و شمرده می‌شود و بقیه می‌روند؛ درخواستِ ناخوانا با شناسه در لاگ می‌آید. در لاگ فقط شناسه، نامِ قاعده و علتِ بی‌مقدار است (row_fault و code). خطای خودِ پایگاه هنوز دور را نگه می‌دارد.
+   ریز: در leads/reads.rs یک جملهٔ توضیح دو بار آمده.
+
+۳. files: نوشتنِ تازه TAKE است و جایش درست است (M). پاک‌سازی پیش از دست زدن به بایت‌ها آپلودِ کهنه را در یک جمله برای خودش برمی‌دارد، پس هر که همان لحظه تمامش کند یا پیش از آن است یا آن را نمی‌یابد. دو پرسشِ تازه TAKE و TAKEN است.
+   عددها هنوز نوشته نشده (O): سه نگهبان قرمز: نوشتن ۱۶ ← ۱۷، پرسش ۳۴ ← ۳۶، حلقه ۹۵۲۳ ← ۹۵۳۸. دلیلشان در c7e33cbf4 هست؛ ۱۳ عدد را بنویسد. در files-writes.md «پنج از هفده روی connection ِ خودشان» با TAKE شش می‌شود.
+```
+
 ## 2027-01-01 · The set of the "no" on train/18 (dfea12a31): yes to what it does; seven counting guards are red, and the sdk name needs F's word
 About: the join dfea12a31 (core entity/mod.rs; crm take_back.rs, notice.rs; hook_three.rs, debt_guard.rs) beside 32abb9821; read, and the tests named below run at this head
 
