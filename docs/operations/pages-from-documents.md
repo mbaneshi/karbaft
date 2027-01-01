@@ -1,19 +1,11 @@
 # The dashboard's pages, drawn from documents: who, what, and where each stands
 
-The order: every page that can be, none left half done. 68 pages: 63 here and 5 that stay by hand (below). Whoever finishes a step on a page changes its line here in the same commit.
+The order: every page that can be, none left half done. 68 pages: 63 here and the ones that stay by hand (below). Whoever finishes a step on a page changes its line here in the same commit.
 Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.md). **Brought up to date 31 December, about 23:00 UTC**, against `dev` 3f7c3438d.
 
 ## Where it stands
 
-| State | Lines | Means |
-|---|---|---|
-| on | 4 | drawn from its document and by nothing else, in `dev` |
-| in dev, off | 8 | the document is in `dev`; people see the page's own drawing |
-| branch, off | 22 | whole page from its document, on a branch, behind its switch |
-| branch, no switch | 6 | from its document alone on a branch: live when the branch reaches `dev` |
-| begun, off | 2 | a part of the page only; the switch must stay off |
-| pinned | 2 | today's behaviour held by a test; no document |
-| – | 18 | nothing yet |
+The State column below says it; the ten of “Stay by hand” have left that table.
 
 ## A page's way
 
@@ -53,7 +45,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/charges (+ /expenses, /leases)` | modular | begun, off | `ui-3-join` | not whole: «پرداخت شد», «ماه تازه», «هزینهٔ تازه», «برگشت» wait for `x-once` (F); reminder, new and edit lease; phone rows twice as long |
 | `/charges/unit/[id]` | modular | begun, off | `charges-unit-page` 8e67fa143 | not whole: «افزودن مبلغ», «برگشت» wait for `x-once` (F); put-back mark; phone rows; after the lighter loading |
 | `/charges/setup` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
-| `/content/week` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
+| `/content/week` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch; the head is the document’s now, so the gallery preview has no planning button |
 | `/crm` | cell-design | branch, off | `ui-3-join` | G yes (off); toman before the currency is known on a euro site (`crm-currency`, G yes); join reaches dev; founder’s look; first visit ~120 KB heavier on (measured before `views-by-address`) |
 | `/crm/import` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/crm/queue` | cell-design | branch, off | `ui-3-join` | G yes (off); join reaches dev; founder’s look |
@@ -65,29 +57,20 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/daftar` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/daftar/query` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/mcp` | cell-design | branch, off | `mcp-screen` 981293a15 | Persian names for types and program calls (the read gives ids); G; join; founder saw the pictures: fine |
-| `/studio` | cell-spec | pinned | `screens-from-documents` | the document |
+| `/studio` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch; a person without the right no longer sees the button |
 | `/shop/settings` | cell-spec | pinned | `screens-from-documents` | the document |
-| `/account` | cell-design | – |  |  |
-| `/agent` | cell-design | – |  |  |
-| `/channels` | cell-spec | – |  |  |
 | `/colleagues` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
-| `/crm/notice` | cell-design | – |  |  |
-| `/e/[type]` | cell-spec | – |  |  |
-| `/e/[type]/[id]` | cell-design | – |  |  |
+| `/crm/notice` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch |
 | `/end-users` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/files` | cell-spec | – |  |  |
-| `/fleet` | cell-design | – |  |  |
-| `/fleet/requests` | cell-design | – |  |  |
-| `/guide/[id]` | cell-design | – |  |  |
-| `/inbox` | cell-design | – |  |  |
+| `/fleet` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch |
+| `/fleet/requests` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch |
 | `/languages` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/ (site) and /overview` | cell-design | – |  |  |
-| `/plans` | cell-spec | – |  |  |
+| `/plans` | cell-design | branch, off | `pages-last` | G tries it; then switched on with the others of this branch; a person without `plans:write` no longer sees the button |
 | `/sales` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/settings/[group]` | cell-spec | – |  |  |
 | `/shop` | cell-spec | – |  |  |
-| `/shop/orders/[id]` | cell-design | – |  |  |
-| `/studio/[id]` | cell-design | – |  |  |
 | `/usage` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/appointments/settings` | cell-design | on in claude/switched-on | claude/switched-on | nothing; goes up behind ui-3 |
 | `/wallet` | modular | – |  |  |
@@ -150,8 +133,20 @@ Shared ones first: proposal and board each free the hardest part of three pages.
 
 ## Stay by hand
 
+Ten pages by F’s ruling (docs/answers.md 036b5e084), with G’s reasons (docs/answers-g.md 139097c4e). The list is closed: an eleventh only by asking.
+
 | Page | Why |
 |---|---|
+| `/account` | password, phone code, devices, chat code: as `/login`, no place for a document to put together |
+| `/agent` | a conversation, with proposals beside it |
+| `/channels` | a list of talks and one open beside it. **Until** receiving messages arrives |
+| `/e/[type]` | one frame for every record type; title, line and guide come from the type, and a new type needs no new page |
+| `/e/[type]/[id]` | the same frame; for a page it is also the editor, with talk and preview |
+| `/guide/[id]` | thirty lines around one lesson, and the lesson is data already |
+| `/inbox` | the title holds a number no document can say; each card is a decision with its own preview |
+| `/shop/orders/[id]` | which button stands there follows from the order’s state and its money: the shop’s rules, not words |
+| `/studio/[id]` | a page editor |
+| `/` | the site’s name as its title needs no new word now; **until** the home can be arranged by a person (`/overview`’s body is a document already) |
 | `/dev-kit`, `/dev-kit/catalog`, `/dev-kit/catalog/[id]` | They show the pieces themselves, to developers |
 | `/login`, `/setup` | Before sign-in: no read and no right to ask by |
 - A counting column says a bare number where today's page says words (`/shop/categories`: «۱ ویژگی», «بدون ویژگی»). Proposed, not built, for F and G: on a data-table column, `{field, label, count: "text:…", none: "text:…"}`, where `count` holds `{n}` and `none` stands for zero; the words are the page's own, in its three languages. Until then that page's switch stays off.
