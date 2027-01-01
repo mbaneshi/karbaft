@@ -5,11 +5,12 @@
 //! substitution lands exactly as it was given.
 
 use assert_cmd::Command;
-use karb_core::{config::Config, module::Capabilities, site::SiteModule};
+use karb_core::{config::Config, module::Capabilities};
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackVars},
 };
+use karb_site::SiteModule;
 use std::path::{Path, PathBuf};
 
 async fn site() -> (AppState, tempfile::TempDir) {

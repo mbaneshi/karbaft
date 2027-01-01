@@ -7,7 +7,7 @@
 //! link to a post and show its day and summary with no text in the page.
 
 use karb_core::sdk::{Lang, PageError, PageFuture, Read, SourceDecl, SourceQuery, Value};
-use karb_core::site::Post;
+use karb_site::Post;
 
 /// Published posts, newest first; in a second language, only posts with a
 /// published translation, translated (as `/en/blog` lists them).

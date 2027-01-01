@@ -12,9 +12,9 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
-use karb_core::site::SiteModule;
 use karb_engine::agent;
 use karb_engine::agent::{AgentDeps, AgentError, Brain, TurnOptions, run_turn, run_turn_with};
+use karb_site::SiteModule;
 use karb_site::changeset::Changesets;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -1677,7 +1677,7 @@ async fn the_assistant_is_refused_containers_while_the_switch_is_off() {
 static LIB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn builder_on(t: &T) {
-    karb_core::site::library::load(&t.pool).await.unwrap();
+    karb_site::library::load(&t.pool).await.unwrap();
     t.deps
         .commands
         .run(

@@ -16,7 +16,6 @@ pub mod changesets;
 pub mod colleagues;
 pub mod commands;
 pub mod compositions;
-pub mod daftar;
 pub mod end_users;
 pub mod entities;
 pub mod fleet;
@@ -49,7 +48,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     crate::pay::api_routes,
     site::routes,
     visits::routes,
-    daftar::routes,
     theme::routes,
     storage::routes,
     storage_small::routes,

@@ -223,6 +223,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
         "Box::new(events)",
         "Box::new(karb_notices::Notices)",
         "Box::new(karb_views::Views)",
+        "Box::new(karb_daftar::Daftar::new(daftar.clone()))",
         "part!(\"colleagues\",crate::colleagues::register)",
         "part!(\"hooks\",crate::hooks::register)",
         "part!(\"pay\",pay)",

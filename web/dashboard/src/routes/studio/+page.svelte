@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { whileHere } from '$lib/whileHere';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity, listEntities } from '$lib/api/entities';
@@ -13,6 +13,7 @@
 
 	/** Every carousel of the site, newest change first, and the way to start one. */
 	const TYPE = 'studio_composition';
+	const go = whileHere();
 	let rows = $state<EntityRow[] | null>(null);
 	let off = $state(false);
 	let failure = $state('');
@@ -53,7 +54,7 @@
 		try {
 			const document = template === 'tip' ? (await tipStarter(size === 'story')).document : undefined;
 			const { id } = await createEntity(TYPE, { title: name.trim(), ...(document ? { document } : {}) });
-			await goto(`${base}/studio/${id}`);
+			await go(`${base}/studio/${id}`);
 		} catch (err) {
 			nameError = `${STUDIO.createFailed} ${message(err)}`;
 		} finally {

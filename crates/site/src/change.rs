@@ -1,14 +1,14 @@
 //! Change: the operations on a page tree are `karb_tree::change`; here are
 //! the edit of a stored page, checked by `Page::check`, and its commands.
 
-use super::blocks::is_container;
-use super::composition::has_template;
-use super::node::{self, Node, SECTION};
-use super::page::{Block, Page, PageDoc};
-use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
-use crate::ctx::Ctx;
-use crate::entity::{Entity, EntityDef, EntityStore};
 use async_trait::async_trait;
+use karb_core::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
+use karb_core::ctx::Ctx;
+use karb_core::entity::{Entity, EntityDef, EntityStore};
+use karb_core::site::blocks::is_container;
+use karb_core::site::composition::has_template;
+use karb_core::site::node::{self, Node, SECTION};
+use karb_core::site::page::{Block, Page, PageDoc};
 pub use karb_tree::change::*;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
@@ -181,10 +181,10 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
 /// the site has one.
 fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<Vec<ChangeOp>>();
-    super::page::with_catalogue(&mut s);
-    let pieces = super::composition::latest_each().into_iter();
+    karb_core::site::page::with_catalogue(&mut s);
+    let pieces = karb_core::site::composition::latest_each().into_iter();
     let pieces: Vec<Value> = pieces
-        .filter(|p| p.region == super::composition::Region::Page)
+        .filter(|p| p.region == karb_core::site::composition::Region::Page)
         .map(|p| {
             let variants: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
             if has_template(&p.type_) {
@@ -375,7 +375,7 @@ impl Command for PageChange {
             .acquire()
             .await
             .map_err(anyhow::Error::from)?;
-        let layout = crate::settings::layout_on_in(&mut conn).await?;
+        let layout = karb_core::settings::layout_on_in(&mut conn).await?;
         drop(conn);
         let rules = ApplyRules { layout };
         // The version keeps the ops as given (S7-3).

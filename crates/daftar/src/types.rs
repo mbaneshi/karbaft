@@ -264,3 +264,30 @@ pub struct QueryResponse {
     /// The `data.queried` event's sequence number.
     pub event_seq: i64,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The wire shape the TypeScript mirror assumes.
+    #[test]
+    fn shapes_match_the_typescript_mirror() {
+        assert_eq!(
+            serde_json::to_value(Cell::Masked).unwrap(),
+            json!({"state": "masked"})
+        );
+        assert_eq!(
+            serde_json::to_value(Cell::Value { value: json!(3) }).unwrap(),
+            json!({"state": "value", "value": 3})
+        );
+        assert_eq!(
+            serde_json::to_value(TableClass::Infrastructure).unwrap(),
+            json!("infrastructure")
+        );
+        let q: BrowseQuery = serde_json::from_value(json!({})).unwrap();
+        assert!(!q.desc && q.after.is_none());
+        let f: Filter = serde_json::from_value(json!({"column": "a", "op": "is_null"})).unwrap();
+        assert_eq!(f.op, FilterOp::IsNull);
+    }
+}

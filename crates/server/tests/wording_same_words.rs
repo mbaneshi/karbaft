@@ -7,10 +7,10 @@
 use karb_core::capability::Capabilities;
 use karb_core::config::Config;
 use karb_core::module::Module;
-use karb_core::site::SiteModule;
 use karb_core::text::Lang;
 use karb_server::app::build_state;
 use karb_server::wording::t;
+use karb_site::SiteModule;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 

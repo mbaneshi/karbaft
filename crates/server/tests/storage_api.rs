@@ -18,11 +18,11 @@ use karb_core::{
     ctx::Ctx,
     module::{Capabilities, Module},
     sdk::{AppMount, ModuleBuilder},
-    site::SiteModule,
 };
 use karb_files::StorageConfig;
 use karb_server::app::{AppState, build_app_with};
 use karb_server::storage::{MemberLimits, SubjectResolver};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};

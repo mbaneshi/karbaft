@@ -9,10 +9,9 @@ use axum::{
     http::{Request, header},
 };
 use http_body_util::BodyExt;
-use karb_core::{
-    auth::create_user, capability::Capabilities, config::Config, module::Module, site::SiteModule,
-};
+use karb_core::{auth::create_user, capability::Capabilities, config::Config, module::Module};
 use karb_server::{app::AppState, app::build_app_with, render::Renderer};
+use karb_site::SiteModule;
 use minijinja::context;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

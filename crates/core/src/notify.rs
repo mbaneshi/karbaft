@@ -268,7 +268,8 @@ async fn read_group<G: SettingsGroup>(tx: &mut SqliteConnection) -> anyhow::Resu
         .bind(G::GROUP)
         .fetch_optional(&mut *tx)
         .await?;
-    Ok(row.map(|t| serde_json::from_str(&t)).transpose()?)
+    let value = row.map(|t| serde_json::from_str(&t)).transpose()?;
+    value.map(crate::settings::typed_group).transpose()
 }
 
 /// Queues `text` for the owner on every set-up channel (the linked Bale

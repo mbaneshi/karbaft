@@ -17,12 +17,12 @@ use karb_core::{
     config::Config,
     eventlog,
     module::{Capabilities, Module},
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack,
 };
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;

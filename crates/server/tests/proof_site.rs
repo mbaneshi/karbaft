@@ -25,12 +25,12 @@ use karb_core::{
     capability::{Capabilities, FakeMessenger},
     config::Config,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackVars},
 };
+use karb_site::SiteModule;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::net::SocketAddr;

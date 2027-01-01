@@ -18,9 +18,10 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::{SiteModule, node::PLACE_STYLE},
+    site::node::PLACE_STYLE,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;

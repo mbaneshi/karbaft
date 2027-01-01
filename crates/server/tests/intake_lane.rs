@@ -4,10 +4,10 @@
 use karb_core::{
     capability::{Capabilities, FakeInbound, SecretSet, SiteLane},
     config::{Config, Lane},
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
 use karb_server::hooks;
+use karb_site::SiteModule;
 use std::sync::Arc;
 
 /// Before this the intake was always in the Iranian lane, whatever the configuration said

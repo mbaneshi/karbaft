@@ -1,0 +1,24 @@
+{
+  "shape": 1,
+  "screen": "usage",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:USAGE.title"
+        }
+      },
+      {
+        "id": "body",
+        "type": "usage-figures",
+        "props": {}
+      }
+    ]
+  }
+}

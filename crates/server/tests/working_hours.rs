@@ -12,9 +12,9 @@ mod hours {
         config::{Config, EndUsersConfig},
         ctx::Ctx,
         module::Module,
-        site::SiteModule,
     };
     use karb_server::{app::AppState, app::build_state, pack};
+    use karb_site::SiteModule;
     use serde_json::{Value, json};
     use std::collections::BTreeSet;
     use std::net::SocketAddr;

@@ -18,9 +18,9 @@ use karb_core::{
         BlockData, BlockDef, BlockRead, Entity, Layout, ModuleBlock, ModuleBuilder, PageError,
         PageFuture, Read, Slot, SourceDecl, SourceQuery, Value, Variant, json, sqlx,
     },
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_site::SiteModule;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tower::ServiceExt;

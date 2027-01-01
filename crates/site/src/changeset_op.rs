@@ -1,5 +1,5 @@
 //! One queued command call: the unit a changeset holds. Its own file so the
-//! page library can build one without needing the changeset code.
+//! piece library can build one without needing the changeset code.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

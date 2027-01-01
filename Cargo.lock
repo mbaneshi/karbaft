@@ -2041,6 +2041,7 @@ dependencies = [
  "karb-core",
  "karb-provider-bale",
  "karb-server",
+ "karb-site",
  "reqwest",
  "serde",
  "serde_json",
@@ -2386,6 +2387,7 @@ dependencies = [
  "karb-files",
  "karb-pages",
  "karb-plans",
+ "karb-site",
  "karb-words",
  "schemars",
  "serde",
@@ -2729,9 +2731,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "jsonschema",
+ "karb-base",
  "karb-core",
  "karb-module-blocks",
  "karb-pages",
+ "karb-tree",
  "schemars",
  "serde",
  "serde_json",
@@ -2772,6 +2777,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "karb-core",
+ "karb-tree",
  "serde_json",
 ]
 

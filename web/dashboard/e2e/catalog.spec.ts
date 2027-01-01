@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, MODES, open, SIZES, test } from './fixtures';
 
@@ -17,10 +18,12 @@ const ENTRIES = [
 	'avatar',
 	'badge',
 	'bar-chart',
+	'booking-switches',
 	'button',
 	'charges-setup',
 	'checkbox',
 	'closing-form',
+	'colleague-list',
 	'combobox',
 	'command-bar',
 	'content-week',
@@ -36,10 +39,12 @@ const ENTRIES = [
 	'dialog',
 	'donut-chart',
 	'empty-state',
+	'end-users-list',
 	'entity-form',
 	'error-panel',
 	'field',
 	'file-picker',
+	'files-grid',
 	'follow-status',
 	'guide-lessons',
 	'history-diff',
@@ -50,6 +55,7 @@ const ENTRIES = [
 	'jalali-calendar',
 	'json-view',
 	'language-switch',
+	'language-switches',
 	'lesson',
 	'lesson-links',
 	'line-chart',
@@ -65,10 +71,12 @@ const ENTRIES = [
 	'record-view',
 	'report-panel',
 	'request-list',
+	'sales-board',
 	'screen-guide',
 	'select',
 	'sheet',
 	'shop-orders',
+	'shop-products',
 	'skeleton',
 	'sparkline',
 	'stacked-bar-chart',
@@ -81,6 +89,7 @@ const ENTRIES = [
 	'toggle-group',
 	'tooltip',
 	'translation-editor',
+	'usage-figures',
 	'view-action',
 	'view-footnote',
 	'view-grid',
@@ -91,6 +100,7 @@ const ENTRIES = [
 	'view-stack',
 	'view-tabs',
 	'wallet-figures',
+	'wallet-topup',
 	'world-map',
 ];
 
@@ -118,12 +128,21 @@ test('the catalog index lists every entry', async ({ page, external }) => {
 	expect(ids.map((t) => t.split(' · ')[0]).sort()).toEqual(ENTRIES);
 });
 
+/** The answers one entry asks for and the shared mocks do not hold; invented. */
+async function answers(page: Page, id: string) {
+	if (id !== 'files-grid') return;
+	const file = { id: 'f1', subject_id: 'site', kind: 'file', filename: 'sample.pdf', content_type: 'application/pdf', size_bytes: 24_576, state: 'ready', created_at: '2026-12-07T10:00:00.000Z', expires_at: null };
+	const quota = { subject_id: 'site', max_bytes: 104_857_600, used_bytes: 24_576, reserved_bytes: 0, available_bytes: 104_833_024, max_file_bytes: 10_485_760, max_small_bytes: 5_242_880, backend: 'local' };
+	await page.route('**/v1/storage/**', (route) => route.fulfill({ json: route.request().url().includes('/quota') ? quota : { items: [file], next: null } }));
+}
+
 for (const id of ENTRIES) {
 	for (const size of SIZES) {
 		for (const mode of MODES) {
 			test(`${id} ${size.width} ${mode}`, async ({ page, external }) => {
 				void external;
 				await page.setViewportSize(size);
+				await answers(page, id);
 				await open(page, `/dev-kit/catalog/${id}`, mode);
 				await expect(page.locator('[data-fixture]').first()).toBeVisible();
 				await settle(page);

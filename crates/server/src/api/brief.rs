@@ -10,7 +10,7 @@
 //! remembers it (`status`, `decided_at`).
 
 use crate::{
-    api::{auth::CurrentUser, overview::PERMISSION},
+    api::auth::CurrentUser,
     app::AppState,
     brief::{self, BriefSettings, SendBrief},
     proactive,
@@ -24,6 +24,7 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
+use karb_core::policy::SITE_STATUS;
 use karb_core::{
     auth::Actor,
     clock::to_db,
@@ -86,7 +87,7 @@ async fn today(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<impl IntoResponse, Problem> {
-    if let Decision::Deny { .. } = state.policy.check(&user, PERMISSION) {
+    if let Decision::Deny { .. } = state.policy.check(&user, SITE_STATUS) {
         return Err(Problem::forbidden());
     }
     let out = read(&state, user)

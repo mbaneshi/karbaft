@@ -1,5 +1,10 @@
-//! Every statement of the change sets, moved as it stood: the table
-//! `changeset`, and reads of `site_page`. A page is never written here.
+//! Every statement of `karb-site`, moved as it stood. Here those of the change
+//! sets: the table `changeset`, and reads of `site_page`. A page is never
+//! written here.
+
+pub(crate) mod library;
+pub(crate) mod reads;
+pub(crate) mod translation;
 
 use sqlx::{AssertSqlSafe, SqliteConnection, SqliteExecutor, SqlitePool};
 
