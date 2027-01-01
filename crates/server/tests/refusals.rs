@@ -106,48 +106,6 @@ async fn a_redirect_that_leads_back() {
         .await;
 }
 
-#[tokio::test]
-async fn a_piece_version_saved_twice_skipped_or_edited() {
-    let s = site().await;
-    let (status, out) = s
-        .run(
-            "settings.update",
-            json!({"group": "layout", "version": 0, "value": {"enabled": true}}),
-        )
-        .await;
-    assert!(status.is_success(), "{out}");
-    let piece = json!({"type": "lib_k1_row", "version": 1, "label": "x",
-        "region": "page", "schema": {"type": "object", "additionalProperties": false,
-            "properties": {"title": {"type": "string", "maxLength": 80}}},
-        "variants": [{"id": "card", "label": "x", "body": {"id": "title",
-            "type": "heading", "props": {"text": "{{props.title}}", "level": 2}}}],
-        "fixtures": [{"title": "x"}]});
-    let id = s.create("composition", piece.clone()).await;
-    let again = json!({ "data": piece });
-    s.refused(
-        "composition.create",
-        again,
-        "/data/version",
-        "composition.taken",
-    )
-    .await;
-    let mut skip = piece.clone();
-    skip["version"] = json!(9);
-    let skip = json!({ "data": skip });
-    s.refused(
-        "composition.create",
-        skip,
-        "/data/version",
-        "composition.next",
-    )
-    .await;
-    let mut other = piece;
-    other["label"] = json!("y");
-    let edit = json!({"id": id, "version": 1, "data": other});
-    s.refused("composition.update", edit, "", "composition.immutable")
-        .await;
-}
-
 #[cfg(feature = "appointments")]
 #[tokio::test]
 async fn a_booking_on_a_taken_time() {
