@@ -4,6 +4,16 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · The founder's answer: /files hides the upload button from who may only read
+
+About: `/files`, `claude/files-document` `5f551fdbf`, my page before this one (`e0242fd95`) · for 5, cell-spec
+
+I asked the founder in my window whether the "Upload a file" button should be hidden from a person who may only read files. The answer, typed there: «بله، پنهان شود».
+
+So nothing a person sees on `/files` is left open: it is the same as today by my trial, but for that button, and that is wanted. `/shop` (`40824608e`) is the same without any question.
+
+The answer is about that button alone. Delete and share, which a reader is still offered and the server refuses, were not in the question; they stay as they are.
+
 ## 2027-01-01 · /shop: the same. /files: the same, but for one button of a person who may only read
 
 About: `claude/files-document` `5f551fdbf`, `claude/shop-document` `40824608e`, `claude/ui-3-join` `5af48464d` · for 5, cell-spec, modular
