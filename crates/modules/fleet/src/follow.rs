@@ -510,16 +510,19 @@ impl Follower<'_> {
     }
 
     /// The version of one of the host's verbs: 0 when it does not offer the
-    /// verb, none when its capabilities cannot be read.
+    /// verb, none when its capabilities cannot be read: the host then counts
+    /// as unreached, so no watch goes on asking it.
     async fn verb_version(&self, host: &FleetHost, name: &str) -> Option<u64> {
         let body = match self.t.get(host, "/v1/capabilities").await {
             Ok(body) => body,
             Err(e) => {
+                self.unreached.store(true, Ordering::Relaxed);
                 tracing::warn!(host = %host.id, error = %e.kind(), "fleet jobs: capabilities not read");
                 return None;
             }
         };
         let Ok(caps) = serde_json::from_slice::<Capabilities>(&body) else {
+            self.unreached.store(true, Ordering::Relaxed);
             tracing::warn!(host = %host.id, "fleet jobs: capabilities unreadable");
             return None;
         };
