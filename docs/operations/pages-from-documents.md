@@ -1,6 +1,6 @@
 # The dashboard's pages, drawn from documents: who, what, and where each stands
 
-The order: every page that can be, none left half done. 68 pages: 63 here and 5 that stay by hand (below). Whoever finishes a step on a page changes its line here in the same commit.
+The order: every page that can be, none left half done. 68 pages: 62 here and 6 that stay by hand (below). Whoever finishes a step on a page changes its line here in the same commit.
 Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.md). **Brought up to date 31 December, about 23:00 UTC**, against `dev` 3f7c3438d.
 
 ## Where it stands
@@ -9,11 +9,11 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 |---|---|---|
 | on | 4 | drawn from its document and by nothing else, in `dev` |
 | in dev, off | 8 | the document is in `dev`; people see the page's own drawing |
-| branch, off | 22 | whole page from its document, on a branch, behind its switch |
+| branch, off | 25 | whole page from its document, on a branch, behind its switch |
 | branch, no switch | 6 | from its document alone on a branch: live when the branch reaches `dev` |
 | begun, off | 2 | a part of the page only; the switch must stay off |
-| pinned | 2 | today's behaviour held by a test; no document |
-| – | 18 | nothing yet |
+| pinned | 1 | today's behaviour held by a test; no document |
+| – | 15 | nothing yet |
 
 ## A page's way
 
@@ -66,7 +66,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/daftar/query` | cell-design | branch, off | `ui-3-join` | G yes; join reaches dev; founder’s look |
 | `/mcp` | cell-design | branch, off | `mcp-screen` 981293a15 | Persian names for types and program calls (the read gives ids); G; join; founder saw the pictures: fine |
 | `/studio` | cell-spec | pinned | `screens-from-documents` | the document |
-| `/shop/settings` | cell-spec | pinned | `screens-from-documents` | the document |
+| `/shop/settings` | cell-spec | branch, off | `shop-settings-document` | G; founder’s look: buyers’ details line stands above the form |
 | `/account` | cell-design | – |  |  |
 | `/agent` | cell-design | – |  |  |
 | `/channels` | cell-spec | – |  |  |
@@ -75,7 +75,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/e/[type]` | cell-spec | – |  |  |
 | `/e/[type]/[id]` | cell-design | – |  |  |
 | `/end-users` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/files` | cell-spec | – |  |  |
+| `/files` | cell-spec | branch, off | `files-document` | G; join reaches dev; founder’s look; without `storage:write` the upload button is not drawn |
 | `/fleet` | cell-design | – |  |  |
 | `/fleet/requests` | cell-design | – |  |  |
 | `/guide/[id]` | cell-design | – |  |  |
@@ -84,8 +84,7 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/ (site) and /overview` | cell-design | – |  |  |
 | `/plans` | cell-spec | – |  |  |
 | `/sales` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
-| `/settings/[group]` | cell-spec | – |  |  |
-| `/shop` | cell-spec | – |  |  |
+| `/shop` | cell-spec | branch, off | `shop-document` | G; join reaches dev; founder’s look |
 | `/shop/orders/[id]` | cell-design | – |  |  |
 | `/studio/[id]` | cell-design | – |  |  |
 | `/usage` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
@@ -154,4 +153,5 @@ Shared ones first: proposal and board each free the hardest part of three pages.
 |---|---|
 | `/dev-kit`, `/dev-kit/catalog`, `/dev-kit/catalog/[id]` | They show the pieces themselves, to developers |
 | `/login`, `/setup` | Before sign-in: no read and no right to ask by |
+| `/settings/[group]` | One frame for every group of settings, not one page: title, line, guide, lessons and each group’s preview or notice come from the group, and a new group needs no new page. Its pins stay. If two more pages want lessons in their head, `lessons` on `view-head` is a question for them all (F, 31 December) |
 - A counting column says a bare number where today's page says words (`/shop/categories`: «۱ ویژگی», «بدون ویژگی»). Proposed, not built, for F and G: on a data-table column, `{field, label, count: "text:…", none: "text:…"}`, where `count` holds `{n}` and `none` stands for zero; the words are the page's own, in its three languages. Until then that page's switch stays off.

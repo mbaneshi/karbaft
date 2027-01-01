@@ -14,7 +14,7 @@ const ON = ['guide', 'outbox', 'daftar', 'translations', 'shop', 'files', 'walle
 for (const tree of [false, true]) {
 	test.describe(`switch ${tree ? 'on' : 'off'}`, () => {
 		test.use({ tree });
-		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'crm/import', 'charges/setup', 'crm', 'appointments', 'content/week', 'crm/queue', 'modules', 'shop/orders', 'shop', 'files', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases', 'wallet'])
+		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'crm/import', 'charges/setup', 'crm', 'appointments', 'content/week', 'crm/queue', 'modules', 'shop/orders', 'shop/settings', 'shop', 'files', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases', 'wallet'])
 			test(`/${path} ${tree || ON.includes(path) ? 'loads' : 'does not load'} the view tree`, async ({ page, external }) => {
 				void external;
 				const scripts: Promise<string>[] = [];

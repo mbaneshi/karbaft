@@ -271,6 +271,7 @@ fn every_screen_document_passes_check_view() {
             "shop-products",
             "shop-request",
             "shop-requests",
+            "shop-settings",
             "translations",
             "usage",
             "wallet",
