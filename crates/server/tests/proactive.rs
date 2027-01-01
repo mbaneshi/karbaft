@@ -1014,3 +1014,21 @@ async fn a_booking_in_quiet_hours_or_not_to_be_contacted_gets_no_card() {
     assert_eq!(scan(&site, tuesday_evening()).await, 0);
     assert!(cards(&site).await.is_empty());
 }
+
+/// A request whose data is no JSON can't be searched for its number: it is
+/// passed over there, not a reason to give no request a card.
+#[tokio::test]
+async fn a_request_that_is_no_json_takes_nobody_elses_card() {
+    let site = clinic().await;
+    let broken = lead(&site, LEAD_PHONE).await;
+    lead(&site, OTHER_PHONE).await;
+    sqlx::query("UPDATE leads_lead SET data = 'x' WHERE id = ?")
+        .bind(&broken)
+        .execute(&site.state.pool)
+        .await
+        .unwrap();
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    let out = try_scan(&site, days_later()).await.unwrap();
+    assert_eq!(out["filed"], 1, "{out}");
+    assert_eq!(cards(&site).await.len(), 1);
+}
