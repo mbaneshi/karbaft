@@ -66,7 +66,9 @@ karb-daftar = { path = "../daftar" }
 karb-notices = { path = "../notices" }
 karb-docs = { path = "../docs" }
 karb-files = { path = "../files" }
+karb-plans = { path = "../plans" }
 karb-packs = { path = "../packs" }
+karb-site = { path = "../site" }
 karb-engine = { path = "../engine" }
 karb-fleet-net = { path = "../fleet-net" }
 karb-fleet-proto = { path = "../fleet-proto" }

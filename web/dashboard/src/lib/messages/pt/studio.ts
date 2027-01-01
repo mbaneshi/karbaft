@@ -71,7 +71,7 @@ export const STUDIO = {
 			'studio.render.slot_overflow': 'Algumas palavras desta página não cabem. Torne-as mais curtas.',
 			'studio.render.slot_uncovered': 'Esta página tem um carácter que o tipo de letra não possui. Remova-o.',
 			'studio.render.site': 'O nome ou o endereço do site não cabe no seu espaço.',
-			'studio.render.logo': 'Não foi possível ler o logótipo do site como imagem. Carregue-o novamente.',
+			'studio.render.logo': 'O logótipo do site não é uma imagem pública, ou não foi possível lê-lo. Carregue-o novamente nas definições do site.',
 			'server.busy': 'O servidor está ocupado; tente novamente dentro de instantes.',
 			'studio.render.unsupported': 'Esta página tem algo que ainda não é desenhado.',
 			'studio.render.no_such_page': 'Esta página já não existe.',

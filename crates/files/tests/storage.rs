@@ -2,19 +2,23 @@
 //! multipart uploads, share links, expiry, the server-side small-file path
 //! and wallet metering.
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::clock::{Clock, FixedClock};
 use karb_core::ctx::Ctx;
 use karb_core::db;
+use karb_core::sdk::async_trait;
+use karb_core::storage::blob::ObjectMeta;
 use karb_core::wallet::{self, PriceList, UnitPrice, WalletCtx};
 use karb_files as storage;
 use karb_files::{
-    BlobKey, BlobStore, CompletedPart, Kind, Limits, Scope, StartUpload, Storage, StorageError,
+    BlobError, BlobKey, BlobStore, CompletedPart, Disposition, Kind, Limits, PresignedRequest,
+    Scope, StartUpload, Storage, StorageError,
 };
 use karb_provider_disk::LocalDisk;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const MIB: u64 = 1024 * 1024;
 
@@ -599,6 +603,275 @@ async fn bad_subjects_and_cross_subject_access_are_refused() {
             .len(),
         1
     );
+}
+
+/// Every file under the store's objects.
+fn objects(t: &T) -> usize {
+    fn count(dir: &std::path::Path) -> usize {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        entries
+            .map(|e| match e.path() {
+                p if p.is_dir() => count(&p),
+                _ => 1,
+            })
+            .sum()
+    }
+    count(&t._dir.path().join("blobs/objects"))
+}
+
+/// Starts an upload of one picture and sends its part.
+async fn picture_sent(t: &T, ctx: &Ctx) -> (String, Vec<CompletedPart>) {
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(700, 300))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let mut req = start("user-1", png.len() as u64);
+    req.content_type = "image/png".into();
+    let plan = t.s.start_upload(ctx, req).await.unwrap();
+    let url = query(&plan.parts[0].url);
+    let (k, u, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+    let etag = t.disk.write_part(&k, &u, n, &png).await.unwrap();
+    let part = CompletedPart {
+        part_number: n,
+        etag,
+    };
+    (plan.file.id, vec![part])
+}
+
+/// The disk store, and what another does in the middle of a finish: it runs to
+/// its end at one call of the store, so the order is the same on any machine.
+struct Meanwhile {
+    disk: Arc<LocalDisk>,
+    at: At,
+    other: tokio::sync::Mutex<Option<Other>>,
+    /// A size was written.
+    sized: AtomicBool,
+}
+
+type Other = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    /// The parts are joined, and nothing is judged yet.
+    Joined,
+    /// One small size is written and in the table, the next one written.
+    SecondSize,
+}
+
+impl Meanwhile {
+    /// The service over `t`'s site, with `other` in the middle.
+    fn of(t: &T, at: At, other: impl Future<Output = ()> + Send + 'static) -> Storage {
+        let store = Meanwhile {
+            disk: t.disk.clone(),
+            at,
+            other: tokio::sync::Mutex::new(Some(Box::pin(other))),
+            sized: AtomicBool::new(false),
+        };
+        Storage::new(t.pool.clone(), Arc::new(store), Limits::default(), None)
+    }
+
+    async fn reached(&self, at: At) {
+        if at == self.at
+            && let Some(other) = self.other.lock().await.take()
+        {
+            other.await;
+        }
+    }
+}
+
+#[async_trait]
+impl BlobStore for Meanwhile {
+    fn id(&self) -> &'static str {
+        self.disk.id()
+    }
+    fn direct(&self) -> bool {
+        self.disk.direct()
+    }
+    async fn create_multipart(&self, key: &BlobKey, ct: &str) -> Result<String, BlobError> {
+        self.disk.create_multipart(key, ct).await
+    }
+    fn presign_part(
+        &self,
+        key: &BlobKey,
+        upload_id: &str,
+        part_number: u32,
+        now: DateTime<Utc>,
+        ttl: Duration,
+    ) -> Result<PresignedRequest, BlobError> {
+        self.disk
+            .presign_part(key, upload_id, part_number, now, ttl)
+    }
+    async fn complete_multipart(
+        &self,
+        key: &BlobKey,
+        upload_id: &str,
+        parts: &[CompletedPart],
+    ) -> Result<ObjectMeta, BlobError> {
+        let joined = self.disk.complete_multipart(key, upload_id, parts).await;
+        self.reached(At::Joined).await;
+        joined
+    }
+    async fn abort_multipart(&self, key: &BlobKey, upload_id: &str) -> Result<(), BlobError> {
+        self.disk.abort_multipart(key, upload_id).await
+    }
+    async fn head(&self, key: &BlobKey) -> Result<Option<ObjectMeta>, BlobError> {
+        self.disk.head(key).await
+    }
+    fn presign_get(
+        &self,
+        key: &BlobKey,
+        filename: &str,
+        content_type: &str,
+        disposition: Disposition,
+        now: DateTime<Utc>,
+        ttl: Duration,
+    ) -> Result<PresignedRequest, BlobError> {
+        self.disk
+            .presign_get(key, filename, content_type, disposition, now, ttl)
+    }
+    async fn put(&self, key: &BlobKey, bytes: Vec<u8>, ct: &str) -> Result<(), BlobError> {
+        let first = !self.sized.swap(true, Ordering::SeqCst);
+        self.disk.put(key, bytes, ct).await?;
+        if !first {
+            self.reached(At::SecondSize).await;
+        }
+        Ok(())
+    }
+    async fn get(&self, key: &BlobKey, max_bytes: u64) -> Result<Vec<u8>, BlobError> {
+        self.disk.get(key, max_bytes).await
+    }
+    async fn delete(&self, key: &BlobKey) -> Result<(), BlobError> {
+        self.disk.delete(key).await
+    }
+}
+
+/// What the other finish writes: over an open upload only, as the service does.
+async fn finished_by_another(pool: sqlx::SqlitePool, size: i64) {
+    let ready = sqlx::query(
+        "UPDATE storage_object SET state = 'ready', size_bytes = ?, upload_id = NULL
+         WHERE state = 'uploading'",
+    );
+    let done = ready.bind(size).execute(&pool).await.unwrap();
+    assert_eq!(done.rows_affected(), 1, "it came first");
+}
+
+/// Only an open upload becomes a file: one deleted while it is finished
+/// stays deleted, with none of its bytes and no charge.
+#[tokio::test]
+async fn an_upload_deleted_while_it_is_finished_stays_deleted() {
+    let t = setup().await;
+    let ctx = human();
+    let (id, parts) = picture_sent(&t, &ctx).await;
+    let other = {
+        let (s, ctx, id) = (t.s.clone(), human(), id.clone());
+        async move { s.delete(&ctx, &id, Scope::All).await.unwrap() }
+    };
+    let s = Meanwhile::of(&t, At::SecondSize, other);
+
+    let done = s.complete_upload(&ctx, &id, Scope::All, &parts).await;
+    assert!(matches!(done, Err(StorageError::NotFound)));
+    let state: String = sqlx::query_scalar("SELECT state FROM storage_object")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "deleted");
+    assert_eq!(objects(&t), 0);
+    for (what, none) in [
+        ("event_log WHERE event = 'storage.uploaded'", 0),
+        ("storage_variant", 0),
+        ("wallet_hold WHERE state != 'released'", 0),
+    ] {
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {what}")))
+                .fetch_one(&t.pool)
+                .await
+                .unwrap();
+        assert_eq!(n, none, "{what}");
+    }
+}
+
+/// A small picture whose arrival can't be written down leaves none of the
+/// sizes made of it.
+#[tokio::test]
+async fn a_small_picture_that_is_taken_back_leaves_no_size_of_it() {
+    let t = setup().await;
+    sqlx::query(
+        "CREATE TRIGGER no_upload BEFORE INSERT ON event_log
+         WHEN NEW.event = 'storage.uploaded' BEGIN SELECT RAISE(ABORT, 'made up'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(700, 300))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let ctx = human();
+    let put =
+        t.s.put_small(&ctx, "s", Kind::Media, "a.png", "image/png", png);
+    assert!(put.await.is_err());
+    assert_eq!(objects(&t), 0);
+    let sizes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM storage_variant")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(sizes, 0);
+}
+
+/// A second finish that is refused, for its size or its picture, leaves the
+/// file the first one finished.
+#[tokio::test]
+async fn a_refused_second_finish_leaves_the_finished_file() {
+    for (kind, declared) in [(Kind::Media, 100), (Kind::File, 10)] {
+        let t = setup().await;
+        let ctx = human();
+        let mut req = start("user-1", declared);
+        (req.kind, req.content_type) = (kind, "image/png".into());
+        let plan = t.s.start_upload(&ctx, req).await.unwrap();
+        let url = query(&plan.parts[0].url);
+        let (k, u, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+        let etag = t.disk.write_part(&k, &u, n, &[7; 100]).await.unwrap();
+        let part = CompletedPart {
+            part_number: n,
+            etag,
+        };
+        let id = plan.file.id;
+        let parts = [part];
+        let other = finished_by_another(t.pool.clone(), 100);
+        let s = Meanwhile::of(&t, At::Joined, other);
+
+        let done = s.complete_upload(&ctx, &id, Scope::All, &parts).await;
+        assert_eq!(done.unwrap().state, "ready");
+        assert_eq!(objects(&t), 1);
+        let rejected = "SELECT COUNT(*) FROM event_log WHERE event = 'storage.rejected'";
+        let n: i64 = sqlx::query_scalar(rejected)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+    }
+}
+
+/// Finished by two at once: one file, one event, one charge, and both are
+/// told of it.
+#[tokio::test]
+async fn an_upload_finished_twice_at_once_is_counted_once() {
+    let t = setup().await;
+    let ctx = human();
+    let (id, parts) = picture_sent(&t, &ctx).await;
+    let s = Meanwhile::of(&t, At::SecondSize, finished_by_another(t.pool.clone(), 5));
+
+    let done = s.complete_upload(&ctx, &id, Scope::All, &parts).await;
+    let f = done.unwrap();
+    assert_eq!((f.state.as_str(), f.size_bytes), ("ready", Some(5)));
+    assert!(objects(&t) > 1);
+    let counted = "SELECT (SELECT COUNT(*) FROM event_log WHERE event = 'storage.uploaded')
+                        + (SELECT COUNT(*) FROM wallet_hold WHERE state = 'captured')";
+    let n: i64 = sqlx::query_scalar(counted)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
 }
 
 /// A process that dies while the bytes are being written leaves a row with
