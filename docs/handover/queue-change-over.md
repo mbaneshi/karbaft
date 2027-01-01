@@ -1,5 +1,7 @@
 # Changing the queue over to `claude/queue-same-tree`
 
+**This page is history. The only one that counts is CI throughput's, docs/operations/2026-12-28-six-way-split.md: 65799859f for the machines, mac-check ceb81258.**
+
 ## The order
 
 `ci-merge` judges with the `mac-check` of `dev`'s own tip, fetched each time (session 1, 31 December). So results of the
@@ -37,7 +39,7 @@ Stop first, if the loop runs `check-queue` without `--once`: kill the process of
 A loop that calls `check-queue --once` needs no stop; change over between two pieces.
 
     git -C "$Q" rev-parse HEAD        # note it: the way back
-    git -C "$Q" fetch -q origin claude/queue-same-tree && git -C "$Q" checkout -q --detach 4ca4256ed     # after step 3 only
+    git -C "$Q" fetch -q origin claude/queue-same-tree && git -C "$Q" checkout -q --detach a0a8c3926     # after step 3 only
 
 Back:
 
@@ -45,7 +47,7 @@ Back:
 
 It took when both say so:
 
-    git -C "$Q" rev-parse --short=9 HEAD                          # 4ca4256ed
+    git -C "$Q" rev-parse --short=9 HEAD                          # a0a8c3926
     git -C "$Q" hash-object scripts/mac-check | cut -c1-8         # 47182371
 
 and the next result the machine publishes has a `checker=` line beginning `47182371`.
