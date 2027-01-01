@@ -2,6 +2,13 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 1 January 2027, 12:42 UTC
+
+**The queue here:** trains 13, 14, 15 and 16 each had their pieces here green; train/17 runs. Once, at 11:01, a piece was not taken for want of room on the disk: my own test files; cleared within a minute, and another machine took it.
+
+**The door (#1550): not pushed yet; `0aa9391d3` on GitHub is behind and in conflict.** Here it is merged with dev 5b75cf442 (train/16 in it). It carries the door alone now: 35 files. On dev 15a343399 it was green for clippy, core whole (1,390), 19 of the server's test programs (250), "every approved run leaves its mark" (8), the dashboard whole (2,972). Since train/16 it has to be run again, and my tests keep still while a head is up: it needs about half an hour of an empty queue.
+For F, one line beside `Commands::reads`: the change sets moved to `crates/site` and called `authorize`, which is the kernel's alone on this branch. They ask `may_apply` now, as the server does. None of the commands a change set holds asks a person, so nothing answers differently today.
+
 ## 1 January 2027, 09:45 UTC
 
 **No cargo of my own runs beside the queue while a train head is up**, as 5 and CI throughput asked. This replaces "my tests end when a piece begins" below. The door's run (#1550) got as far as clippy and join-current, both green on the merge with train/12 `bcdaf87d1`; the rest waits for an empty queue.
