@@ -38,6 +38,16 @@ its own tests pass, but 12 test targets fail until these are written. None was w
 | the block catalogue's golden file | `catalogue_snapshots` |
 | `crates/core/tests/debt_guard.rs`: `NAMED_READS` | `debt_guard` |
 
+## Corrections, 1 January
+
+- The module is **not** in `karb` as built from this branch: it is optional in `modules/all`, and
+  the server takes each module through its own feature in `crates/server/Cargo.toml`. A full test
+  run had it only because testing `karb-modules` with the server switched it on. No guard says so.
+- `roles` and `staff` want `ready_roles.txt` only; `roles` also holds a copy of it for the
+  dashboard, `web/dashboard/src/lib/roles.json`, which the first table missed.
+- `catalogue.json` changes because of the public form: `tool_request.intake` joins the actions a
+  page block may use.
+
 ## 3. What took longest to understand
 
 - Which of `sdk::at`, `RecordHook::at`, `Tx` and `conn()` is the way to schedule and to cancel.
