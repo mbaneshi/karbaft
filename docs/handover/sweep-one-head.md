@@ -28,8 +28,8 @@ Not in it, each on a branch of its own because it deletes otherwise: the booking
 - Old uploads finished by two calls each, one clean-up and three at once: 3,000, none half.
 - The time of a clean-up of 109,000 rows: 46 to 47 s before the question was asked again, 45 to 48 after.
 - F2 has read the deleting (`docs/answers-f2.md`: 7b08e2351 with e2e593517, 0b0183bd9). **Not yet read by F2:** a row that breaks in that moment is left out alone (67f1e6426), and only an upload held for an hour is given back (f3b2e3d2f).
-- The server whole on 17f06bc3a (dev 3821da7ea in it), logs read to the end: with the default modules 1,984 passed, 0 failed; without them 1,354 passed, 0 failed. Core, engine, files and the modules were not run on this very head; the 22 parts not at all.
+- On 37f7028e2 (dev a0492ff31 and claude/files-step-ready-again 6dfede2f9 in it), touched tests: files, engine, appointments, fleet, work, leads, crm, core, and of the server proactive, work_rules, booking_flow, fleet_demos, addresses, retention and the boundary ones; red only the two counts below. clippy clean. The server whole was last run on 17f06bc3a (1,984 and 1,354 passed), **before** these merges.
 
 ## For whoever joins
 
-Two counts are red by declaration (`Raises:` in the commits): `LINES_IN_A_CIRCLE`, `FILES_WRITES_IN_STORE`. `scripts/boundary-rises` is 0. The page: `docs/operations/2026-12-31-timed-jobs.md`.
+Two counts are red by declaration (`Raises:` in the commits): `LINES_IN_A_CIRCLE`, `FILES_WRITES_IN_STORE`. `scripts/boundary-rises` is 0. The page: `docs/operations/2026-12-31-timed-jobs.md`. Since dev: `proactive.scan` asks booking by name, so a booking whose message can't be made comes with an empty `body` and is left out alone; `fleet.demo_check` is new and only half follows the rule (said on the page).
