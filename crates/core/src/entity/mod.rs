@@ -163,11 +163,9 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
-    /// [`Entity::on_deleted`] with a [`RecordHook`], run after it; a type
-    /// writes one. One exception until the CRM's offers are records:
-    /// its deal writes both, in this order, in one transaction. It gets the id
-    /// alone, so that erasing a person never reads their data back. Side rows
-    /// that go with the record are gone by now.
+    /// [`Entity::on_deleted`] with a [`RecordHook`], run after it; a type writes
+    /// one (both: the CRM's deal, until its offers are records). It gets the id
+    /// of who is erased, never their data. Its own side rows are gone by now.
     fn deleted(
         _hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
