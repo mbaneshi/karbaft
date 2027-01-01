@@ -27,7 +27,7 @@
 > | the proven set, third head | #1656 | 13 | `dev` 3821da7ea, checked; against 337fec564 one unused line gone | 2d55b332c596cf0feee2bed942e2b84e6392641f | 45145781 | **YES** (03:28 Tehran); HELD until "GAP" |
 > | ui-3, pages from documents, switched off | #1660 | report pages | train/ui-2 f113f3e82, checked | 5af48464d78440f61f3346712ff47e75a4e9dc71 | 41c24a96 | behind ui-2; 62 new pictures, the 6 changed are the wide ones I compared on 31 December (search line only), the founder's yes stands |
 > | the next set | - | 13 | has to be: train/ui-3 5af48464d | - | - | not pushed |
-> | ui-2, visit reports, sales, usage | #1659 | report pages | train/11 2d55b332c, checked | f113f3e82b5527ed644be1a46694d88410a067dd | 019d022f | behind train/11; 27 new and 28 changed pictures, the founder's yes by its text |
+> | ui-2, visit reports, sales, usage | #1659 | report pages | train/11 2d55b332c, checked | f113f3e82b5527ed644be1a46694d88410a067dd | 019d022f | **YES** (03:47 Tehran); HELD until "GAP";  27 new and 28 changed pictures, the founder's yes by its text |
 >
 > **Tonight's rule (`5`, 01:20): we stack on.** `1` HOLDS #1643, also when it is whole, while pieces of a head above it run. When the last of the stack is whole and nothing stands above it, I write "GAP" here: then `1` merges from below in one go, and each pusher brings `dev` in (the files stay the same). If an upper one is red, the ones below go in all the same.
 >
@@ -157,7 +157,7 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (03:39 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (03:48 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
