@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Two programs for a comparison by use, and the proof that they are two.
 
-    scripts/by-use <old> <new> [--features=LIST] [--dashboard=none] [--work=DIR] [-- COMMAND ...]
+    scripts/by-use <old> <new> [--features=LIST] [--dashboard=none] [--config=FILE] [--work=DIR]
+                   [-- COMMAND ...]
 
 <old> and <new> are commits. Each gets a checkout and a cargo target of its own under --work (default
 target/by-use), every file's time is set to now before the build, and the finished program is copied out
@@ -16,6 +17,7 @@ stay to be read, and the exit code is the COMMAND's. RECORD is the head of the r
 times. The comparison itself is yours.
 
 --features=LIST     with `--no-default-features`, as karbaft.ir is built; left out: the default features
+--config=FILE       lines for both site.toml, after data_dir, bind, base_url and trust_proxy
 --dashboard=none    an empty page in place of the dashboard, when only the site or the API is compared
 
 A program that is already there is used again when its hash is the one written beside it. The targets are
@@ -100,14 +102,14 @@ def judge(pair):
     return lines
 
 
-def serve(side, program, folder):
+def serve(side, program, folder, more):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     data = folder / side
     data.mkdir(parents=True)
     # One base_url for both, so that their pages can be compared.
-    (folder / f"{side}.toml").write_text(f'data_dir = "{data}"\nbind = "127.0.0.1:{port}"\nbase_url = "http://by-use.localhost/"\ntrust_proxy = true\n')
+    (folder / f"{side}.toml").write_text(f'data_dir = "{data}"\nbind = "127.0.0.1:{port}"\nbase_url = "http://by-use.localhost/"\ntrust_proxy = true\n{more}')
     log = open(folder / f"{side}.log", "w")
     running = subprocess.Popen([program, "serve", "--config", folder / f"{side}.toml"], stdout=log, stderr=log, start_new_session=True)
     return running, f"http://127.0.0.1:{port}", data
@@ -131,12 +133,13 @@ def main(args):
     args = args[: args.index("--")] if "--" in args else args
     given = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
     names = [a for a in args if not a.startswith("--")]
-    if len(names) != 2 or len(names) + len(given) != len(args) or set(given) - {"features", "dashboard", "work"} or given.get("dashboard", "none") != "none":
+    if len(names) != 2 or len(names) + len(given) != len(args) or set(given) - {"features", "dashboard", "work", "config"} or given.get("dashboard", "none") != "none":
         print(__doc__)
         sys.exit(2)
     commits = [git("rev-parse", "-q", "--verify", n + "^{commit}") or stop(f"there is no commit {n}") for n in names]
     if commits[0] == commits[1]:
         stop(f"{names[0]} and {names[1]} are the same commit")
+    more = Path(given["config"]).read_text() if "config" in given else ""
     work = Path(given.get("work") or ROOT / "target/by-use").resolve()
     work.mkdir(parents=True, exist_ok=True)
     began = datetime.datetime.now(datetime.UTC)
@@ -148,7 +151,7 @@ def main(args):
     started = []
     try:
         for side, program in zip(("old", "new"), programs):
-            started.append(serve(side, program, folder))
+            started.append(serve(side, program, folder, more))
         for (running, url, data), side in zip(started, ("old", "new")):
             up(running, url, folder / f"{side}.log")
             print(f"{side}: {url} | data {data}", flush=True)
