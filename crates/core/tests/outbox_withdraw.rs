@@ -81,3 +81,52 @@ async fn a_row_left_claimed_goes_once_its_lease_is_over() {
     tx.commit().await.unwrap();
     assert_eq!(body(&pool, &id).await, None);
 }
+
+/// Who takes a message back, each only its own. A page says "left out" of a
+/// message that is gone from the outbox, which is true only while nobody else
+/// removes one: so a new caller is asked for here first.
+const CALLERS: [&str; 2] = [
+    // The morning brief: one that is out of date.
+    "engine/src/store/brief.rs",
+    // The CRM: what waits for somebody who said no.
+    "modules/crm/src/take_back.rs",
+];
+
+fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if !matches!(name.as_str(), "tests" | "target") {
+                rust_files(&path, out);
+            }
+        } else if name.ends_with(".rs") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn who_takes_a_message_back_is_listed() {
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    rust_files(&crates, &mut files);
+    assert!(files.len() > 100, "the scan is broken");
+    let has = |f: &std::path::Path, what: &str| {
+        let text = std::fs::read_to_string(f).unwrap();
+        text.lines()
+            .any(|l| !l.trim_start().starts_with("//") && l.contains(what))
+    };
+    let name = |f: &std::path::Path| f.strip_prefix(&crates).unwrap().display().to_string();
+    let calls = |f: &&std::path::PathBuf| has(f, "outbox::withdraw(");
+    let mut found: Vec<String> = files.iter().filter(calls).map(|f| name(f)).collect();
+    found.sort();
+    assert_eq!(
+        found, CALLERS,
+        "a new caller of outbox::withdraw: ask first"
+    );
+    // And nobody deletes one beside it.
+    let deletes = |f: &&std::path::PathBuf| has(f, "DELETE FROM outbox");
+    let by_hand: Vec<String> = files.iter().filter(deletes).map(|f| name(f)).collect();
+    assert_eq!(by_hand, ["core/src/outbox.rs"]);
+}
