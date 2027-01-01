@@ -1,0 +1,6 @@
+id = "toybox"
+version = "0.1.0"
+label = "جعبهٔ آزمایش"
+kernel = ">=0.0.1"
+requires = []
+provides = ["toybox"]

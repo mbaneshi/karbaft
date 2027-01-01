@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""scripts/new-module-check: what does a new module have to change outside its own folder?
+
+It puts a made-up module (scripts/new-module) into a throwaway copy of this
+tree, adds the lines listed in SHARED below, and runs the guards that ask
+about modules. SHARED is the only list of files that may change for a new
+module. A guard that wants a change in any other file goes red, and so does
+one that finds a listed line missing.
+
+  scripts/new-module-check              the guards (minutes; the first time it builds everything)
+  scripts/new-module-check --all        every test of karb-modules and karb-server
+  scripts/new-module-check --dashboard  the dashboard's tests too (needs web/dashboard/node_modules)
+  scripts/new-module-check --list       print SHARED with its reasons; build nothing
+  scripts/new-module-check --without F  leave the lines for file F out: the guards must go red
+
+The copy and its build stay in target/new-module, so a second run is faster.
+This tree itself is never written to. It checks what a guard asks for; a file
+that ought to change and that no guard reads is not found.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURE = ROOT / "scripts" / "new-module"
+WORK = ROOT / "target" / "new-module"
+COPY = WORK / "tree"
+FEATURES = "mcp,charges,content,channels"  # the set tests/names.txt is made with
+GUARDS = [
+    "boundary_ratchet",
+    "english_names",
+    "entitlement",
+    "h0_safety",
+    "home_export",
+    "kernel_invariants",
+    "names_list",
+    "pack_demo",
+    "portuguese",
+    "role_reads",
+    "roles",
+]
+
+NEEDS_DASHBOARD = {"portuguese"}  # reads the built dashboard's own page
+
+
+def after(anchor, *lines):
+    """Puts `lines` after the last line that matches `anchor`."""
+
+    def edit(text):
+        rows = text.split("\n")
+        at = [i for i, row in enumerate(rows) if re.search(anchor, row)]
+        if not at:
+            raise LookupError(f"no line matches {anchor!r}")
+        rows[at[-1] + 1 : at[-1] + 1] = lines
+        return "\n".join(rows)
+
+    return edit
+
+
+def swap(pattern, new):
+    def edit(text):
+        text, n = re.subn(pattern, new, text, count=1, flags=re.M)
+        if n != 1:
+            raise LookupError(f"nothing matches {pattern!r}")
+        return text
+
+    return edit
+
+
+def end(*lines):
+    return lambda text: text.rstrip("\n") + "\n" + "\n".join(lines) + "\n"
+
+
+DEFAULTS = swap(r"^(default = \[.*)\]$", r'\1, "toybox"]')
+
+# (file, stays or may go, why, the lines)
+SHARED = [
+    (
+        "crates/modules/all/Cargo.toml",
+        "stays",
+        "the one place that says which modules are built",
+        [
+            after(r"^karb-module-work = ", 'karb-module-toybox = { path = "../toybox", optional = true }'),
+            DEFAULTS,
+            after(r"^work = \[", 'toybox = ["dep:karb-module-toybox"]'),
+        ],
+    ),
+    (
+        "crates/modules/all/src/lib.rs",
+        "stays",
+        "the same list, as code",
+        [
+            after(
+                r"karb_module_work::Work\)",
+                '    #[cfg(feature = "toybox")]',
+                "    modules.push(Box::new(karb_module_toybox::Toybox));",
+            )
+        ],
+    ),
+    (
+        "crates/server/tests/names.txt",
+        "stays",
+        "shared on purpose: every stored name is reviewed in one place",
+        [
+            end(
+                "command toy_note.create toy_note:write ask",
+                "command toy_note.delete toy_note:write ask",
+                "command toy_note.update toy_note:write ask",
+                "entity toybox toy_note",
+                "permission toy_note:read",
+                "permission toy_note:write",
+            )
+        ],
+    ),
+    (
+        "crates/server/tests/shapes_allowed.txt",
+        "stays",
+        "shared on purpose: every new stored shape is reviewed in one place",
+        [end("~ record toy_note*", "~ input toy_note*")],
+    ),
+    (
+        "crates/server/Cargo.toml",
+        "may go",
+        "the build switches of modules/all a second time",
+        [DEFAULTS, after(r"^work = \[", 'toybox = ["karb-modules/toybox"]')],
+    ),
+    (
+        "crates/server/tests/h0_safety.rs",
+        "may go",
+        "the record cannot say itself that visitors see none of it",
+        [after(r'\("work_task", Visitors::None\)', '    ("toy_note", Visitors::None),')],
+    ),
+    (
+        "crates/server/tests/home_export.rs",
+        "may go",
+        "the record cannot say itself why it is not exported",
+        [after(r'\("work_task", "', '    ("toy_note", "made up"),')],
+    ),
+    (
+        "crates/server/tests/kernel_invariants.rs",
+        "may go",
+        "the module cannot bring its own sample row",
+        [after(r'^\s*"work_task" => json!', '        "toy_note" => json!({"title": format!("t {n}")}),')],
+    ),
+    (
+        "crates/server/tests/pack_demo.rs",
+        "may go",
+        "a list, by hand, of the modules without demo content",
+        [swap(r'("mcp", "work",)', r'\1 "toybox",')],
+    ),
+]
+# Written by a program, never by hand.
+GENERATED = {
+    "Cargo.lock": "cargo",
+    "docs/architecture/SYSTEM_MAP.md": "the test system_map, with KARB_UPDATE_MAP=1",
+}
+
+
+def show():
+    for path, state, why, _ in SHARED:
+        print(f"{state:7} {path}: {why}")
+    for path, by in GENERATED.items():
+        print(f"written {path}: by {by}")
+
+
+def wanted(without):
+    """The whole copy: path -> content, or a symlink's target as str."""
+    names = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True,
+    ).stdout.split("\0")
+    files = {}
+    for name in filter(None, names):
+        path = ROOT / name
+        if path.is_symlink():
+            files[name] = os.readlink(path)
+        elif path.is_file():
+            files[name] = path.read_bytes()
+    for part, home in (("module", "crates/modules/toybox"), ("dashboard", "web/dashboard/src/routes/toybox")):
+        for path in (FIXTURE / part).rglob("*"):
+            if path.is_file():
+                files[f"{home}/{path.relative_to(FIXTURE / part)}"] = path.read_bytes()
+    for name, _, _, edits in SHARED:
+        if name in without:
+            continue
+        text = files[name].decode()
+        for edit in edits:
+            try:
+                text = edit(text)
+            except LookupError as e:
+                sys.exit(f"{name}: {e}. The file changed; put the new anchor into SHARED.")
+        files[name] = text.encode()
+    return files
+
+
+def write(files):
+    """Only what differs is written, so that cargo builds only what changed."""
+    COPY.mkdir(parents=True, exist_ok=True)
+    # The server embeds the built dashboard; all guards but NEEDS_DASHBOARD only need it to be there.
+    built = "web/dashboard/build"
+    if not (COPY / built).exists():
+        if (ROOT / built / "index.html").is_file():
+            shutil.copytree(ROOT / built, COPY / built)
+        else:
+            (COPY / built).mkdir(parents=True)
+            (COPY / built / "index.html").write_text("<!doctype html><title>stub</title>\n")
+    keep = {"web/dashboard/node_modules", built}
+    for folder, folders, names in os.walk(COPY):
+        here = Path(folder).relative_to(COPY)
+        folders[:] = [f for f in folders if str(here / f) not in keep]
+        for name in names:
+            rel = str(here / name)
+            if rel not in files and rel not in keep:
+                (COPY / rel).unlink()
+    for name, content in files.items():
+        path = COPY / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, str):
+            if not (path.is_symlink() and os.readlink(path) == content):
+                path.unlink(missing_ok=True)
+                path.symlink_to(content)
+        elif not path.is_file() or path.is_symlink() or path.read_bytes() != content:
+            path.unlink(missing_ok=True)
+            path.write_bytes(content)
+            shutil.copymode(ROOT / name, path) if (ROOT / name).exists() else None
+
+
+def run(what, cmd, folder=COPY, **env):
+    print(f"\n== {what}", flush=True)
+    full = {**os.environ, "CARGO_TARGET_DIR": str(WORK / "build"), **env}
+    return subprocess.run(cmd, cwd=folder, env=full).returncode == 0
+
+
+def main():
+    ap = argparse.ArgumentParser(add_help=True)
+    ap.add_argument("--all", action="store_true")
+    ap.add_argument("--dashboard", action="store_true")
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--without", action="append", default=[], metavar="FILE")
+    a = ap.parse_args()
+    if a.list:
+        return show()
+    unknown = set(a.without) - {row[0] for row in SHARED}
+    if unknown:
+        sys.exit(f"not in SHARED: {', '.join(sorted(unknown))}")
+
+    write(wanted(a.without))
+    red = []
+
+    def step(what, cmd, **more):
+        if not run(what, cmd, **more):
+            red.append(what)
+        return what not in red
+
+    # Cargo.lock and the system map are written here, by their own programs.
+    if not step("the module is built in", ["cargo", "test", "-p", "karb-modules", "--test", "system_map"], KARB_UPDATE_MAP="1"):
+        sys.exit("\nRED: the tree does not build with the made-up module")
+    step("the modules' own checks", ["cargo", "test", "-p", "karb-modules", "--locked", "--no-fail-fast"])
+    guards = GUARDS
+    if not (ROOT / "web/dashboard/build/index.html").is_file():
+        if a.all:
+            sys.exit("--all needs web/dashboard/build: build the dashboard first")
+        guards = [g for g in GUARDS if g not in NEEDS_DASHBOARD]
+        print("left out, for lack of web/dashboard/build:", ", ".join(sorted(NEEDS_DASHBOARD)))
+    tests = [] if a.all else [x for g in guards for x in ("--test", g)]
+    step(
+        "the server's guards",
+        ["cargo", "test", "-p", "karb-server", "--locked", "--no-fail-fast", "--features", FEATURES, *tests],
+    )
+    if a.dashboard:
+        modules = ROOT / "web/dashboard/node_modules"
+        if not modules.exists():
+            sys.exit("web/dashboard/node_modules is missing: run npm ci there first")
+        # Hard links: vite refuses files outside its own folder, and a copy would be large.
+        copy = COPY / "web/dashboard/node_modules"
+        if not copy.exists():
+            shutil.copytree(modules.resolve(), copy, symlinks=True, copy_function=os.link)
+        there = COPY / "web/dashboard"
+        step("the dashboard's types", ["npx", "svelte-kit", "sync"], folder=there)
+        step("the dashboard's tests", ["npx", "vitest", "run"], folder=there)
+
+    print()
+    if red:
+        print("RED:", "; ".join(red))
+        print("A guard wants something the list does not hold. Let the module bring it in its own")
+        print("folder; a new line in SHARED is the last resort and needs its reason.")
+        sys.exit(1)
+    gone = sum(1 for row in SHARED if row[1] == "may go")
+    print(f"green: a new module changes {len(SHARED)} shared files by hand ({gone} of them may go)")
+
+
+if __name__ == "__main__":
+    main()
