@@ -21,6 +21,7 @@ pub mod sample;
 mod sitemap;
 mod static_files;
 mod switcher;
+pub mod visitor;
 mod whats_new;
 mod xml;
 
