@@ -48,7 +48,7 @@ export REPO=$t/repo
 git init -q --bare "$t/origin.git"
 git init -q "$REPO"
 mkdir -p "$REPO/scripts" "$REPO/.github/workflows" "$REPO/web/dashboard" "$REPO/docs"
-cp "$here/mac-check" "$here/mac-turn" "$here/ci-verdict" "$REPO/scripts/" || exit 1
+cp "$here/mac-check" "$here/holds.sh" "$here/mac-turn" "$here/ci-verdict" "$REPO/scripts/" || exit 1
 cp "$here/../.github/workflows/ci.yml" "$REPO/.github/workflows/ci.yml" || exit 1
 printf '#!/bin/sh\nexec cargo test "$@"\n' >"$REPO/scripts/ci-test"
 chmod +x "$REPO/scripts/ci-test"
@@ -183,4 +183,15 @@ check "clean again" 0 "MAC CHECK PASS tree $tree"
 check "a cargo that is still ending is waited for" 0 "MAC CHECK PASS tree $tree" BUSY=once
 check "a cargo that stays stops the run and is named" fail "another cargo is still running after 2 s: pid $$ in " BUSY=always
 [ "$bad" = 0 ] || { echo "see $t"; exit 1; }
+# In a stack after the lower head is merged: merging dev in would change no file, so the
+# head is checked; dev with a file it lacks refuses it, as ever.
+git -C "$REPO" checkout -q --detach origin/dev && echo l >"$REPO/docs/low" && git -C "$REPO" add docs && git -C "$REPO" commit -qm low
+low=$(git -C "$REPO" rev-parse HEAD)
+echo h >"$REPO/docs/high" && git -C "$REPO" add docs && git -C "$REPO" commit -qm high
+git -C "$REPO" push -q -f origin "$(git -C "$REPO" commit-tree "$low^{tree}" -p origin/dev -p "$low" -m merged):refs/heads/dev" && git -C "$REPO" fetch -q origin dev
+tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+check "a head that merging dev in would not change" 0 "MAC CHECK PASS tree $tree"
+git -C "$REPO" push -q origin "$(git -C "$REPO" commit-tree "$(printf '100644 blob %s\tonly\n' "$(echo x | git -C "$REPO" hash-object -w --stdin)" | git -C "$REPO" mktree)" -p origin/dev -m more):refs/heads/dev" && git -C "$REPO" fetch -q origin dev
+check "a head that lacks a file of dev" fail "does not contain the dev tip"
+
 echo "test-mac-check: all ok"
