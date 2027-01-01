@@ -1,0 +1,67 @@
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/look)
+   Compiling karb-countries v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/countries)
+   Compiling karb-base v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/base)
+   Compiling karb-media v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/fleet-proto)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/docs)
+   Compiling karb-markdown v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/markdown)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/brand)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/sheet)
+   Compiling karb-fleet-net v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/fleet-net)
+   Compiling karb-words v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/words)
+   Compiling karb-files v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/files)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/fleet)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/knowledge)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/crm)
+   Compiling karb-site v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/site)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/blocks)
+   Compiling karb-languages v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/languages)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/faq)
+   Compiling karb-plans v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/plans)
+   Compiling karb-pages v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/pages)
+   Compiling karb-packs v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/packs)
+   Compiling karb-public v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/public)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/engine)
+   Compiling karb-provider-fleet-http v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/fleet_http)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/zarinpal)
+   Compiling karb-views v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/visits)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/mellipayamak)
+   Compiling karb-notices v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/notices)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/bale)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/disk)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/smsgate)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/daftar)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/kavenegar)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/studio)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 27s
+229 programs in 287 processes, 4 at once
+
+1363 passed, 0 failed, 2 ignored in 242 s; the longest:
+      32 s  addresses
+      29 s  assistant_parity
+      23 s  language_public
+      21 s  fleet_demos
+      20 s  cli
+      18 s  fleet_jobs
+      17 s  node_style
+      16 s  home_export
+    Finished `test` profile [unoptimized] target(s) in 0.27s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
