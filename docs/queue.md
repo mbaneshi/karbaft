@@ -4,10 +4,10 @@ Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and
 
 Written 1 January 2027, 01:03 Tehran. `dev` is `7d869ee3d`: v0.18.60, the lighter first visits, the keys, batch 8, the fast lists, the pure moves and the plan pages.
 
-## Now (1 January, about 05:50 Tehran)
+## Now (1 January, about 11:45 Tehran)
 
-- Waiting, in order: `train/ui-2` `f113f3e82` (#1659), `train/ui-3` `5af48464d` (#1660), `train/12` `4252156cf` (#1663, GitHub checks green). `train/11` (#1656) is in `dev`.
-- **Booking's set**, joined and checked, not pushed: `f500757fb` on `train/12` (code-c, cancel-limit-words, public-side, stop-waits, cancel-limit, old-addresses, refusals `58917fa6d`). Goes up when one of the three is in. `row-booking-block` is not in it: its maker brings it onto `train/12`.
+- Waiting, in order: `train/ui-2` (#1659), `train/ui-3` (#1660), `train/12` `bcdaf87d1` (#1663; the files step is out of it by a revert and comes back as new commits).
+- **Booking's set**, joined and checked, not pushed: `e4ce78ae5` on `train/12` (with the block, fleet `cb3016d76`, refusals). Goes up when one of the three is in.
 - Then `claude/shell-rest` `70b851846`, keep-unknown `9da2fce50`, email-resend `faaea0d65`, page-draw-2 with page-routes.
 
 ## The stack, bottom first
