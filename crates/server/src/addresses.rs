@@ -615,7 +615,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             body,
             keep: Some(seconds),
         }) if text_type(content_type).is_some() => {
-            let tag = crate::public::static_etag(body.as_bytes());
+            let tag = karb_public::static_etag(body.as_bytes());
             let held = parts.headers.get(header::IF_NONE_MATCH);
             let held = held.and_then(|v| v.to_str().ok());
             let mut res = match held.is_some_and(|v| none_match(v, &tag)) {
