@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Which parts of scripts/mac-check does a change need, and why.
+
+    scripts/affected BASE HEAD          the change from merge-base(BASE, HEAD) to HEAD
+    scripts/affected --json BASE HEAD
+
+For the time while somebody works. It NEVER replaces the whole check before a
+merge or a release. Part names are those of `scripts/mac-check --only`.
+
+It reads the crates' dependencies from `cargo metadata` and looks in HEAD for
+files a test or a program reads outside its own crate. When in doubt the answer
+is "everything".
+"""
+
+import json
+import posixpath
+import re
+import subprocess
+import sys
+import tempfile
+
+# The parts of mac-check and the seconds each took in the whole run of 27 December
+# 2026 (docs/operations/2026-12-28-bundle-check-in-container.md). browser-site
+# runs beside clippy there, so it adds nothing to the wall time.
+PARTS = {
+    "web": 93, "fmt": 2, "binary": 277, "tests-a-d": 197, "tests-e-o": 207,
+    "tests-p-z": 176, "tests-unit": 34, "tests-doc": 7, "without-leads": 288,
+    "module-list": 76, "release": 204, "cad": 73, "cad-module": 25, "mcp": 146,
+    "all-features": 49, "clippy": 132, "clippy-mcp": 31, "clippy-without-leads": 58,
+    "clippy-cad": 31, "browser-site": 0, "browser-dashboard": 394,
+}
+SERVER = "karb-server"
+MCP_PACKAGES = {SERVER, "karb-module-mcp", "karb-module-charges", "karb-module-content",
+                "karb-module-channels"}
+CAD_PROGRAMS = {"app_mounts", "storage_api"}
+ALL_FEATURES_PROGRAMS = {"h0_safety", "app_mounts", "storage_api"}
+
+
+def git(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+class Tree:
+    """The commit HEAD: its files, its crates and what reads across crates."""
+
+    cache = {}
+
+    def __init__(self, commit):
+        entries = [line.split("\t", 1) for line in git("ls-tree", "-r", commit).splitlines()]
+        self.commit = commit
+        self.files = {path for _, path in entries}
+        self.dirs = {""}
+        for path in self.files:
+            while "/" in path:
+                path = path.rsplit("/", 1)[0]
+                self.dirs.add(path)
+        self.blobs = {path: meta.split()[2] for meta, path in entries}
+        self._metadata()
+        self._readers()
+
+    def _metadata(self):
+        key = tuple(sorted((p, b) for p, b in self.blobs.items()
+                           if p.endswith("Cargo.toml")
+                           or (p.startswith("crates/") and re.search(r"/(tests/[^/]+|src/(lib|main)|src/bin/[^/]+)\.rs$", p))))
+        if key not in self.cache:
+            with tempfile.TemporaryDirectory() as tmp:
+                archive = subprocess.run(["git", "archive", self.commit, "Cargo.toml", "crates"],
+                                         check=True, capture_output=True).stdout
+                subprocess.run(["tar", "-x", "-C", tmp], input=archive, check=True)
+                out = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+                                     cwd=tmp, check=True, capture_output=True, text=True).stdout
+                real = posixpath.realpath(tmp)
+                crates = {}
+                for p in json.loads(out)["packages"]:
+                    kinds = [(t["kind"][0], t["name"]) for t in p["targets"]]
+                    crates[p["name"]] = {
+                        "dir": posixpath.relpath(posixpath.dirname(p["manifest_path"]), real),
+                        "deps": {d["name"] for d in p["dependencies"] if d.get("path") and d["kind"] != "dev"},
+                        "dev": {d["name"] for d in p["dependencies"] if d.get("path") and d["kind"] == "dev"},
+                        "tests": {n for k, n in kinds if k == "test"},
+                    }
+            self.cache[key] = crates
+        self.crates = self.cache[key]
+
+    def crate_of(self, path):
+        for name, c in self.crates.items():
+            if path.startswith(c["dir"] + "/"):
+                return name
+        return None
+
+    def closure(self, name):
+        """(packages whose program code changes, packages that only test with them)."""
+        code = {name}
+        while True:
+            more = {n for n, c in self.crates.items() if c["deps"] & code} - code
+            if not more:
+                break
+            code |= more
+        return code, {n for n, c in self.crates.items() if c["dev"] & code} - code
+
+    # -- files read from outside the reader's own folder -----------------
+
+    def _resolve(self, base, rel):
+        path = posixpath.normpath(posixpath.join(base, rel.lstrip("/")))
+        if path == ".":
+            return ""
+        if path.startswith(".."):
+            return None
+        return path
+
+    def _readers(self):
+        """self.readers: [(prefix, reading file)]; self.anything: files that walk the repository."""
+        wanted = [p for p in self.files
+                  if (p.startswith("crates/") and p.endswith(".rs"))
+                  or (p.startswith("web/dashboard/") and p.endswith((".ts", ".mjs", ".js", ".sh", ".svelte"))
+                      and "/node_modules/" not in p)]
+        text = read_blobs([self.blobs[p] for p in wanted])
+        self.readers, self.anything = [], set()
+        for path in wanted:
+            src = text[self.blobs[path]]
+            rust = path.endswith(".rs")
+            here = posixpath.dirname(path)
+            crate = self.crate_of(path) if rust else None
+            home = self.crates[crate]["dir"] if crate else "web/dashboard"
+            found = []
+            if rust:
+                for m in re.finditer(r'include(?:_str|_bytes|_dir)?!\s*\(\s*"([^"]+)"', src):
+                    found.append(self._resolve(here, m.group(1)))
+                for m in re.finditer(r'#\[folder\s*=\s*"([^"]+)"', src):
+                    found.append(self._resolve(home, m.group(1)))
+                literals = re.findall(r'"([^"\n\\]{1,200})"', src)
+            else:
+                literals = re.findall(r"""['"`]([^'"`\n\\$]{1,200})['"`]""", src)
+            walker = False
+            for lit in literals:
+                if lit.startswith(("../", "/..")):
+                    for base in (home, here):
+                        got = self._resolve(base, lit.split("*")[0])
+                        if got == "" and rust:
+                            walker = True
+                        elif got and (got in self.files or got in self.dirs or "*" in lit):
+                            found.append(got)
+            if walker:
+                named = [lit.strip("/") for lit in literals
+                         if lit.strip("/") in self.files or (lit.strip("/") in self.dirs and lit.strip("/"))]
+                if named:
+                    found.extend(named)
+                else:
+                    self.anything.add(path)
+            for prefix in found:
+                if prefix and prefix != home and not prefix.startswith(home + "/"):
+                    self.readers.append((prefix, path))
+
+
+def read_blobs(oids):
+    proc = subprocess.run(["git", "cat-file", "--batch"], input="\n".join(oids).encode() + b"\n",
+                          check=True, capture_output=True).stdout
+    out, at = {}, 0
+    while at < len(proc):
+        end = proc.index(b"\n", at)
+        oid, _, size = proc[at:end].decode().split()
+        at = end + 1
+        out[oid] = proc[at:at + int(size)].decode(errors="replace")
+        at += int(size) + 1
+    return out
+
+
+class Selection:
+    def __init__(self, tree):
+        self.tree = tree
+        self.everything = {}   # cause -> first file
+        self.targets = {}      # (package, "lib" or test program) -> why
+        self.parts = {}        # part that is not a set of test programs -> why
+        self.rust = None
+
+    def all_of(self, cause, path):
+        self.everything.setdefault(cause, path)
+
+    def part(self, name, why):
+        self.parts.setdefault(name, why)
+
+    def program(self, package, name, why):
+        self.targets.setdefault((package, name), why)
+
+    def package_tests(self, package, why):
+        for name in ["lib", *self.tree.crates[package]["tests"]]:
+            self.program(package, name, why)
+
+    def code_of(self, package, why):
+        code, testers = self.tree.closure(package)
+        for p in code | testers:
+            self.package_tests(p, why if p == package else f"{why}; {p} depends on {package}")
+        if SERVER in code:
+            for part in ("binary", "browser-site"):
+                self.part(part, why)
+        self.rust = why
+
+    def reader(self, path, why):
+        """A file that reads the changed one."""
+        if path.startswith("web/dashboard/"):
+            self.part("web", why)
+            if "/e2e" in path or "playwright" in path:
+                self.part("browser-dashboard", why)
+                self.part("browser-site", why)
+            return
+        package = self.tree.crate_of(path)
+        rel = path[len(self.tree.crates[package]["dir"]) + 1:]
+        if rel.startswith("tests/"):
+            name = rel[len("tests/"):-len(".rs")]
+            if name in self.tree.crates[package]["tests"]:
+                self.program(package, name, why)
+            else:
+                self.package_tests(package, why)
+        else:
+            self.code_of(package, why)
+
+
+def cause_of(path):
+    """Changes that are always everything: (cause) or None."""
+    if path == "Cargo.lock":
+        return "the lock file"
+    if path.endswith("Cargo.toml"):
+        return "a Cargo.toml (dependencies or features)"
+    if path.startswith(("rust-toolchain", ".cargo/")):
+        return "the toolchain or cargo settings"
+    if path.startswith(".github/"):
+        return "CI itself"
+    if re.match(r"scripts/(ci-|test-ci|mac-|affected|check-)", path):
+        return "the check's own scripts"
+    if re.match(r"crates/core/(src|migrations)/", path):
+        return "the kernel (crates/core code or migrations)"
+    if re.match(r"crates/[^/]+(/[^/]+)?/build\.rs$", path):
+        return "a build script"
+    return None
+
+
+DOCUMENT = re.compile(r"(^docs/|\.md$|^LICENSE|^\.gitignore$|^\.gitattributes$|^assets/readme/)")
+
+
+def select(tree, changed):
+    sel = Selection(tree)
+    for path in changed:
+        cause = cause_of(path)
+        if cause:
+            sel.all_of(cause, path)
+            continue
+        why = path
+        read_by = [r for prefix, r in tree.readers if path == prefix or path.startswith(prefix + "/")]
+        for r in read_by:
+            if r in tree.files:
+                sel.reader(r, f"{r} reads {path}")
+        package = tree.crate_of(path)
+        if package:
+            rel = path[len(tree.crates[package]["dir"]) + 1:]
+            if rel.endswith(".md"):
+                continue
+            if rel.startswith("tests/"):
+                name = rel[len("tests/"):-3] if rel.endswith(".rs") else None
+                if name in tree.crates[package]["tests"]:
+                    sel.program(package, name, why)
+                elif name is None or "/" in name:
+                    sel.package_tests(package, why)
+                # else: a test program that HEAD no longer has
+                sel.rust = why
+            else:
+                sel.code_of(package, why)
+        elif path.startswith("web/dashboard/"):
+            sel.part("web", why)
+            sel.part("browser-dashboard", why)
+            if not re.search(r"(\.test\.ts|\.spec\.ts)$|^web/dashboard/(e2e|scripts)/", path):
+                # The server embeds the dashboard's build.
+                sel.part("binary", why)
+                sel.part("browser-site", why)
+        elif path.startswith("design/"):
+            sel.part("web", why)
+            if not read_by:
+                sel.all_of("design tokens no known reader takes", path)
+        elif DOCUMENT.search(path):
+            pass
+        elif path.startswith(("deploy/", "scripts/", ".claude/")):
+            sel.part("deploy (CI's own job, not a part of mac-check)", why)
+        elif path.startswith(("tools/", "evals/")):
+            pass  # no part of the check and no CI step runs them
+        elif not read_by:
+            sel.all_of("a file with no known reader", path)
+        # themes, packs and showcases: mac-check's own rule for the dashboard suite.
+        if path.startswith(("themes/", "packs/", "showcases/")):
+            sel.part("browser-dashboard", why)
+            sel.part("browser-site", why)
+    for r in sorted(tree.anything):
+        if any(not DOCUMENT.search(p) for p in changed) and r.startswith("crates/"):
+            sel.reader(r, f"{r} walks the whole repository")
+    return sel
+
+
+def bucket(program):
+    return "tests-a-d" if program[0] < "e" else "tests-e-o" if program[0] <= "o" else "tests-p-z"
+
+
+def plan(sel):
+    """part -> (why, the test targets it needs or None for the whole part, share of the part)."""
+    tree = sel.tree
+    every = [(p, t) for p, c in tree.crates.items() for t in ["lib", *c["tests"]]]
+    if sel.everything:
+        why = "everything: " + ", ".join(sorted(sel.everything))
+        return {part: (why, None, 1.0) for part in PARTS}
+    out = {}
+
+    def tests(part, universe):
+        chosen = [x for x in universe if x in sel.targets]
+        if chosen:
+            share = len(chosen) / len(universe)
+            out[part] = (sel.targets[chosen[0]], None if share == 1 else chosen, share)
+
+    for part in ("tests-a-d", "tests-e-o", "tests-p-z"):
+        tests(part, [(p, t) for p, t in every if t != "lib" and bucket(t) == part])
+    tests("tests-unit", [(p, t) for p, t in every if t == "lib"])
+    tests("tests-doc", [(p, t) for p, t in every if t == "lib"])
+    server = [(p, t) for p, t in every if p == SERVER]
+    tests("without-leads", server)
+    tests("release", server)
+    tests("cad", [(SERVER, t) for t in CAD_PROGRAMS])
+    tests("all-features", [(SERVER, t) for t in ALL_FEATURES_PROGRAMS])
+    tests("mcp", [(p, t) for p, t in every if p in MCP_PACKAGES])
+    tests("module-list", [(p, t) for p, t in every if p == "karb-modules"])
+    tests("cad-module", [(p, t) for p, t in every if p == "karb-module-cad"])
+    for part, why in sel.parts.items():
+        out.setdefault(part, (why, None, 1.0))
+    if sel.rust:
+        for part in ("fmt", "clippy", "clippy-mcp", "clippy-without-leads", "clippy-cad"):
+            out.setdefault(part, (sel.rust, None, 1.0))
+    if any(p == SERVER for p, _ in sel.targets):
+        out.setdefault("binary", (sel.rust or "a server test runs", None, 1.0))
+    return out
+
+
+def seconds(parts):
+    """An estimate: a part run for some test programs costs that share of its time,
+    but never less than a fifth of it, for the build."""
+    return sum(PARTS.get(part, 0) * (1.0 if share == 1 else max(share, 0.2)) for part, (_, _, share) in parts.items())
+
+
+def changed_files(base, head):
+    return [p for p in git("diff", "--name-only", "--no-renames", "-z", f"{base}...{head}").split("\0") if p]
+
+
+def main(argv):
+    as_json = "--json" in argv
+    args = [a for a in argv if a != "--json"]
+    if len(args) != 2:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    base, head = (git("rev-parse", "--verify", f"{a}^{{commit}}").strip() for a in args)
+    tree = Tree(head)
+    changed = changed_files(base, head)
+    sel = select(tree, changed)
+    parts = plan(sel)
+    if as_json:
+        print(json.dumps({"changed": len(changed), "everything": sel.everything,
+                          "estimate_seconds": round(seconds(parts)),
+                          "parts": {k: {"why": w, "targets": t} for k, (w, t, _) in parts.items()}}, indent=1))
+        return 0
+    if sel.everything:
+        print("EVERYTHING: run the whole check (scripts/mac-check)")
+        for cause, path in sel.everything.items():
+            print(f"  because of {cause}: {path}")
+        return 0
+    if not parts:
+        print(f"NOTHING: no part of the check reads any of the {len(changed)} changed files")
+        return 0
+    for name, (why, targets, _) in parts.items():
+        print(f"{name}: {why}")
+        if targets:
+            by = {}
+            for p, t in targets:
+                by.setdefault(p, []).append(t)
+            for p, names in sorted(by.items()):
+                whole = set(names) >= set(tree.crates[p]["tests"])
+                print(f"    -p {p}" + ("" if whole else " " + " ".join(
+                    "--lib" if t == "lib" else f"--test {t}" for t in sorted(names))))
+    print(f"about {seconds(parts) / 60:.0f} of {sum(PARTS.values()) / 60:.0f} min (estimate). "
+          "This is for while you work, never the check before a merge or a release.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

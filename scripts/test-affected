@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""What scripts/affected must never get wrong, on the files of HEAD."""
+
+import importlib.machinery
+import importlib.util
+import pathlib
+import subprocess
+
+path = str(pathlib.Path(__file__).with_name("affected"))
+loader = importlib.machinery.SourceFileLoader("affected", path)
+affected = importlib.util.module_from_spec(importlib.util.spec_from_loader("affected", loader))
+loader.exec_module(affected)
+
+tree = affected.Tree(subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
+
+
+def parts(*changed):
+    sel = affected.select(tree, list(changed))
+    return sel, affected.plan(sel)
+
+
+for everything in ("Cargo.lock", "Cargo.toml", "crates/modules/crm/Cargo.toml", "rust-toolchain.toml",
+                   ".github/workflows/ci.yml", "scripts/mac-check", "scripts/affected",
+                   "crates/core/src/lib.rs", "crates/core/migrations/x.sql", "something-new/file"):
+    assert parts(everything)[0].everything, everything
+
+# A module's code runs the module's tests and the server's, which is built with it.
+sel, _ = parts("crates/modules/crm/src/lib.rs")
+assert not sel.everything
+assert {p for p, _ in sel.targets} >= {"karb-module-crm", "karb-server", "karb-module-leads"}
+assert ("karb-provider-zibal", "lib") not in sel.targets
+
+# Files read from outside a crate: the hidden readers.
+for changed, reader in {
+    "web/dashboard/src/lib/messages/field-codes.json": ("karb-server", "field_messages"),
+    "web/dashboard/e2e/fixtures/settings.json": ("karb-core", "settings_form"),
+    "crates/server/tests/fixtures/packs-before-stage5/dental/pack.json": ("karb-core", "node"),
+    "packs/dental/pack.json": ("karb-server", "demo_packs"),
+    "docs/architecture/SYSTEM_MAP.md": ("karb-modules", "system_map"),
+    "showcases/showcase-salon/pack.json": ("karb-server", "showcases"),
+}.items():
+    assert reader in parts(changed)[0].targets, (changed, reader)
+
+# A dashboard file a Rust test reads runs that test; a Rust file a dashboard test reads runs web.
+assert "web" in parts("crates/core/tests/fixtures/page_ops.json")[1]
+
+assert not parts("tools/lead-scout/x.ts")[0].everything
+print("ok")
