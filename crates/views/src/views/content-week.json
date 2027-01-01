@@ -2,8 +2,9 @@
   "type": "content-week",
   "label": "برد هفتهٔ محتوا",
   "hint": "",
-  "description": "One week of the content plan, Saturday first, with its own head, the planned posts and the windows that plan, move and publish them. A whole piece: it reads and writes by itself and takes no option.",
+  "description": "One week of the content plan, Saturday first, the planned posts and the windows that plan, move and publish them. It answers a head button that asks \"new\". A whole piece: it reads and writes by itself and takes no option.",
   "group": "patterns",
+  "answers": ["new"],
   "schema": {
     "type": "object",
     "additionalProperties": false,

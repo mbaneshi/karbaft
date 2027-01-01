@@ -1,0 +1,32 @@
+{
+  "type": "site-requests",
+  "label": "درخواست‌های سایت",
+  "hint": "",
+  "description": "The operator's form for a new site and the requests so far. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "درخواست‌های سایت",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "site-requests",
+        "props": {}
+      }
+    }
+  ]
+}

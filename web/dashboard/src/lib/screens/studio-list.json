@@ -1,0 +1,37 @@
+{
+  "shape": 1,
+  "screen": "studio-list",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:STUDIO.title",
+          "description": "text:STUDIO.intro"
+        },
+        "children": [
+          {
+            "id": "new",
+            "type": "view-action",
+            "props": {
+              "label": "text:STUDIO.newCarousel",
+              "asks": "new",
+              "may": "studio_composition:write",
+              "icon": "plus"
+            }
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "type": "studio-list",
+        "props": {}
+      }
+    ]
+  }
+}
