@@ -4,6 +4,53 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · The sixteen pages with nothing yet: four now, three with two words, nine by hand
+
+About: `claude/pages-table` `fac61c826`; pages and words read at `claude/files-document` `5f551fdbf` · for 5, F (only b), cell-design, cell-spec. Read, nothing run. The classes are my opinion (J); what a page or a word does today I saw in the code (M).
+
+### (a) A document says it with the words we have: four
+
+| Page | Why | For |
+|---|---|---|
+| `/crm/notice` | fixed title and line, no button in the head; the rest is one piece, as `/crm/import` | cell-design |
+| `/fleet` | the same: head and one piece | cell-design |
+| `/fleet/requests` | the same; it reads `?lead` and `?request`, the piece keeps that. The largest: 862 lines | cell-design |
+| `/shop/settings` | `record-view` with `keep`, and the shop's own rules handed by the route, as the four records already on. One thing seen: how long buyers' details are kept stands in the head's line today, and would stand above the form | cell-spec |
+
+### (b) One new word: three pages, two words
+
+| Page | The word |
+|---|---|
+| `/plans`, `/studio` | `asks: "new"`, beside `upload`: the head's button asks the piece, and the piece opens its own window. Both words of `asks` wear `may`, so a person without the right no longer sees the button: seen, as on `/files`. `/studio` shows the button grey while its module is off: the answer needs "not now" beside "busy" |
+| `/` (site) and `/overview` | `view-head` bound to `site.info`: the site's name stands for the title, as a record's does. **The page that gains most:** bookings, shop, visits, clients and wallet each bring their own card, where one file of 535 lines names them all today; the operator's home is a document already. The choice between the homes, and the staff's short list of links, stay in code |
+
+For F: `/content/week` is on the list of exceptions for `window`; would `asks: "new"` end that too, without a `command-form`?
+
+### (c) Stays by hand: nine
+
+| Page | What a document would give a person there |
+|---|---|
+| `/e/[type]` | nothing: as settings, one frame for every record type. Title, line and guide come from the type, and a new type needs no new page |
+| `/e/[type]/[id]` | the same frame; for a page it is also the editor, with talk and preview |
+| `/agent` | nothing: a conversation, with proposals beside it |
+| `/channels` | nothing: a list of talks and one open beside it. It changes anyway when receiving comes |
+| `/inbox` | a title, and even that holds a number no document can say. Each card is a decision with its own preview |
+| `/shop/orders/[id]` | a way back. Which button stands there follows from the order's state and its money: the shop's rules, not words |
+| `/studio/[id]` | the frame: a page editor |
+| `/guide/[id]` | nothing: 30 lines around one lesson, and the lesson is data already |
+| `/account` | nothing: password, phone code, devices, chat code. As `/login`, no place for a document to put together |
+
+### Fastest together
+
+1. **cell-design, one branch:** `/crm/notice`, `/fleet`, `/fleet/requests`: one recipe, the one of `whole-pieces-2`. One branch, since all three touch the same lists. In `/crm/notice` the key that stops a second sending must move with the piece: its `once.test.ts` unchanged.
+2. **cell-spec, beside it:** `/shop/settings`: pinned already.
+3. **cell-spec, after F's word:** `/studio` (pinned already) and `/plans` together.
+4. **Home last**, alone, card by card.
+
+### A line I owe
+
+`/shop/requests`: I called it the same. My own phone picture was 12px shorter when drawn (1,129 against 1,141), and I did not say so. The table is right to keep it off: it is not in my list of the same.
+
 ## 2027-01-01 · claude/page-queue: letter for letter the same
 
 About: `claude/page-queue` `ada380469` beside `train/12` `bcdaf87d1` · for 5, contract-file, r1
