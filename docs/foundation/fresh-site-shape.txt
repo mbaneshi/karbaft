@@ -1,4 +1,4 @@
-176 table, 371 index, 168 trigger, 1 view
+175 table, 369 index, 168 trigger, 1 view
 
 table _sqlx_migrations
   version BIGINT PRIMARY KEY
@@ -167,14 +167,6 @@ table appointments_service_requirement
 table appointments_slot_alert
   day TEXT PRIMARY KEY
   sent_at TEXT NOT NULL
-table audit
-  id TEXT PRIMARY KEY
-  actor TEXT
-  action TEXT NOT NULL
-  entity TEXT NOT NULL
-  entity_id TEXT
-  at TEXT NOT NULL
-  detail TEXT
 table backup_mark
   id INTEGER PRIMARY KEY CHECK(id = 1)
   at TEXT NOT NULL
@@ -1441,7 +1433,6 @@ index appointments_service_requirement_pool_ref on appointments_service_requirem
 index appointments_service_requirement_service_ref on appointments_service_requirement: CREATE INDEX appointments_service_requirement_service_ref ON appointments_service_requirement(json_extract(data,'$.service'))
 index appointments_service_requirement_updated_at on appointments_service_requirement: CREATE INDEX appointments_service_requirement_updated_at ON appointments_service_requirement(updated_at)
 index appointments_service_updated_at on appointments_service: CREATE INDEX appointments_service_updated_at ON appointments_service(updated_at)
-index audit_at on audit: CREATE INDEX audit_at ON audit(at)
 index bot_turn_at on bot_turn: CREATE INDEX bot_turn_at ON bot_turn(at)
 index changeset_status on changeset: CREATE INDEX changeset_status ON changeset(status,created_at)
 index channels_channels_message_created_at on channels_channels_message: CREATE INDEX channels_channels_message_created_at ON channels_channels_message(created_at,id)
@@ -1607,7 +1598,6 @@ index sqlite_autoindex_appointments_resource_unit_1 on appointments_resource_uni
 index sqlite_autoindex_appointments_service_1 on appointments_service: (made by the database for a unique rule)
 index sqlite_autoindex_appointments_service_requirement_1 on appointments_service_requirement: (made by the database for a unique rule)
 index sqlite_autoindex_appointments_slot_alert_1 on appointments_slot_alert: (made by the database for a unique rule)
-index sqlite_autoindex_audit_1 on audit: (made by the database for a unique rule)
 index sqlite_autoindex_bot_turn_1 on bot_turn: (made by the database for a unique rule)
 index sqlite_autoindex_changeset_1 on changeset: (made by the database for a unique rule)
 index sqlite_autoindex_channels_channels_message_1 on channels_channels_message: (made by the database for a unique rule)

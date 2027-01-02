@@ -60,7 +60,6 @@ export const TABLES = {
 	user_roles: { title: 'User roles', text: 'Which role each user has.' },
 	settings: { title: 'Settings', text: 'The saved values of each settings group.' },
 	revisions: { title: 'Content versions', text: 'The edit history of pages, posts and other items.' },
-	audit: { title: 'Activity log', text: 'Who changed what, and when.' },
 	event_log: { title: 'Event ledger', text: 'The chain of system events, each signed with the one before it.' },
 	site_modules: { title: 'Site sections', text: 'The sections that have been turned on or off.' },
 	outbox: { title: 'Message queue', text: 'SMS and Bale messages waiting to be sent.' },

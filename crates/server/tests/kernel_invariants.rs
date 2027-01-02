@@ -72,7 +72,7 @@ const INFRASTRUCTURE: &[&str] = &[
 ];
 
 /// The audit trail itself (append-only).
-const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
+const AUDIT_TRAIL: &[&str] = &["event_log", "revisions"];
 
 /// Business data with no event of its own: it is written only inside its
 /// owner's command, in the same transaction as the owner's event. A page's

@@ -31,7 +31,6 @@ this file: a table with no line is red, and in the build with all features a lin
 | `appointments_service` | appointments | no | yes: public rows | its record's deleting |
 | `appointments_service_requirement` | appointments | no | yes: public rows | its record's deleting |
 | `appointments_slot_alert` | appointments | no | no | never: days alerted |
-| `audit` | kernel | points | no | open |
 | `backup_mark` | kernel | no | no | replaced: one row |
 | `bot_turn` | kernel | points | no | retention: 90 days |
 | `changeset` | kernel | yes | no | retention: 365 days after decided |

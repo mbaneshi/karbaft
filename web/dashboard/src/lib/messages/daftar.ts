@@ -70,7 +70,6 @@ export const TABLES: Record<string, { title: string; text: string }> = bilingual
 	user_roles: { title: 'نقش کاربران', text: 'این‌که هر کاربر چه نقشی دارد.' },
 	settings: { title: 'تنظیمات', text: 'مقدارهای ذخیره‌شدهٔ هر گروه تنظیمات.' },
 	revisions: { title: 'نسخه‌های محتوا', text: 'تاریخچهٔ ویرایش صفحه‌ها، نوشته‌ها و دیگر موردها.' },
-	audit: { title: 'گزارش کارها', text: 'چه کسی، چه زمانی، چه چیزی را تغییر داد.' },
 	event_log: { title: 'دفتر رویدادها', text: 'زنجیرهٔ رویدادهای سامانه، هر کدام با امضای رویداد قبلی.' },
 	site_modules: { title: 'بخش‌های سایت', text: 'بخش‌هایی که روشن یا خاموش شده‌اند.' },
 	outbox: { title: 'صف پیام‌ها', text: 'پیامک‌ها و پیام‌های بله در صف ارسال.' },

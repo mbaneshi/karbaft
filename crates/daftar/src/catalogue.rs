@@ -92,13 +92,6 @@ const RULES: &[Rule] = &[
         &[],
     ),
     rule(
-        "audit",
-        Infra,
-        None,
-        &["id", "actor", "action", "entity", "entity_id", "at"],
-        &[],
-    ),
-    rule(
         "event_log",
         Infra,
         None,

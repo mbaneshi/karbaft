@@ -180,18 +180,6 @@ BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE VIEW audit_view AS
     SELECT id, at, actor, event AS action, entity_type AS entity, entity_id FROM event_log;
 
--- Nothing writes to it: the event log took its place.
-CREATE TABLE audit (
-    id        TEXT PRIMARY KEY,
-    actor     TEXT,
-    action    TEXT NOT NULL,
-    entity    TEXT NOT NULL,
-    entity_id TEXT,
-    at        TEXT NOT NULL,
-    detail    TEXT
-);
-CREATE INDEX audit_at ON audit(at);
-
 CREATE TABLE settings (
     "group"    TEXT PRIMARY KEY,
     value      TEXT NOT NULL,

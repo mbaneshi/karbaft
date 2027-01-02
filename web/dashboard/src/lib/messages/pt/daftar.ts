@@ -58,7 +58,6 @@ export const TABLES = {
 	user_roles: { title: 'Funções dos utilizadores', text: 'Que função tem cada utilizador.' },
 	settings: { title: 'Definições', text: 'Os valores guardados de cada grupo de definições.' },
 	revisions: { title: 'Versões de conteúdo', text: 'O histórico de edições de páginas, publicações e outros itens.' },
-	audit: { title: 'Registo de atividade', text: 'Quem alterou o quê, e quando.' },
 	event_log: { title: 'Livro de eventos', text: 'A cadeia de eventos do sistema, cada um assinado com o anterior.' },
 	site_modules: { title: 'Secções do site', text: 'As secções que foram ativadas ou desativadas.' },
 	outbox: { title: 'Fila de mensagens', text: 'SMS e mensagens do Bale à espera de serem enviados.' },

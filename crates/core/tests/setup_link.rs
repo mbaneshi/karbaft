@@ -1,7 +1,7 @@
 //! One-time owner setup link (#201, RFC §10): a new site's owner sets a
 //! first password with a token sent once by SMS. The token is a credential:
 //! only its hash is stored, it works once, it expires, and it never reaches
-//! the event log or the audit table.
+//! the event log.
 
 use karb_core::auth::{
     AuthError, create_user, issue_setup_link, login, redeem_setup_link, session_user,
@@ -142,11 +142,18 @@ async fn token_never_in_event_log() {
         events.iter().any(|e| e.contains("user.password_changed")),
         "the password change is recorded: {events:?}"
     );
-    for table in ["event_log", "audit"] {
-        for row in every_row(&pool, table).await {
-            assert!(!row.contains(&token), "{table} holds the token: {row}");
-            assert!(!row.contains(&hash), "{table} holds the token hash: {row}");
-            assert!(!row.contains("first-pass-1"), "{table} holds the password");
-        }
+    for row in events {
+        assert!(
+            !row.contains(&token),
+            "the event log holds the token: {row}"
+        );
+        assert!(
+            !row.contains(&hash),
+            "the event log holds the token hash: {row}"
+        );
+        assert!(
+            !row.contains("first-pass-1"),
+            "the event log holds the password"
+        );
     }
 }
