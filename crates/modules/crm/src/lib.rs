@@ -1468,7 +1468,7 @@ mod said_no;
 mod sql;
 pub mod take_back;
 pub use channel::Channel;
-/// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
+/// The outreach guard's boot SQL (tables, monotone backfill);
 /// public so a test can run it again as a reboot would.
 #[doc(hidden)]
 pub use guard::SETUP as GUARD_SETUP;

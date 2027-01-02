@@ -1,4 +1,4 @@
-175 table, 369 index, 168 trigger, 1 view
+174 table, 369 index, 168 trigger, 1 view
 
 table _sqlx_migrations
   version BIGINT PRIMARY KEY
@@ -474,8 +474,6 @@ table crm_outreach_followup
 table crm_outreach_followup_opportunity
   id TEXT PRIMARY KEY
   opportunity TEXT NOT NULL
-table crm_outreach_seal
-  kind TEXT NOT NULL
 table crm_payment
   id INTEGER PRIMARY KEY
   opportunity_id TEXT NOT NULL

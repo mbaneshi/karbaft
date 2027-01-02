@@ -69,7 +69,6 @@ this file: a table with no line is red, and in the build with all features a lin
 | `crm_outreach_draft_guard` | crm | no | no | with its draft |
 | `crm_outreach_followup` | crm | no | no | with its draft |
 | `crm_outreach_followup_opportunity` | crm | no | no | with its draft |
-| `crm_outreach_seal` | crm | no | no | the same write (trigger) |
 | `crm_payment` | crm | yes | no | open |
 | `crm_stage_change` | crm | points | no | its deal's deleting or erasing |
 | `crm_stage_seen` | crm | points | no | its deal's deleting or erasing |

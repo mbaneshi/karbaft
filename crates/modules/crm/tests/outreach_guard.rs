@@ -100,13 +100,6 @@ fn refused_by_the_guard(r: Result<impl std::fmt::Debug, CommandError>) {
     }
 }
 
-async fn seals(s: &Site) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM crm_outreach_seal")
-        .fetch_one(s.pool())
-        .await
-        .unwrap()
-}
-
 #[tokio::test]
 async fn generic_create_of_a_decided_draft_is_refused() {
     let s = site().await;
@@ -290,7 +283,7 @@ async fn a_sent_draft_cannot_be_reset_and_approved_again() {
 }
 
 #[tokio::test]
-async fn no_seal_outlives_its_transaction() {
+async fn no_command_opens_the_guard_for_the_generic_path() {
     let s = site().await;
     let f = fx(&s).await;
     let id = draft(&s, &f).await;
@@ -317,7 +310,7 @@ async fn no_seal_outlives_its_transaction() {
     )
     .await
     .unwrap();
-    // A command that fails after sealing rolls its seal back too.
+    // Nor one that fails.
     let err = run(
         &s,
         "crm.outreach.settings_set",
@@ -326,8 +319,7 @@ async fn no_seal_outlives_its_transaction() {
     .await
     .unwrap_err();
     assert_eq!(err.code(), "validation.failed");
-    assert_eq!(seals(&s).await, 0);
-    // So the generic path finds no seal to borrow.
+    // The generic path stays refused after all of them.
     let row = &s.list("crm_outreach_settings").await[0];
     refused_by_the_guard(
         generic_update(
@@ -401,7 +393,6 @@ async fn erase_removes_a_decided_draft_and_frees_its_opportunity() {
         json!({"erased": id})
     );
     assert!(s.get("crm_outreach_draft", &id).await.is_none());
-    assert_eq!(seals(&s).await, 0);
     let notes = s.list("crm_activity").await;
     assert_eq!(notes.len(), 1);
     let note = &notes[0]["data"];
@@ -472,7 +463,6 @@ async fn erase_refuses_a_queued_draft_until_it_is_reconciled() {
     assert!(s.get("crm_outreach_draft", &id).await.is_some());
     assert_eq!(s.outbox().await.len(), outbox_before);
     assert!(s.list("crm_activity").await.is_empty(), "no note");
-    assert_eq!(seals(&s).await, 0);
     // Once the delivery queue settles it, erase works.
     sqlx::query("UPDATE outbox SET status = 'sent'")
         .execute(s.pool())
@@ -610,7 +600,6 @@ async fn generic_update_cannot_change_a_followup_reason() {
     let row = s.get("crm_outreach_draft", &id).await.unwrap();
     assert_eq!(row["data"]["body"], "متن تازه");
     assert_eq!(row["data"]["reason"], FOLLOWUP_REASON);
-    assert_eq!(seals(&s).await, 0);
 }
 
 /// A second opportunity of the fixture's business.
@@ -662,7 +651,6 @@ async fn generic_update_cannot_move_a_followup_to_another_opportunity() {
     let row = s.get("crm_outreach_draft", &id).await.unwrap();
     assert_eq!(row["data"]["body"], "متن تازه");
     assert_eq!(row["data"]["opportunity"], json!(f.opp));
-    assert_eq!(seals(&s).await, 0);
     // An ordinary draft can still be moved.
     let plain = draft(&s, &f).await;
     generic_update(
@@ -765,7 +753,6 @@ async fn reject_and_erase_still_work_on_a_followup_draft() {
         .await
         .unwrap();
     assert!(s.get("crm_outreach_draft", &id).await.is_none());
-    assert_eq!(seals(&s).await, 0);
 }
 
 /// A found business with its look, as the finder hands it in.
@@ -863,7 +850,6 @@ async fn every_command_that_writes_a_draft_is_let_through_by_name() {
         "crm.referral.ask",
     ];
     assert_eq!(wrote, let_through);
-    assert_eq!(seals(&s).await, 0);
 }
 
 /// The copy an earlier version kept of a marked draft's reason is not written

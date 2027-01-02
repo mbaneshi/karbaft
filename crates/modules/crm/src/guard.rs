@@ -47,10 +47,9 @@
 //! says that it is marked once the draft itself is gone. Whether a reason is
 //! still the same, the hook asks the record as it was before the update.
 //!
-//! Two tables are only there for the version before: `crm_outreach_seal`,
-//! never written now, and `crm_outreach_followup`, a copy of the marked reasons,
-//! which that version fills itself when it starts. Rows left in the copy go
-//! with their draft.
+//! One table is only there for the version before: `crm_outreach_followup`, a
+//! copy of the marked reasons, which that version fills itself when it starts.
+//! Rows left in the copy go with their draft.
 
 use crate::OutreachDraft;
 use crate::assess::SetNextStep;
@@ -64,12 +63,10 @@ use crate::referral::ReferralAsk;
 use karb_core::sdk::{Column, Command, Entity, Find, RecordHook, SideTable, Value, anyhow, json};
 
 pub const SETUP: &str = "
-    CREATE TABLE IF NOT EXISTS crm_outreach_seal (kind TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS crm_outreach_draft_guard (
         id TEXT PRIMARY KEY,
         undecided INTEGER NOT NULL
     );
-    DELETE FROM crm_outreach_seal;
     INSERT INTO crm_outreach_draft_guard (id, undecided)
         SELECT id,
                COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'
