@@ -1,9 +1,14 @@
 //! Engine-owned DDL, idempotent, run at every boot. Tables are `engine_*`;
-//! nothing here touches the frozen core migrations.
+//! nothing here touches the kernel's own file of tables.
 
 use sqlx::SqlitePool;
 
-/// Version 1 baseline. Never edit; add a step to `MIGRATIONS`.
+/// The version [`SETUP`] makes.
+pub const BASELINE: i64 = 6;
+
+/// Every table of the engine in the shape it has. Open until the lock
+/// (`docs/foundation/PROGRESS.md`): a changed shape is written here. From the
+/// lock on it is never edited; a change is a step of `MIGRATIONS`.
 pub const SETUP: &str = "
 CREATE TABLE IF NOT EXISTS engine_run (
     id TEXT PRIMARY KEY,
@@ -22,9 +27,17 @@ CREATE TABLE IF NOT EXISTS engine_run (
     budget_usd_micros INTEGER NOT NULL,
     spent_usd_micros INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    owner_sub TEXT,
+    workflow TEXT,
+    start_key TEXT,
+    kind TEXT NOT NULL DEFAULT 'run'
 );
 CREATE INDEX IF NOT EXISTS engine_run_status_wake ON engine_run (status, wake_at);
+CREATE UNIQUE INDEX IF NOT EXISTS engine_run_start_key ON engine_run (workflow, start_key)
+    WHERE start_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS engine_run_chat_key ON engine_run (kind, start_key)
+    WHERE kind = 'chat';
 CREATE TABLE IF NOT EXISTS engine_step (
     run_id TEXT NOT NULL,
     step_no INTEGER NOT NULL,
@@ -50,7 +63,10 @@ CREATE TABLE IF NOT EXISTS engine_approval (
     status TEXT NOT NULL DEFAULT 'pending',
     requested_at TEXT NOT NULL,
     decided_at TEXT,
-    decided_by TEXT
+    decided_by TEXT,
+    step_no INTEGER,
+    result TEXT,
+    expires_at TEXT
 );
 CREATE INDEX IF NOT EXISTS engine_approval_status ON engine_approval (status, requested_at);
 CREATE TABLE IF NOT EXISTS engine_config_version (
@@ -87,48 +103,13 @@ CREATE TABLE IF NOT EXISTS engine_control (
     set_by TEXT NOT NULL,
     set_at TEXT NOT NULL
 );
-";
-
-/// Ordered schema steps applied on top of `SETUP` (version 1). Versions are
-/// strictly ascending and start at 2. Each step runs in its own transaction
-/// together with the version bump.
-pub const MIGRATIONS: &[(i64, &str)] = &[
-    (
-        2,
-        "
-ALTER TABLE engine_approval ADD COLUMN step_no INTEGER;
-ALTER TABLE engine_approval ADD COLUMN result TEXT;
-ALTER TABLE engine_approval ADD COLUMN expires_at TEXT;
-",
-    ),
-    (
-        3,
-        "
-ALTER TABLE engine_run ADD COLUMN owner_sub TEXT;
-ALTER TABLE engine_run ADD COLUMN workflow TEXT;
-ALTER TABLE engine_run ADD COLUMN start_key TEXT;
-CREATE UNIQUE INDEX engine_run_start_key ON engine_run (workflow, start_key)
-    WHERE start_key IS NOT NULL;
-CREATE TABLE engine_workflow (
+CREATE TABLE IF NOT EXISTS engine_workflow (
     name TEXT PRIMARY KEY,
     enabled INTEGER NOT NULL,
     owner_sub TEXT NOT NULL,
     set_at TEXT NOT NULL
 );
-",
-    ),
-    (
-        4,
-        "
-ALTER TABLE engine_run ADD COLUMN kind TEXT NOT NULL DEFAULT 'run';
-CREATE UNIQUE INDEX engine_run_chat_key ON engine_run (kind, start_key)
-    WHERE kind = 'chat';
-",
-    ),
-    (
-        5,
-        "
-CREATE TABLE engine_chat_turn (
+CREATE TABLE IF NOT EXISTS engine_chat_turn (
     run_id TEXT PRIMARY KEY,
     key TEXT UNIQUE,
     conversation_id TEXT NOT NULL,
@@ -138,28 +119,26 @@ CREATE TABLE engine_chat_turn (
     proposal_ids TEXT NOT NULL,
     at TEXT NOT NULL
 );
-",
-    ),
-    (
-        6,
-        "
-CREATE TABLE engine_run_key (
+CREATE TABLE IF NOT EXISTS engine_run_key (
     workflow TEXT NOT NULL,
     start_key TEXT NOT NULL,
     run_id TEXT NOT NULL,
     PRIMARY KEY (workflow, start_key)
 );
-",
-    ),
-];
+";
+
+/// Ordered schema steps applied on top of `SETUP`. Versions are strictly
+/// ascending and start after [`BASELINE`]. Each step runs in its own
+/// transaction together with the version bump. Empty until the lock.
+pub const MIGRATIONS: &[(i64, &str)] = &[];
 
 /// Create the baseline, then bring the database up to the latest version.
 /// Safe to call any number of times.
 pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
     debug_assert!(
-        MIGRATIONS.first().is_none_or(|m| m.0 == 2)
+        MIGRATIONS.first().is_none_or(|m| m.0 == BASELINE + 1)
             && MIGRATIONS.windows(2).all(|w| w[0].0 < w[1].0),
-        "MIGRATIONS must be strictly ascending from 2"
+        "MIGRATIONS must be strictly ascending from BASELINE + 1"
     );
     sqlx::raw_sql(SETUP).execute(pool).await?;
     sqlx::raw_sql("CREATE TABLE IF NOT EXISTS engine_schema_version (version INTEGER NOT NULL)")
@@ -193,10 +172,10 @@ pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Current schema version; a database with no version row is at version 1.
+/// Current schema version; a database with no version row is at [`BASELINE`].
 pub async fn version(pool: &SqlitePool) -> anyhow::Result<i64> {
     let v: Option<i64> = sqlx::query_scalar("SELECT MAX(version) FROM engine_schema_version")
         .fetch_one(pool)
         .await?;
-    Ok(v.unwrap_or(1))
+    Ok(v.unwrap_or(BASELINE))
 }

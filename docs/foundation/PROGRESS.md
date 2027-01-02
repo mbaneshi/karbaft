@@ -41,7 +41,7 @@ that changes a table, so its pull request shows exactly what changed:
 
 ## Step 1
 
-Three of six parts are done. Nothing has been taken away yet.
+Four of six parts are done.
 
 1. `base`, and the tools that check a change know it. The name stands in `scripts/trunk-branch`; `ci-merge`, `ci-verdict`,
    `mac-check`, `check-share` and `new-issue` read it there. A workflow's trigger can't read a file, so `ci.yml` holds
@@ -56,7 +56,18 @@ Three of six parts are done. Nothing has been taken away yet.
 | Lines of code that name the rial, `RIAL_LINES` | 726 | |
 | Files of the dashboard that name it, `RIAL_FILES_IN_THE_DASHBOARD` | 114 | |
 | Lines of code that name Tehran, `TEHRAN_LINES` | 23 | |
-| Files that make the kernel's tables | 40 | |
+| Files that make the kernel's tables | 40 | 1 |
 
-Left: one file for the kernel's tables and one text for the engine's (4); taking away what only served older versions (5);
+4. The kernel's tables stand in one file, `crates/core/migrations/20270102060000_tables.sql`, and the engine's in one text
+   (`SETUP` in `crates/engine/src/schema.rs`, still shape number 6, with an empty ladder above it). **A new site is the
+   same as before:** both pictures above did not change by a line, and the database's own answers about its 177 tables and
+   views are the same. Five statements are gone that only turned an older site's rows into new ones; they did nothing on a
+   new site.
+   - Gone with the forty files, since they begin from one of them: `upgrade_fixture.rs` with its seed and its guide,
+     `staff_upgrade.rs`, `payment_permission.rs`, four tests of `entitlement.rs`, one of the engine's `schema.rs`.
+   - Aside until the lock: the kernel's half of `frozen_migrations.rs` (the hub's half runs) and the migration test of
+     `names_list.rs` (its names and shapes run).
+   - New: `one_file_of_tables.rs`. One file makes the tables, and a database made from another text is refused untouched.
+
+Left: taking away what only served older versions (5);
 two rows of the guide, the picture after, and the whole test (6).

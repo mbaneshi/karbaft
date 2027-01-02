@@ -369,6 +369,7 @@ fn the_channels_gaps_stand_only_while_no_release_build_holds_channels() {
 }
 
 #[test]
+#[ignore = "the kernel's tables are open until the lock, step 13 of docs/foundation/PROGRESS.md"]
 fn no_migration_that_the_release_does_not_carry() {
     let kept: BTreeSet<String> = lines("shapes.txt").into_iter().collect();
     let new: Vec<String> = std::fs::read_dir(MIGRATIONS)

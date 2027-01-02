@@ -1,5 +1,6 @@
 //! A connection that last looked at the tables before a schema step added
-//! columns still reads runs and steps afterwards.
+//! columns still reads runs and steps afterwards. The ladder is empty until the
+//! lock, so the step is made by hand here.
 
 use karb_core::clock::SystemClock;
 use karb_engine::{RunId, journal::Journal, run::RunStore, schema};
@@ -19,14 +20,20 @@ async fn a_connection_from_before_a_schema_step_reads_runs() {
         .await
         .unwrap();
     karb_core::db::MIGRATOR.run(&pool).await.unwrap();
-    sqlx::raw_sql(schema::SETUP).execute(&pool).await.unwrap();
-    // This connection now knows the tables of version 1.
+    schema::setup(&pool).await.unwrap();
+    // This connection now knows the tables as they are before the step.
     let mut early = pool.acquire().await.unwrap();
     sqlx::query("SELECT id FROM engine_run")
         .fetch_all(&mut *early)
         .await
         .unwrap();
-    schema::setup(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "ALTER TABLE engine_run ADD COLUMN of_a_later_step TEXT;
+         ALTER TABLE engine_step ADD COLUMN of_a_later_step TEXT;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
                                  max_turns, budget_usd_micros, created_at, updated_at)
