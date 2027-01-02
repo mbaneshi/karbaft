@@ -1,0 +1,496 @@
+pack dental
+  rows appointments_availability_rule: 11
+  rows appointments_booking_settings: 1
+  rows appointments_location: 1
+  rows appointments_provider: 2
+  rows appointments_provider_service: 6
+  rows appointments_service: 5
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 7
+  rows document_version: 7
+  rows engine_schema_version: 1
+  rows event_log: 89
+  rows faq_faq_item: 6
+  rows job_once: 2
+  rows knowledge_chunk: 3
+  rows knowledge_chunk_fts: 3
+  rows knowledge_kb_source: 3
+  rows leads_lead: 3
+  rows ledger_entry: 4
+  rows pack_seed: 38
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows site_modules: 15
+  rows site_page: 6
+  rows site_post: 3
+  rows storage_object: 2
+  rows storage_variant: 6
+  rows wallet_hold: 2
+  page /: 200, 292 words
+  page /about: 200, 68 words
+  page /blog/brush-right: 200, 89 words
+  page /blog/kids-first-visit: 200, 116 words
+  page /blog/scaling-how-often: 200, 116 words
+  page /blog: 200, 108 words
+  page /contact: 200, 108 words
+  page /nobat: 200, 61 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /services: 200, 103 words
+  page /sitemap.xml: 200, 0 words
+
+pack dental-leads
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 6
+  rows document_version: 6
+  rows engine_schema_version: 1
+  rows event_log: 58
+  rows faq_faq_item: 6
+  rows job_once: 1
+  rows knowledge_chunk: 3
+  rows knowledge_chunk_fts: 3
+  rows knowledge_kb_source: 3
+  rows leads_lead: 3
+  rows ledger_entry: 2
+  rows pack_seed: 12
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows site_modules: 15
+  rows site_page: 5
+  rows site_post: 3
+  rows storage_object: 1
+  rows storage_variant: 3
+  rows wallet_hold: 1
+  page /: 200, 287 words
+  page /about: 200, 64 words
+  page /blog/brush-right: 200, 86 words
+  page /blog/kids-first-visit: 200, 112 words
+  page /blog/scaling-how-often: 200, 112 words
+  page /blog: 200, 104 words
+  page /contact: 200, 103 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /services: 200, 89 words
+  page /sitemap.xml: 200, 0 words
+
+pack engineering
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 7
+  rows document_version: 7
+  rows engine_schema_version: 1
+  rows event_log: 79
+  rows faq_faq_item: 6
+  rows job_once: 5
+  rows knowledge_chunk: 3
+  rows knowledge_chunk_fts: 3
+  rows knowledge_kb_source: 3
+  rows leads_lead: 3
+  rows ledger_entry: 10
+  rows pack_seed: 12
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows site_modules: 15
+  rows site_page: 6
+  rows site_post: 3
+  rows storage_object: 5
+  rows storage_variant: 15
+  rows wallet_hold: 5
+  page /: 200, 409 words
+  page /about: 200, 67 words
+  page /blog/as-built-drawing: 200, 117 words
+  page /blog/what-is-utm: 200, 127 words
+  page /blog/when-boundary-survey: 200, 118 words
+  page /blog: 200, 121 words
+  page /contact: 200, 131 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /services: 200, 148 words
+  page /sitemap.xml: 200, 0 words
+
+pack handicrafts
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 5
+  rows document_version: 5
+  rows engine_schema_version: 1
+  rows event_log: 188
+  rows faq_faq_item: 5
+  rows job_once: 24
+  rows leads_lead: 2
+  rows ledger_entry: 48
+  rows pack_seed: 28
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows shop_shop_category: 3
+  rows shop_shop_delivery_method: 3
+  rows shop_shop_product: 12
+  rows shop_shop_request: 2
+  rows shop_shop_settings: 1
+  rows site_modules: 15
+  rows site_page: 4
+  rows site_post: 3
+  rows storage_object: 24
+  rows storage_variant: 48
+  rows wallet_hold: 24
+  page /: 200, 288 words
+  page /about: 200, 95 words
+  page /blog/handmade-gift: 200, 100 words
+  page /blog/pottery-care: 200, 104 words
+  page /blog/real-kilim: 200, 93 words
+  page /blog: 200, 90 words
+  page /contact: 200, 100 words
+  page /products/bowl-turquoise: 200, 146 words
+  page /products/bracelet-copper: 200, 128 words
+  page /products/cup-set-2: 200, 145 words
+  page /products/earrings-agate: 200, 130 words
+  page /products/jajim-cushion: 200, 126 words
+  page /products/kilim-1x15: 200, 133 words
+  page /products/necklace-turquoise: 200, 131 words
+  page /products/ring-turquoise: 200, 131 words
+  page /products/termeh-table: 200, 124 words
+  page /products/tile-star: 200, 144 words
+  page /products/vase-handmade: 200, 142 words
+  page /products/wall-plate: 200, 143 words
+  page /products: 200, 153 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /sitemap.xml: 200, 0 words
+
+pack law-office
+  rows appointments_availability_rule: 10
+  rows appointments_booking_settings: 1
+  rows appointments_location: 1
+  rows appointments_provider: 2
+  rows appointments_provider_service: 8
+  rows appointments_service: 6
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 7
+  rows document_version: 7
+  rows engine_schema_version: 1
+  rows event_log: 87
+  rows faq_faq_item: 6
+  rows job_once: 1
+  rows knowledge_chunk: 4
+  rows knowledge_chunk_fts: 4
+  rows knowledge_kb_source: 4
+  rows leads_lead: 3
+  rows ledger_entry: 2
+  rows pack_seed: 41
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows site_modules: 15
+  rows site_page: 6
+  rows site_post: 3
+  rows storage_object: 1
+  rows storage_variant: 3
+  rows wallet_hold: 1
+  page /: 200, 463 words
+  page /about: 200, 67 words
+  page /blog/before-you-sign: 200, 129 words
+  page /blog/bounced-cheque: 200, 116 words
+  page /blog/rental-contract-tips: 200, 124 words
+  page /blog: 200, 105 words
+  page /contact: 200, 130 words
+  page /nobat: 200, 67 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /services: 200, 138 words
+  page /sitemap.xml: 200, 0 words
+
+pack mobile-shop
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 5
+  rows document_version: 5
+  rows engine_schema_version: 1
+  rows event_log: 243
+  rows faq_faq_item: 5
+  rows job_once: 35
+  rows leads_lead: 2
+  rows ledger_entry: 70
+  rows pack_seed: 28
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows shop_shop_category: 3
+  rows shop_shop_delivery_method: 3
+  rows shop_shop_product: 12
+  rows shop_shop_request: 2
+  rows shop_shop_settings: 1
+  rows site_modules: 15
+  rows site_page: 4
+  rows site_post: 3
+  rows storage_object: 35
+  rows storage_variant: 77
+  rows wallet_hold: 35
+  page /: 200, 410 words
+  page /about: 200, 103 words
+  page /blog/battery-care: 200, 111 words
+  page /blog/buy-a-phone: 200, 113 words
+  page /blog/case-and-glass: 200, 112 words
+  page /blog: 200, 110 words
+  page /contact: 200, 103 words
+  page /products/battery-replacement: 200, 88 words
+  page /products/case-galaxy-a55: 200, 140 words
+  page /products/charger-samsung-25w: 200, 140 words
+  page /products/galaxy-a55-128: 200, 172 words
+  page /products/galaxy-a55-256: 200, 172 words
+  page /products/glass-iphone-13: 200, 138 words
+  page /products/iphone-13-128: 200, 173 words
+  page /products/iphone-15-256: 200, 142 words
+  page /products/poco-x6-pro-256: 200, 171 words
+  page /products/redmi-buds-5: 200, 146 words
+  page /products/redmi-note-13-128: 200, 173 words
+  page /products/screen-replacement: 200, 94 words
+  page /products: 200, 185 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /sitemap.xml: 200, 0 words
+
+pack one-page
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 3
+  rows document_version: 3
+  rows engine_schema_version: 1
+  rows event_log: 45
+  rows job_once: 1
+  rows leads_lead: 3
+  rows ledger_entry: 2
+  rows pack_seed: 3
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows site_modules: 15
+  rows site_page: 2
+  rows storage_object: 1
+  rows storage_variant: 3
+  rows wallet_hold: 1
+  page /: 200, 226 words
+  page /blog: 200, 42 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /sitemap.xml: 200, 0 words
+
+pack professional
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 5
+  rows document_version: 5
+  rows engine_schema_version: 1
+  rows event_log: 48
+  rows faq_faq_item: 5
+  rows leads_lead: 3
+  rows pack_seed: 8
+  rows revisions: 5
+  rows roles: 4
+  rows settings: 6
+  rows site_modules: 15
+  rows site_page: 4
+  rows site_post: 3
+  page /: 200, 306 words
+  page /about: 200, 50 words
+  page /blog/before-buying-property: 200, 110 words
+  page /blog/how-we-work: 200, 99 words
+  page /blog/welcome: 200, 58 words
+  page /blog: 200, 86 words
+  page /contact: 200, 88 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /sitemap.xml: 200, 0 words
+
+pack restaurant
+  rows appointments_availability_rule: 28
+  rows appointments_booking_settings: 1
+  rows appointments_location: 1
+  rows appointments_provider: 2
+  rows appointments_provider_service: 6
+  rows appointments_service: 4
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 6
+  rows document_version: 6
+  rows engine_schema_version: 1
+  rows event_log: 226
+  rows faq_faq_item: 6
+  rows job_once: 23
+  rows leads_lead: 2
+  rows ledger_entry: 46
+  rows pack_seed: 71
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows shop_shop_category: 4
+  rows shop_shop_delivery_method: 2
+  rows shop_shop_product: 12
+  rows shop_shop_request: 2
+  rows shop_shop_settings: 1
+  rows site_modules: 15
+  rows site_page: 5
+  rows site_post: 3
+  rows storage_object: 23
+  rows storage_variant: 48
+  rows wallet_hold: 23
+  page /: 200, 348 words
+  page /about: 200, 66 words
+  page /blog/koobideh-secret: 200, 98 words
+  page /blog/party-table: 200, 110 words
+  page /blog/persian-rice: 200, 115 words
+  page /blog: 200, 92 words
+  page /contact: 200, 103 words
+  page /products/barg: 200, 128 words
+  page /products/doogh: 200, 105 words
+  page /products/faloodeh: 200, 109 words
+  page /products/fesenjan: 200, 129 words
+  page /products/ghormeh: 200, 130 words
+  page /products/joojeh: 200, 129 words
+  page /products/kashk-bademjan: 200, 114 words
+  page /products/koobideh: 200, 133 words
+  page /products/mirza-ghasemi: 200, 115 words
+  page /products/salad-shirazi: 200, 114 words
+  page /products/sharbat: 200, 106 words
+  page /products/sholeh-zard: 200, 108 words
+  page /products: 200, 125 words
+  page /rezerv: 200, 59 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /sitemap.xml: 200, 0 words
+
+pack salon
+  rows appointments_availability_rule: 24
+  rows appointments_booking_settings: 1
+  rows appointments_location: 1
+  rows appointments_provider: 3
+  rows appointments_provider_service: 6
+  rows appointments_service: 6
+  rows crm_no_backfill: 1
+  rows crm_stage_since: 1
+  rows document: 7
+  rows document_version: 7
+  rows engine_schema_version: 1
+  rows event_log: 157
+  rows faq_faq_item: 6
+  rows job_once: 13
+  rows leads_lead: 3
+  rows ledger_entry: 26
+  rows pack_seed: 50
+  rows revisions: 6
+  rows roles: 4
+  rows settings: 7
+  rows site_modules: 15
+  rows site_page: 6
+  rows site_post: 3
+  rows storage_object: 13
+  rows storage_variant: 36
+  rows wallet_hold: 13
+  page /: 200, 358 words
+  page /blog/before-hair-color: 200, 122 words
+  page /blog/hair-care-winter: 200, 89 words
+  page /blog/nail-care: 200, 101 words
+  page /blog: 200, 102 words
+  page /contact: 200, 98 words
+  page /nobat: 200, 65 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /services: 200, 119 words
+  page /sitemap.xml: 200, 0 words
+
+pack showcase
+  rows aliases_alias: 2
+  rows appointments_availability_rule: 5
+  rows appointments_booking_settings: 1
+  rows appointments_location: 1
+  rows appointments_provider: 1
+  rows appointments_provider_service: 2
+  rows appointments_service: 2
+  rows crm_crm_activity: 4
+  rows crm_crm_business: 3
+  rows crm_crm_contact: 3
+  rows crm_crm_growth_asset: 2
+  rows crm_crm_opportunity: 3
+  rows crm_crm_outreach_draft: 2
+  rows crm_no_backfill: 1
+  rows crm_outreach_draft_guard: 2
+  rows crm_stage_change: 3
+  rows crm_stage_seen: 3
+  rows crm_stage_since: 1
+  rows document: 6
+  rows document_version: 6
+  rows engine_schema_version: 1
+  rows event_log: 109
+  rows faq_faq_item: 6
+  rows job_once: 2
+  rows knowledge_chunk: 4
+  rows knowledge_chunk_fts: 4
+  rows knowledge_kb_source: 4
+  rows leads_lead: 3
+  rows ledger_entry: 4
+  rows licenses_check: 5
+  rows licenses_family: 5
+  rows licenses_finder: 10
+  rows licenses_item: 79
+  rows licenses_item_meta: 32
+  rows licenses_license: 10
+  rows licenses_license_meta: 10
+  rows pack_seed: 66
+  rows redirects_redirects_rule: 2
+  rows revisions: 6
+  rows roles: 4
+  rows seo_seo_meta: 3
+  rows seo_seo_site: 1
+  rows settings: 7
+  rows shop_shop_category: 3
+  rows shop_shop_product: 10
+  rows shop_shop_request: 2
+  rows site_modules: 15
+  rows site_page: 5
+  rows site_post: 3
+  rows storage_object: 2
+  rows storage_variant: 6
+  rows wallet_hold: 2
+  page /%D8%AF%D8%B1%D8%A8%D8%A7%D8%B1%D9%87-%D9%85%D8%A7: 200, 87 words
+  page /: 200, 271 words
+  page /about: 200, 87 words
+  page /assessment: 200, 87 words
+  page /blog/licence-roadmap: 200, 112 words
+  page /blog/site-tour: 200, 102 words
+  page /blog/why-online-booking: 200, 103 words
+  page /blog: 200, 106 words
+  page /contact: 200, 63 words
+  page /licenses/nemooneh-01: 200, 181 words
+  page /licenses/nemooneh-02: 200, 177 words
+  page /licenses/nemooneh-03: 200, 177 words
+  page /licenses/nemooneh-04: 200, 170 words
+  page /licenses/nemooneh-05: 200, 173 words
+  page /licenses/nemooneh-06: 200, 141 words
+  page /licenses/nemooneh-07: 200, 162 words
+  page /licenses/nemooneh-08: 200, 162 words
+  page /licenses/nemooneh-09: 200, 162 words
+  page /licenses/nemooneh-10: 200, 115 words
+  page /licenses: 200, 268 words
+  page /nobat: 200, 54 words
+  page /products/bowl-turquoise: 200, 112 words
+  page /products/bracelet-copper: 200, 94 words
+  page /products/cup-set-2: 200, 111 words
+  page /products/earrings-agate: 200, 96 words
+  page /products/jajim-cushion: 200, 99 words
+  page /products/kilim-1x15: 200, 106 words
+  page /products/necklace-turquoise: 200, 97 words
+  page /products/termeh-table: 200, 97 words
+  page /products/vase-handmade: 200, 108 words
+  page /products/wall-plate: 200, 109 words
+  page /products: 200, 136 words
+  page /roadmap: 200, 64 words
+  page /robots.txt: 200, 12 words
+  page /rss.xml: 404, 0 words
+  page /shop: 200, 136 words
+  page /sitemap.xml: 200, 0 words
