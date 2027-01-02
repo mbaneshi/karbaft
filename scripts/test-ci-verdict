@@ -11,6 +11,7 @@ cd "$t/work"
 git remote add origin "$t/origin.git"
 mkdir scripts r
 cp "$here/check-verdict" "$here/ci-verdict" scripts/
+echo dev >scripts/trunk-branch
 # A list of five parts, and a counting rule.
 cat >scripts/mac-check <<'X'
 [ "$1" != --count ] || { awk '{p += $1} END {printf "passed=%d\nfailed=0\nignored=0\n", p}' "$2"; exit; }

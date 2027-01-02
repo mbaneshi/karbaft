@@ -18,6 +18,7 @@ parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
 printf '#!/bin/sh\n[ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE:-success} deploy"; echo "success boundary"\n' >"$t/s/ci-jobs"
 cp "$here/ci-verdict" "$t/s/"
+echo dev >"$t/s/trunk-branch"
 export QUEUE_SECONDS=0.1
 # The run of a piece: publishes green results, red for $RED, none with $DIES.
 cat >"$t/s/check-share" <<'X'

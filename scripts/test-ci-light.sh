@@ -6,6 +6,8 @@
 #   scripts/test-ci-light.sh [ci.yml]
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+trunk=$(cat "$here/trunk-branch")
+export trunk
 ruby -ryaml -rjson -ropen3 - "${1:-$here/../.github/workflows/ci.yml}" <<'RUBY'
 y = YAML.load_file(ARGV[0])
 bad = 0
@@ -15,6 +17,7 @@ heavy_on = "github.event_name == 'workflow_dispatch' || vars.CI_HEAVY == 'true'"
 hand = "(#{heavy_on}) && "
 on = y['on'] || y[true]
 is.call('the whole set can be started by hand', on.key?('workflow_dispatch'))
+%w[pull_request push].each { |e| is.call("#{e} starts it on #{ENV['trunk']}", ENV['trunk'].to_s != '' && on[e]['branches'].include?(ENV['trunk'])) }
 heavy = y['jobs'].keys - light
 is.call('there are heavy jobs, and light ones', heavy.sort == %w[dashboard-e2e rust site-e2e web] && (light - y['jobs'].keys).empty?)
 heavy.each do |j|

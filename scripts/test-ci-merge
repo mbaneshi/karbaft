@@ -85,6 +85,8 @@ mkdir -p scripts src docs r .github/workflows
 G=$t/gate/scripts
 mkdir -p "$G"
 for f in check-verdict ci-verdict ci-merge ci-gate.sh ci-record-check ci-jobs ci-draw ci-full-run; do cp "$here/$f" "$G/"; done
+# The stand-in origin calls its trunk `dev`; the last cases try another name.
+echo dev >"$G/trunk-branch"
 cat >"$G/mac-check" <<'X'
 [ "$1" != --count ] || { awk '{p += $1; f += $2} END {printf "passed=%d\nfailed=%d\nignored=0\n", p, f}' "$2"; exit; }
 for p in web tests-a-d fmt clippy binary; do echo "$p: a command"; done
@@ -436,6 +438,17 @@ result tests-a-d 9
 export BASE_NAME=main
 merge "a pull request to another branch" no "goes to main"
 unset BASE_NAME
+# The name comes from the file beside the script, not from a word in it: with another
+# name there, a pull request to `dev` is refused and `dev` is not touched.
+echo other >"$G/trunk-branch"
+git push -q origin "$(tip):refs/heads/other"
+was=$(tip)
+merge "a pull request to dev while the trunk has another name" no "goes to dev, not other"
+if [ "$(tip)" = "$was" ]; then echo "ok   and dev stands"; else echo "FAIL dev moved" && failed=1; fi
+export BASE_NAME=other
+would "the same work to the trunk of that name" 0 "onto other"
+unset BASE_NAME
+echo dev >"$G/trunk-branch"
 export MOVE=1
 merge "dev moved between the check and the merge" untested "MERGED AN UNTESTED TREE"
 exit "$failed"

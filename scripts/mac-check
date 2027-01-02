@@ -12,8 +12,8 @@
 #   scripts/mac-check --stop    stop what an earlier run left running in the container
 #
 # The merger compares the tree in the verdict with what the merge makes: after
-# the merge, `git rev-parse 'origin/dev^{tree}'` must print the same id. That
-# holds only when the branch contains the dev tip, so anything else fails.
+# the merge, `git rev-parse 'origin/<trunk>^{tree}'` must print the same id (the name is in
+# scripts/trunk-branch). That holds only when the branch contains its tip, so anything else fails.
 #
 # Groups: fmt, first build, the main rust tests, without leads (and the module
 # list), release (leads only), cad, mcp and all features (their list is read from
@@ -54,6 +54,7 @@
 set -uo pipefail
 
 me=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)/$(basename "$0")
+trunk=$(cat "${me%/*}/trunk-branch") || exit 2
 cd "$(git rev-parse --show-toplevel)" || exit 2
 shared=$HOME/.cargo-target/svelte-rust-stack
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$shared}
@@ -165,11 +166,11 @@ if [ "$list" = 0 ] && { [ -n "${MAC_CHECK_RESULTS:-}" ] || [ -n "${MAC_CHECK_PUB
 		die "MAC_CHECK_RESULTS (a folder) and MAC_CHECK_PUBLISH (the session's name) go together"
 fi
 
-git fetch -q origin dev || die "cannot read origin/dev"
+git fetch -q origin "$trunk" || die "cannot read origin/$trunk"
 commit=$(git rev-parse HEAD)
 tree=$(git rev-parse 'HEAD^{tree}')
-dev=$(git rev-parse origin/dev)
-echo "mac-check commit ${commit:0:9} tree $tree on dev ${dev:0:9} ($(uname -s))"
+dev=$(git rev-parse "origin/$trunk")
+echo "mac-check commit ${commit:0:9} tree $tree on $trunk ${dev:0:9} ($(uname -s))"
 
 site=1
 dashboard=1
@@ -360,7 +361,7 @@ if [ "$mode" = --drift ]; then
 fi
 
 if [ "$list" = 0 ]; then
-	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the dev tip"
+	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the $trunk tip"
 	dirty=$(differs)
 	[ -z "$dirty" ] || die "files differ from the commit: $(echo "$dirty" | head -3 | tr '\n' ' ')"
 	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
@@ -655,8 +656,8 @@ dirty=$(differs)
 # Without this file the results above do not count: the run was stopped, or the
 # files under it changed while it ran.
 [ -z "$results" ] || echo "tree=$tree" >"$results/run.$run_id.end" || die "cannot write the end of the run"
-git fetch -q origin dev || die "cannot read origin/dev"
-[ "$(git rev-parse origin/dev)" = "$dev" ] || die "dev moved while the check ran; tested tree $tree"
+git fetch -q origin "$trunk" || die "cannot read origin/$trunk"
+[ "$(git rev-parse "origin/$trunk")" = "$dev" ] || die "$trunk moved while the check ran; tested tree $tree"
 [ "$failed" = 0 ] || die "$failed part(s) failed; tree $tree"
 # A suite skipped by hand is not a pass, whatever the other parts said.
 if [ "${BROWSER:-}" = 0 ]; then
@@ -667,4 +668,4 @@ if [ -n "$only" ]; then
 	echo "MAC CHECK PARTIAL tree $tree: only $only; not a verdict, see scripts/check-verdict"
 	exit 0
 fi
-echo "MAC CHECK PASS tree $tree commit $commit on dev $dev, $SECONDS s, $ran"
+echo "MAC CHECK PASS tree $tree commit $commit on $trunk $dev, $SECONDS s, $ran"

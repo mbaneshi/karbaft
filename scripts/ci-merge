@@ -69,6 +69,9 @@ stop() {
 }
 [ $# -ge 2 ] || { sed -n '5,6s/^# *//p' "$0"; exit 2; }
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+# The branch this line lands on, written once for every tool: scripts/trunk-branch.
+# Below, `dev` is the tip of that branch.
+trunk=$(cat "$here/trunk-branch")
 pr=$1
 [[ $pr =~ ^[0-9]+$ ]] || stop "not a pull request number: $pr"
 sha=$(git rev-parse --verify -q "$2^{commit}") || stop "no commit $2"
@@ -86,24 +89,24 @@ while [ $# -gt 0 ]; do
 	shift 2
 done
 
-git fetch -q origin dev || stop "cannot read the dev tip"
+git fetch -q origin "$trunk" || stop "cannot read the $trunk tip"
 dev=$(git rev-parse FETCH_HEAD)
-git merge-base --is-ancestor "$dev" "$sha" || stop "the commit does not contain the dev tip ${dev:0:9}: the merge would make a tree nobody tested"
+git merge-base --is-ancestor "$dev" "$sha" || stop "the commit does not contain the $trunk tip ${dev:0:9}: the merge would make a tree nobody tested"
 files=$(git diff --name-only --no-renames "$dev" "$sha")
 [ -n "$files" ] || stop "nothing to merge"
 read -r base draft <<<"$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '"\(.base.ref) \(.draft)"')" || stop "cannot read pull request $pr"
-[ "$base" = dev ] || stop "pull request $pr goes to ${base:-an unknown branch}, not dev"
+[ "$base" = "$trunk" ] || stop "pull request $pr goes to ${base:-an unknown branch}, not $trunk"
 [ "$draft" = false ] || stop "pull request $pr is a draft"
 # The version this one was made on goes first.
 trains=$(for page in 1 2 3; do
-	gh api "repos/{owner}/{repo}/pulls?base=dev&state=open&per_page=100&page=$page" \
+	gh api "repos/{owner}/{repo}/pulls?base=$trunk&state=open&per_page=100&page=$page" \
 		--jq '.[] | select(.head.ref | startswith("train/")) | "\(.head.sha) \(.head.ref) \(.number)"' || exit 1
 done) || stop "cannot read the open pull requests"
 while read -r head name number; do
 	{ [ -n "$head" ] && [ "$number" != "$pr" ]; } || continue
 	git cat-file -e "$head^{commit}" 2>/dev/null || git fetch -q origin "$head" 2>/dev/null || stop "cannot read $name"
 	! git merge-base --is-ancestor "$head" "$sha" || git merge-base --is-ancestor "$head" "$dev" ||
-		stop "it is made on $name (pull request $number), which is not in dev: that one first. If that one is red, this one goes back with it"
+		stop "it is made on $name (pull request $number), which is not in $trunk: that one first. If that one is red, this one goes back with it"
 done <<<"$trains"
 
 if git cat-file -e "$dev:scripts/ci-gate.sh" 2>/dev/null; then
@@ -195,25 +198,25 @@ esac
 
 if [ "$would" = 1 ]; then
 	[ ! -s "$tmp/counts" ] || sed 's/^/count /' "$tmp/counts"
-	echo "WOULD MERGE pull request $pr ($by): tree $tree onto dev ${dev:0:9}"
-	echo "after the ordinary merge, this must print that tree: git fetch origin dev && git rev-parse 'origin/dev^{tree}'"
+	echo "WOULD MERGE pull request $pr ($by): tree $tree onto $trunk ${dev:0:9}"
+	echo "after the ordinary merge, this must print that tree: git fetch origin $trunk && git rev-parse 'origin/$trunk^{tree}'"
 	exit 0
 fi
 
 merged=0
 gh pr merge "$pr" --merge --match-head-commit "$sha" || merged=$?
-git fetch -q origin dev || stop "gh ran (exit $merged) and dev cannot be read: look at dev before anything else"
+git fetch -q origin "$trunk" || stop "gh ran (exit $merged) and $trunk cannot be read: look at $trunk before anything else"
 now=$(git rev-parse FETCH_HEAD)
 git merge-base --is-ancestor "$sha" "$now" || stop "gh did not merge it (exit $merged)"
 got=$(git rev-parse "$now^{tree}")
 if [ "$got" != "$tree" ]; then
-	echo "MERGED AN UNTESTED TREE: dev moved between the check and the merge."
+	echo "MERGED AN UNTESTED TREE: $trunk moved between the check and the merge."
 	echo "  tested: $tree"
-	echo "  dev is: $got (commit $now)"
-	echo "  Next: a full run on dev. No release until it is green. No repair by hand."
+	echo "  $trunk is: $got (commit $now)"
+	echo "  Next: a full run on $trunk. No release until it is green. No repair by hand."
 	exit 1
 fi
-echo "MERGED pull request $pr: dev ${now:0:9} is the tested tree $tree"
+echo "MERGED pull request $pr: $trunk ${now:0:9} is the tested tree $tree"
 
 # Every merge made here is written down, on a history of its own, with the counts
 # the next verdict is compared with.

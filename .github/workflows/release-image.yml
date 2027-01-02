@@ -10,7 +10,7 @@ name: release-image
 # - by hand (Actions → release-image → Run workflow), on any branch.
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, base]
     paths:
       - deploy/Dockerfile
       - .github/workflows/release-image.yml
