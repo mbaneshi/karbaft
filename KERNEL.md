@@ -8,6 +8,8 @@ It is not designed upfront. It is extracted from real use.
 
 > **Read the tables with care (2026-12-27).** The kernel holds more than they list: wallet, payments, plans, end users, storage and backup have no row, and some consumer lists are old (#601). For what exists, read the code and [`SYSTEM_MAP.md`](docs/architecture/SYSTEM_MAP.md). Known corrections: module public pages are used by `shop`, `licenses`, `journeys` and `crm`, while booking's are still in the server; the SMS port has three adapters (Kavenegar, smsgate, Melli Payamak), not one. Whether a row enters or leaves the ledger is not decided here.
 
+> **On the branch `base` (2 January 2027, FD-B1).** Five things come into the kernel, each in its own step of [`docs/foundation/PROGRESS.md`](docs/foundation/PROGRESS.md), and this is the leave the rule "A text is no leave to move" asks for: **party** (a person, company, agent, device or site under one id; row 1), **sign-in** (a way in is a row of its own, apart from the person), **capacity** (the claim of row 11, one for a class, a room and an appointment), **price** (of anything sold, in any currency) and **do not contact**. Each step writes its "guarantee lost outside" line here when it lands. Nothing else moves by this. Until the lock the tables are open, so row 10 (change of shape) and the paragraph "Order" below stand still: a new shape is written at once, not read one release earlier.
+
 ## What the kernel is made of
 
 Eleven things, each with the one line the entry rule asks for: which guarantee is lost if it lives outside. F's proposal, approved as text by the founder on 2026-12-28 with five corrections by session 5; the table says where each stands today (checked against `9ca369a13`).
