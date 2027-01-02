@@ -5,7 +5,6 @@ pack dental
   rows appointments_provider: 2
   rows appointments_provider_service: 6
   rows appointments_service: 5
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 7
   rows document_version: 7
@@ -42,7 +41,6 @@ pack dental
   page /sitemap.xml: 200, 0 words
 
 pack dental-leads
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 6
   rows document_version: 6
@@ -78,7 +76,6 @@ pack dental-leads
   page /sitemap.xml: 200, 0 words
 
 pack engineering
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 7
   rows document_version: 7
@@ -114,7 +111,6 @@ pack engineering
   page /sitemap.xml: 200, 0 words
 
 pack handicrafts
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 5
   rows document_version: 5
@@ -170,7 +166,6 @@ pack law-office
   rows appointments_provider: 2
   rows appointments_provider_service: 8
   rows appointments_service: 6
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 7
   rows document_version: 7
@@ -207,7 +202,6 @@ pack law-office
   page /sitemap.xml: 200, 0 words
 
 pack mobile-shop
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 5
   rows document_version: 5
@@ -257,7 +251,6 @@ pack mobile-shop
   page /sitemap.xml: 200, 0 words
 
 pack one-page
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 3
   rows document_version: 3
@@ -282,7 +275,6 @@ pack one-page
   page /sitemap.xml: 200, 0 words
 
 pack professional
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 5
   rows document_version: 5
@@ -315,7 +307,6 @@ pack restaurant
   rows appointments_provider: 2
   rows appointments_provider_service: 6
   rows appointments_service: 4
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 6
   rows document_version: 6
@@ -372,7 +363,6 @@ pack salon
   rows appointments_provider: 3
   rows appointments_provider_service: 6
   rows appointments_service: 6
-  rows crm_no_backfill: 1
   rows crm_stage_since: 1
   rows document: 7
   rows document_version: 7
@@ -418,7 +408,6 @@ pack showcase
   rows crm_crm_growth_asset: 2
   rows crm_crm_opportunity: 3
   rows crm_crm_outreach_draft: 2
-  rows crm_no_backfill: 1
   rows crm_outreach_draft_guard: 2
   rows crm_stage_change: 3
   rows crm_stage_seen: 3

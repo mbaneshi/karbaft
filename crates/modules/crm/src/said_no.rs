@@ -474,17 +474,6 @@ pub(crate) async fn stop_the_rest(
     Ok(())
 }
 
-/// Contacts that had already said no when this rule arrived.
-pub(crate) const SETUP: &str = "
-    CREATE TABLE IF NOT EXISTS crm_no_backfill (done INTEGER PRIMARY KEY);
-    UPDATE crm_crm_business
-    SET data = json_set(data, '$.do_not_contact', json('true')), version = version + 1
-    WHERE NOT EXISTS (SELECT 1 FROM crm_no_backfill)
-      AND COALESCE(json_extract(data, '$.do_not_contact'), 0) != 1
-      AND id IN (SELECT json_extract(data, '$.business') FROM crm_crm_contact
-                 WHERE json_extract(data, '$.do_not_contact') = 1);
-    INSERT OR IGNORE INTO crm_no_backfill (done) VALUES (1);";
-
 /// The businesses closed to contact, for the screens that offer a call.
 pub struct ClosedBusinesses {
     pub db: Db,

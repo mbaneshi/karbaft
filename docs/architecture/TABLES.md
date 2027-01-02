@@ -59,7 +59,6 @@ this file: a table with no line is red, and in the build with all features a lin
 | `crm_crm_outreach_settings` | crm | no | no | its record's deleting |
 | `crm_crm_site_audit` | crm | yes | no | its record's deleting |
 | `crm_next_step` | crm | yes | no | its deal's deleting |
-| `crm_no_backfill` | crm | no | no | never: marks and a price |
 | `crm_notice` | crm | yes | no | open |
 | `crm_notice_price` | crm | no | no | never: marks and a price |
 | `crm_notice_to` | crm | points | no | open |

@@ -67,7 +67,7 @@ const ENGINE_WRITES_IN_STORE: usize = 40;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 83;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 81;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -235,7 +235,7 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// 321 to 335 by what a "no" closes: whether a stored text is a record at all is
 /// asked with `json_valid` and its like, and the two small indexes that keep
 /// that question cheap are written in the same words.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 335;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 330;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.

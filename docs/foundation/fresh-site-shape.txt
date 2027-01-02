@@ -1,4 +1,4 @@
-173 table, 368 index, 168 trigger, 1 view
+172 table, 368 index, 168 trigger, 1 view
 
 table _sqlx_migrations
   version BIGINT PRIMARY KEY
@@ -417,8 +417,6 @@ table crm_next_step
   step TEXT NOT NULL
   reason TEXT NOT NULL
   rejected_business INTEGER NOT NULL DEFAULT 0
-table crm_no_backfill
-  done INTEGER PRIMARY KEY
 table crm_notice
   id TEXT PRIMARY KEY
   kind TEXT NOT NULL
@@ -1917,8 +1915,6 @@ trigger work_work_task_shape_update_1 on work_work_task: CREATE TRIGGER work_wor
 view audit_view on audit_view: CREATE VIEW audit_view AS SELECT id,at,actor,event AS action,entity_type AS entity,entity_id FROM event_log
 
 The rows it begins with:
-crm_no_backfill: 1
-  [1]
 crm_stage_since: 1
   [1, "<time>"]
 engine_schema_version: 1
