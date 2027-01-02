@@ -260,7 +260,7 @@ const SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL: usize = 0;
 /// The `sqlx::query*` calls in `crates/server` and in `crates/packs`. Neither has
 /// a table of its own, so neither has a reason to hold a query.
 /// Counted from 2 January 2027 (step 1 of the foundation); nothing counted them before.
-const SERVER_QUERIES: usize = 34;
+const SERVER_QUERIES: usize = 33;
 const PACKS_QUERIES: usize = 28;
 
 /// Lines of code that name the rial: `rial`, `toman` or `IRR` as a word of a name
