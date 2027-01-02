@@ -851,34 +851,3 @@ async fn every_command_that_writes_a_draft_is_let_through_by_name() {
     ];
     assert_eq!(wrote, let_through);
 }
-
-/// The copy an earlier version kept of a marked draft's reason is not written
-/// any more, and goes with its draft: a person's words are not left behind.
-#[tokio::test]
-async fn an_old_copy_of_a_reason_goes_with_its_draft_and_no_new_one_is_made() {
-    let s = site().await;
-    let f = fx(&s).await;
-    let id = followup_draft(&s, &f).await;
-    let copies = "SELECT COUNT(*) FROM crm_outreach_followup";
-    let count = || async {
-        let n: i64 = sqlx::query_scalar(copies)
-            .fetch_one(s.pool())
-            .await
-            .unwrap();
-        n
-    };
-    assert_eq!(count().await, 0);
-    for old in [id.as_str(), "another"] {
-        sqlx::query("INSERT INTO crm_outreach_followup (id, reason) VALUES (?, 'حرف کسی')")
-            .bind(old)
-            .execute(s.pool())
-            .await
-            .unwrap();
-    }
-    reboot_backfill(&s).await;
-    assert_eq!(count().await, 2);
-    run(&s, "crm.outreach.erase", json!({"id": id}))
-        .await
-        .unwrap();
-    assert_eq!(count().await, 1);
-}

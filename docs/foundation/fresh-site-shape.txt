@@ -1,4 +1,4 @@
-174 table, 369 index, 168 trigger, 1 view
+173 table, 368 index, 168 trigger, 1 view
 
 table _sqlx_migrations
   version BIGINT PRIMARY KEY
@@ -468,9 +468,6 @@ table crm_outreach_direct
 table crm_outreach_draft_guard
   id TEXT PRIMARY KEY
   undecided INTEGER NOT NULL
-table crm_outreach_followup
-  id TEXT PRIMARY KEY
-  reason TEXT NOT NULL
 table crm_outreach_followup_opportunity
   id TEXT PRIMARY KEY
   opportunity TEXT NOT NULL
@@ -1630,7 +1627,6 @@ index sqlite_autoindex_crm_notice_1 on crm_notice: (made by the database for a u
 index sqlite_autoindex_crm_notice_to_1 on crm_notice_to: (made by the database for a unique rule)
 index sqlite_autoindex_crm_offer_1 on crm_offer: (made by the database for a unique rule)
 index sqlite_autoindex_crm_outreach_draft_guard_1 on crm_outreach_draft_guard: (made by the database for a unique rule)
-index sqlite_autoindex_crm_outreach_followup_1 on crm_outreach_followup: (made by the database for a unique rule)
 index sqlite_autoindex_crm_outreach_followup_opportunity_1 on crm_outreach_followup_opportunity: (made by the database for a unique rule)
 index sqlite_autoindex_crm_stage_seen_1 on crm_stage_seen: (made by the database for a unique rule)
 index sqlite_autoindex_document_1 on document: (made by the database for a unique rule)

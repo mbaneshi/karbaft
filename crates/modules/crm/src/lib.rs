@@ -1393,7 +1393,6 @@ impl Module for Crm {
         m.setup(guard::SETUP);
         m.setup(guard::draft_guard());
         m.setup(guard::pins());
-        m.setup(guard::old_reasons());
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
         m.setup(history::change_table());
