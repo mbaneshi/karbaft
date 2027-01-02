@@ -41,7 +41,7 @@ that changes a table, so its pull request shows exactly what changed:
 
 ## Step 1
 
-Four of six parts are done.
+Five of six parts are done.
 
 1. `base`, and the tools that check a change know it. The name stands in `scripts/trunk-branch`; `ci-merge`, `ci-verdict`,
    `mac-check`, `check-share` and `new-issue` read it there. A workflow's trigger can't read a file, so `ci.yml` holds
@@ -51,12 +51,16 @@ Four of six parts are done.
 
 | Number | Before | After |
 |---|---|---|
-| Queries in the server, `SERVER_QUERIES` | 34 | |
+| Queries in the server, `SERVER_QUERIES` | 34 | 33 |
 | Queries in the packs, `PACKS_QUERIES` | 28 | |
 | Lines of code that name the rial, `RIAL_LINES` | 726 | |
 | Files of the dashboard that name it, `RIAL_FILES_IN_THE_DASHBOARD` | 114 | |
 | Lines of code that name Tehran, `TEHRAN_LINES` | 23 | |
 | Files that make the kernel's tables | 40 | 1 |
+| Tables of a new site, every module built in | 176 | 172 |
+| Lines outside the kernel whose SQL writes, `SQL_WRITES_OUTSIDE_THE_KERNEL` | 84 | 81 |
+| SQLite-only SQL in the modules, `MODULE_SQLITE_ONLY_QUERIES` | 335 | 330 |
+| Kernel lines in a circle, `LINES_IN_A_CIRCLE` | 9,692 | 8,792 |
 
 4. The kernel's tables stand in one file, `crates/core/migrations/20270102060000_tables.sql`, and the engine's in one text
    (`SETUP` in `crates/engine/src/schema.rs`, still shape number 6, with an empty ladder above it). **A new site is the
@@ -69,5 +73,20 @@ Four of six parts are done.
      `names_list.rs` (its names and shapes run).
    - New: `one_file_of_tables.rs`. One file makes the tables, and a database made from another text is refused untouched.
 
-Left: taking away what only served older versions (5);
-two rows of the guide, the picture after, and the whole test (6).
+5. What only served older versions is gone, a commit each. After each one the picture of a new site lacked the named
+   thing and nothing else, and every page of the eleven packs kept its words:
+   - the table `audit`; the marks of modules that were off at an upgrade; the excuse from the readiness check for an
+     upgrade;
+   - the tables `crm_outreach_seal`, `crm_outreach_followup` and `crm_no_backfill`. `crm_outreach_followup_opportunity`
+     is alive and stays;
+   - the sales stages `demo` and `won`, with the card of old stages. The count of won deals, `demo_url` and the stage
+     `demo_prepared` stay. The page of the sales numbers lost a card, so its reference pictures change in part 6;
+   - the two tests of rows that waited under v0.18.35. The comparison of stored shapes in `names_list.rs`,
+     `there-and-back` and `upgrade-check` stand aside until the lock.
+   - **Not done:** `WRITES_PLACE_KEYS` is still off. Turned on, two tests besides `only_read.rs` are red, both kept copies
+     of a list that then names the three keys: `the_page_and_theme_schemas_are_unchanged` and
+     `the_layout_catalogue_is_stable`. It waits for the founder's word.
+   - Alive, and it stays: `OLD_GROUPS` (names of today's settings), `--off-modules`, the upgrade of a stored setting when it
+     is read (`crates/core/src/settings/mod.rs`).
+
+Left: two rows of the guide, the picture after, and the whole test (6).
