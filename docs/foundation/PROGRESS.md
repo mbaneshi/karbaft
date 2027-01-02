@@ -61,7 +61,7 @@ Four of six parts are done.
 4. The kernel's tables stand in one file, `crates/core/migrations/20270102060000_tables.sql`, and the engine's in one text
    (`SETUP` in `crates/engine/src/schema.rs`, still shape number 6, with an empty ladder above it). **A new site is the
    same as before:** both pictures above did not change by a line, and the database's own answers about its 177 tables and
-   views are the same. Five statements are gone that only turned an older site's rows into new ones; they did nothing on a
+   views are the same. Four statements are gone that only turned an older site's rows into new ones; they did nothing on a
    new site.
    - Gone with the forty files, since they begin from one of them: `upgrade_fixture.rs` with its seed and its guide,
      `staff_upgrade.rs`, `payment_permission.rs`, four tests of `entitlement.rs`, one of the engine's `schema.rs`.
