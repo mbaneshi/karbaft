@@ -2535,6 +2535,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-meta"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "hmac",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-openai-compat"
 version = "0.1.0"
 dependencies = [
@@ -2589,6 +2605,21 @@ dependencies = [
  "async-trait",
  "axum",
  "hmac",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "karb-provider-telegram"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
  "karb-core",
  "reqwest",
  "serde_json",
