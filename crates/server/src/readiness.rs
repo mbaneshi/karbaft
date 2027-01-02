@@ -2,8 +2,7 @@
 //! to visitors, for a module the site's price list sells. Such a module may
 //! be bought while it holds no rows: until it does, its pages say so, no menu
 //! leads to them, and `/v1/modules` names the panel screen of the first
-//! missing step. A module that is not sold here is not asked, and neither is
-//! one the site holds from the upgrade: a price takes nothing from a visitor.
+//! missing step. A module that is not sold here is not asked.
 
 use crate::app::AppState;
 use karb_core::entitlement::Gate;
@@ -29,27 +28,12 @@ fn modules(state: &AppState) -> Vec<String> {
         .collect()
 }
 
-/// The modules the site was given for what it already had on.
-async fn from_upgrade(state: &AppState) -> Vec<String> {
-    let held = sqlx::query_scalar(
-        "SELECT substr(feature, 8) FROM site_entitlement
-         WHERE source = 'grant' AND ref = 'upgrade' AND revoked_at IS NULL",
-    );
-    held.fetch_all(&state.read_pool).await.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "upgrade grants unreadable for the setup check");
-        Vec::new()
-    })
-}
-
-/// Which of [`modules`] the site's price list sells and does not already hold
-/// from the upgrade.
+/// Which of [`modules`] the site's price list sells.
 async fn sold(state: &AppState) -> Vec<String> {
-    let held = from_upgrade(state).await;
     let config = state.config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     match wallet::prices(&state.read_pool, config).await {
         Ok((list, _)) => modules(state)
             .into_iter()
-            .filter(|m| !held.iter().any(|h| h == m))
             .filter(|m| {
                 let name = format!("feature:module:{m}");
                 list.units.iter().any(|u| u.capability == name)

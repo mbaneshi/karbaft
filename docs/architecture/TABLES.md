@@ -31,7 +31,6 @@ this file: a table with no line is red, and in the build with all features a lin
 | `appointments_service` | appointments | no | yes: public rows | its record's deleting |
 | `appointments_service_requirement` | appointments | no | yes: public rows | its record's deleting |
 | `appointments_slot_alert` | appointments | no | no | never: days alerted |
-| `audit` | kernel | points | no | open |
 | `backup_mark` | kernel | no | no | replaced: one row |
 | `bot_turn` | kernel | points | no | retention: 90 days |
 | `changeset` | kernel | yes | no | retention: 365 days after decided |
@@ -60,7 +59,6 @@ this file: a table with no line is red, and in the build with all features a lin
 | `crm_crm_outreach_settings` | crm | no | no | its record's deleting |
 | `crm_crm_site_audit` | crm | yes | no | its record's deleting |
 | `crm_next_step` | crm | yes | no | its deal's deleting |
-| `crm_no_backfill` | crm | no | no | never: marks and a price |
 | `crm_notice` | crm | yes | no | open |
 | `crm_notice_price` | crm | no | no | never: marks and a price |
 | `crm_notice_to` | crm | points | no | open |
@@ -68,9 +66,7 @@ this file: a table with no line is red, and in the build with all features a lin
 | `crm_offer_seen` | crm | points | no | its deal's or business's deleting |
 | `crm_outreach_direct` | crm | no | no | never: marks and a price |
 | `crm_outreach_draft_guard` | crm | no | no | with its draft |
-| `crm_outreach_followup` | crm | no | no | with its draft |
 | `crm_outreach_followup_opportunity` | crm | no | no | with its draft |
-| `crm_outreach_seal` | crm | no | no | the same write (trigger) |
 | `crm_payment` | crm | yes | no | open |
 | `crm_stage_change` | crm | points | no | its deal's deleting or erasing |
 | `crm_stage_seen` | crm | points | no | its deal's deleting or erasing |

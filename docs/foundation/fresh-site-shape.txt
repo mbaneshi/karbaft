@@ -1,0 +1,2004 @@
+172 table, 368 index, 168 trigger, 1 view
+
+table _sqlx_migrations
+  version BIGINT PRIMARY KEY
+  description TEXT NOT NULL
+  installed_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  success BOOLEAN NOT NULL
+  checksum BLOB NOT NULL
+  execution_time BIGINT NOT NULL
+table agent_message
+  conversation_id TEXT NOT NULL
+  owner TEXT NOT NULL
+  seq INTEGER NOT NULL
+  role TEXT NOT NULL
+  content TEXT NOT NULL
+  at TEXT NOT NULL
+  view TEXT
+  rule PRIMARY KEY(conversation_id,seq)
+table ai_invocation
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  at TEXT NOT NULL
+  turn_ref TEXT NOT NULL
+  call_index INTEGER NOT NULL
+  conversation_id TEXT NOT NULL
+  actor_sub TEXT NOT NULL
+  agent_sub TEXT NOT NULL
+  provider TEXT
+  model TEXT
+  prompt_tokens INTEGER
+  completion_tokens INTEGER
+  cached_tokens INTEGER
+  reasoning_tokens INTEGER
+  estimated_cost_rial INTEGER
+  actual_cost_rial INTEGER
+  list_price_rial INTEGER NOT NULL
+  customer_charge_rial INTEGER NOT NULL
+  currency TEXT NOT NULL DEFAULT 'IRR'
+  latency_ms INTEGER
+  status TEXT NOT NULL CHECK(status IN('ok','error'))
+  error_category TEXT
+  tool_call_names TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(tool_call_names))
+  images INTEGER NOT NULL DEFAULT 0
+  rule UNIQUE(turn_ref,call_index)
+table aliases_alias
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_availability_override
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_availability_rule
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_booking
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_booking_settings
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_hold_code
+  booking_id TEXT PRIMARY KEY
+  code_hash TEXT NOT NULL
+  attempts INTEGER NOT NULL DEFAULT 0
+table appointments_job_at
+  key TEXT PRIMARY KEY
+  run_at TEXT NOT NULL
+  job_id TEXT NOT NULL
+table appointments_location
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_occupancy
+  calendar_id TEXT NOT NULL
+  cell_start TEXT NOT NULL
+  booking_id TEXT NOT NULL
+  kind TEXT NOT NULL CHECK(kind IN('work','buffer'))
+  expires_at TEXT
+  rule PRIMARY KEY(calendar_id,cell_start)
+table appointments_provider
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_provider_service
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_resource_pool
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_resource_unit
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_service
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_service_requirement
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table appointments_slot_alert
+  day TEXT PRIMARY KEY
+  sent_at TEXT NOT NULL
+table backup_mark
+  id INTEGER PRIMARY KEY CHECK(id = 1)
+  at TEXT NOT NULL
+table bot_turn
+  key TEXT PRIMARY KEY
+  conversation_id TEXT NOT NULL
+  state TEXT NOT NULL CHECK(state IN('running','done'))
+  reply_seq INTEGER
+  changeset_id TEXT
+  at TEXT NOT NULL
+table changeset
+  id TEXT PRIMARY KEY
+  status TEXT NOT NULL CHECK(status IN('proposed','applied','rejected','partial'))
+  summary TEXT NOT NULL
+  ops TEXT NOT NULL
+  base TEXT NOT NULL
+  proposed_by TEXT NOT NULL
+  conversation_id TEXT
+  created_at TEXT NOT NULL
+  decided_at TEXT
+  decided_by TEXT
+  result TEXT
+table channels_channels_message
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table channels_channels_thread
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table charges_charges_building
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table charges_charges_lease
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table charges_charges_tenant
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table charges_charges_unit
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table charges_expense
+  id INTEGER PRIMARY KEY
+  building_id TEXT NOT NULL
+  month TEXT NOT NULL
+  category TEXT NOT NULL
+  title TEXT NOT NULL
+  amount_rial INTEGER NOT NULL CHECK(amount_rial <> 0)
+  spent_on TEXT NOT NULL
+  reverses INTEGER
+  request_id TEXT UNIQUE
+  by_user TEXT NOT NULL
+  at TEXT NOT NULL
+table charges_line
+  id INTEGER PRIMARY KEY
+  kind TEXT NOT NULL CHECK(kind IN('rent','charge','payment','reversal'))
+  unit_id TEXT NOT NULL
+  building_id TEXT NOT NULL
+  lease_id TEXT NOT NULL
+  tenant_id TEXT NOT NULL
+  month TEXT NOT NULL
+  amount_rial INTEGER NOT NULL CHECK(amount_rial <> 0)
+  title TEXT NOT NULL
+  reverses INTEGER
+  method TEXT NOT NULL DEFAULT ''
+  paid_on TEXT NOT NULL DEFAULT ''
+  tracking TEXT NOT NULL DEFAULT ''
+  run_id INTEGER
+  request_id TEXT UNIQUE
+  by_user TEXT NOT NULL
+  at TEXT NOT NULL
+table charges_reminder
+  id INTEGER PRIMARY KEY
+  tenant_id TEXT NOT NULL
+  lease_id TEXT NOT NULL
+  by_user TEXT NOT NULL
+  at TEXT NOT NULL
+table charges_run
+  id INTEGER PRIMARY KEY
+  building_id TEXT NOT NULL
+  month TEXT NOT NULL
+  request_id TEXT NOT NULL UNIQUE
+  items TEXT NOT NULL
+  posted_by TEXT NOT NULL
+  posted_at TEXT NOT NULL
+  rule UNIQUE(building_id,month)
+table chat_link
+  id TEXT PRIMARY KEY
+  user_id TEXT NOT NULL REFERENCES users(id)ON DELETE CASCADE
+  external_ref TEXT NOT NULL
+  token_hash TEXT NOT NULL UNIQUE
+  created_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+  revoked_at TEXT
+  last_used_at TEXT
+table chat_link_code
+  code_hash TEXT PRIMARY KEY
+  user_id TEXT NOT NULL REFERENCES users(id)ON DELETE CASCADE
+  expires_at TEXT NOT NULL
+  used_at TEXT
+table content_channel_profile
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table content_plan
+  id TEXT PRIMARY KEY
+  post_id TEXT NOT NULL
+  channel TEXT NOT NULL
+  day TEXT NOT NULL
+  created_by TEXT NOT NULL
+  created_at TEXT NOT NULL
+  rule UNIQUE(post_id,channel)
+table content_publication
+  id TEXT PRIMARY KEY
+  post_id TEXT NOT NULL
+  channel TEXT NOT NULL
+  handle TEXT NOT NULL
+  text TEXT NOT NULL
+  sent_by TEXT NOT NULL
+  sent_at TEXT NOT NULL
+  status TEXT NOT NULL
+  claimed_at TEXT
+  event_id TEXT UNIQUE
+table crm_crm_activity
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_business
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_contact
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_growth_asset
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_offer_reply
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_opportunity
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_outreach_draft
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_outreach_settings
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_crm_site_audit
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table crm_next_step
+  opportunity_id TEXT PRIMARY KEY
+  business_id TEXT NOT NULL
+  step TEXT NOT NULL
+  reason TEXT NOT NULL
+  rejected_business INTEGER NOT NULL DEFAULT 0
+table crm_notice
+  id TEXT PRIMARY KEY
+  kind TEXT NOT NULL
+  body TEXT NOT NULL
+  created_at TEXT NOT NULL
+  created_by TEXT NOT NULL
+table crm_notice_price
+  one INTEGER PRIMARY KEY CHECK(one = 1)
+  sms_part_rial INTEGER NOT NULL
+table crm_notice_to
+  notice_id TEXT NOT NULL
+  business_id TEXT NOT NULL
+  channel TEXT NOT NULL
+  state TEXT NOT NULL CHECK(state IN('waiting','queued','stopped','left'))
+  why TEXT
+  outbox_id TEXT
+  rule PRIMARY KEY(notice_id,business_id)
+table crm_offer
+  id INTEGER PRIMARY KEY
+  opportunity_id TEXT NOT NULL
+  business_id TEXT NOT NULL
+  state TEXT NOT NULL
+  token TEXT UNIQUE
+  what_we_do TEXT NOT NULL
+  included TEXT NOT NULL
+  not_included TEXT NOT NULL
+  price_rial INTEGER NOT NULL
+  payment_terms TEXT NOT NULL
+  valid_days INTEGER NOT NULL
+  picture TEXT NOT NULL DEFAULT ''
+  page TEXT
+  valid_until TEXT
+  ready_by TEXT
+  ready_at TEXT
+  interested_at TEXT
+  tasked_at TEXT
+  sent_at TEXT
+  sent_by TEXT
+table crm_offer_seen
+  offer INTEGER PRIMARY KEY
+  opened_at TEXT NOT NULL
+  nudged_at TEXT
+table crm_outreach_direct
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  decided_at TEXT NOT NULL
+  source TEXT NOT NULL
+table crm_outreach_draft_guard
+  id TEXT PRIMARY KEY
+  undecided INTEGER NOT NULL
+table crm_outreach_followup_opportunity
+  id TEXT PRIMARY KEY
+  opportunity TEXT NOT NULL
+table crm_payment
+  id INTEGER PRIMARY KEY
+  opportunity_id TEXT NOT NULL
+  business_id TEXT NOT NULL
+  amount_rial INTEGER NOT NULL
+  paid_on TEXT NOT NULL
+  reference TEXT NOT NULL
+  verified_by TEXT NOT NULL
+  verified_at TEXT NOT NULL
+  voided_by TEXT
+  voided_at TEXT
+  void_reason TEXT
+table crm_stage_change
+  id INTEGER PRIMARY KEY
+  opportunity_id TEXT NOT NULL
+  from_stage TEXT
+  to_stage TEXT NOT NULL
+  at TEXT NOT NULL
+  actor TEXT NOT NULL
+  actor_kind TEXT NOT NULL
+table crm_stage_seen
+  opportunity_id TEXT PRIMARY KEY
+  stage TEXT NOT NULL
+table crm_stage_since
+  id INTEGER PRIMARY KEY
+  at TEXT NOT NULL
+table document
+  kind TEXT NOT NULL
+  id TEXT NOT NULL
+  head INTEGER NOT NULL
+  created_at TEXT NOT NULL
+  rule PRIMARY KEY(kind,id)
+table document_pin
+  kind TEXT NOT NULL
+  id TEXT NOT NULL
+  version INTEGER NOT NULL
+  label TEXT CHECK(label IS NULL OR length(label)<= 60)
+  pinned_by TEXT NOT NULL
+  at TEXT NOT NULL
+  rule PRIMARY KEY(kind,id,version)
+table document_version
+  kind TEXT NOT NULL
+  id TEXT NOT NULL
+  version INTEGER NOT NULL CHECK(version >= 1)
+  body TEXT NOT NULL
+  ops TEXT
+  hash TEXT NOT NULL
+  author TEXT NOT NULL
+  cause TEXT
+  at TEXT NOT NULL
+  rule PRIMARY KEY(kind,id,version)
+table end_user
+  id TEXT PRIMARY KEY
+  phone TEXT NOT NULL UNIQUE
+  created_at TEXT NOT NULL
+  last_seen_at TEXT NOT NULL
+table end_user_code
+  phone TEXT PRIMARY KEY
+  code_hash TEXT NOT NULL
+  sent_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+  attempts INTEGER NOT NULL DEFAULT 0
+table end_user_session
+  token_hash TEXT PRIMARY KEY
+  end_user_id TEXT NOT NULL REFERENCES end_user(id)ON DELETE CASCADE
+  created_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+table engine_alert_sent
+  "window" TEXT NOT NULL
+  kind TEXT NOT NULL
+  threshold INTEGER NOT NULL
+  rule PRIMARY KEY("window",kind,threshold)
+table engine_approval
+  id TEXT PRIMARY KEY
+  run_id TEXT NOT NULL
+  tool TEXT NOT NULL
+  input TEXT NOT NULL
+  content_hash TEXT NOT NULL
+  summary TEXT NOT NULL
+  provenance TEXT NOT NULL
+  status TEXT NOT NULL DEFAULT 'pending'
+  requested_at TEXT NOT NULL
+  decided_at TEXT
+  decided_by TEXT
+  step_no INTEGER
+  result TEXT
+  expires_at TEXT
+table engine_cap_raise
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  role_or_global TEXT NOT NULL
+  day TEXT NOT NULL
+  usd_micros INTEGER NOT NULL
+  by TEXT NOT NULL
+table engine_chat_turn
+  run_id TEXT PRIMARY KEY
+  key TEXT UNIQUE
+  conversation_id TEXT NOT NULL
+  owner_sub TEXT NOT NULL
+  reply_seq INTEGER NOT NULL
+  changeset_id TEXT
+  proposal_ids TEXT NOT NULL
+  at TEXT NOT NULL
+table engine_config_version
+  hash TEXT PRIMARY KEY
+  body TEXT NOT NULL
+  loaded_at TEXT NOT NULL
+table engine_control
+  key TEXT PRIMARY KEY
+  value INTEGER NOT NULL
+  set_by TEXT NOT NULL
+  set_at TEXT NOT NULL
+table engine_run
+  id TEXT PRIMARY KEY
+  role TEXT NOT NULL
+  pack TEXT NOT NULL
+  config_hash TEXT NOT NULL
+  code_version TEXT NOT NULL
+  status TEXT NOT NULL
+  input TEXT NOT NULL
+  wake_at TEXT
+  parked_on TEXT
+  lease_worker TEXT
+  lease_token INTEGER NOT NULL DEFAULT 0
+  lease_expires_at TEXT
+  max_turns INTEGER NOT NULL
+  budget_usd_micros INTEGER NOT NULL
+  spent_usd_micros INTEGER NOT NULL DEFAULT 0
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  owner_sub TEXT
+  workflow TEXT
+  start_key TEXT
+  kind TEXT NOT NULL DEFAULT 'run'
+table engine_run_key
+  workflow TEXT NOT NULL
+  start_key TEXT NOT NULL
+  run_id TEXT NOT NULL
+  rule PRIMARY KEY(workflow,start_key)
+table engine_schema_version
+  version INTEGER NOT NULL
+table engine_spend
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  run_id TEXT NOT NULL
+  role TEXT NOT NULL
+  usd_micros INTEGER NOT NULL
+  rial INTEGER
+  at TEXT NOT NULL
+table engine_step
+  run_id TEXT NOT NULL
+  step_no INTEGER NOT NULL
+  kind TEXT NOT NULL
+  input_hash TEXT NOT NULL
+  provenance TEXT NOT NULL
+  output TEXT
+  status TEXT NOT NULL
+  cost_usd_micros INTEGER NOT NULL DEFAULT 0
+  attrs TEXT NOT NULL DEFAULT '{}'
+  started_at TEXT NOT NULL
+  finished_at TEXT
+  rule PRIMARY KEY(run_id,step_no)
+table engine_workflow
+  name TEXT PRIMARY KEY
+  enabled INTEGER NOT NULL
+  owner_sub TEXT NOT NULL
+  set_at TEXT NOT NULL
+table entitlement
+  id TEXT PRIMARY KEY
+  subject_id TEXT NOT NULL
+  plan_id TEXT NOT NULL REFERENCES plan(id)
+  purchase_id TEXT NOT NULL UNIQUE REFERENCES plan_purchase(id)
+  quotas TEXT NOT NULL
+  starts_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+  revoked_at TEXT
+  rule CHECK(starts_at < expires_at)
+table event_log
+  seq INTEGER PRIMARY KEY
+  id TEXT NOT NULL UNIQUE
+  at TEXT NOT NULL
+  actor TEXT
+  actor_kind TEXT
+  command TEXT
+  entity_type TEXT NOT NULL
+  entity_id TEXT NOT NULL
+  event TEXT NOT NULL
+  before TEXT
+  after TEXT
+  prev_hash TEXT NOT NULL
+  hash TEXT NOT NULL UNIQUE
+  changed TEXT
+  cause TEXT
+table faq_faq_item
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table fleet_demo_check
+  demo_id TEXT PRIMARY KEY
+  address TEXT NOT NULL
+  result TEXT NOT NULL
+  failed TEXT NOT NULL
+  advice TEXT NOT NULL
+  failures INTEGER NOT NULL
+  checked_at TEXT NOT NULL
+table fleet_fleet_customer_site
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table fleet_fleet_demo
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table fleet_fleet_site_request
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table fleet_host_report
+  host_id TEXT PRIMARY KEY
+  received_at TEXT NOT NULL
+  ok INTEGER NOT NULL
+  error TEXT
+  report_json TEXT
+  last_ok_at TEXT
+table fleet_site_day
+  host_id TEXT NOT NULL
+  site TEXT NOT NULL
+  day TEXT NOT NULL
+  line_json TEXT NOT NULL
+  rule PRIMARY KEY(host_id,site,day)
+table heartbeat
+  id INTEGER PRIMARY KEY CHECK(id = 1)
+  at TEXT NOT NULL
+table inbound_event
+  id TEXT PRIMARY KEY
+  provider TEXT NOT NULL CHECK(provider <> '')
+  account TEXT NOT NULL DEFAULT '' CHECK(length(CAST(account AS BLOB))<= 128)
+  event_id TEXT NOT NULL CHECK(event_id <> '' AND length(CAST(event_id AS BLOB))<= 256)
+  received_at TEXT NOT NULL
+  status TEXT NOT NULL DEFAULT 'new' CHECK(status IN('new','done','failed'))
+  body TEXT NOT NULL DEFAULT '' CHECK(length(CAST(body AS BLOB))<= 1048576)
+  rule UNIQUE(provider,account,event_id)
+table job_once
+  id TEXT PRIMARY KEY
+  module TEXT NOT NULL
+  key TEXT NOT NULL
+  command TEXT NOT NULL
+  input TEXT NOT NULL
+  perms TEXT NOT NULL
+  lane TEXT NOT NULL CHECK(lane IN('default','network','heavy'))
+  status TEXT NOT NULL CHECK(status IN('pending','running','done','failed','cancelled'))
+  run_at TEXT NOT NULL
+  attempts INTEGER NOT NULL DEFAULT 0
+  max_attempts INTEGER NOT NULL CHECK(max_attempts BETWEEN 1 AND 5)
+  lease_until TEXT
+  stop_requested INTEGER NOT NULL DEFAULT 0 CHECK(stop_requested IN(0,1))
+  progress TEXT
+  last_outcome TEXT
+  created_at TEXT NOT NULL
+  finished_at TEXT
+table job_state
+  name TEXT PRIMARY KEY
+  module TEXT NOT NULL
+  command TEXT NOT NULL
+  every_secs INTEGER NOT NULL CHECK(every_secs >= 1)
+  next_due_at TEXT NOT NULL
+  last_started_at TEXT
+  last_finished_at TEXT
+  last_outcome TEXT
+  failures INTEGER NOT NULL DEFAULT 0 CHECK(failures >= 0)
+  paused INTEGER NOT NULL DEFAULT 0 CHECK(paused IN(0,1))
+  lane TEXT NOT NULL DEFAULT 'default' CHECK(lane IN('default','network','heavy'))
+table knowledge_chunk
+  id INTEGER PRIMARY KEY
+  source_id TEXT NOT NULL
+  ord INTEGER NOT NULL
+  start_byte INTEGER NOT NULL
+  end_byte INTEGER NOT NULL
+  text TEXT NOT NULL
+  tags TEXT NOT NULL
+table knowledge_chunk_fts on knowledge_chunk_fts: CREATE VIRTUAL TABLE knowledge_chunk_fts USING fts5(norm,content='',contentless_delete=1,tokenize='unicode61 remove_diacritics 2')
+table knowledge_chunk_fts_configWITHOUT ROWID
+  k PRIMARY KEY
+  v
+table knowledge_chunk_fts_data
+  id INTEGER PRIMARY KEY
+  block BLOB
+table knowledge_chunk_fts_docsize
+  id INTEGER PRIMARY KEY
+  sz BLOB
+  origin INTEGER
+table knowledge_chunk_fts_idxWITHOUT ROWID
+  segid
+  term
+  pgno
+  rule PRIMARY KEY(segid,term)
+table knowledge_kb_source
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table leads_follow_up
+  lead TEXT PRIMARY KEY
+  asked_at TEXT NOT NULL
+  sent_at TEXT
+table leads_lead
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table ledger_entry
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  at TEXT NOT NULL
+  kind TEXT NOT NULL CHECK(kind IN('topup','hold','capture','release','adjust'))
+  amount_rial INTEGER NOT NULL CHECK(amount_rial >= 0)
+  capability TEXT
+  provider TEXT
+  unit TEXT
+  quantity REAL
+  ref TEXT
+  hold_id INTEGER REFERENCES wallet_hold(id)
+  actor TEXT NOT NULL
+  note TEXT
+table licenses_check
+  label TEXT PRIMARY KEY
+  answered_by TEXT
+  offline INTEGER NOT NULL
+  license_count INTEGER NOT NULL
+  is_base_kit INTEGER NOT NULL
+table licenses_family
+  id TEXT PRIMARY KEY
+  size INTEGER NOT NULL
+  sample_title TEXT NOT NULL
+table licenses_finder
+  license_id TEXT PRIMARY KEY
+  title_n TEXT NOT NULL
+  tags_n TEXT NOT NULL
+  issuer_n TEXT NOT NULL
+  requirement_count INTEGER NOT NULL
+  offline_check_count INTEGER NOT NULL
+  issue_working_days INTEGER
+table licenses_item
+  license_id TEXT NOT NULL
+  kind TEXT NOT NULL
+  seq INTEGER NOT NULL
+  label TEXT NOT NULL
+  description TEXT
+  amount TEXT
+  rule PRIMARY KEY(license_id,kind,seq)
+table licenses_item_meta
+  license_id TEXT NOT NULL
+  kind TEXT NOT NULL
+  seq INTEGER NOT NULL
+  gateway TEXT
+  mode TEXT
+  answered_by TEXT
+  rule PRIMARY KEY(license_id,kind,seq)
+table licenses_license
+  id TEXT PRIMARY KEY
+  code TEXT
+  title TEXT NOT NULL
+  official_title TEXT
+  issuer TEXT
+  sector TEXT NOT NULL
+  introduction TEXT
+  guide TEXT
+  receive_method TEXT
+  issue_duration TEXT
+  validity TEXT
+  source_url TEXT NOT NULL
+  retrieved_at TEXT NOT NULL
+table licenses_license_meta
+  license_id TEXT PRIMARY KEY
+  receiver_types TEXT
+  for_person INTEGER NOT NULL DEFAULT 0
+  for_company INTEGER NOT NULL DEFAULT 0
+  for_foreign INTEGER NOT NULL DEFAULT 0
+  family_id TEXT
+table licenses_sector
+  slug TEXT PRIMARY KEY
+  name TEXT NOT NULL
+table mcp_api_grant
+  key_id TEXT NOT NULL
+  name TEXT NOT NULL
+  rule PRIMARY KEY(key_id,name)
+table mcp_api_idempotency
+  key_id TEXT NOT NULL
+  idempotency_key TEXT NOT NULL
+  request_hash TEXT NOT NULL
+  proposal_id TEXT
+  created_at TEXT NOT NULL
+  rule PRIMARY KEY(key_id,idempotency_key)
+table mcp_api_request
+  proposal_id TEXT PRIMARY KEY
+  key_id TEXT NOT NULL
+  command TEXT NOT NULL
+table mcp_key
+  id TEXT PRIMARY KEY
+  user_id TEXT NOT NULL
+  label TEXT NOT NULL
+  token_hash TEXT NOT NULL UNIQUE
+  created_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+  last_used_at TEXT
+  revoked_at TEXT
+  types TEXT
+table mcp_key_unpublished
+  key_id TEXT PRIMARY KEY
+table mcp_key_used
+  key_id TEXT PRIMARY KEY
+  at TEXT NOT NULL
+table notify_link_codes
+  code TEXT PRIMARY KEY
+  expires_at TEXT NOT NULL
+  used_at TEXT
+  misses INTEGER NOT NULL DEFAULT 0
+table outbox
+  id TEXT PRIMARY KEY
+  channel TEXT NOT NULL
+  recipient TEXT NOT NULL
+  body TEXT NOT NULL
+  status TEXT NOT NULL CHECK(status IN('pending','sent','failed'))
+  attempts INTEGER NOT NULL DEFAULT 0
+  next_at TEXT NOT NULL
+  last_error TEXT
+  created_at TEXT NOT NULL
+  sent_at TEXT
+  provider TEXT
+  provider_id TEXT
+  provider_code TEXT
+  delivery TEXT CHECK(delivery IN('awaiting','delivered','undelivered','unknown'))
+  delivery_asked_at TEXT
+table pack_seed
+  pack_id TEXT NOT NULL
+  key TEXT NOT NULL
+  entity_type TEXT NOT NULL
+  entity_id TEXT NOT NULL
+  rule PRIMARY KEY(pack_id,key)
+table pageview_dailyWITHOUT ROWID
+  day TEXT NOT NULL
+  path TEXT NOT NULL
+  referrer_host TEXT NOT NULL DEFAULT ''
+  views INTEGER NOT NULL
+  rule PRIMARY KEY(day,path,referrer_host)
+table payment_intent
+  id TEXT PRIMARY KEY
+  at TEXT NOT NULL
+  amount_rial INTEGER NOT NULL CHECK(amount_rial > 0)
+  ref TEXT NOT NULL UNIQUE
+  provider TEXT NOT NULL
+  track_id TEXT
+  state TEXT NOT NULL CHECK(state IN('created','redirected','verified','failed','expired'))
+  verified_at TEXT
+  ref_number TEXT
+  card_mask TEXT
+  purpose TEXT NOT NULL DEFAULT 'topup' CHECK(purpose IN('topup','purchase'))
+  currency TEXT NOT NULL DEFAULT 'IRR' CHECK(currency IN('IRR','AED','USD','EUR'))
+table plan
+  id TEXT PRIMARY KEY
+  slug TEXT NOT NULL UNIQUE
+  name TEXT NOT NULL
+  description TEXT NOT NULL DEFAULT ''
+  price_rial INTEGER NOT NULL CHECK(price_rial > 0)
+  duration_days INTEGER NOT NULL CHECK(duration_days BETWEEN 1 AND 3660)
+  quotas TEXT NOT NULL DEFAULT '{}'
+  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1))
+  position INTEGER NOT NULL DEFAULT 0
+  version INTEGER NOT NULL DEFAULT 1
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+table plan_purchase
+  id TEXT PRIMARY KEY
+  at TEXT NOT NULL
+  subject_id TEXT NOT NULL
+  plan_id TEXT NOT NULL REFERENCES plan(id)
+  plan_name TEXT NOT NULL
+  amount_rial INTEGER NOT NULL CHECK(amount_rial > 0)
+  duration_days INTEGER NOT NULL CHECK(duration_days > 0)
+  quotas TEXT NOT NULL
+  intent_id TEXT NOT NULL UNIQUE REFERENCES payment_intent(id)
+  receipt_no INTEGER UNIQUE
+  paid_at TEXT
+  ref_number TEXT
+  refund_rial INTEGER CHECK(refund_rial > 0)
+  refunded_at TEXT
+  refund_note TEXT
+  refunded_by TEXT
+  einvoice_ref TEXT
+  rule CHECK((refund_rial IS NULL)=(refunded_at IS NULL))
+  rule CHECK(refund_rial IS NULL OR refund_rial <= amount_rial)
+table proactive_case
+  rule TEXT NOT NULL
+  subject TEXT NOT NULL
+  who TEXT NOT NULL
+  day TEXT NOT NULL
+  rule PRIMARY KEY(rule,subject)
+table proposal
+  id TEXT PRIMARY KEY
+  origin TEXT NOT NULL
+  key TEXT NOT NULL
+  command TEXT NOT NULL
+  input TEXT
+  content_hash TEXT NOT NULL
+  summary TEXT
+  provenance TEXT NOT NULL CHECK(provenance IN('trusted','internal','untrusted'))
+  effect_key TEXT NOT NULL
+  proposed_by TEXT NOT NULL
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','rejected','expired'))
+  result TEXT
+  created_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+  decided_at TEXT
+  decided_by TEXT
+table record_language
+  target_id TEXT PRIMARY KEY
+  lang TEXT NOT NULL
+table record_shape
+  kind TEXT NOT NULL
+  id TEXT NOT NULL
+  shape INTEGER NOT NULL
+  rule PRIMARY KEY(kind,id)
+table redirects_redirects_rule
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table revisions
+  id TEXT PRIMARY KEY
+  entity TEXT NOT NULL
+  entity_id TEXT NOT NULL
+  version INTEGER NOT NULL
+  value TEXT NOT NULL
+  author TEXT
+  at TEXT NOT NULL
+table roles
+  id TEXT PRIMARY KEY
+  name TEXT NOT NULL UNIQUE
+  perms TEXT NOT NULL
+table seo_seo_meta
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table seo_seo_site
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table seo_seo_tag
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table sessions
+  token_hash TEXT PRIMARY KEY
+  user_id TEXT NOT NULL REFERENCES users(id)ON DELETE CASCADE
+  created_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+table settings
+  "group" TEXT PRIMARY KEY
+  value TEXT NOT NULL
+  version INTEGER NOT NULL
+  updated_by TEXT
+  updated_at TEXT
+table setup_link
+  token_hash TEXT PRIMARY KEY
+  user_id TEXT NOT NULL REFERENCES users(id)ON DELETE CASCADE
+  expires_at TEXT NOT NULL
+table shop_claim_noted
+  claim TEXT PRIMARY KEY
+table shop_order_counter
+  id INTEGER PRIMARY KEY CHECK(id = 1)
+  last INTEGER NOT NULL
+table shop_order_move
+  id TEXT PRIMARY KEY
+table shop_shop_category
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table shop_shop_delivery_method
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table shop_shop_order
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table shop_shop_payment_claim
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table shop_shop_product
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table shop_shop_request
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table shop_shop_settings
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table site_composition
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table site_entitlement
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  feature TEXT NOT NULL
+  source TEXT NOT NULL CHECK(source IN('plan','purchase','trial','grant'))
+  ref TEXT NOT NULL
+  starts_at TEXT NOT NULL
+  expires_at TEXT
+  revoked_at TEXT
+  ended_at TEXT
+  alerted_at TEXT
+  note TEXT
+table site_modules
+  module TEXT PRIMARY KEY
+  enabled INTEGER NOT NULL
+  reason TEXT
+  updated_at TEXT NOT NULL
+table site_page
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table site_post
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table sqlite_sequence
+  name
+  seq
+table storage_object
+  id TEXT PRIMARY KEY
+  subject_id TEXT NOT NULL
+  kind TEXT NOT NULL CHECK(kind IN('file','media'))
+  blob_key TEXT NOT NULL UNIQUE
+  filename TEXT NOT NULL
+  content_type TEXT NOT NULL
+  declared_bytes INTEGER NOT NULL CHECK(declared_bytes >= 0)
+  size_bytes INTEGER CHECK(size_bytes IS NULL OR size_bytes >= 0)
+  state TEXT NOT NULL CHECK(state IN('uploading','ready','deleted'))
+  upload_id TEXT
+  part_size INTEGER NOT NULL DEFAULT 0
+  hold_id INTEGER
+  created_at TEXT NOT NULL
+  completed_at TEXT
+  expires_at TEXT
+  deleted_at TEXT
+table storage_quota
+  subject_id TEXT PRIMARY KEY
+  max_bytes INTEGER NOT NULL CHECK(max_bytes >= 0)
+  updated_at TEXT NOT NULL
+table storage_share
+  id TEXT PRIMARY KEY
+  object_id TEXT NOT NULL REFERENCES storage_object(id)
+  token_hash TEXT NOT NULL UNIQUE
+  created_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+  max_downloads INTEGER CHECK(max_downloads IS NULL OR max_downloads > 0)
+  downloads INTEGER NOT NULL DEFAULT 0 CHECK(downloads >= 0)
+  revoked_at TEXT
+table storage_variant
+  object_id TEXT NOT NULL REFERENCES storage_object(id)
+  name TEXT NOT NULL
+  blob_key TEXT NOT NULL UNIQUE
+  width INTEGER NOT NULL
+  height INTEGER NOT NULL
+  size_bytes INTEGER NOT NULL
+  content_type TEXT NOT NULL
+  rule PRIMARY KEY(object_id,name)
+table studio_studio_composition
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+table subscription_bookmark
+  name TEXT PRIMARY KEY
+  module TEXT NOT NULL
+  seq INTEGER NOT NULL
+  started_at TEXT NOT NULL
+table translation
+  target_type TEXT NOT NULL
+  target_id TEXT NOT NULL
+  lang TEXT NOT NULL
+  data TEXT NOT NULL
+  published INTEGER NOT NULL DEFAULT 0
+  updated_at TEXT NOT NULL
+  updated_by TEXT NOT NULL
+  rule PRIMARY KEY(target_type,target_id,lang)
+table user_code
+  purpose TEXT NOT NULL CHECK(purpose IN('sign_in','verify'))
+  phone TEXT NOT NULL
+  user_id TEXT NOT NULL REFERENCES users(id)ON DELETE CASCADE
+  code_hash TEXT NOT NULL
+  sent_at TEXT NOT NULL
+  expires_at TEXT NOT NULL
+  attempts INTEGER NOT NULL DEFAULT 0
+  rule PRIMARY KEY(purpose,phone)
+table user_roles
+  user_id TEXT NOT NULL REFERENCES users(id)ON DELETE CASCADE
+  role_id TEXT NOT NULL REFERENCES roles(id)ON DELETE CASCADE
+  rule PRIMARY KEY(user_id,role_id)
+table users
+  id TEXT PRIMARY KEY
+  username TEXT NOT NULL UNIQUE
+  password_hash TEXT NOT NULL
+  created_at TEXT NOT NULL
+  kind TEXT NOT NULL DEFAULT 'human' CHECK(kind IN('human','agent'))
+  phone TEXT
+  active INTEGER NOT NULL DEFAULT 1
+table visit_dailyWITHOUT ROWID
+  day TEXT PRIMARY KEY
+  visitors INTEGER NOT NULL DEFAULT 0
+  sessions INTEGER NOT NULL DEFAULT 0
+  bounces INTEGER NOT NULL DEFAULT 0
+  session_seconds INTEGER NOT NULL DEFAULT 0
+table visit_daily_clickWITHOUT ROWID
+  day TEXT NOT NULL
+  path TEXT NOT NULL
+  kind TEXT NOT NULL
+  target TEXT NOT NULL
+  clicks INTEGER NOT NULL DEFAULT 0
+  rule PRIMARY KEY(day,path,kind,target)
+table visit_daily_dimWITHOUT ROWID
+  day TEXT NOT NULL
+  dim TEXT NOT NULL
+  key TEXT NOT NULL
+  views INTEGER NOT NULL DEFAULT 0
+  visitors INTEGER NOT NULL DEFAULT 0
+  rule PRIMARY KEY(day,dim,key)
+table visit_daily_flowWITHOUT ROWID
+  day TEXT NOT NULL
+  steps TEXT NOT NULL
+  sessions INTEGER NOT NULL DEFAULT 0
+  rule PRIMARY KEY(day,steps)
+table visit_daily_pageWITHOUT ROWID
+  day TEXT NOT NULL
+  path TEXT NOT NULL
+  views INTEGER NOT NULL DEFAULT 0
+  visitors INTEGER NOT NULL DEFAULT 0
+  seconds INTEGER NOT NULL DEFAULT 0
+  timed INTEGER NOT NULL DEFAULT 0
+  entries INTEGER NOT NULL DEFAULT 0
+  exits INTEGER NOT NULL DEFAULT 0
+  rule PRIMARY KEY(day,path)
+table visit_daily_placeWITHOUT ROWID
+  day TEXT NOT NULL
+  country TEXT NOT NULL
+  province TEXT NOT NULL
+  city TEXT NOT NULL
+  views INTEGER NOT NULL DEFAULT 0
+  visitors INTEGER NOT NULL DEFAULT 0
+  rule PRIMARY KEY(day,country,province,city)
+table visit_daily_sourceWITHOUT ROWID
+  day TEXT NOT NULL
+  host TEXT NOT NULL
+  kind TEXT NOT NULL
+  views INTEGER NOT NULL DEFAULT 0
+  visitors INTEGER NOT NULL DEFAULT 0
+  rule PRIMARY KEY(day,host)
+table visit_session
+  id TEXT PRIMARY KEY
+  key TEXT NOT NULL
+  day TEXT NOT NULL
+  started_at TEXT NOT NULL
+  last_at TEXT NOT NULL
+  entry_path TEXT NOT NULL
+  exit_path TEXT NOT NULL
+  paths TEXT NOT NULL
+  views INTEGER NOT NULL
+  seconds INTEGER NOT NULL DEFAULT 0
+  device TEXT NOT NULL
+  country TEXT NOT NULL DEFAULT ''
+  province TEXT NOT NULL DEFAULT ''
+  city TEXT NOT NULL DEFAULT ''
+  closed INTEGER NOT NULL DEFAULT 0
+table wallet
+  id INTEGER PRIMARY KEY CHECK(id = 1)
+  balance_rial INTEGER NOT NULL DEFAULT 0 CHECK(balance_rial >= 0)
+  held_rial INTEGER NOT NULL DEFAULT 0 CHECK(held_rial >= 0)
+  version INTEGER NOT NULL DEFAULT 0
+  created_at TEXT NOT NULL
+  rule CHECK(held_rial <= balance_rial)
+table wallet_hold
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  at TEXT NOT NULL
+  amount_rial INTEGER NOT NULL CHECK(amount_rial >= 0)
+  capability TEXT NOT NULL
+  ref TEXT NOT NULL UNIQUE
+  state TEXT NOT NULL CHECK(state IN('open','captured','released'))
+  expires_at TEXT NOT NULL
+  free INTEGER NOT NULL DEFAULT 0 CHECK(free IN(0,1))
+  settled_at TEXT
+table wallet_price_list
+  id INTEGER PRIMARY KEY CHECK(id = 1)
+  value TEXT NOT NULL
+  version INTEGER NOT NULL
+  updated_by TEXT NOT NULL
+  updated_at TEXT NOT NULL
+table work_work_task
+  id TEXT PRIMARY KEY
+  data TEXT NOT NULL
+  version INTEGER NOT NULL
+  search_key TEXT NOT NULL
+  created_at TEXT NOT NULL
+  updated_at TEXT NOT NULL
+  created_by TEXT
+  updated_by TEXT
+index ai_invocation_actor on ai_invocation: CREATE INDEX ai_invocation_actor ON ai_invocation(actor_sub,at)
+index ai_invocation_at on ai_invocation: CREATE INDEX ai_invocation_at ON ai_invocation(at)
+index aliases_alias_created_at on aliases_alias: CREATE INDEX aliases_alias_created_at ON aliases_alias(created_at,id)
+index aliases_alias_path on aliases_alias: CREATE UNIQUE INDEX aliases_alias_path ON aliases_alias(json_extract(data,'$.path'))
+index aliases_alias_updated_at on aliases_alias: CREATE INDEX aliases_alias_updated_at ON aliases_alias(updated_at)
+index appointments_availability_override_created_at on appointments_availability_override: CREATE INDEX appointments_availability_override_created_at ON appointments_availability_override(created_at,id)
+index appointments_availability_override_location_ref on appointments_availability_override: CREATE INDEX appointments_availability_override_location_ref ON appointments_availability_override(json_extract(data,'$.location'))
+index appointments_availability_override_provider_ref on appointments_availability_override: CREATE INDEX appointments_availability_override_provider_ref ON appointments_availability_override(json_extract(data,'$.provider'))
+index appointments_availability_override_unit_ref on appointments_availability_override: CREATE INDEX appointments_availability_override_unit_ref ON appointments_availability_override(json_extract(data,'$.unit'))
+index appointments_availability_override_updated_at on appointments_availability_override: CREATE INDEX appointments_availability_override_updated_at ON appointments_availability_override(updated_at)
+index appointments_availability_rule_created_at on appointments_availability_rule: CREATE INDEX appointments_availability_rule_created_at ON appointments_availability_rule(created_at,id)
+index appointments_availability_rule_provider_ref on appointments_availability_rule: CREATE INDEX appointments_availability_rule_provider_ref ON appointments_availability_rule(json_extract(data,'$.provider'))
+index appointments_availability_rule_unit_ref on appointments_availability_rule: CREATE INDEX appointments_availability_rule_unit_ref ON appointments_availability_rule(json_extract(data,'$.unit'))
+index appointments_availability_rule_updated_at on appointments_availability_rule: CREATE INDEX appointments_availability_rule_updated_at ON appointments_availability_rule(updated_at)
+index appointments_booking_cancel on appointments_booking: CREATE UNIQUE INDEX appointments_booking_cancel ON appointments_booking(json_extract(data,'$.cancel_token_hash'))WHERE json_extract(data,'$.cancel_token_hash')IS NOT NULL
+index appointments_booking_created_at on appointments_booking: CREATE INDEX appointments_booking_created_at ON appointments_booking(created_at,id)
+index appointments_booking_end on appointments_booking: CREATE INDEX appointments_booking_end ON appointments_booking(unixepoch(json_extract(data,'$.end_at')))
+index appointments_booking_idem on appointments_booking: CREATE UNIQUE INDEX appointments_booking_idem ON appointments_booking(json_extract(data,'$.idempotency_key'))WHERE json_extract(data,'$.idempotency_key')IS NOT NULL
+index appointments_booking_location_ref on appointments_booking: CREATE INDEX appointments_booking_location_ref ON appointments_booking(json_extract(data,'$.location'))
+index appointments_booking_provider_ref on appointments_booking: CREATE INDEX appointments_booking_provider_ref ON appointments_booking(json_extract(data,'$.provider'))
+index appointments_booking_service_ref on appointments_booking: CREATE INDEX appointments_booking_service_ref ON appointments_booking(json_extract(data,'$.service'))
+index appointments_booking_settings_created_at on appointments_booking_settings: CREATE INDEX appointments_booking_settings_created_at ON appointments_booking_settings(created_at,id)
+index appointments_booking_settings_one on appointments_booking_settings: CREATE UNIQUE INDEX appointments_booking_settings_one ON appointments_booking_settings(json_extract(data,'$.key'))
+index appointments_booking_settings_updated_at on appointments_booking_settings: CREATE INDEX appointments_booking_settings_updated_at ON appointments_booking_settings(updated_at)
+index appointments_booking_start on appointments_booking: CREATE INDEX appointments_booking_start ON appointments_booking(unixepoch(json_extract(data,'$.start_at')),json_extract(data,'$.status'))
+index appointments_booking_tracking on appointments_booking: CREATE UNIQUE INDEX appointments_booking_tracking ON appointments_booking(json_extract(data,'$.tracking_code'))WHERE json_extract(data,'$.tracking_code')<> ''
+index appointments_booking_updated_at on appointments_booking: CREATE INDEX appointments_booking_updated_at ON appointments_booking(updated_at)
+index appointments_location_created_at on appointments_location: CREATE INDEX appointments_location_created_at ON appointments_location(created_at,id)
+index appointments_location_updated_at on appointments_location: CREATE INDEX appointments_location_updated_at ON appointments_location(updated_at)
+index appointments_occupancy_booking on appointments_occupancy: CREATE INDEX appointments_occupancy_booking ON appointments_occupancy(booking_id)
+index appointments_provider_created_at on appointments_provider: CREATE INDEX appointments_provider_created_at ON appointments_provider(created_at,id)
+index appointments_provider_location_ref on appointments_provider: CREATE INDEX appointments_provider_location_ref ON appointments_provider(json_extract(data,'$.location'))
+index appointments_provider_service_created_at on appointments_provider_service: CREATE INDEX appointments_provider_service_created_at ON appointments_provider_service(created_at,id)
+index appointments_provider_service_provider_ref on appointments_provider_service: CREATE INDEX appointments_provider_service_provider_ref ON appointments_provider_service(json_extract(data,'$.provider'))
+index appointments_provider_service_service_ref on appointments_provider_service: CREATE INDEX appointments_provider_service_service_ref ON appointments_provider_service(json_extract(data,'$.service'))
+index appointments_provider_service_updated_at on appointments_provider_service: CREATE INDEX appointments_provider_service_updated_at ON appointments_provider_service(updated_at)
+index appointments_provider_updated_at on appointments_provider: CREATE INDEX appointments_provider_updated_at ON appointments_provider(updated_at)
+index appointments_resource_pool_created_at on appointments_resource_pool: CREATE INDEX appointments_resource_pool_created_at ON appointments_resource_pool(created_at,id)
+index appointments_resource_pool_location_ref on appointments_resource_pool: CREATE INDEX appointments_resource_pool_location_ref ON appointments_resource_pool(json_extract(data,'$.location'))
+index appointments_resource_pool_updated_at on appointments_resource_pool: CREATE INDEX appointments_resource_pool_updated_at ON appointments_resource_pool(updated_at)
+index appointments_resource_unit_created_at on appointments_resource_unit: CREATE INDEX appointments_resource_unit_created_at ON appointments_resource_unit(created_at,id)
+index appointments_resource_unit_pool_ref on appointments_resource_unit: CREATE INDEX appointments_resource_unit_pool_ref ON appointments_resource_unit(json_extract(data,'$.pool'))
+index appointments_resource_unit_updated_at on appointments_resource_unit: CREATE INDEX appointments_resource_unit_updated_at ON appointments_resource_unit(updated_at)
+index appointments_service_created_at on appointments_service: CREATE INDEX appointments_service_created_at ON appointments_service(created_at,id)
+index appointments_service_location_ref on appointments_service: CREATE INDEX appointments_service_location_ref ON appointments_service(json_extract(data,'$.location'))
+index appointments_service_requirement_created_at on appointments_service_requirement: CREATE INDEX appointments_service_requirement_created_at ON appointments_service_requirement(created_at,id)
+index appointments_service_requirement_pool_ref on appointments_service_requirement: CREATE INDEX appointments_service_requirement_pool_ref ON appointments_service_requirement(json_extract(data,'$.pool'))
+index appointments_service_requirement_service_ref on appointments_service_requirement: CREATE INDEX appointments_service_requirement_service_ref ON appointments_service_requirement(json_extract(data,'$.service'))
+index appointments_service_requirement_updated_at on appointments_service_requirement: CREATE INDEX appointments_service_requirement_updated_at ON appointments_service_requirement(updated_at)
+index appointments_service_updated_at on appointments_service: CREATE INDEX appointments_service_updated_at ON appointments_service(updated_at)
+index bot_turn_at on bot_turn: CREATE INDEX bot_turn_at ON bot_turn(at)
+index changeset_status on changeset: CREATE INDEX changeset_status ON changeset(status,created_at)
+index channels_channels_message_created_at on channels_channels_message: CREATE INDEX channels_channels_message_created_at ON channels_channels_message(created_at,id)
+index channels_channels_message_thread_id_ref on channels_channels_message: CREATE INDEX channels_channels_message_thread_id_ref ON channels_channels_message(json_extract(data,'$.thread_id'))
+index channels_channels_message_updated_at on channels_channels_message: CREATE INDEX channels_channels_message_updated_at ON channels_channels_message(updated_at)
+index channels_channels_thread_created_at on channels_channels_thread: CREATE INDEX channels_channels_thread_created_at ON channels_channels_thread(created_at,id)
+index channels_channels_thread_updated_at on channels_channels_thread: CREATE INDEX channels_channels_thread_updated_at ON channels_channels_thread(updated_at)
+index charges_charges_building_created_at on charges_charges_building: CREATE INDEX charges_charges_building_created_at ON charges_charges_building(created_at,id)
+index charges_charges_building_updated_at on charges_charges_building: CREATE INDEX charges_charges_building_updated_at ON charges_charges_building(updated_at)
+index charges_charges_lease_created_at on charges_charges_lease: CREATE INDEX charges_charges_lease_created_at ON charges_charges_lease(created_at,id)
+index charges_charges_lease_tenant_ref on charges_charges_lease: CREATE INDEX charges_charges_lease_tenant_ref ON charges_charges_lease(json_extract(data,'$.tenant'))
+index charges_charges_lease_unit_ref on charges_charges_lease: CREATE INDEX charges_charges_lease_unit_ref ON charges_charges_lease(json_extract(data,'$.unit'))
+index charges_charges_lease_updated_at on charges_charges_lease: CREATE INDEX charges_charges_lease_updated_at ON charges_charges_lease(updated_at)
+index charges_charges_tenant_created_at on charges_charges_tenant: CREATE INDEX charges_charges_tenant_created_at ON charges_charges_tenant(created_at,id)
+index charges_charges_tenant_unit_ref on charges_charges_tenant: CREATE INDEX charges_charges_tenant_unit_ref ON charges_charges_tenant(json_extract(data,'$.unit'))
+index charges_charges_tenant_updated_at on charges_charges_tenant: CREATE INDEX charges_charges_tenant_updated_at ON charges_charges_tenant(updated_at)
+index charges_charges_unit_building_ref on charges_charges_unit: CREATE INDEX charges_charges_unit_building_ref ON charges_charges_unit(json_extract(data,'$.building'))
+index charges_charges_unit_created_at on charges_charges_unit: CREATE INDEX charges_charges_unit_created_at ON charges_charges_unit(created_at,id)
+index charges_charges_unit_updated_at on charges_charges_unit: CREATE INDEX charges_charges_unit_updated_at ON charges_charges_unit(updated_at)
+index charges_expense_once_uq on charges_expense: CREATE UNIQUE INDEX charges_expense_once_uq ON charges_expense(reverses)WHERE reverses IS NOT NULL
+index charges_line_lease_ix on charges_line: CREATE INDEX charges_line_lease_ix ON charges_line(lease_id)
+index charges_line_once_uq on charges_line: CREATE UNIQUE INDEX charges_line_once_uq ON charges_line(reverses)WHERE reverses IS NOT NULL
+index chat_link_active_ref on chat_link: CREATE UNIQUE INDEX chat_link_active_ref ON chat_link(external_ref)WHERE revoked_at IS NULL
+index chat_link_active_user on chat_link: CREATE UNIQUE INDEX chat_link_active_user ON chat_link(user_id)WHERE revoked_at IS NULL
+index chat_link_code_user on chat_link_code: CREATE INDEX chat_link_code_user ON chat_link_code(user_id)
+index content_channel_profile_created_at on content_channel_profile: CREATE INDEX content_channel_profile_created_at ON content_channel_profile(created_at,id)
+index content_channel_profile_updated_at on content_channel_profile: CREATE INDEX content_channel_profile_updated_at ON content_channel_profile(updated_at)
+index content_publication_bale on content_publication: CREATE UNIQUE INDEX content_publication_bale ON content_publication(post_id)WHERE channel = 'bale'
+index crm_crm_activity_created_at on crm_crm_activity: CREATE INDEX crm_crm_activity_created_at ON crm_crm_activity(created_at,id)
+index crm_crm_activity_opportunity_ref on crm_crm_activity: CREATE INDEX crm_crm_activity_opportunity_ref ON crm_crm_activity(json_extract(data,'$.opportunity'))
+index crm_crm_activity_updated_at on crm_crm_activity: CREATE INDEX crm_crm_activity_updated_at ON crm_crm_activity(updated_at)
+index crm_crm_business_created_at on crm_crm_business: CREATE INDEX crm_crm_business_created_at ON crm_crm_business(created_at,id)
+index crm_crm_business_suspect_3 on crm_crm_business: CREATE INDEX crm_crm_business_suspect_3 ON crm_crm_business(id)WHERE CASE WHEN json_valid(data)THEN json_type(data)<> 'object' OR data GLOB '*"do_not_contact"*"do_not_contact"*' OR data GLOB '*"business"*"business"*' OR data GLOB '*"phone"*"phone"*' OR data GLOB '*"offers_ok"*"offers_ok"*' OR data GLOB '*"bale_id"*"bale_id"*' OR data GLOB '*\u00[4-7]*' ELSE 1 END
+index crm_crm_business_updated_at on crm_crm_business: CREATE INDEX crm_crm_business_updated_at ON crm_crm_business(updated_at)
+index crm_crm_contact_business_ref on crm_crm_contact: CREATE INDEX crm_crm_contact_business_ref ON crm_crm_contact(json_extract(data,'$.business'))
+index crm_crm_contact_created_at on crm_crm_contact: CREATE INDEX crm_crm_contact_created_at ON crm_crm_contact(created_at,id)
+index crm_crm_contact_suspect_3 on crm_crm_contact: CREATE INDEX crm_crm_contact_suspect_3 ON crm_crm_contact(id)WHERE CASE WHEN json_valid(data)THEN json_type(data)<> 'object' OR data GLOB '*"do_not_contact"*"do_not_contact"*' OR data GLOB '*"business"*"business"*' OR data GLOB '*"phone"*"phone"*' OR data GLOB '*"offers_ok"*"offers_ok"*' OR data GLOB '*"bale_id"*"bale_id"*' OR data GLOB '*\u00[4-7]*' ELSE 1 END
+index crm_crm_contact_updated_at on crm_crm_contact: CREATE INDEX crm_crm_contact_updated_at ON crm_crm_contact(updated_at)
+index crm_crm_growth_asset_created_at on crm_crm_growth_asset: CREATE INDEX crm_crm_growth_asset_created_at ON crm_crm_growth_asset(created_at,id)
+index crm_crm_growth_asset_tag_uq on crm_crm_growth_asset: CREATE UNIQUE INDEX crm_crm_growth_asset_tag_uq ON crm_crm_growth_asset(json_extract(data,'$.tag'))
+index crm_crm_growth_asset_updated_at on crm_crm_growth_asset: CREATE INDEX crm_crm_growth_asset_updated_at ON crm_crm_growth_asset(updated_at)
+index crm_crm_offer_reply_created_at on crm_crm_offer_reply: CREATE INDEX crm_crm_offer_reply_created_at ON crm_crm_offer_reply(created_at,id)
+index crm_crm_offer_reply_updated_at on crm_crm_offer_reply: CREATE INDEX crm_crm_offer_reply_updated_at ON crm_crm_offer_reply(updated_at)
+index crm_crm_opportunity_business_ref on crm_crm_opportunity: CREATE INDEX crm_crm_opportunity_business_ref ON crm_crm_opportunity(json_extract(data,'$.business'))
+index crm_crm_opportunity_created_at on crm_crm_opportunity: CREATE INDEX crm_crm_opportunity_created_at ON crm_crm_opportunity(created_at,id)
+index crm_crm_opportunity_demo_tag_uq on crm_crm_opportunity: CREATE UNIQUE INDEX crm_crm_opportunity_demo_tag_uq ON crm_crm_opportunity(json_extract(data,'$.demo_tag'))WHERE json_extract(data,'$.demo_tag')!= ''
+index crm_crm_opportunity_updated_at on crm_crm_opportunity: CREATE INDEX crm_crm_opportunity_updated_at ON crm_crm_opportunity(updated_at)
+index crm_crm_outreach_draft_contact_ref on crm_crm_outreach_draft: CREATE INDEX crm_crm_outreach_draft_contact_ref ON crm_crm_outreach_draft(json_extract(data,'$.contact'))
+index crm_crm_outreach_draft_created_at on crm_crm_outreach_draft: CREATE INDEX crm_crm_outreach_draft_created_at ON crm_crm_outreach_draft(created_at,id)
+index crm_crm_outreach_draft_opportunity_ref on crm_crm_outreach_draft: CREATE INDEX crm_crm_outreach_draft_opportunity_ref ON crm_crm_outreach_draft(json_extract(data,'$.opportunity'))
+index crm_crm_outreach_draft_updated_at on crm_crm_outreach_draft: CREATE INDEX crm_crm_outreach_draft_updated_at ON crm_crm_outreach_draft(updated_at)
+index crm_crm_outreach_settings_created_at on crm_crm_outreach_settings: CREATE INDEX crm_crm_outreach_settings_created_at ON crm_crm_outreach_settings(created_at,id)
+index crm_crm_outreach_settings_key_uq on crm_crm_outreach_settings: CREATE UNIQUE INDEX crm_crm_outreach_settings_key_uq ON crm_crm_outreach_settings(json_extract(data,'$.key'))
+index crm_crm_outreach_settings_updated_at on crm_crm_outreach_settings: CREATE INDEX crm_crm_outreach_settings_updated_at ON crm_crm_outreach_settings(updated_at)
+index crm_crm_site_audit_business_ref on crm_crm_site_audit: CREATE INDEX crm_crm_site_audit_business_ref ON crm_crm_site_audit(json_extract(data,'$.business'))
+index crm_crm_site_audit_created_at on crm_crm_site_audit: CREATE INDEX crm_crm_site_audit_created_at ON crm_crm_site_audit(created_at,id)
+index crm_crm_site_audit_updated_at on crm_crm_site_audit: CREATE INDEX crm_crm_site_audit_updated_at ON crm_crm_site_audit(updated_at)
+index crm_notice_to_waiting on crm_notice_to: CREATE INDEX crm_notice_to_waiting ON crm_notice_to(state)WHERE state = 'waiting'
+index crm_outreach_direct_decided on crm_outreach_direct: CREATE INDEX crm_outreach_direct_decided ON crm_outreach_direct(decided_at)
+index document_version_at on document_version: CREATE INDEX document_version_at ON document_version(at)
+index end_user_last_seen on end_user: CREATE INDEX end_user_last_seen ON end_user(last_seen_at)
+index end_user_session_expires on end_user_session: CREATE INDEX end_user_session_expires ON end_user_session(expires_at)
+index end_user_session_user on end_user_session: CREATE INDEX end_user_session_user ON end_user_session(end_user_id)
+index engine_approval_status on engine_approval: CREATE INDEX engine_approval_status ON engine_approval(status,requested_at)
+index engine_cap_raise_key on engine_cap_raise: CREATE INDEX engine_cap_raise_key ON engine_cap_raise(role_or_global,day)
+index engine_run_chat_key on engine_run: CREATE UNIQUE INDEX engine_run_chat_key ON engine_run(kind,start_key)WHERE kind = 'chat'
+index engine_run_start_key on engine_run: CREATE UNIQUE INDEX engine_run_start_key ON engine_run(workflow,start_key)WHERE start_key IS NOT NULL
+index engine_run_status_wake on engine_run: CREATE INDEX engine_run_status_wake ON engine_run(status,wake_at)
+index engine_spend_at on engine_spend: CREATE INDEX engine_spend_at ON engine_spend(at)
+index entitlement_subject on entitlement: CREATE INDEX entitlement_subject ON entitlement(subject_id,expires_at)
+index event_log_cause on event_log: CREATE INDEX event_log_cause ON event_log(cause)WHERE cause IS NOT NULL
+index event_log_entity on event_log: CREATE INDEX event_log_entity ON event_log(entity_type,entity_id,seq)
+index faq_faq_item_created_at on faq_faq_item: CREATE INDEX faq_faq_item_created_at ON faq_faq_item(created_at,id)
+index faq_faq_item_updated_at on faq_faq_item: CREATE INDEX faq_faq_item_updated_at ON faq_faq_item(updated_at)
+index fleet_fleet_customer_site_business_id_ref on fleet_fleet_customer_site: CREATE INDEX fleet_fleet_customer_site_business_id_ref ON fleet_fleet_customer_site(json_extract(data,'$.business_id'))
+index fleet_fleet_customer_site_created_at on fleet_fleet_customer_site: CREATE INDEX fleet_fleet_customer_site_created_at ON fleet_fleet_customer_site(created_at,id)
+index fleet_fleet_customer_site_updated_at on fleet_fleet_customer_site: CREATE INDEX fleet_fleet_customer_site_updated_at ON fleet_fleet_customer_site(updated_at)
+index fleet_fleet_demo_created_at on fleet_fleet_demo: CREATE INDEX fleet_fleet_demo_created_at ON fleet_fleet_demo(created_at,id)
+index fleet_fleet_demo_trade_uq on fleet_fleet_demo: CREATE UNIQUE INDEX fleet_fleet_demo_trade_uq ON fleet_fleet_demo(json_extract(data,'$.trade'))
+index fleet_fleet_demo_updated_at on fleet_fleet_demo: CREATE INDEX fleet_fleet_demo_updated_at ON fleet_fleet_demo(updated_at)
+index fleet_fleet_site_request_created_at on fleet_fleet_site_request: CREATE INDEX fleet_fleet_site_request_created_at ON fleet_fleet_site_request(created_at,id)
+index fleet_fleet_site_request_updated_at on fleet_fleet_site_request: CREATE INDEX fleet_fleet_site_request_updated_at ON fleet_fleet_site_request(updated_at)
+index inbound_event_received_at on inbound_event: CREATE INDEX inbound_event_received_at ON inbound_event(received_at)
+index job_once_due on job_once: CREATE INDEX job_once_due ON job_once(lane,status,run_at)
+index job_once_live_key on job_once: CREATE UNIQUE INDEX job_once_live_key ON job_once(module,key)WHERE status IN('pending','running')
+index knowledge_chunk_source on knowledge_chunk: CREATE INDEX knowledge_chunk_source ON knowledge_chunk(source_id,ord)
+index knowledge_kb_source_created_at on knowledge_kb_source: CREATE INDEX knowledge_kb_source_created_at ON knowledge_kb_source(created_at,id)
+index knowledge_kb_source_updated_at on knowledge_kb_source: CREATE INDEX knowledge_kb_source_updated_at ON knowledge_kb_source(updated_at)
+index leads_lead_created_at on leads_lead: CREATE INDEX leads_lead_created_at ON leads_lead(created_at,id)
+index leads_lead_updated_at on leads_lead: CREATE INDEX leads_lead_updated_at ON leads_lead(updated_at)
+index ledger_entry_capability on ledger_entry: CREATE INDEX ledger_entry_capability ON ledger_entry(capability,kind)
+index ledger_topup_ref on ledger_entry: CREATE UNIQUE INDEX ledger_topup_ref ON ledger_entry(ref)WHERE kind = 'topup'
+index licenses_item_by_license on licenses_item: CREATE INDEX licenses_item_by_license ON licenses_item(license_id,kind,seq)
+index licenses_license_meta_family on licenses_license_meta: CREATE INDEX licenses_license_meta_family ON licenses_license_meta(family_id)
+index licenses_license_sector on licenses_license: CREATE INDEX licenses_license_sector ON licenses_license(sector)
+index licenses_license_title on licenses_license: CREATE INDEX licenses_license_title ON licenses_license(title,id)
+index mcp_key_user on mcp_key: CREATE INDEX mcp_key_user ON mcp_key(user_id)
+index outbox_delivery on outbox: CREATE INDEX outbox_delivery ON outbox(delivery,sent_at)WHERE delivery IS NOT NULL
+index outbox_due on outbox: CREATE INDEX outbox_due ON outbox(status,next_at)
+index outbox_provider_id on outbox: CREATE INDEX outbox_provider_id ON outbox(provider,provider_id)
+index payment_intent_open on payment_intent: CREATE INDEX payment_intent_open ON payment_intent(state,at)
+index payment_intent_track on payment_intent: CREATE UNIQUE INDEX payment_intent_track ON payment_intent(provider,track_id)WHERE track_id IS NOT NULL
+index plan_purchase_at on plan_purchase: CREATE INDEX plan_purchase_at ON plan_purchase(at)
+index plan_purchase_subject on plan_purchase: CREATE INDEX plan_purchase_subject ON plan_purchase(subject_id,at)
+index proposal_pending_key on proposal: CREATE UNIQUE INDEX proposal_pending_key ON proposal(origin,key,content_hash)WHERE status = 'pending'
+index proposal_status on proposal: CREATE INDEX proposal_status ON proposal(status,created_at)
+index redirects_redirects_rule_created_at on redirects_redirects_rule: CREATE INDEX redirects_redirects_rule_created_at ON redirects_redirects_rule(created_at,id)
+index redirects_redirects_rule_updated_at on redirects_redirects_rule: CREATE INDEX redirects_redirects_rule_updated_at ON redirects_redirects_rule(updated_at)
+index seo_seo_meta_created_at on seo_seo_meta: CREATE INDEX seo_seo_meta_created_at ON seo_seo_meta(created_at,id)
+index seo_seo_meta_updated_at on seo_seo_meta: CREATE INDEX seo_seo_meta_updated_at ON seo_seo_meta(updated_at)
+index seo_seo_site_created_at on seo_seo_site: CREATE INDEX seo_seo_site_created_at ON seo_seo_site(created_at,id)
+index seo_seo_site_updated_at on seo_seo_site: CREATE INDEX seo_seo_site_updated_at ON seo_seo_site(updated_at)
+index seo_seo_tag_created_at on seo_seo_tag: CREATE INDEX seo_seo_tag_created_at ON seo_seo_tag(created_at,id)
+index seo_seo_tag_updated_at on seo_seo_tag: CREATE INDEX seo_seo_tag_updated_at ON seo_seo_tag(updated_at)
+index shop_shop_category_created_at on shop_shop_category: CREATE INDEX shop_shop_category_created_at ON shop_shop_category(created_at,id)
+index shop_shop_category_slug_uq on shop_shop_category: CREATE UNIQUE INDEX shop_shop_category_slug_uq ON shop_shop_category(json_extract(data,'$.slug'))
+index shop_shop_category_updated_at on shop_shop_category: CREATE INDEX shop_shop_category_updated_at ON shop_shop_category(updated_at)
+index shop_shop_delivery_method_created_at on shop_shop_delivery_method: CREATE INDEX shop_shop_delivery_method_created_at ON shop_shop_delivery_method(created_at,id)
+index shop_shop_delivery_method_updated_at on shop_shop_delivery_method: CREATE INDEX shop_shop_delivery_method_updated_at ON shop_shop_delivery_method(updated_at)
+index shop_shop_order_created_at on shop_shop_order: CREATE INDEX shop_shop_order_created_at ON shop_shop_order(created_at,id)
+index shop_shop_order_key_ix on shop_shop_order: CREATE INDEX shop_shop_order_key_ix ON shop_shop_order(json_extract(data,'$.key_hash'))
+index shop_shop_order_token_ix on shop_shop_order: CREATE INDEX shop_shop_order_token_ix ON shop_shop_order(json_extract(data,'$.token_hash'))
+index shop_shop_order_updated_at on shop_shop_order: CREATE INDEX shop_shop_order_updated_at ON shop_shop_order(updated_at)
+index shop_shop_payment_claim_created_at on shop_shop_payment_claim: CREATE INDEX shop_shop_payment_claim_created_at ON shop_shop_payment_claim(created_at,id)
+index shop_shop_payment_claim_order_ref on shop_shop_payment_claim: CREATE INDEX shop_shop_payment_claim_order_ref ON shop_shop_payment_claim(json_extract(data,'$.order'))
+index shop_shop_payment_claim_updated_at on shop_shop_payment_claim: CREATE INDEX shop_shop_payment_claim_updated_at ON shop_shop_payment_claim(updated_at)
+index shop_shop_product_category_ref on shop_shop_product: CREATE INDEX shop_shop_product_category_ref ON shop_shop_product(json_extract(data,'$.category'))
+index shop_shop_product_code_uq on shop_shop_product: CREATE UNIQUE INDEX shop_shop_product_code_uq ON shop_shop_product(json_extract(data,'$.code'))
+index shop_shop_product_created_at on shop_shop_product: CREATE INDEX shop_shop_product_created_at ON shop_shop_product(created_at,id)
+index shop_shop_product_slug_uq on shop_shop_product: CREATE UNIQUE INDEX shop_shop_product_slug_uq ON shop_shop_product(json_extract(data,'$.slug'))
+index shop_shop_product_updated_at on shop_shop_product: CREATE INDEX shop_shop_product_updated_at ON shop_shop_product(updated_at)
+index shop_shop_request_created_at on shop_shop_request: CREATE INDEX shop_shop_request_created_at ON shop_shop_request(created_at,id)
+index shop_shop_request_product_ref on shop_shop_request: CREATE INDEX shop_shop_request_product_ref ON shop_shop_request(json_extract(data,'$.product'))
+index shop_shop_request_updated_at on shop_shop_request: CREATE INDEX shop_shop_request_updated_at ON shop_shop_request(updated_at)
+index shop_shop_settings_created_at on shop_shop_settings: CREATE INDEX shop_shop_settings_created_at ON shop_shop_settings(created_at,id)
+index shop_shop_settings_key_uq on shop_shop_settings: CREATE UNIQUE INDEX shop_shop_settings_key_uq ON shop_shop_settings(json_extract(data,'$.key'))
+index shop_shop_settings_updated_at on shop_shop_settings: CREATE INDEX shop_shop_settings_updated_at ON shop_shop_settings(updated_at)
+index site_composition_created_at on site_composition: CREATE INDEX site_composition_created_at ON site_composition(created_at,id)
+index site_composition_updated_at on site_composition: CREATE INDEX site_composition_updated_at ON site_composition(updated_at)
+index site_entitlement_feature on site_entitlement: CREATE INDEX site_entitlement_feature ON site_entitlement(feature)
+index site_page_created_at on site_page: CREATE INDEX site_page_created_at ON site_page(created_at,id)
+index site_page_slug_uq on site_page: CREATE UNIQUE INDEX site_page_slug_uq ON site_page(json_extract(data,'$.slug'))
+index site_page_updated_at on site_page: CREATE INDEX site_page_updated_at ON site_page(updated_at)
+index site_post_created_at on site_post: CREATE INDEX site_post_created_at ON site_post(created_at,id)
+index site_post_slug_uq on site_post: CREATE UNIQUE INDEX site_post_slug_uq ON site_post(json_extract(data,'$.slug'))
+index site_post_updated_at on site_post: CREATE INDEX site_post_updated_at ON site_post(updated_at)
+index sqlite_autoindex__sqlx_migrations_1 on _sqlx_migrations: (made by the database for a unique rule)
+index sqlite_autoindex_agent_message_1 on agent_message: (made by the database for a unique rule)
+index sqlite_autoindex_ai_invocation_1 on ai_invocation: (made by the database for a unique rule)
+index sqlite_autoindex_aliases_alias_1 on aliases_alias: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_availability_override_1 on appointments_availability_override: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_availability_rule_1 on appointments_availability_rule: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_booking_1 on appointments_booking: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_booking_settings_1 on appointments_booking_settings: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_hold_code_1 on appointments_hold_code: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_job_at_1 on appointments_job_at: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_location_1 on appointments_location: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_occupancy_1 on appointments_occupancy: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_provider_1 on appointments_provider: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_provider_service_1 on appointments_provider_service: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_resource_pool_1 on appointments_resource_pool: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_resource_unit_1 on appointments_resource_unit: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_service_1 on appointments_service: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_service_requirement_1 on appointments_service_requirement: (made by the database for a unique rule)
+index sqlite_autoindex_appointments_slot_alert_1 on appointments_slot_alert: (made by the database for a unique rule)
+index sqlite_autoindex_bot_turn_1 on bot_turn: (made by the database for a unique rule)
+index sqlite_autoindex_changeset_1 on changeset: (made by the database for a unique rule)
+index sqlite_autoindex_channels_channels_message_1 on channels_channels_message: (made by the database for a unique rule)
+index sqlite_autoindex_channels_channels_thread_1 on channels_channels_thread: (made by the database for a unique rule)
+index sqlite_autoindex_charges_charges_building_1 on charges_charges_building: (made by the database for a unique rule)
+index sqlite_autoindex_charges_charges_lease_1 on charges_charges_lease: (made by the database for a unique rule)
+index sqlite_autoindex_charges_charges_tenant_1 on charges_charges_tenant: (made by the database for a unique rule)
+index sqlite_autoindex_charges_charges_unit_1 on charges_charges_unit: (made by the database for a unique rule)
+index sqlite_autoindex_charges_expense_1 on charges_expense: (made by the database for a unique rule)
+index sqlite_autoindex_charges_line_1 on charges_line: (made by the database for a unique rule)
+index sqlite_autoindex_charges_run_1 on charges_run: (made by the database for a unique rule)
+index sqlite_autoindex_charges_run_2 on charges_run: (made by the database for a unique rule)
+index sqlite_autoindex_chat_link_1 on chat_link: (made by the database for a unique rule)
+index sqlite_autoindex_chat_link_2 on chat_link: (made by the database for a unique rule)
+index sqlite_autoindex_chat_link_code_1 on chat_link_code: (made by the database for a unique rule)
+index sqlite_autoindex_content_channel_profile_1 on content_channel_profile: (made by the database for a unique rule)
+index sqlite_autoindex_content_plan_1 on content_plan: (made by the database for a unique rule)
+index sqlite_autoindex_content_plan_2 on content_plan: (made by the database for a unique rule)
+index sqlite_autoindex_content_publication_1 on content_publication: (made by the database for a unique rule)
+index sqlite_autoindex_content_publication_2 on content_publication: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_activity_1 on crm_crm_activity: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_business_1 on crm_crm_business: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_contact_1 on crm_crm_contact: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_growth_asset_1 on crm_crm_growth_asset: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_offer_reply_1 on crm_crm_offer_reply: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_opportunity_1 on crm_crm_opportunity: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_outreach_draft_1 on crm_crm_outreach_draft: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_outreach_settings_1 on crm_crm_outreach_settings: (made by the database for a unique rule)
+index sqlite_autoindex_crm_crm_site_audit_1 on crm_crm_site_audit: (made by the database for a unique rule)
+index sqlite_autoindex_crm_next_step_1 on crm_next_step: (made by the database for a unique rule)
+index sqlite_autoindex_crm_notice_1 on crm_notice: (made by the database for a unique rule)
+index sqlite_autoindex_crm_notice_to_1 on crm_notice_to: (made by the database for a unique rule)
+index sqlite_autoindex_crm_offer_1 on crm_offer: (made by the database for a unique rule)
+index sqlite_autoindex_crm_outreach_draft_guard_1 on crm_outreach_draft_guard: (made by the database for a unique rule)
+index sqlite_autoindex_crm_outreach_followup_opportunity_1 on crm_outreach_followup_opportunity: (made by the database for a unique rule)
+index sqlite_autoindex_crm_stage_seen_1 on crm_stage_seen: (made by the database for a unique rule)
+index sqlite_autoindex_document_1 on document: (made by the database for a unique rule)
+index sqlite_autoindex_document_pin_1 on document_pin: (made by the database for a unique rule)
+index sqlite_autoindex_document_version_1 on document_version: (made by the database for a unique rule)
+index sqlite_autoindex_end_user_1 on end_user: (made by the database for a unique rule)
+index sqlite_autoindex_end_user_2 on end_user: (made by the database for a unique rule)
+index sqlite_autoindex_end_user_code_1 on end_user_code: (made by the database for a unique rule)
+index sqlite_autoindex_end_user_session_1 on end_user_session: (made by the database for a unique rule)
+index sqlite_autoindex_engine_alert_sent_1 on engine_alert_sent: (made by the database for a unique rule)
+index sqlite_autoindex_engine_approval_1 on engine_approval: (made by the database for a unique rule)
+index sqlite_autoindex_engine_chat_turn_1 on engine_chat_turn: (made by the database for a unique rule)
+index sqlite_autoindex_engine_chat_turn_2 on engine_chat_turn: (made by the database for a unique rule)
+index sqlite_autoindex_engine_config_version_1 on engine_config_version: (made by the database for a unique rule)
+index sqlite_autoindex_engine_control_1 on engine_control: (made by the database for a unique rule)
+index sqlite_autoindex_engine_run_1 on engine_run: (made by the database for a unique rule)
+index sqlite_autoindex_engine_run_key_1 on engine_run_key: (made by the database for a unique rule)
+index sqlite_autoindex_engine_step_1 on engine_step: (made by the database for a unique rule)
+index sqlite_autoindex_engine_workflow_1 on engine_workflow: (made by the database for a unique rule)
+index sqlite_autoindex_entitlement_1 on entitlement: (made by the database for a unique rule)
+index sqlite_autoindex_entitlement_2 on entitlement: (made by the database for a unique rule)
+index sqlite_autoindex_event_log_1 on event_log: (made by the database for a unique rule)
+index sqlite_autoindex_event_log_2 on event_log: (made by the database for a unique rule)
+index sqlite_autoindex_faq_faq_item_1 on faq_faq_item: (made by the database for a unique rule)
+index sqlite_autoindex_fleet_demo_check_1 on fleet_demo_check: (made by the database for a unique rule)
+index sqlite_autoindex_fleet_fleet_customer_site_1 on fleet_fleet_customer_site: (made by the database for a unique rule)
+index sqlite_autoindex_fleet_fleet_demo_1 on fleet_fleet_demo: (made by the database for a unique rule)
+index sqlite_autoindex_fleet_fleet_site_request_1 on fleet_fleet_site_request: (made by the database for a unique rule)
+index sqlite_autoindex_fleet_host_report_1 on fleet_host_report: (made by the database for a unique rule)
+index sqlite_autoindex_fleet_site_day_1 on fleet_site_day: (made by the database for a unique rule)
+index sqlite_autoindex_inbound_event_1 on inbound_event: (made by the database for a unique rule)
+index sqlite_autoindex_inbound_event_2 on inbound_event: (made by the database for a unique rule)
+index sqlite_autoindex_job_once_1 on job_once: (made by the database for a unique rule)
+index sqlite_autoindex_job_state_1 on job_state: (made by the database for a unique rule)
+index sqlite_autoindex_knowledge_kb_source_1 on knowledge_kb_source: (made by the database for a unique rule)
+index sqlite_autoindex_leads_follow_up_1 on leads_follow_up: (made by the database for a unique rule)
+index sqlite_autoindex_leads_lead_1 on leads_lead: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_check_1 on licenses_check: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_family_1 on licenses_family: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_finder_1 on licenses_finder: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_item_1 on licenses_item: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_item_meta_1 on licenses_item_meta: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_license_1 on licenses_license: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_license_meta_1 on licenses_license_meta: (made by the database for a unique rule)
+index sqlite_autoindex_licenses_sector_1 on licenses_sector: (made by the database for a unique rule)
+index sqlite_autoindex_mcp_api_grant_1 on mcp_api_grant: (made by the database for a unique rule)
+index sqlite_autoindex_mcp_api_idempotency_1 on mcp_api_idempotency: (made by the database for a unique rule)
+index sqlite_autoindex_mcp_api_request_1 on mcp_api_request: (made by the database for a unique rule)
+index sqlite_autoindex_mcp_key_1 on mcp_key: (made by the database for a unique rule)
+index sqlite_autoindex_mcp_key_2 on mcp_key: (made by the database for a unique rule)
+index sqlite_autoindex_mcp_key_unpublished_1 on mcp_key_unpublished: (made by the database for a unique rule)
+index sqlite_autoindex_mcp_key_used_1 on mcp_key_used: (made by the database for a unique rule)
+index sqlite_autoindex_notify_link_codes_1 on notify_link_codes: (made by the database for a unique rule)
+index sqlite_autoindex_outbox_1 on outbox: (made by the database for a unique rule)
+index sqlite_autoindex_pack_seed_1 on pack_seed: (made by the database for a unique rule)
+index sqlite_autoindex_payment_intent_1 on payment_intent: (made by the database for a unique rule)
+index sqlite_autoindex_payment_intent_2 on payment_intent: (made by the database for a unique rule)
+index sqlite_autoindex_plan_1 on plan: (made by the database for a unique rule)
+index sqlite_autoindex_plan_2 on plan: (made by the database for a unique rule)
+index sqlite_autoindex_plan_purchase_1 on plan_purchase: (made by the database for a unique rule)
+index sqlite_autoindex_plan_purchase_2 on plan_purchase: (made by the database for a unique rule)
+index sqlite_autoindex_plan_purchase_3 on plan_purchase: (made by the database for a unique rule)
+index sqlite_autoindex_proactive_case_1 on proactive_case: (made by the database for a unique rule)
+index sqlite_autoindex_proposal_1 on proposal: (made by the database for a unique rule)
+index sqlite_autoindex_record_language_1 on record_language: (made by the database for a unique rule)
+index sqlite_autoindex_record_shape_1 on record_shape: (made by the database for a unique rule)
+index sqlite_autoindex_redirects_redirects_rule_1 on redirects_redirects_rule: (made by the database for a unique rule)
+index sqlite_autoindex_revisions_1 on revisions: (made by the database for a unique rule)
+index sqlite_autoindex_roles_1 on roles: (made by the database for a unique rule)
+index sqlite_autoindex_roles_2 on roles: (made by the database for a unique rule)
+index sqlite_autoindex_seo_seo_meta_1 on seo_seo_meta: (made by the database for a unique rule)
+index sqlite_autoindex_seo_seo_site_1 on seo_seo_site: (made by the database for a unique rule)
+index sqlite_autoindex_seo_seo_tag_1 on seo_seo_tag: (made by the database for a unique rule)
+index sqlite_autoindex_sessions_1 on sessions: (made by the database for a unique rule)
+index sqlite_autoindex_settings_1 on settings: (made by the database for a unique rule)
+index sqlite_autoindex_setup_link_1 on setup_link: (made by the database for a unique rule)
+index sqlite_autoindex_shop_claim_noted_1 on shop_claim_noted: (made by the database for a unique rule)
+index sqlite_autoindex_shop_order_move_1 on shop_order_move: (made by the database for a unique rule)
+index sqlite_autoindex_shop_shop_category_1 on shop_shop_category: (made by the database for a unique rule)
+index sqlite_autoindex_shop_shop_delivery_method_1 on shop_shop_delivery_method: (made by the database for a unique rule)
+index sqlite_autoindex_shop_shop_order_1 on shop_shop_order: (made by the database for a unique rule)
+index sqlite_autoindex_shop_shop_payment_claim_1 on shop_shop_payment_claim: (made by the database for a unique rule)
+index sqlite_autoindex_shop_shop_product_1 on shop_shop_product: (made by the database for a unique rule)
+index sqlite_autoindex_shop_shop_request_1 on shop_shop_request: (made by the database for a unique rule)
+index sqlite_autoindex_shop_shop_settings_1 on shop_shop_settings: (made by the database for a unique rule)
+index sqlite_autoindex_site_composition_1 on site_composition: (made by the database for a unique rule)
+index sqlite_autoindex_site_modules_1 on site_modules: (made by the database for a unique rule)
+index sqlite_autoindex_site_page_1 on site_page: (made by the database for a unique rule)
+index sqlite_autoindex_site_post_1 on site_post: (made by the database for a unique rule)
+index sqlite_autoindex_storage_object_1 on storage_object: (made by the database for a unique rule)
+index sqlite_autoindex_storage_object_2 on storage_object: (made by the database for a unique rule)
+index sqlite_autoindex_storage_quota_1 on storage_quota: (made by the database for a unique rule)
+index sqlite_autoindex_storage_share_1 on storage_share: (made by the database for a unique rule)
+index sqlite_autoindex_storage_share_2 on storage_share: (made by the database for a unique rule)
+index sqlite_autoindex_storage_variant_1 on storage_variant: (made by the database for a unique rule)
+index sqlite_autoindex_storage_variant_2 on storage_variant: (made by the database for a unique rule)
+index sqlite_autoindex_studio_studio_composition_1 on studio_studio_composition: (made by the database for a unique rule)
+index sqlite_autoindex_subscription_bookmark_1 on subscription_bookmark: (made by the database for a unique rule)
+index sqlite_autoindex_translation_1 on translation: (made by the database for a unique rule)
+index sqlite_autoindex_user_code_1 on user_code: (made by the database for a unique rule)
+index sqlite_autoindex_user_roles_1 on user_roles: (made by the database for a unique rule)
+index sqlite_autoindex_users_1 on users: (made by the database for a unique rule)
+index sqlite_autoindex_users_2 on users: (made by the database for a unique rule)
+index sqlite_autoindex_visit_session_1 on visit_session: (made by the database for a unique rule)
+index sqlite_autoindex_wallet_hold_1 on wallet_hold: (made by the database for a unique rule)
+index sqlite_autoindex_work_work_task_1 on work_work_task: (made by the database for a unique rule)
+index storage_object_subject on storage_object: CREATE INDEX storage_object_subject ON storage_object(subject_id,state)
+index storage_object_sweep on storage_object: CREATE INDEX storage_object_sweep ON storage_object(state,expires_at)
+index storage_share_object on storage_share: CREATE INDEX storage_share_object ON storage_share(object_id)
+index studio_studio_composition_created_at on studio_studio_composition: CREATE INDEX studio_studio_composition_created_at ON studio_studio_composition(created_at,id)
+index studio_studio_composition_updated_at on studio_studio_composition: CREATE INDEX studio_studio_composition_updated_at ON studio_studio_composition(updated_at)
+index user_code_expires on user_code: CREATE INDEX user_code_expires ON user_code(expires_at)
+index users_phone on users: CREATE UNIQUE INDEX users_phone ON users(phone)WHERE phone IS NOT NULL
+index visit_session_last on visit_session: CREATE INDEX visit_session_last ON visit_session(last_at)
+index visit_session_open on visit_session: CREATE INDEX visit_session_open ON visit_session(closed)WHERE closed = 0
+index wallet_hold_open on wallet_hold: CREATE INDEX wallet_hold_open ON wallet_hold(state,expires_at)
+index work_task_key on work_work_task: CREATE UNIQUE INDEX work_task_key ON work_work_task(json_extract(data,'$.key'))WHERE json_extract(data,'$.key')!= ''
+index work_work_task_created_at on work_work_task: CREATE INDEX work_work_task_created_at ON work_work_task(created_at,id)
+index work_work_task_updated_at on work_work_task: CREATE INDEX work_work_task_updated_at ON work_work_task(updated_at)
+trigger ai_invocation_no_delete on ai_invocation: CREATE TRIGGER ai_invocation_no_delete BEFORE DELETE ON ai_invocation WHEN OLD.at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-400 days')BEGIN SELECT RAISE(ABORT,'ai_invocation is append-only'); END
+trigger ai_invocation_no_update on ai_invocation: CREATE TRIGGER ai_invocation_no_update BEFORE UPDATE ON ai_invocation BEGIN SELECT RAISE(ABORT,'ai_invocation is append-only'); END
+trigger aliases_alias_shape_delete_1 on aliases_alias: CREATE TRIGGER aliases_alias_shape_delete_1 AFTER DELETE ON aliases_alias BEGIN DELETE FROM record_shape WHERE kind = 'alias' AND id IN(OLD.id); END
+trigger aliases_alias_shape_insert_1 on aliases_alias: CREATE TRIGGER aliases_alias_shape_insert_1 AFTER INSERT ON aliases_alias BEGIN DELETE FROM record_shape WHERE kind = 'alias' AND id IN(NEW.id); END
+trigger aliases_alias_shape_update_1 on aliases_alias: CREATE TRIGGER aliases_alias_shape_update_1 AFTER UPDATE OF data,id ON aliases_alias BEGIN DELETE FROM record_shape WHERE kind = 'alias' AND id IN(OLD.id,NEW.id); END
+trigger appointments_availability_override_shape_delete_1 on appointments_availability_override: CREATE TRIGGER appointments_availability_override_shape_delete_1 AFTER DELETE ON appointments_availability_override BEGIN DELETE FROM record_shape WHERE kind = 'availability_override' AND id IN(OLD.id); END
+trigger appointments_availability_override_shape_insert_1 on appointments_availability_override: CREATE TRIGGER appointments_availability_override_shape_insert_1 AFTER INSERT ON appointments_availability_override BEGIN DELETE FROM record_shape WHERE kind = 'availability_override' AND id IN(NEW.id); END
+trigger appointments_availability_override_shape_update_1 on appointments_availability_override: CREATE TRIGGER appointments_availability_override_shape_update_1 AFTER UPDATE OF data,id ON appointments_availability_override BEGIN DELETE FROM record_shape WHERE kind = 'availability_override' AND id IN(OLD.id,NEW.id); END
+trigger appointments_availability_rule_shape_delete_1 on appointments_availability_rule: CREATE TRIGGER appointments_availability_rule_shape_delete_1 AFTER DELETE ON appointments_availability_rule BEGIN DELETE FROM record_shape WHERE kind = 'availability_rule' AND id IN(OLD.id); END
+trigger appointments_availability_rule_shape_insert_1 on appointments_availability_rule: CREATE TRIGGER appointments_availability_rule_shape_insert_1 AFTER INSERT ON appointments_availability_rule BEGIN DELETE FROM record_shape WHERE kind = 'availability_rule' AND id IN(NEW.id); END
+trigger appointments_availability_rule_shape_update_1 on appointments_availability_rule: CREATE TRIGGER appointments_availability_rule_shape_update_1 AFTER UPDATE OF data,id ON appointments_availability_rule BEGIN DELETE FROM record_shape WHERE kind = 'availability_rule' AND id IN(OLD.id,NEW.id); END
+trigger appointments_booking_settings_shape_delete_1 on appointments_booking_settings: CREATE TRIGGER appointments_booking_settings_shape_delete_1 AFTER DELETE ON appointments_booking_settings BEGIN DELETE FROM record_shape WHERE kind = 'booking_settings' AND id IN(OLD.id); END
+trigger appointments_booking_settings_shape_insert_1 on appointments_booking_settings: CREATE TRIGGER appointments_booking_settings_shape_insert_1 AFTER INSERT ON appointments_booking_settings BEGIN DELETE FROM record_shape WHERE kind = 'booking_settings' AND id IN(NEW.id); END
+trigger appointments_booking_settings_shape_update_1 on appointments_booking_settings: CREATE TRIGGER appointments_booking_settings_shape_update_1 AFTER UPDATE OF data,id ON appointments_booking_settings BEGIN DELETE FROM record_shape WHERE kind = 'booking_settings' AND id IN(OLD.id,NEW.id); END
+trigger appointments_booking_shape_delete_1 on appointments_booking: CREATE TRIGGER appointments_booking_shape_delete_1 AFTER DELETE ON appointments_booking BEGIN DELETE FROM record_shape WHERE kind = 'booking' AND id IN(OLD.id); END
+trigger appointments_booking_shape_insert_1 on appointments_booking: CREATE TRIGGER appointments_booking_shape_insert_1 AFTER INSERT ON appointments_booking BEGIN DELETE FROM record_shape WHERE kind = 'booking' AND id IN(NEW.id); END
+trigger appointments_booking_shape_update_1 on appointments_booking: CREATE TRIGGER appointments_booking_shape_update_1 AFTER UPDATE OF data,id ON appointments_booking BEGIN DELETE FROM record_shape WHERE kind = 'booking' AND id IN(OLD.id,NEW.id); END
+trigger appointments_location_shape_delete_1 on appointments_location: CREATE TRIGGER appointments_location_shape_delete_1 AFTER DELETE ON appointments_location BEGIN DELETE FROM record_shape WHERE kind = 'location' AND id IN(OLD.id); END
+trigger appointments_location_shape_insert_1 on appointments_location: CREATE TRIGGER appointments_location_shape_insert_1 AFTER INSERT ON appointments_location BEGIN DELETE FROM record_shape WHERE kind = 'location' AND id IN(NEW.id); END
+trigger appointments_location_shape_update_1 on appointments_location: CREATE TRIGGER appointments_location_shape_update_1 AFTER UPDATE OF data,id ON appointments_location BEGIN DELETE FROM record_shape WHERE kind = 'location' AND id IN(OLD.id,NEW.id); END
+trigger appointments_provider_service_shape_delete_1 on appointments_provider_service: CREATE TRIGGER appointments_provider_service_shape_delete_1 AFTER DELETE ON appointments_provider_service BEGIN DELETE FROM record_shape WHERE kind = 'provider_service' AND id IN(OLD.id); END
+trigger appointments_provider_service_shape_insert_1 on appointments_provider_service: CREATE TRIGGER appointments_provider_service_shape_insert_1 AFTER INSERT ON appointments_provider_service BEGIN DELETE FROM record_shape WHERE kind = 'provider_service' AND id IN(NEW.id); END
+trigger appointments_provider_service_shape_update_1 on appointments_provider_service: CREATE TRIGGER appointments_provider_service_shape_update_1 AFTER UPDATE OF data,id ON appointments_provider_service BEGIN DELETE FROM record_shape WHERE kind = 'provider_service' AND id IN(OLD.id,NEW.id); END
+trigger appointments_provider_shape_delete_1 on appointments_provider: CREATE TRIGGER appointments_provider_shape_delete_1 AFTER DELETE ON appointments_provider BEGIN DELETE FROM record_shape WHERE kind = 'provider' AND id IN(OLD.id); END
+trigger appointments_provider_shape_insert_1 on appointments_provider: CREATE TRIGGER appointments_provider_shape_insert_1 AFTER INSERT ON appointments_provider BEGIN DELETE FROM record_shape WHERE kind = 'provider' AND id IN(NEW.id); END
+trigger appointments_provider_shape_update_1 on appointments_provider: CREATE TRIGGER appointments_provider_shape_update_1 AFTER UPDATE OF data,id ON appointments_provider BEGIN DELETE FROM record_shape WHERE kind = 'provider' AND id IN(OLD.id,NEW.id); END
+trigger appointments_resource_pool_shape_delete_1 on appointments_resource_pool: CREATE TRIGGER appointments_resource_pool_shape_delete_1 AFTER DELETE ON appointments_resource_pool BEGIN DELETE FROM record_shape WHERE kind = 'resource_pool' AND id IN(OLD.id); END
+trigger appointments_resource_pool_shape_insert_1 on appointments_resource_pool: CREATE TRIGGER appointments_resource_pool_shape_insert_1 AFTER INSERT ON appointments_resource_pool BEGIN DELETE FROM record_shape WHERE kind = 'resource_pool' AND id IN(NEW.id); END
+trigger appointments_resource_pool_shape_update_1 on appointments_resource_pool: CREATE TRIGGER appointments_resource_pool_shape_update_1 AFTER UPDATE OF data,id ON appointments_resource_pool BEGIN DELETE FROM record_shape WHERE kind = 'resource_pool' AND id IN(OLD.id,NEW.id); END
+trigger appointments_resource_unit_shape_delete_1 on appointments_resource_unit: CREATE TRIGGER appointments_resource_unit_shape_delete_1 AFTER DELETE ON appointments_resource_unit BEGIN DELETE FROM record_shape WHERE kind = 'resource_unit' AND id IN(OLD.id); END
+trigger appointments_resource_unit_shape_insert_1 on appointments_resource_unit: CREATE TRIGGER appointments_resource_unit_shape_insert_1 AFTER INSERT ON appointments_resource_unit BEGIN DELETE FROM record_shape WHERE kind = 'resource_unit' AND id IN(NEW.id); END
+trigger appointments_resource_unit_shape_update_1 on appointments_resource_unit: CREATE TRIGGER appointments_resource_unit_shape_update_1 AFTER UPDATE OF data,id ON appointments_resource_unit BEGIN DELETE FROM record_shape WHERE kind = 'resource_unit' AND id IN(OLD.id,NEW.id); END
+trigger appointments_service_requirement_shape_delete_1 on appointments_service_requirement: CREATE TRIGGER appointments_service_requirement_shape_delete_1 AFTER DELETE ON appointments_service_requirement BEGIN DELETE FROM record_shape WHERE kind = 'service_requirement' AND id IN(OLD.id); END
+trigger appointments_service_requirement_shape_insert_1 on appointments_service_requirement: CREATE TRIGGER appointments_service_requirement_shape_insert_1 AFTER INSERT ON appointments_service_requirement BEGIN DELETE FROM record_shape WHERE kind = 'service_requirement' AND id IN(NEW.id); END
+trigger appointments_service_requirement_shape_update_1 on appointments_service_requirement: CREATE TRIGGER appointments_service_requirement_shape_update_1 AFTER UPDATE OF data,id ON appointments_service_requirement BEGIN DELETE FROM record_shape WHERE kind = 'service_requirement' AND id IN(OLD.id,NEW.id); END
+trigger appointments_service_shape_delete_1 on appointments_service: CREATE TRIGGER appointments_service_shape_delete_1 AFTER DELETE ON appointments_service BEGIN DELETE FROM record_shape WHERE kind = 'service' AND id IN(OLD.id); END
+trigger appointments_service_shape_insert_1 on appointments_service: CREATE TRIGGER appointments_service_shape_insert_1 AFTER INSERT ON appointments_service BEGIN DELETE FROM record_shape WHERE kind = 'service' AND id IN(NEW.id); END
+trigger appointments_service_shape_update_1 on appointments_service: CREATE TRIGGER appointments_service_shape_update_1 AFTER UPDATE OF data,id ON appointments_service BEGIN DELETE FROM record_shape WHERE kind = 'service' AND id IN(OLD.id,NEW.id); END
+trigger channels_channels_message_shape_delete_1 on channels_channels_message: CREATE TRIGGER channels_channels_message_shape_delete_1 AFTER DELETE ON channels_channels_message BEGIN DELETE FROM record_shape WHERE kind = 'channels_message' AND id IN(OLD.id); END
+trigger channels_channels_message_shape_insert_1 on channels_channels_message: CREATE TRIGGER channels_channels_message_shape_insert_1 AFTER INSERT ON channels_channels_message BEGIN DELETE FROM record_shape WHERE kind = 'channels_message' AND id IN(NEW.id); END
+trigger channels_channels_message_shape_update_1 on channels_channels_message: CREATE TRIGGER channels_channels_message_shape_update_1 AFTER UPDATE OF data,id ON channels_channels_message BEGIN DELETE FROM record_shape WHERE kind = 'channels_message' AND id IN(OLD.id,NEW.id); END
+trigger channels_channels_thread_shape_delete_1 on channels_channels_thread: CREATE TRIGGER channels_channels_thread_shape_delete_1 AFTER DELETE ON channels_channels_thread BEGIN DELETE FROM record_shape WHERE kind = 'channels_thread' AND id IN(OLD.id); END
+trigger channels_channels_thread_shape_insert_1 on channels_channels_thread: CREATE TRIGGER channels_channels_thread_shape_insert_1 AFTER INSERT ON channels_channels_thread BEGIN DELETE FROM record_shape WHERE kind = 'channels_thread' AND id IN(NEW.id); END
+trigger channels_channels_thread_shape_update_1 on channels_channels_thread: CREATE TRIGGER channels_channels_thread_shape_update_1 AFTER UPDATE OF data,id ON channels_channels_thread BEGIN DELETE FROM record_shape WHERE kind = 'channels_thread' AND id IN(OLD.id,NEW.id); END
+trigger charges_charges_building_shape_delete_1 on charges_charges_building: CREATE TRIGGER charges_charges_building_shape_delete_1 AFTER DELETE ON charges_charges_building BEGIN DELETE FROM record_shape WHERE kind = 'charges_building' AND id IN(OLD.id); END
+trigger charges_charges_building_shape_insert_1 on charges_charges_building: CREATE TRIGGER charges_charges_building_shape_insert_1 AFTER INSERT ON charges_charges_building BEGIN DELETE FROM record_shape WHERE kind = 'charges_building' AND id IN(NEW.id); END
+trigger charges_charges_building_shape_update_1 on charges_charges_building: CREATE TRIGGER charges_charges_building_shape_update_1 AFTER UPDATE OF data,id ON charges_charges_building BEGIN DELETE FROM record_shape WHERE kind = 'charges_building' AND id IN(OLD.id,NEW.id); END
+trigger charges_charges_lease_shape_delete_1 on charges_charges_lease: CREATE TRIGGER charges_charges_lease_shape_delete_1 AFTER DELETE ON charges_charges_lease BEGIN DELETE FROM record_shape WHERE kind = 'charges_lease' AND id IN(OLD.id); END
+trigger charges_charges_lease_shape_insert_1 on charges_charges_lease: CREATE TRIGGER charges_charges_lease_shape_insert_1 AFTER INSERT ON charges_charges_lease BEGIN DELETE FROM record_shape WHERE kind = 'charges_lease' AND id IN(NEW.id); END
+trigger charges_charges_lease_shape_update_1 on charges_charges_lease: CREATE TRIGGER charges_charges_lease_shape_update_1 AFTER UPDATE OF data,id ON charges_charges_lease BEGIN DELETE FROM record_shape WHERE kind = 'charges_lease' AND id IN(OLD.id,NEW.id); END
+trigger charges_charges_tenant_shape_delete_1 on charges_charges_tenant: CREATE TRIGGER charges_charges_tenant_shape_delete_1 AFTER DELETE ON charges_charges_tenant BEGIN DELETE FROM record_shape WHERE kind = 'charges_tenant' AND id IN(OLD.id); END
+trigger charges_charges_tenant_shape_insert_1 on charges_charges_tenant: CREATE TRIGGER charges_charges_tenant_shape_insert_1 AFTER INSERT ON charges_charges_tenant BEGIN DELETE FROM record_shape WHERE kind = 'charges_tenant' AND id IN(NEW.id); END
+trigger charges_charges_tenant_shape_update_1 on charges_charges_tenant: CREATE TRIGGER charges_charges_tenant_shape_update_1 AFTER UPDATE OF data,id ON charges_charges_tenant BEGIN DELETE FROM record_shape WHERE kind = 'charges_tenant' AND id IN(OLD.id,NEW.id); END
+trigger charges_charges_unit_shape_delete_1 on charges_charges_unit: CREATE TRIGGER charges_charges_unit_shape_delete_1 AFTER DELETE ON charges_charges_unit BEGIN DELETE FROM record_shape WHERE kind = 'charges_unit' AND id IN(OLD.id); END
+trigger charges_charges_unit_shape_insert_1 on charges_charges_unit: CREATE TRIGGER charges_charges_unit_shape_insert_1 AFTER INSERT ON charges_charges_unit BEGIN DELETE FROM record_shape WHERE kind = 'charges_unit' AND id IN(NEW.id); END
+trigger charges_charges_unit_shape_update_1 on charges_charges_unit: CREATE TRIGGER charges_charges_unit_shape_update_1 AFTER UPDATE OF data,id ON charges_charges_unit BEGIN DELETE FROM record_shape WHERE kind = 'charges_unit' AND id IN(OLD.id,NEW.id); END
+trigger charges_expense_no_delete on charges_expense: CREATE TRIGGER charges_expense_no_delete BEFORE DELETE ON charges_expense BEGIN SELECT RAISE(ABORT,'charges_expense.append_only'); END
+trigger charges_expense_no_update on charges_expense: CREATE TRIGGER charges_expense_no_update BEFORE UPDATE ON charges_expense BEGIN SELECT RAISE(ABORT,'charges_expense.append_only'); END
+trigger charges_line_no_delete on charges_line: CREATE TRIGGER charges_line_no_delete BEFORE DELETE ON charges_line BEGIN SELECT RAISE(ABORT,'charges_line.append_only'); END
+trigger charges_line_no_update on charges_line: CREATE TRIGGER charges_line_no_update BEFORE UPDATE ON charges_line WHEN NOT(NEW.title IN(OLD.title,'پاک‌شده')AND NEW.tracking IN(OLD.tracking,'')AND NEW.id IS OLD.id AND NEW.kind IS OLD.kind AND NEW.unit_id IS OLD.unit_id AND NEW.building_id IS OLD.building_id AND NEW.lease_id IS OLD.lease_id AND NEW.tenant_id IS OLD.tenant_id AND NEW.month IS OLD.month AND NEW.amount_rial IS OLD.amount_rial AND NEW.reverses IS OLD.reverses AND NEW.method IS OLD.method AND NEW.paid_on IS OLD.paid_on AND NEW.run_id IS OLD.run_id AND NEW.request_id IS OLD.request_id AND NEW.by_user IS OLD.by_user AND NEW.at IS OLD.at)BEGIN SELECT RAISE(ABORT,'charges_line.append_only'); END
+trigger charges_line_shape on charges_line: CREATE TRIGGER charges_line_shape BEFORE INSERT ON charges_line WHEN(NEW.kind IN('rent','charge')AND(NEW.amount_rial < 0 OR NEW.reverses IS NOT NULL))OR(NEW.kind = 'payment' AND(NEW.amount_rial > 0 OR NEW.reverses IS NOT NULL))OR(NEW.kind = 'reversal' AND NOT EXISTS(SELECT 1 FROM charges_line o WHERE o.id = NEW.reverses AND o.kind <> 'reversal' AND o.amount_rial = -NEW.amount_rial AND o.lease_id = NEW.lease_id AND o.unit_id = NEW.unit_id AND o.tenant_id = NEW.tenant_id AND o.month = NEW.month))BEGIN SELECT RAISE(ABORT,'charges_line.shape'); END
+trigger charges_run_no_delete on charges_run: CREATE TRIGGER charges_run_no_delete BEFORE DELETE ON charges_run BEGIN SELECT RAISE(ABORT,'charges_run.append_only'); END
+trigger charges_run_no_update on charges_run: CREATE TRIGGER charges_run_no_update BEFORE UPDATE ON charges_run BEGIN SELECT RAISE(ABORT,'charges_run.append_only'); END
+trigger content_channel_profile_shape_delete_1 on content_channel_profile: CREATE TRIGGER content_channel_profile_shape_delete_1 AFTER DELETE ON content_channel_profile BEGIN DELETE FROM record_shape WHERE kind = 'channel_profile' AND id IN(OLD.id); END
+trigger content_channel_profile_shape_insert_1 on content_channel_profile: CREATE TRIGGER content_channel_profile_shape_insert_1 AFTER INSERT ON content_channel_profile BEGIN DELETE FROM record_shape WHERE kind = 'channel_profile' AND id IN(NEW.id); END
+trigger content_channel_profile_shape_update_1 on content_channel_profile: CREATE TRIGGER content_channel_profile_shape_update_1 AFTER UPDATE OF data,id ON content_channel_profile BEGIN DELETE FROM record_shape WHERE kind = 'channel_profile' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_activity_shape_delete_1 on crm_crm_activity: CREATE TRIGGER crm_crm_activity_shape_delete_1 AFTER DELETE ON crm_crm_activity BEGIN DELETE FROM record_shape WHERE kind = 'crm_activity' AND id IN(OLD.id); END
+trigger crm_crm_activity_shape_insert_1 on crm_crm_activity: CREATE TRIGGER crm_crm_activity_shape_insert_1 AFTER INSERT ON crm_crm_activity BEGIN DELETE FROM record_shape WHERE kind = 'crm_activity' AND id IN(NEW.id); END
+trigger crm_crm_activity_shape_update_1 on crm_crm_activity: CREATE TRIGGER crm_crm_activity_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_activity BEGIN DELETE FROM record_shape WHERE kind = 'crm_activity' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_business_shape_delete_1 on crm_crm_business: CREATE TRIGGER crm_crm_business_shape_delete_1 AFTER DELETE ON crm_crm_business BEGIN DELETE FROM record_shape WHERE kind = 'crm_business' AND id IN(OLD.id); END
+trigger crm_crm_business_shape_insert_1 on crm_crm_business: CREATE TRIGGER crm_crm_business_shape_insert_1 AFTER INSERT ON crm_crm_business BEGIN DELETE FROM record_shape WHERE kind = 'crm_business' AND id IN(NEW.id); END
+trigger crm_crm_business_shape_update_1 on crm_crm_business: CREATE TRIGGER crm_crm_business_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_business BEGIN DELETE FROM record_shape WHERE kind = 'crm_business' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_contact_shape_delete_1 on crm_crm_contact: CREATE TRIGGER crm_crm_contact_shape_delete_1 AFTER DELETE ON crm_crm_contact BEGIN DELETE FROM record_shape WHERE kind = 'crm_contact' AND id IN(OLD.id); END
+trigger crm_crm_contact_shape_insert_1 on crm_crm_contact: CREATE TRIGGER crm_crm_contact_shape_insert_1 AFTER INSERT ON crm_crm_contact BEGIN DELETE FROM record_shape WHERE kind = 'crm_contact' AND id IN(NEW.id); END
+trigger crm_crm_contact_shape_update_1 on crm_crm_contact: CREATE TRIGGER crm_crm_contact_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_contact BEGIN DELETE FROM record_shape WHERE kind = 'crm_contact' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_growth_asset_shape_delete_1 on crm_crm_growth_asset: CREATE TRIGGER crm_crm_growth_asset_shape_delete_1 AFTER DELETE ON crm_crm_growth_asset BEGIN DELETE FROM record_shape WHERE kind = 'crm_growth_asset' AND id IN(OLD.id); END
+trigger crm_crm_growth_asset_shape_insert_1 on crm_crm_growth_asset: CREATE TRIGGER crm_crm_growth_asset_shape_insert_1 AFTER INSERT ON crm_crm_growth_asset BEGIN DELETE FROM record_shape WHERE kind = 'crm_growth_asset' AND id IN(NEW.id); END
+trigger crm_crm_growth_asset_shape_update_1 on crm_crm_growth_asset: CREATE TRIGGER crm_crm_growth_asset_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_growth_asset BEGIN DELETE FROM record_shape WHERE kind = 'crm_growth_asset' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_offer_reply_shape_delete_1 on crm_crm_offer_reply: CREATE TRIGGER crm_crm_offer_reply_shape_delete_1 AFTER DELETE ON crm_crm_offer_reply BEGIN DELETE FROM record_shape WHERE kind = 'crm_offer_reply' AND id IN(OLD.id); END
+trigger crm_crm_offer_reply_shape_insert_1 on crm_crm_offer_reply: CREATE TRIGGER crm_crm_offer_reply_shape_insert_1 AFTER INSERT ON crm_crm_offer_reply BEGIN DELETE FROM record_shape WHERE kind = 'crm_offer_reply' AND id IN(NEW.id); END
+trigger crm_crm_offer_reply_shape_update_1 on crm_crm_offer_reply: CREATE TRIGGER crm_crm_offer_reply_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_offer_reply BEGIN DELETE FROM record_shape WHERE kind = 'crm_offer_reply' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_opportunity_shape_delete_1 on crm_crm_opportunity: CREATE TRIGGER crm_crm_opportunity_shape_delete_1 AFTER DELETE ON crm_crm_opportunity BEGIN DELETE FROM record_shape WHERE kind = 'crm_opportunity' AND id IN(OLD.id); END
+trigger crm_crm_opportunity_shape_insert_1 on crm_crm_opportunity: CREATE TRIGGER crm_crm_opportunity_shape_insert_1 AFTER INSERT ON crm_crm_opportunity BEGIN DELETE FROM record_shape WHERE kind = 'crm_opportunity' AND id IN(NEW.id); END
+trigger crm_crm_opportunity_shape_update_1 on crm_crm_opportunity: CREATE TRIGGER crm_crm_opportunity_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_opportunity BEGIN DELETE FROM record_shape WHERE kind = 'crm_opportunity' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_outreach_draft_shape_delete_1 on crm_crm_outreach_draft: CREATE TRIGGER crm_crm_outreach_draft_shape_delete_1 AFTER DELETE ON crm_crm_outreach_draft BEGIN DELETE FROM record_shape WHERE kind = 'crm_outreach_draft' AND id IN(OLD.id); END
+trigger crm_crm_outreach_draft_shape_insert_1 on crm_crm_outreach_draft: CREATE TRIGGER crm_crm_outreach_draft_shape_insert_1 AFTER INSERT ON crm_crm_outreach_draft BEGIN DELETE FROM record_shape WHERE kind = 'crm_outreach_draft' AND id IN(NEW.id); END
+trigger crm_crm_outreach_draft_shape_update_1 on crm_crm_outreach_draft: CREATE TRIGGER crm_crm_outreach_draft_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_outreach_draft BEGIN DELETE FROM record_shape WHERE kind = 'crm_outreach_draft' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_outreach_settings_shape_delete_1 on crm_crm_outreach_settings: CREATE TRIGGER crm_crm_outreach_settings_shape_delete_1 AFTER DELETE ON crm_crm_outreach_settings BEGIN DELETE FROM record_shape WHERE kind = 'crm_outreach_settings' AND id IN(OLD.id); END
+trigger crm_crm_outreach_settings_shape_insert_1 on crm_crm_outreach_settings: CREATE TRIGGER crm_crm_outreach_settings_shape_insert_1 AFTER INSERT ON crm_crm_outreach_settings BEGIN DELETE FROM record_shape WHERE kind = 'crm_outreach_settings' AND id IN(NEW.id); END
+trigger crm_crm_outreach_settings_shape_update_1 on crm_crm_outreach_settings: CREATE TRIGGER crm_crm_outreach_settings_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_outreach_settings BEGIN DELETE FROM record_shape WHERE kind = 'crm_outreach_settings' AND id IN(OLD.id,NEW.id); END
+trigger crm_crm_site_audit_shape_delete_1 on crm_crm_site_audit: CREATE TRIGGER crm_crm_site_audit_shape_delete_1 AFTER DELETE ON crm_crm_site_audit BEGIN DELETE FROM record_shape WHERE kind = 'crm_site_audit' AND id IN(OLD.id); END
+trigger crm_crm_site_audit_shape_insert_1 on crm_crm_site_audit: CREATE TRIGGER crm_crm_site_audit_shape_insert_1 AFTER INSERT ON crm_crm_site_audit BEGIN DELETE FROM record_shape WHERE kind = 'crm_site_audit' AND id IN(NEW.id); END
+trigger crm_crm_site_audit_shape_update_1 on crm_crm_site_audit: CREATE TRIGGER crm_crm_site_audit_shape_update_1 AFTER UPDATE OF data,id ON crm_crm_site_audit BEGIN DELETE FROM record_shape WHERE kind = 'crm_site_audit' AND id IN(OLD.id,NEW.id); END
+trigger event_log_no_delete on event_log: CREATE TRIGGER event_log_no_delete BEFORE DELETE ON event_log BEGIN SELECT RAISE(ABORT,'append-only'); END
+trigger event_log_no_update on event_log: CREATE TRIGGER event_log_no_update BEFORE UPDATE ON event_log BEGIN SELECT RAISE(ABORT,'append-only'); END
+trigger faq_faq_item_shape_delete_1 on faq_faq_item: CREATE TRIGGER faq_faq_item_shape_delete_1 AFTER DELETE ON faq_faq_item BEGIN DELETE FROM record_shape WHERE kind = 'faq_item' AND id IN(OLD.id); END
+trigger faq_faq_item_shape_insert_1 on faq_faq_item: CREATE TRIGGER faq_faq_item_shape_insert_1 AFTER INSERT ON faq_faq_item BEGIN DELETE FROM record_shape WHERE kind = 'faq_item' AND id IN(NEW.id); END
+trigger faq_faq_item_shape_update_1 on faq_faq_item: CREATE TRIGGER faq_faq_item_shape_update_1 AFTER UPDATE OF data,id ON faq_faq_item BEGIN DELETE FROM record_shape WHERE kind = 'faq_item' AND id IN(OLD.id,NEW.id); END
+trigger fleet_fleet_customer_site_shape_delete_1 on fleet_fleet_customer_site: CREATE TRIGGER fleet_fleet_customer_site_shape_delete_1 AFTER DELETE ON fleet_fleet_customer_site BEGIN DELETE FROM record_shape WHERE kind = 'fleet_customer_site' AND id IN(OLD.id); END
+trigger fleet_fleet_customer_site_shape_insert_1 on fleet_fleet_customer_site: CREATE TRIGGER fleet_fleet_customer_site_shape_insert_1 AFTER INSERT ON fleet_fleet_customer_site BEGIN DELETE FROM record_shape WHERE kind = 'fleet_customer_site' AND id IN(NEW.id); END
+trigger fleet_fleet_customer_site_shape_update_1 on fleet_fleet_customer_site: CREATE TRIGGER fleet_fleet_customer_site_shape_update_1 AFTER UPDATE OF data,id ON fleet_fleet_customer_site BEGIN DELETE FROM record_shape WHERE kind = 'fleet_customer_site' AND id IN(OLD.id,NEW.id); END
+trigger fleet_fleet_demo_shape_delete_1 on fleet_fleet_demo: CREATE TRIGGER fleet_fleet_demo_shape_delete_1 AFTER DELETE ON fleet_fleet_demo BEGIN DELETE FROM record_shape WHERE kind = 'fleet_demo' AND id IN(OLD.id); END
+trigger fleet_fleet_demo_shape_insert_1 on fleet_fleet_demo: CREATE TRIGGER fleet_fleet_demo_shape_insert_1 AFTER INSERT ON fleet_fleet_demo BEGIN DELETE FROM record_shape WHERE kind = 'fleet_demo' AND id IN(NEW.id); END
+trigger fleet_fleet_demo_shape_update_1 on fleet_fleet_demo: CREATE TRIGGER fleet_fleet_demo_shape_update_1 AFTER UPDATE OF data,id ON fleet_fleet_demo BEGIN DELETE FROM record_shape WHERE kind = 'fleet_demo' AND id IN(OLD.id,NEW.id); END
+trigger fleet_fleet_site_request_shape_delete_1 on fleet_fleet_site_request: CREATE TRIGGER fleet_fleet_site_request_shape_delete_1 AFTER DELETE ON fleet_fleet_site_request BEGIN DELETE FROM record_shape WHERE kind = 'fleet_site_request' AND id IN(OLD.id); END
+trigger fleet_fleet_site_request_shape_insert_1 on fleet_fleet_site_request: CREATE TRIGGER fleet_fleet_site_request_shape_insert_1 AFTER INSERT ON fleet_fleet_site_request BEGIN DELETE FROM record_shape WHERE kind = 'fleet_site_request' AND id IN(NEW.id); END
+trigger fleet_fleet_site_request_shape_update_1 on fleet_fleet_site_request: CREATE TRIGGER fleet_fleet_site_request_shape_update_1 AFTER UPDATE OF data,id ON fleet_fleet_site_request BEGIN DELETE FROM record_shape WHERE kind = 'fleet_site_request' AND id IN(OLD.id,NEW.id); END
+trigger knowledge_chunk_ad on knowledge_chunk: CREATE TRIGGER knowledge_chunk_ad AFTER DELETE ON knowledge_chunk BEGIN DELETE FROM knowledge_chunk_fts WHERE rowid = old.id; END
+trigger knowledge_kb_source_shape_delete_1 on knowledge_kb_source: CREATE TRIGGER knowledge_kb_source_shape_delete_1 AFTER DELETE ON knowledge_kb_source BEGIN DELETE FROM record_shape WHERE kind = 'kb_source' AND id IN(OLD.id); END
+trigger knowledge_kb_source_shape_insert_1 on knowledge_kb_source: CREATE TRIGGER knowledge_kb_source_shape_insert_1 AFTER INSERT ON knowledge_kb_source BEGIN DELETE FROM record_shape WHERE kind = 'kb_source' AND id IN(NEW.id); END
+trigger knowledge_kb_source_shape_update_1 on knowledge_kb_source: CREATE TRIGGER knowledge_kb_source_shape_update_1 AFTER UPDATE OF data,id ON knowledge_kb_source BEGIN DELETE FROM record_shape WHERE kind = 'kb_source' AND id IN(OLD.id,NEW.id); END
+trigger leads_lead_shape_delete_1 on leads_lead: CREATE TRIGGER leads_lead_shape_delete_1 AFTER DELETE ON leads_lead BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN(OLD.id); END
+trigger leads_lead_shape_insert_1 on leads_lead: CREATE TRIGGER leads_lead_shape_insert_1 AFTER INSERT ON leads_lead BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN(NEW.id); END
+trigger leads_lead_shape_update_1 on leads_lead: CREATE TRIGGER leads_lead_shape_update_1 AFTER UPDATE OF data,id ON leads_lead BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN(OLD.id,NEW.id); END
+trigger ledger_entry_no_delete on ledger_entry: CREATE TRIGGER ledger_entry_no_delete BEFORE DELETE ON ledger_entry BEGIN SELECT RAISE(ABORT,'ledger_entry is append-only'); END
+trigger ledger_entry_no_update on ledger_entry: CREATE TRIGGER ledger_entry_no_update BEFORE UPDATE ON ledger_entry BEGIN SELECT RAISE(ABORT,'ledger_entry is append-only'); END
+trigger redirects_redirects_rule_shape_delete_1 on redirects_redirects_rule: CREATE TRIGGER redirects_redirects_rule_shape_delete_1 AFTER DELETE ON redirects_redirects_rule BEGIN DELETE FROM record_shape WHERE kind = 'redirects_rule' AND id IN(OLD.id); END
+trigger redirects_redirects_rule_shape_insert_1 on redirects_redirects_rule: CREATE TRIGGER redirects_redirects_rule_shape_insert_1 AFTER INSERT ON redirects_redirects_rule BEGIN DELETE FROM record_shape WHERE kind = 'redirects_rule' AND id IN(NEW.id); END
+trigger redirects_redirects_rule_shape_update_1 on redirects_redirects_rule: CREATE TRIGGER redirects_redirects_rule_shape_update_1 AFTER UPDATE OF data,id ON redirects_redirects_rule BEGIN DELETE FROM record_shape WHERE kind = 'redirects_rule' AND id IN(OLD.id,NEW.id); END
+trigger revisions_no_delete on revisions: CREATE TRIGGER revisions_no_delete BEFORE DELETE ON revisions BEGIN SELECT RAISE(ABORT,'append-only'); END
+trigger revisions_no_update on revisions: CREATE TRIGGER revisions_no_update BEFORE UPDATE ON revisions BEGIN SELECT RAISE(ABORT,'append-only'); END
+trigger seo_seo_meta_shape_delete_1 on seo_seo_meta: CREATE TRIGGER seo_seo_meta_shape_delete_1 AFTER DELETE ON seo_seo_meta BEGIN DELETE FROM record_shape WHERE kind = 'seo_meta' AND id IN(OLD.id); END
+trigger seo_seo_meta_shape_insert_1 on seo_seo_meta: CREATE TRIGGER seo_seo_meta_shape_insert_1 AFTER INSERT ON seo_seo_meta BEGIN DELETE FROM record_shape WHERE kind = 'seo_meta' AND id IN(NEW.id); END
+trigger seo_seo_meta_shape_update_1 on seo_seo_meta: CREATE TRIGGER seo_seo_meta_shape_update_1 AFTER UPDATE OF data,id ON seo_seo_meta BEGIN DELETE FROM record_shape WHERE kind = 'seo_meta' AND id IN(OLD.id,NEW.id); END
+trigger seo_seo_site_shape_delete_1 on seo_seo_site: CREATE TRIGGER seo_seo_site_shape_delete_1 AFTER DELETE ON seo_seo_site BEGIN DELETE FROM record_shape WHERE kind = 'seo_site' AND id IN(OLD.id); END
+trigger seo_seo_site_shape_insert_1 on seo_seo_site: CREATE TRIGGER seo_seo_site_shape_insert_1 AFTER INSERT ON seo_seo_site BEGIN DELETE FROM record_shape WHERE kind = 'seo_site' AND id IN(NEW.id); END
+trigger seo_seo_site_shape_update_1 on seo_seo_site: CREATE TRIGGER seo_seo_site_shape_update_1 AFTER UPDATE OF data,id ON seo_seo_site BEGIN DELETE FROM record_shape WHERE kind = 'seo_site' AND id IN(OLD.id,NEW.id); END
+trigger seo_seo_tag_shape_delete_1 on seo_seo_tag: CREATE TRIGGER seo_seo_tag_shape_delete_1 AFTER DELETE ON seo_seo_tag BEGIN DELETE FROM record_shape WHERE kind = 'seo_tag' AND id IN(OLD.id); END
+trigger seo_seo_tag_shape_insert_1 on seo_seo_tag: CREATE TRIGGER seo_seo_tag_shape_insert_1 AFTER INSERT ON seo_seo_tag BEGIN DELETE FROM record_shape WHERE kind = 'seo_tag' AND id IN(NEW.id); END
+trigger seo_seo_tag_shape_update_1 on seo_seo_tag: CREATE TRIGGER seo_seo_tag_shape_update_1 AFTER UPDATE OF data,id ON seo_seo_tag BEGIN DELETE FROM record_shape WHERE kind = 'seo_tag' AND id IN(OLD.id,NEW.id); END
+trigger shop_shop_category_shape_delete_1 on shop_shop_category: CREATE TRIGGER shop_shop_category_shape_delete_1 AFTER DELETE ON shop_shop_category BEGIN DELETE FROM record_shape WHERE kind = 'shop_category' AND id IN(OLD.id); END
+trigger shop_shop_category_shape_insert_1 on shop_shop_category: CREATE TRIGGER shop_shop_category_shape_insert_1 AFTER INSERT ON shop_shop_category BEGIN DELETE FROM record_shape WHERE kind = 'shop_category' AND id IN(NEW.id); END
+trigger shop_shop_category_shape_update_1 on shop_shop_category: CREATE TRIGGER shop_shop_category_shape_update_1 AFTER UPDATE OF data,id ON shop_shop_category BEGIN DELETE FROM record_shape WHERE kind = 'shop_category' AND id IN(OLD.id,NEW.id); END
+trigger shop_shop_delivery_method_shape_delete_1 on shop_shop_delivery_method: CREATE TRIGGER shop_shop_delivery_method_shape_delete_1 AFTER DELETE ON shop_shop_delivery_method BEGIN DELETE FROM record_shape WHERE kind = 'shop_delivery_method' AND id IN(OLD.id); END
+trigger shop_shop_delivery_method_shape_insert_1 on shop_shop_delivery_method: CREATE TRIGGER shop_shop_delivery_method_shape_insert_1 AFTER INSERT ON shop_shop_delivery_method BEGIN DELETE FROM record_shape WHERE kind = 'shop_delivery_method' AND id IN(NEW.id); END
+trigger shop_shop_delivery_method_shape_update_1 on shop_shop_delivery_method: CREATE TRIGGER shop_shop_delivery_method_shape_update_1 AFTER UPDATE OF data,id ON shop_shop_delivery_method BEGIN DELETE FROM record_shape WHERE kind = 'shop_delivery_method' AND id IN(OLD.id,NEW.id); END
+trigger shop_shop_order_guard_3 on shop_shop_order: CREATE TRIGGER shop_shop_order_guard_3 BEFORE UPDATE OF data ON shop_shop_order WHEN json_extract(OLD.data,'$.number')> 0 AND(json_extract(NEW.data,'$.number')IS NOT json_extract(OLD.data,'$.number')OR json_extract(NEW.data,'$.token_hash')IS NOT json_extract(OLD.data,'$.token_hash')OR json_extract(NEW.data,'$.key_hash')IS NOT json_extract(OLD.data,'$.key_hash')OR json_extract(NEW.data,'$.lines')IS NOT json_extract(OLD.data,'$.lines')OR json_extract(NEW.data,'$.items_rial')IS NOT json_extract(OLD.data,'$.items_rial')OR json_extract(NEW.data,'$.delivery_name')IS NOT json_extract(OLD.data,'$.delivery_name')OR json_extract(NEW.data,'$.delivery_rial')IS NOT json_extract(OLD.data,'$.delivery_rial')OR json_extract(NEW.data,'$.total_rial')IS NOT json_extract(OLD.data,'$.total_rial')OR json_extract(NEW.data,'$.payment_method')IS NOT json_extract(OLD.data,'$.payment_method')OR json_extract(NEW.data,'$.placed_at')IS NOT json_extract(OLD.data,'$.placed_at')OR(json_extract(NEW.data,'$.state')IS NOT json_extract(OLD.data,'$.state')AND(json_extract(OLD.data,'$.state')|| '>' || json_extract(NEW.data,'$.state'))NOT IN('new>confirmed','confirmed>packed','packed>sent','packed>delivered','sent>delivered','new>cancelled','confirmed>cancelled','packed>cancelled','sent>cancelled','confirmed>new','packed>confirmed','sent>packed','delivered>sent','delivered>packed'))OR(json_extract(NEW.data,'$.state')= 'cancelled' AND json_extract(OLD.data,'$.state')<> 'cancelled' AND coalesce(json_extract(NEW.data,'$.cancel_reason'),'')= '')OR(json_extract(NEW.data,'$.payment_state')IS NOT json_extract(OLD.data,'$.payment_state')AND(json_extract(OLD.data,'$.payment_state')|| '>' || json_extract(NEW.data,'$.payment_state'))NOT IN('unpaid>claimed','unpaid>paid','claimed>paid','paid>refunded','paid>claimed','paid>unpaid')AND NOT(json_extract(OLD.data,'$.state')= 'cancelled' AND json_extract(OLD.data,'$.payment_state')= 'claimed' AND json_extract(NEW.data,'$.payment_state')IN('refunded','unpaid')))OR((json_extract(NEW.data,'$.state')IS NOT json_extract(OLD.data,'$.state')OR json_extract(NEW.data,'$.payment_state')IS NOT json_extract(OLD.data,'$.payment_state')OR json_extract(NEW.data,'$.backs')IS NOT json_extract(OLD.data,'$.backs'))AND NOT EXISTS(SELECT 1 FROM shop_order_move WHERE id = NEW.id))OR coalesce(json_extract(NEW.data,'$.token'),'')<> '' OR coalesce(json_extract(NEW.data,'$.key'),'')<> '')BEGIN SELECT CASE WHEN json_extract(NEW.data,'$.total_rial')IS NOT json_extract(OLD.data,'$.total_rial')THEN RAISE(ABORT,'field.locked:total_rial')WHEN json_extract(NEW.data,'$.items_rial')IS NOT json_extract(OLD.data,'$.items_rial')THEN RAISE(ABORT,'field.locked:items_rial')WHEN json_extract(NEW.data,'$.delivery_rial')IS NOT json_extract(OLD.data,'$.delivery_rial')THEN RAISE(ABORT,'field.locked:delivery_rial')WHEN json_extract(NEW.data,'$.lines')IS NOT json_extract(OLD.data,'$.lines')THEN RAISE(ABORT,'field.locked:lines')WHEN json_extract(NEW.data,'$.state')IS NOT json_extract(OLD.data,'$.state')THEN RAISE(ABORT,'field.locked:state')WHEN json_extract(NEW.data,'$.payment_state')IS NOT json_extract(OLD.data,'$.payment_state')THEN RAISE(ABORT,'field.locked:payment_state')ELSE RAISE(ABORT,'shop_order.guard')END; END
+trigger shop_shop_order_guard_currency on shop_shop_order: CREATE TRIGGER shop_shop_order_guard_currency BEFORE UPDATE OF data ON shop_shop_order WHEN json_extract(OLD.data,'$.number')> 0 AND coalesce(json_extract(NEW.data,'$.currency'),'')IS NOT coalesce(json_extract(OLD.data,'$.currency'),'')BEGIN SELECT RAISE(ABORT,'field.locked:currency'); END
+trigger shop_shop_order_shape_delete_1 on shop_shop_order: CREATE TRIGGER shop_shop_order_shape_delete_1 AFTER DELETE ON shop_shop_order BEGIN DELETE FROM record_shape WHERE kind = 'shop_order' AND id IN(OLD.id); END
+trigger shop_shop_order_shape_insert_1 on shop_shop_order: CREATE TRIGGER shop_shop_order_shape_insert_1 AFTER INSERT ON shop_shop_order BEGIN DELETE FROM record_shape WHERE kind = 'shop_order' AND id IN(NEW.id); END
+trigger shop_shop_order_shape_update_1 on shop_shop_order: CREATE TRIGGER shop_shop_order_shape_update_1 AFTER UPDATE OF data,id ON shop_shop_order BEGIN DELETE FROM record_shape WHERE kind = 'shop_order' AND id IN(OLD.id,NEW.id); END
+trigger shop_shop_payment_claim_shape_delete_1 on shop_shop_payment_claim: CREATE TRIGGER shop_shop_payment_claim_shape_delete_1 AFTER DELETE ON shop_shop_payment_claim BEGIN DELETE FROM record_shape WHERE kind = 'shop_payment_claim' AND id IN(OLD.id); END
+trigger shop_shop_payment_claim_shape_insert_1 on shop_shop_payment_claim: CREATE TRIGGER shop_shop_payment_claim_shape_insert_1 AFTER INSERT ON shop_shop_payment_claim BEGIN DELETE FROM record_shape WHERE kind = 'shop_payment_claim' AND id IN(NEW.id); END
+trigger shop_shop_payment_claim_shape_update_1 on shop_shop_payment_claim: CREATE TRIGGER shop_shop_payment_claim_shape_update_1 AFTER UPDATE OF data,id ON shop_shop_payment_claim BEGIN DELETE FROM record_shape WHERE kind = 'shop_payment_claim' AND id IN(OLD.id,NEW.id); END
+trigger shop_shop_product_shape_delete_1 on shop_shop_product: CREATE TRIGGER shop_shop_product_shape_delete_1 AFTER DELETE ON shop_shop_product BEGIN DELETE FROM record_shape WHERE kind = 'shop_product' AND id IN(OLD.id); END
+trigger shop_shop_product_shape_insert_1 on shop_shop_product: CREATE TRIGGER shop_shop_product_shape_insert_1 AFTER INSERT ON shop_shop_product BEGIN DELETE FROM record_shape WHERE kind = 'shop_product' AND id IN(NEW.id); END
+trigger shop_shop_product_shape_update_1 on shop_shop_product: CREATE TRIGGER shop_shop_product_shape_update_1 AFTER UPDATE OF data,id ON shop_shop_product BEGIN DELETE FROM record_shape WHERE kind = 'shop_product' AND id IN(OLD.id,NEW.id); END
+trigger shop_shop_request_shape_delete_1 on shop_shop_request: CREATE TRIGGER shop_shop_request_shape_delete_1 AFTER DELETE ON shop_shop_request BEGIN DELETE FROM record_shape WHERE kind = 'shop_request' AND id IN(OLD.id); END
+trigger shop_shop_request_shape_insert_1 on shop_shop_request: CREATE TRIGGER shop_shop_request_shape_insert_1 AFTER INSERT ON shop_shop_request BEGIN DELETE FROM record_shape WHERE kind = 'shop_request' AND id IN(NEW.id); END
+trigger shop_shop_request_shape_update_1 on shop_shop_request: CREATE TRIGGER shop_shop_request_shape_update_1 AFTER UPDATE OF data,id ON shop_shop_request BEGIN DELETE FROM record_shape WHERE kind = 'shop_request' AND id IN(OLD.id,NEW.id); END
+trigger shop_shop_settings_shape_delete_1 on shop_shop_settings: CREATE TRIGGER shop_shop_settings_shape_delete_1 AFTER DELETE ON shop_shop_settings BEGIN DELETE FROM record_shape WHERE kind = 'shop_settings' AND id IN(OLD.id); END
+trigger shop_shop_settings_shape_insert_1 on shop_shop_settings: CREATE TRIGGER shop_shop_settings_shape_insert_1 AFTER INSERT ON shop_shop_settings BEGIN DELETE FROM record_shape WHERE kind = 'shop_settings' AND id IN(NEW.id); END
+trigger shop_shop_settings_shape_update_1 on shop_shop_settings: CREATE TRIGGER shop_shop_settings_shape_update_1 AFTER UPDATE OF data,id ON shop_shop_settings BEGIN DELETE FROM record_shape WHERE kind = 'shop_settings' AND id IN(OLD.id,NEW.id); END
+trigger site_composition_shape_delete_1 on site_composition: CREATE TRIGGER site_composition_shape_delete_1 AFTER DELETE ON site_composition BEGIN DELETE FROM record_shape WHERE kind = 'composition' AND id IN(OLD.id); END
+trigger site_composition_shape_insert_1 on site_composition: CREATE TRIGGER site_composition_shape_insert_1 AFTER INSERT ON site_composition BEGIN DELETE FROM record_shape WHERE kind = 'composition' AND id IN(NEW.id); END
+trigger site_composition_shape_update_1 on site_composition: CREATE TRIGGER site_composition_shape_update_1 AFTER UPDATE OF data,id ON site_composition BEGIN DELETE FROM record_shape WHERE kind = 'composition' AND id IN(OLD.id,NEW.id); END
+trigger site_page_shape_delete_1 on site_page: CREATE TRIGGER site_page_shape_delete_1 AFTER DELETE ON site_page BEGIN DELETE FROM record_shape WHERE kind = 'page' AND id IN(OLD.id); END
+trigger site_page_shape_insert_1 on site_page: CREATE TRIGGER site_page_shape_insert_1 AFTER INSERT ON site_page BEGIN DELETE FROM record_shape WHERE kind = 'page' AND id IN(NEW.id); END
+trigger site_page_shape_update_1 on site_page: CREATE TRIGGER site_page_shape_update_1 AFTER UPDATE OF data,id ON site_page BEGIN DELETE FROM record_shape WHERE kind = 'page' AND id IN(OLD.id,NEW.id); END
+trigger site_post_shape_delete_1 on site_post: CREATE TRIGGER site_post_shape_delete_1 AFTER DELETE ON site_post BEGIN DELETE FROM record_shape WHERE kind = 'post' AND id IN(OLD.id); END
+trigger site_post_shape_insert_1 on site_post: CREATE TRIGGER site_post_shape_insert_1 AFTER INSERT ON site_post BEGIN DELETE FROM record_shape WHERE kind = 'post' AND id IN(NEW.id); END
+trigger site_post_shape_update_1 on site_post: CREATE TRIGGER site_post_shape_update_1 AFTER UPDATE OF data,id ON site_post BEGIN DELETE FROM record_shape WHERE kind = 'post' AND id IN(OLD.id,NEW.id); END
+trigger studio_studio_composition_shape_delete_1 on studio_studio_composition: CREATE TRIGGER studio_studio_composition_shape_delete_1 AFTER DELETE ON studio_studio_composition BEGIN DELETE FROM record_shape WHERE kind = 'studio_composition' AND id IN(OLD.id); END
+trigger studio_studio_composition_shape_insert_1 on studio_studio_composition: CREATE TRIGGER studio_studio_composition_shape_insert_1 AFTER INSERT ON studio_studio_composition BEGIN DELETE FROM record_shape WHERE kind = 'studio_composition' AND id IN(NEW.id); END
+trigger studio_studio_composition_shape_update_1 on studio_studio_composition: CREATE TRIGGER studio_studio_composition_shape_update_1 AFTER UPDATE OF data,id ON studio_studio_composition BEGIN DELETE FROM record_shape WHERE kind = 'studio_composition' AND id IN(OLD.id,NEW.id); END
+trigger work_work_task_shape_delete_1 on work_work_task: CREATE TRIGGER work_work_task_shape_delete_1 AFTER DELETE ON work_work_task BEGIN DELETE FROM record_shape WHERE kind = 'work_task' AND id IN(OLD.id); END
+trigger work_work_task_shape_insert_1 on work_work_task: CREATE TRIGGER work_work_task_shape_insert_1 AFTER INSERT ON work_work_task BEGIN DELETE FROM record_shape WHERE kind = 'work_task' AND id IN(NEW.id); END
+trigger work_work_task_shape_update_1 on work_work_task: CREATE TRIGGER work_work_task_shape_update_1 AFTER UPDATE OF data,id ON work_work_task BEGIN DELETE FROM record_shape WHERE kind = 'work_task' AND id IN(OLD.id,NEW.id); END
+view audit_view on audit_view: CREATE VIEW audit_view AS SELECT id,at,actor,event AS action,entity_type AS entity,entity_id FROM event_log
+
+The rows it begins with:
+crm_stage_since: 1
+  [1, "<time>"]
+engine_schema_version: 1
+  [6]
+event_log: 20
+  [1, "<id>", "<time>", "system", "system", null, "module", "faq", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [10, "<id>", "<time>", "system", "system", null, "module", "studio", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [11, "<id>", "<time>", "system", "system", null, "module", "cad", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [12, "<id>", "<time>", "system", "system", null, "module", "content", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [13, "<id>", "<time>", "system", "system", null, "module", "charges", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [14, "<id>", "<time>", "system", "system", null, "module", "channels", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [15, "<id>", "<time>", "system", "system", null, "module", "seo", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [16, "<id>", "<time>", "system", "system", null, "module", "redirects", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [17, "<id>", "<time>", "system", "system", null, "module", "aliases", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [18, "<id>", "<time>", "system", "system", null, "module", "work", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [19, "<id>", "<time>", "system", "system", null, "module", "mcp", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [2, "<id>", "<time>", "system", "system", null, "module", "leads", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [20, "<id>", "<time>", "system", "system", "modules.set_enabled", "module", "fleet", "disabled", "{\"enabled\":true,\"reason\":null}", "{\"enabled\":false,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [3, "<id>", "<time>", "system", "system", null, "module", "crm", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [4, "<id>", "<time>", "system", "system", null, "module", "fleet", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [5, "<id>", "<time>", "system", "system", null, "module", "knowledge", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [6, "<id>", "<time>", "system", "system", null, "module", "appointments", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [7, "<id>", "<time>", "system", "system", null, "module", "shop", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [8, "<id>", "<time>", "system", "system", null, "module", "licenses", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+  [9, "<id>", "<time>", "system", "system", null, "module", "journeys", "enabled", null, "{\"enabled\":true,\"reason\":null}", "<hash>", "<hash>", null, null]
+heartbeat: 1
+  [1]
+job_state: 15
+  ["appointments.due", "appointments", "appointment.run_due", 3600]
+  ["appointments.low_slots", "appointments", "appointment.low_slots", 300]
+  ["brief.send", "kernel", "brief.send", 600]
+  ["charges.retention", "charges", "charges.retention", 86400]
+  ["crm.notice.feed", "crm", "crm.notice.feed", 60]
+  ["crm.pulse", "crm", "crm.pulse.run", 600]
+  ["entitlement.expire", "kernel", "entitlement.expire", 86400]
+  ["inbox.notice", "kernel", "inbox.notice", 1800]
+  ["mcp.api_sweep", "mcp", "mcp.api.sweep", 3600]
+  ["proactive.scan", "kernel", "proactive.scan", 600]
+  ["proposal.sweep", "kernel", "proposal.sweep", 600]
+  ["shop.order_retention", "shop", "shop_order.retention", 86400]
+  ["subscription.scan", "kernel", "subscription.scan", 10]
+  ["wallet.hold.sweep", "kernel", "wallet.hold.sweep", 3600]
+  ["work.rules", "work", "work.rules", 600]
+knowledge_chunk_fts_config: 1
+  ["version", 4]
+knowledge_chunk_fts_data: 2
+  [1, ""]
+  [10, "00000000ff000001000000"]
+roles: 4
+  ["<id>", "admin", "[\"*:*\"]"]
+  ["<id>", "orders", "[\"shop_order:count\",\"shop_order:read\",\"shop_order:write\",\"shop_payment_claim:read\"]"]
+  ["<id>", "secretary", "[\"appointment:visit\",\"availability_override:read\",\"availability_rule:read\",\"booking:read\",\"booking:write\",\"booking_settings:read\",\"crm_activity:read\",\"crm_activity:write\",\"crm_business:read\",\"crm_business:write\",\"crm_contact:read\",\"crm_contact:write\",\"crm_opportunity:read\",\"crm_opportunity:write\",\"end_user:read\",\"faq_item:read\",\"lead:read\",\"lead:write\",\"location:read\",\"provider:read\",\"provider_service:read\",\"resource_pool:read\",\"resource_unit:read\",\"service:read\",\"service_requirement:read\",\"shop_category:read\",\"shop_order:count\",\"shop_order:read\",\"shop_payment_claim:read\",\"shop_product:read\",\"shop_request:read\",\"shop_request:write\"]"]
+  ["<id>", "writer", "[\"composition:read\",\"composition:write\",\"faq_item:read\",\"faq_item:write\",\"page:read\",\"page:write\",\"post:read\",\"post:write\",\"storage:read\",\"storage:write\"]"]
+settings: 1
+  ["currency", "{\"code\":\"IRR\"}", 1, null, null]
+site_modules: 19
+  ["aliases", 1, null, "<time>"]
+  ["appointments", 1, null, "<time>"]
+  ["cad", 1, null, "<time>"]
+  ["channels", 1, null, "<time>"]
+  ["charges", 1, null, "<time>"]
+  ["content", 1, null, "<time>"]
+  ["crm", 1, null, "<time>"]
+  ["faq", 1, null, "<time>"]
+  ["fleet", 0, null, "<time>"]
+  ["journeys", 1, null, "<time>"]
+  ["knowledge", 1, null, "<time>"]
+  ["leads", 1, null, "<time>"]
+  ["licenses", 1, null, "<time>"]
+  ["mcp", 1, null, "<time>"]
+  ["redirects", 1, null, "<time>"]
+  ["seo", 1, null, "<time>"]
+  ["shop", 1, null, "<time>"]
+  ["studio", 1, null, "<time>"]
+  ["work", 1, null, "<time>"]
+subscription_bookmark: 11
+  ["content.post.created", "content"]
+  ["content.post.updated", "content"]
+  ["crm.offer.interest", "crm"]
+  ["crm.referral.created", "crm"]
+  ["crm.referral.updated", "crm"]
+  ["leads.follow_up", "leads"]
+  ["mcp.password_changed", "mcp"]
+  ["mcp.user_link_issued", "mcp"]
+  ["mcp.user_switched_off", "mcp"]
+  ["server.user_switched_off", "server"]
+  ["shop.claim_note", "shop"]

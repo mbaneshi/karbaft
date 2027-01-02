@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Upgrade check: an OLD karb program makes a site, a NEW one takes it over, then the ways back.
 
+On the branch `base` this stands aside until the lock (step 13 of docs/foundation/PROGRESS.md): a program
+made there opens no database made before it, so there is no way there and none back.
+
     scripts/upgrade-check OLD NEW [--keep-text-diffs] [--pack=NAME|DIR] [--need=page,forms,shop,booking,demo]
 
 OLD and NEW are paths to `karb` programs. This builds nothing and downloads

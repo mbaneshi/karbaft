@@ -175,7 +175,6 @@ async fn put_writes_audit_and_revision() {
         audit,
         vec![(c.admin.actor.sub.clone(), "settings.updated".to_string())]
     );
-    assert_eq!(count(&c.pool, "audit").await, 0, "old audit table is dead");
     let revs: Vec<(String, String, i64, String)> =
         sqlx::query_as("SELECT entity, entity_id, version, author FROM revisions")
             .fetch_all(&c.pool)

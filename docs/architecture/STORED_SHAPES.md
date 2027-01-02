@@ -2,6 +2,8 @@
 
 The founder chose (a) for the block styles `span`, `span_rows` and `stay`: the next release reads them and writes none. The rest of this file is proposed, not decided.
 
+> **On the branch `base` this page stands still until the lock** (step 13 of [`docs/foundation/PROGRESS.md`](../foundation/PROGRESS.md), FD-B1). A program built there opens no database made before it, so there is no release to go back to and v0.18.35 is not the measure. From the lock on the rule holds again, with the locked tables as the measure.
+
 ## The rule
 
 1. A stored shape (a key, a value of a closed set, a bound, a record type, a config key) is a contract with one owner: the kernel, or the module that declares it.

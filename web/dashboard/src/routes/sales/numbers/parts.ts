@@ -6,8 +6,7 @@ import type { EntityInfo } from '$lib/types';
 import type { TableData } from '$lib/components/patterns/ReportPanel.data';
 import { jalaliDay } from '$lib/jalali';
 import { enumLabels } from '../../crm/data';
-import { shownStages, stageLabel } from '../../crm/logic';
-import { CRM } from '../../crm/messages';
+import { STAGES, stageLabel } from '../../crm/logic';
 import { SALES } from '../messages';
 import type { ActivityNumbers, Counts, DealNumbers } from './reads';
 
@@ -22,14 +21,13 @@ const newestFirst = <T>(rows: T[]) => [...rows].reverse();
 export function dealParts(d: DealNumbers, info: EntityInfo | undefined, heard: boolean) {
 	const labels = enumLabels(info, 'stage');
 	const sources = enumLabels(info, 'acquisition_source');
-	const stage = (s: string) => stageLabel(labels, s, CRM.legacyMark);
+	const stage = (s: string) => stageLabel(labels, s);
 	const now = Object.fromEntries(d.stages.map((s) => [s.stage, s.count]));
 	const count: [string, string][] = [['count', SALES.colDeals]];
 	return {
 		...d.numbers,
 		conversations: heard ? d.numbers.conversations : null,
-		stages: table(SALES.colStage, count, shownStages((s) => now[s]).map((s) => ({ key: s, label: stage(s), values: { count: now[s] ?? null } }))),
-		legacy: table(SALES.colStage, count, d.legacy.map((l) => ({ key: l.stage, label: stage(l.stage), values: { count: l.count } }))),
+		stages: table(SALES.colStage, count, STAGES.map((s) => ({ key: s, label: stage(s), values: { count: now[s] ?? null } }))),
 		// Most frequent first; equal counts in the Persian alphabet.
 		lost_reasons: table(
 			SALES.colReason,

@@ -28,9 +28,7 @@ const PATHS: [&str; 3] = [
 ];
 
 /// Single mentions that stay: the file (or folder) and what the line holds.
-const LINES: [(&str, &str); 3] = [
-    // An applied migration cannot be edited; this is a comment.
-    ("crates/core/migrations/0011_wallet.sql", "-- "),
+const LINES: [(&str, &str); 2] = [
     // Our server's address and command, in notes only our own sites show.
     ("docs/releases/", "karbaft.ir"),
     ("docs/releases/", "karbaft-ops"),

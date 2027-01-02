@@ -47,7 +47,7 @@ async fn a_customer_is_a_business_with_a_paid_deal_and_is_named_once() {
     business(&s, "talks", "proposal").await;
     business(&s, "lost", "lost").await;
     for (n, stage) in [
-        (5, "won"),
+        (5, "payment_received"),
         (4, "payment_received"),
         (3, "onboarding"),
         (2, "delivered"),

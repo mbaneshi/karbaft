@@ -883,7 +883,7 @@
       "data": {
         "business": "@demo-biz-1",
         "title": "سایت و نوبت‌دهی آنلاین برای کلینیک",
-        "stage": "demo",
+        "stage": "demo_prepared",
         "estimated_value_rial": 120000000,
         "notes": "دمو ساخته شد؛ منتظر نظر مدیر کلینیک. (نمونه)"
       }
@@ -905,7 +905,7 @@
       "data": {
         "business": "@demo-biz-3",
         "title": "فروشگاه آنلاین صنایع دستی",
-        "stage": "won",
+        "stage": "payment_received",
         "estimated_value_rial": 150000000,
         "notes": "قرارداد بسته شد. (نمونه)"
       }

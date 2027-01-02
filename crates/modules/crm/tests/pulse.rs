@@ -420,7 +420,7 @@ async fn won_lost_and_onboarding_are_never_followed_up() {
     let s = site().await;
     let f = fx_on(&s).await;
     send_manual(&s, &f).await;
-    for stage in ["won", "lost", "onboarding"] {
+    for stage in ["payment_received", "lost", "onboarding"] {
         patch(
             &s,
             "crm_opportunity",
@@ -612,7 +612,13 @@ async fn stale_flag_set_and_cleared() {
     let out = pulse(&s, "2027-01-20T09:00:00Z").await;
     assert_eq!(out["stale_marked"], 1, "{out}");
     // A closed stage is never stale.
-    patch(&s, "crm_opportunity", &f.opp, json!({"stage": "won"})).await;
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"stage": "payment_received"}),
+    )
+    .await;
     let out = pulse(&s, "2027-01-20T09:00:00Z").await;
     assert_eq!(out["stale_cleared"], 1, "{out}");
     assert_eq!(opp_field(&s, &f.opp, "stale").await, false);
@@ -1000,7 +1006,7 @@ async fn unreadable_referral_clock_is_skipped() {
         &s,
         "crm_opportunity",
         &f.opp,
-        json!({"stage": "won", "won_at": "دیروز"}),
+        json!({"stage": "payment_received", "won_at": "دیروز"}),
     )
     .await;
     let out = pulse(&s, WON_31).await;
@@ -1183,7 +1189,7 @@ async fn referral_asks_are_not_held_to_the_follow_up_batch() {
                    "demo_tag": format!("abcdef{i:06}"),
                    "next_follow_up": format!("2026-12-20T00:{i:02}:00.000Z")})
         } else {
-            json!({"business": f.biz, "title": format!("فرصت {i}"), "stage": "won",
+            json!({"business": f.biz, "title": format!("فرصت {i}"), "stage": "payment_received",
                    "won_at": format!("2026-11-01T00:{i:02}:00.000Z")})
         };
         let opp = s.create("crm_opportunity", data).await.unwrap();
@@ -1558,7 +1564,7 @@ async fn raw(s: &Site, sql: &'static str, id: &str) {
 }
 
 /// What a skipped bad row must not leave: no pulse draft, no new version
-/// and no event of its own, and no unused guard seal.
+/// and no event of its own.
 struct Untouched {
     opp: String,
     version: Value,
@@ -1601,7 +1607,6 @@ impl Untouched {
             "a skipped row was written"
         );
         assert_eq!(events_of(s, &self.opp).await, self.events);
-        assert_eq!(count(s, "SELECT COUNT(*) FROM crm_outreach_seal").await, 0);
     }
 }
 
@@ -1737,7 +1742,6 @@ async fn an_invalid_won_deal_skips_its_referral_and_leaves_no_draft() {
         bad.version
     );
     assert_eq!(events_of(&s, &opp2).await, bad.events + 1);
-    assert_eq!(count(&s, "SELECT COUNT(*) FROM crm_outreach_seal").await, 0);
 }
 
 #[tokio::test]
@@ -1907,8 +1911,8 @@ async fn a_database_failure_inside_a_row_savepoint_fails_the_tick() {
         &opp2,
     )
     .await;
-    // A database error on the second row's draft insert, after its seal was
-    // written: inside the open savepoint, not a row the schema refuses.
+    // A database error on the second row's draft insert: inside the open
+    // savepoint, not a row the schema refuses.
     let trigger = format!(
         "CREATE TRIGGER test_boom BEFORE INSERT ON crm_crm_outreach_draft
          WHEN json_extract(NEW.data, '$.opportunity') = '{opp2}'
@@ -1930,7 +1934,6 @@ async fn a_database_failure_inside_a_row_savepoint_fails_the_tick() {
         s.get("crm_opportunity", &f.opp).await.unwrap()["version"],
         version
     );
-    assert_eq!(count(&s, "SELECT COUNT(*) FROM crm_outreach_seal").await, 0);
 }
 
 #[tokio::test]
@@ -1940,7 +1943,7 @@ async fn a_refused_draft_create_on_an_otherwise_empty_tick_commits_nothing() {
     settings(&s, json!({"stale_days": 365})).await;
     send_manual(&s, &f).await;
     // A tag too short for a draft (min 3), stored past the settings form:
-    // the draft create is refused by the schema after its seal is written.
+    // the draft create is refused by the schema.
     for sql in [
         "UPDATE crm_crm_outreach_settings SET data = json_set(data, '$.followup_asset_tag', 'x')",
         "UPDATE crm_crm_growth_asset SET data = json_set(data, '$.tag', 'x')

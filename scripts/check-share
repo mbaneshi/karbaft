@@ -29,6 +29,7 @@ n=$1 ref=$2 want=$3 w=${4:-$HOME/karb-share}
 parts=$(share "$n")
 stop() { echo "CHECK SHARE $n NOT RUN: $*"; exit 1; }
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+trunk=$(cat "$here/trunk-branch")
 began=$(date +%s)
 
 for tool in git node pnpm rustup cargo cc pgrep awk; do command -v "$tool" >/dev/null || stop "$tool is missing"; done
@@ -41,12 +42,12 @@ free=$(df -Pk "$w" | awk 'NR==2 {print int($4 / 1048576)}')
 git -C "$here" diff --quiet HEAD -- . || stop "the scripts differ from their commit"
 
 cd "$(git -C "$here" rev-parse --show-toplevel)"
-git fetch -q origin dev
+git fetch -q origin "$trunk"
 git fetch -q origin "$ref"
 commit=$(git rev-parse 'FETCH_HEAD^{commit}')
 [ "$(git rev-parse "$commit^{tree}")" = "$want" ] || stop "$ref is tree $(git rev-parse "$commit^{tree}"), not $want"
-if ! git merge-base --is-ancestor origin/dev "$commit" && [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --unshallow origin; fi
-git merge-base --is-ancestor origin/dev "$commit" || stop "$ref does not contain the tip of dev"
+if ! git merge-base --is-ancestor "origin/$trunk" "$commit" && [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --unshallow origin; fi
+git merge-base --is-ancestor "origin/$trunk" "$commit" || stop "$ref does not contain the tip of $trunk"
 if [ -d "$w/tree" ]; then git -C "$w/tree" checkout -q --detach "$commit"; else git worktree add -q --detach "$w/tree" "$commit"; fi
 # check-verdict counts no result of another Node.
 node=$(sed -n "s/^ *node-version: *['\"]*\([0-9]*\).*/\1/p" "$w/tree/.github/workflows/ci.yml" | sort -u)

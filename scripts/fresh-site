@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""What a site made from nothing looks like, as text, to compare before and after a change.
+
+    scripts/fresh-site shape PROGRAM      every table, column, rule, index, trigger and view of a
+                                          fresh site, and the rows it begins with
+    scripts/fresh-site packs PROGRAM      each pack in packs/, with its demo data, on a site of its
+                                          own: rows per table, and the answer of each public page
+
+PROGRAM is a built `karb`. `shape` wants every module (cargo build -p karb-server --all-features),
+`packs` the default build. Nothing outside a throwaway folder is written; the answer goes to
+standard output. The last answers are kept in docs/foundation/: a step that changes a table makes
+them again, so its pull request shows exactly what changed.
+
+A column added later and a column written in the table's first text read the same here. Comments,
+spaces and the order of a table's rules do not count; the order of its columns does.
+Ids, times and hashes are replaced by a word, since they differ at each start.
+
+`packs PROGRAM --exact` adds a print of each page's words, whatever their order (posts of the same
+moment stand in any order). Some packs write dates, so it only compares two programs on the same
+day, and is not kept.
+"""
+import hashlib, json, re, socket, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+EXACT = sys.argv[3:] == ["--exact"]
+if len(sys.argv) != 3 + EXACT or sys.argv[1] not in ("shape", "packs"):
+    sys.exit(__doc__)
+WHAT, PROGRAM = sys.argv[1], str(Path(sys.argv[2]).resolve())
+# Where the running program keeps its place: which jobs exist is shown, how far they came is not.
+PLACE = {"job_state": 4, "subscription_bookmark": 2, "heartbeat": 1}
+# What the visits of this script itself leave.
+VISITS = re.compile(r"visit_|pageview_daily$")
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def still(text):
+    """The same text at every start: ids, times and hashes become a word."""
+    text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>", text)
+    text = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)", "<time>", text)
+    return re.sub(r"\b[0-9a-f]{32,}\b", "<hash>", text)
+
+
+class Site:
+    """A site in a throwaway folder, served by PROGRAM while the block lasts."""
+
+    def __init__(self, folder, before=()):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        self.url, self.db = f"http://127.0.0.1:{port}", folder / "data" / "karb.db"
+        self.config, self.log = folder / "site.toml", folder / "serve.log"
+        self.config.write_text(f'data_dir = "{folder / "data"}"\nbind = "127.0.0.1:{port}"\n'
+                               'base_url = "http://site.example/"\n')
+        for args in before:
+            r = subprocess.run([PROGRAM, *args, "--config", str(self.config)], capture_output=True, text=True, timeout=300)
+            if r.returncode:
+                raise SystemExit(f"fresh-site: {' '.join(args)} failed: {r.stderr[-800:]}")
+
+    def __enter__(self):
+        self.out = open(self.log, "w")
+        self.run = subprocess.Popen([PROGRAM, "serve", "--config", str(self.config)], stdout=self.out, stderr=self.out)
+        for _ in range(480):
+            if self.run.poll() is not None:
+                break
+            try:
+                if self.get("/healthz")[0] == 200:
+                    return self
+            except OSError:
+                time.sleep(0.25)
+        self.__exit__()
+        raise SystemExit(f"fresh-site: it does not serve: {self.log.read_text()[-800:]}")
+
+    def __exit__(self, *_):
+        self.run.terminate()
+        self.run.wait(30)
+        self.out.close()
+
+    def get(self, path):
+        try:
+            with opener.open(self.url + path, timeout=30) as r:
+                return r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace")
+
+
+def pieces(body):
+    """The parts of a CREATE TABLE's brackets, split at its own commas."""
+    out, depth, quote, part = [], 0, None, ""
+    for c in body:
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "'\"`":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == "," and depth == 0:
+            out.append(part)
+            part = ""
+            continue
+        part += c
+    return [*out, part]
+
+
+def plain(sql):
+    """One line without comments; spaces only where they part two words."""
+    kept = re.split(r"('(?:[^']|'')*')", sql)
+    # A quoted text may hold `--`: comments are taken from between the quotes only.
+    kept = [k if i % 2 else re.sub(r"--[^\n]*|/\*.*?\*/", " ", k, flags=re.S) for i, k in enumerate(kept)]
+    kept = [k if i % 2 else re.sub(r"\s*([(),])\s*", r"\1", re.sub(r"\s+", " ", k)) for i, k in enumerate(kept)]
+    return "".join(kept).strip()
+
+
+def uncommented(sql):
+    """Comments may hold an apostrophe, so they go line by line, outside quotes."""
+    out, quote, i = "", False, 0
+    while i < len(sql):
+        if sql[i] == "'":
+            quote = not quote
+        if not quote and sql.startswith("--", i):
+            i = sql.find("\n", i)
+            if i < 0:
+                break
+        out += sql[i]
+        i += 1
+    return out
+
+
+def shape(db):
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    rows = c.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type = 'table' DESC, type, name").fetchall()
+    out = [", ".join(f"{sum(r[0] == k for r in rows)} {k}" for k in ("table", "index", "trigger", "view")), ""]
+    for kind, name, table, sql in rows:
+        sql = plain(uncommented(sql)) if sql else "(made by the database for a unique rule)"
+        if kind != "table" or sql.upper().startswith("CREATE VIRTUAL"):
+            out.append(f"{kind} {name} on {table}: {sql}")
+            continue
+        out.append(f"table {name}{sql[sql.rindex(')') + 1:]}")
+        cols = {r[1]: r for r in c.execute(f'PRAGMA table_xinfo("{name}")')}
+        texts, rules = {}, []
+        for p in map(str.strip, pieces(sql[sql.index("(") + 1:sql.rindex(")")])):
+            word = re.match(r'"([^"]+)"|(\w+)', p)
+            word = word[1] or word[2]
+            if word in cols and word not in texts:
+                texts[word] = p
+            else:
+                rules.append(p)
+        if set(texts) != set(cols):
+            sys.exit(f"fresh-site: {name}: columns not read from its text: {set(cols) ^ set(texts)}")
+        out += [f"  {texts[n]}" for n in cols] + [f"  rule {r}" for r in sorted(rules)]
+    out += ["", "The rows it begins with:"]
+    for kind, name, _, sql in rows:
+        if kind != "table" or name.startswith("sqlite_") or (sql or "").upper().startswith("CREATE VIRTUAL"):
+            continue
+        # How many files made the tables is no part of their shape.
+        if name == "_sqlx_migrations":
+            continue
+        got = sorted(still(json.dumps(r, ensure_ascii=False, default=lambda b: b.hex())) for r in (x[:PLACE.get(name)] for x in c.execute(f'SELECT * FROM "{name}"')))
+        if got:
+            out += [f"{name}: {len(got)}", *(f"  {r}" for r in got)]
+    c.close()
+    return out
+
+
+def pack(folder):
+    with tempfile.TemporaryDirectory(prefix="fresh-site-") as t:
+        with Site(Path(t), [["pack", "apply", "--demo", "--pack", str(folder)]]) as site:
+            # A demo site has no sitemap to read, so the links are followed from the first page.
+            waiting, seen, answers = ["/", "/blog", "/robots.txt", "/sitemap.xml", "/rss.xml"], {}, []
+            while waiting and len(seen) < 300:
+                p = waiting.pop()
+                if p in seen:
+                    continue
+                seen[p], text = site.get(p)
+                words = still(" ".join(re.sub(r"<(script|style)\b.*?</\1>|<[^>]+>", " ", text, flags=re.S).split()))
+                mark = f", {hashlib.sha256(" ".join(sorted(words.split())).encode()).hexdigest()[:12]}" if EXACT else ""
+                answers.append(f"  page {p}: {seen[p]}, {len(words.split())} words{mark}")
+                waiting += [h for h in re.findall(r'<a\b[^>]*\bhref="(/[^"#?]*)', text) if not re.match(r"//|/admin|/v1/", h)]
+            answers.sort()
+        c = sqlite3.connect(f"file:{site.db}?mode=ro", uri=True)
+        tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+        full = [(n, c.execute(f'SELECT COUNT(*) FROM "{n}"').fetchone()[0]) for n in tables
+                if n not in ("_sqlx_migrations", *PLACE) and not VISITS.match(n) and not n.startswith("sqlite_") and not re.search(r"_(config|data|docsize|idx)$", n)]
+        broken = c.execute("PRAGMA integrity_check").fetchone()[0], c.execute("PRAGMA foreign_key_check").fetchall()
+        c.close()
+        if broken != ("ok", []):
+            raise SystemExit(f"fresh-site: {folder.name}: the database is not sound: {broken}")
+        return [f"pack {folder.name}", *(f"  rows {n}: {k}" for n, k in full if k), *answers]
+
+
+if WHAT == "shape":
+    with tempfile.TemporaryDirectory(prefix="fresh-site-") as t:
+        with Site(Path(t)) as site:
+            pass
+        print("\n".join(shape(site.db)))
+else:
+    folders = sorted(p.parent for p in (ROOT / "packs").glob("*/pack.json"))
+    with ThreadPoolExecutor(4) as pool:
+        print("\n\n".join("\n".join(lines) for lines in pool.map(pack, folders)))

@@ -14,11 +14,12 @@ pub(crate) async fn set_version(
         .await
 }
 
-/// Why here: the first row of the engine's own shape number.
+/// Why here: the first row of the engine's own shape number, which is
+/// `schema::BASELINE` (`tests/schema.rs` is red when the two differ).
 pub(crate) async fn seed_version(db: impl SqliteExecutor<'_>) -> sqlx::Result<SqliteQueryResult> {
     sqlx::raw_sql(
         "INSERT INTO engine_schema_version (version)
-         SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM engine_schema_version)",
+         SELECT 6 WHERE NOT EXISTS (SELECT 1 FROM engine_schema_version)",
     )
     .execute(db)
     .await

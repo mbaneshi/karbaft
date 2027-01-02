@@ -1,8 +1,10 @@
 name: ci
 
 on:
+  # A trigger can't read a file: these two lists must hold the name in
+  # scripts/trunk-branch (scripts/test-ci-light.sh). `dev` is the line of the live site.
   pull_request:
-    branches: [dev]
+    branches: [dev, base]
     # `ready_for_review` is here so that a draft, which runs only the short
     # jobs, gets the full set the moment it is marked ready.
     # `closed` runs no job: its run is in the pull request's concurrency group,
@@ -10,7 +12,7 @@ on:
     # ended, only dev's run stays; dev skips what had already passed.
     types: [opened, synchronize, reopened, ready_for_review, closed]
   push:
-    branches: [dev]
+    branches: [dev, base]
   # The whole set, heavy jobs included, started by hand on a branch. A change to
   # the check itself needs it before its merge (scripts/ci-merge).
   workflow_dispatch:

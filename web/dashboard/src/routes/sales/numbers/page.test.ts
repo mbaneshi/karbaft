@@ -13,7 +13,7 @@ import type { ModuleInfo } from '$lib/types';
 import { KIT } from '$lib/messages/kit';
 import { KIT_DATA } from '$lib/messages/kit-data';
 import { jalaliDay } from '$lib/jalali';
-import { CRM } from '../../crm/messages';
+import { STAGES } from '../../crm/logic';
 import { SALES } from '../messages';
 import { DAYS, WEEKS } from './logic';
 import type { ActivityNumbers, DealNumbers } from './reads';
@@ -33,8 +33,7 @@ const DEALS: DealNumbers = {
 		since: '2026-12-01T08:00:00.000Z', qualified: 7, conversations: 4, demos_prepared: 3, proposals: 2, negotiations: 1, paying: 1,
 		unverified: 1, collected_rial: 40_000_000, goal: 10, lost: 3, open: 6, with_demo: 2, won: 2, won_value_rial: 90_000_000
 	},
-	stages: [{ stage: 'discovered', count: 5 }, { stage: 'demo', count: 1 }, { stage: 'won', count: 0 }],
-	legacy: [{ stage: 'demo', count: 1 }],
+	stages: [{ stage: 'discovered', count: 5 }, { stage: 'meeting', count: 1 }, { stage: 'proposal', count: 0 }],
 	lost_reasons: [{ reason: '', count: 1 }, { reason: 'گران بود', count: 2 }],
 	conversion: [{ from: 'qualified', to: 'contacted', entered: 4, moved: 3 }, { from: 'meeting', to: 'proposal', entered: 0, moved: 0 }],
 	sources: [{ source: 'referral', deals: 4, paying: 1 }],
@@ -49,7 +48,7 @@ const ACTS: ActivityNumbers = {
 const field = (values: string[], labels: string[]) => ({ enum: values, 'x-labels': labels });
 const crm = (source = true) =>
 	[{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {
-		stage: field(['discovered', 'qualified', 'contacted', 'meeting', 'proposal', 'demo'], ['شناسایی', 'واجد شرایط', 'تماس', 'جلسه', 'پیشنهاد', 'نمایش']),
+		stage: field(['discovered', 'qualified', 'contacted', 'meeting', 'proposal'], ['شناسایی', 'واجد شرایط', 'تماس', 'جلسه', 'پیشنهاد']),
 		...(source ? { acquisition_source: field(['referral'], ['معرفی']) } : {})
 	} } }] }] as unknown as ModuleInfo[];
 
@@ -129,22 +128,21 @@ describe('sales numbers page', () => {
 		expect(rowsOf(SALES.lostReasonsTitle)).toEqual([['گران بود', '۲'], [SALES.noReason, '۱']]);
 	});
 
-	it('nothing lost and nothing in an old stage: a line each, no empty list', async () => {
-		answers({ ...DEALS, lost_reasons: [], legacy: [] }, ACTS);
+	it('nothing lost: a line, no empty list', async () => {
+		answers({ ...DEALS, lost_reasons: [] }, ACTS);
 		render(Page);
 		expect(await screen.findByText(SALES.noLost)).toBeInTheDocument();
-		expect(screen.getByText(SALES.legacyNone)).toBeInTheDocument();
-		expect(screen.queryByText(SALES.legacyBasis)).toBeNull();
 		expect(within(part(SALES.lostReasonsTitle)).queryByRole('table')).toBeNull();
 	});
 
-	it('stages now: every present stage, an old one only when a deal stands in it, marked', async () => {
+	it('stages now: every stage of the list, with how many stand in it', async () => {
 		render(Page);
 		await screen.findByRole('region', { name: SALES.nowTitle });
 		const now = rowsOf(SALES.nowTitle);
 		expect(now[0]).toEqual(['شناسایی', '۵']);
-		expect(now).toContainEqual([`نمایش (${CRM.legacyMark})`, '۱']);
-		expect(now.some((l) => l[0]?.includes('won'))).toBe(false);
+		expect(now).toContainEqual(['جلسه', '۱']);
+		expect(now).toContainEqual(['پیشنهاد', '۰']);
+		expect(now).toHaveLength(STAGES.length);
 	});
 
 	it('conversion: how many of how many, and unknown where nothing entered', async () => {

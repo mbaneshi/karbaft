@@ -67,7 +67,7 @@ const ENGINE_WRITES_IN_STORE: usize = 40;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 84;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 81;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -235,7 +235,7 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// 321 to 335 by what a "no" closes: whether a stored text is a record at all is
 /// asked with `json_valid` and its like, and the two small indexes that keep
 /// that question cheap are written in the same words.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 335;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 330;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
@@ -256,6 +256,24 @@ const CLOSED_CURRENCY_LINES: usize = 17;
 /// `Actor::job`. A system actor is what a command for the site's jobs
 /// accepts, so the kernel's constructors are the one way to make one.
 const SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL: usize = 0;
+
+/// The `sqlx::query*` calls in `crates/server` and in `crates/packs`. Neither has
+/// a table of its own, so neither has a reason to hold a query.
+/// Counted from 2 January 2027 (step 1 of the foundation); nothing counted them before.
+const SERVER_QUERIES: usize = 33;
+const PACKS_QUERIES: usize = 28;
+
+/// Lines of code that name the rial: `rial`, `toman` or `IRR` as a word of a name
+/// (`price_rial`, `FAKE_RIAL`, `RialAmount`, not `serial`), or «تومان». Comments and
+/// tests are out, texts are in. A currency is a row of data, so its name has no
+/// place in the code.
+const RIAL_LINES: usize = 726;
+/// The same words in the dashboard, by file: every `.ts`, `.svelte` and `.json` under
+/// `web/dashboard/src` but tests and catalogue samples. Comments count here.
+const RIAL_FILES_IN_THE_DASHBOARD: usize = 114;
+/// Lines of code that name Tehran (`tehran` in any case, or «تهران»), comments and
+/// tests out. A site's zone and its places come from its country's file.
+const TEHRAN_LINES: usize = 23;
 
 // --- reading the tree ------------------------------------------------------
 
@@ -365,6 +383,62 @@ fn all_source_files() -> Vec<PathBuf> {
         out.extend(src_files(&dir));
     }
     out
+}
+
+/// Whether a word of a name on `line` is the rial's, or the line says «تومان».
+fn names_the_rial(line: &str) -> bool {
+    let mut word = String::new();
+    let mut words = Vec::new();
+    let mut before = ' ';
+    for c in line.chars().chain([' ']) {
+        // A word ends at anything but a letter, and at a capital after a small one.
+        if !c.is_ascii_alphabetic() || (c.is_ascii_uppercase() && before.is_ascii_lowercase()) {
+            words.push(std::mem::take(&mut word));
+        }
+        if c.is_ascii_alphabetic() {
+            word.push(c.to_ascii_lowercase());
+        }
+        before = c;
+    }
+    line.contains("تومان")
+        || words
+            .iter()
+            .any(|w| ["rial", "rials", "toman", "tomans", "irr"].contains(&w.as_str()))
+}
+
+fn names_tehran(line: &str) -> bool {
+    line.contains("تهران") || line.to_ascii_lowercase().contains("tehran")
+}
+
+/// Lines of every crate's code, texts kept, that `test` says yes to.
+fn code_lines(test: impl Fn(&str) -> bool) -> usize {
+    all_source_files()
+        .iter()
+        .map(|f| lines_with(&lex(&read(f), true), &test))
+        .sum()
+}
+
+fn rial_files_in_the_dashboard() -> usize {
+    fn walk(dir: &Path, n: &mut usize) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                walk(&path, n);
+            } else if [".ts", ".svelte", ".json"]
+                .iter()
+                .any(|e| name.ends_with(e))
+                && !name.contains(".test.")
+                && !name.contains(".catalog.")
+                && read(&path).lines().any(names_the_rial)
+            {
+                *n += 1;
+            }
+        }
+    }
+    let mut n = 0;
+    walk(&root().join("web/dashboard/src"), &mut n);
+    n
 }
 
 const SQLITE_ONLY: [&str; 12] = [
@@ -1778,6 +1852,79 @@ fn closed_currency_lists_may_only_fall() {
     );
 }
 
+#[test]
+fn the_server_and_the_packs_ask_the_database_less_and_less() {
+    let all = |name| {
+        let (inside, beside) = queries_of(name);
+        inside + beside
+    };
+    let instead = "ask the table's owner for it; this crate has no table";
+    hold(
+        "raw sqlx::query calls in crates/server",
+        all("server"),
+        SERVER_QUERIES,
+        instead,
+    );
+    hold(
+        "raw sqlx::query calls in crates/packs",
+        all("packs"),
+        PACKS_QUERIES,
+        instead,
+    );
+}
+
+#[test]
+fn the_rial_s_name_in_the_code_may_only_fall() {
+    hold(
+        "lines of code that name the rial",
+        code_lines(names_the_rial),
+        RIAL_LINES,
+        "name the amount and keep its currency beside it; how a currency is shown is data",
+    );
+    hold(
+        "files of the dashboard that name the rial",
+        rial_files_in_the_dashboard(),
+        RIAL_FILES_IN_THE_DASHBOARD,
+        "show the amount with the currency the server sent",
+    );
+}
+
+#[test]
+fn tehran_in_the_code_may_only_fall() {
+    hold(
+        "lines of code that name Tehran",
+        code_lines(names_tehran),
+        TEHRAN_LINES,
+        "ask the site for its zone; a country's places stand in its file",
+    );
+}
+
+#[test]
+fn a_line_that_names_the_rial_or_tehran_is_seen() {
+    for l in [
+        "price_rial: i64,",
+        "const FAKE_RIAL: i64 = 1;",
+        "struct RialAmount;",
+        "fn toRials() {}",
+        "Currency::IRR",
+        "toman(x)",
+        "\"تومان\"",
+    ] {
+        assert!(names_the_rial(l), "{l}");
+    }
+    for l in [
+        "serialize(x)",
+        "a serial number",
+        "trial",
+        "material",
+        "stirring",
+    ] {
+        assert!(!names_the_rial(l), "{l}");
+    }
+    assert!(names_tehran("Tz::Asia__Tehran") && names_tehran("\"تهران\""));
+    assert!(!names_tehran("the site's zone"));
+}
+
 fn system_actors_made_outside_the_kernel() -> usize {
     let mut n = 0;
     for dir in crates_outside_the_kernel() {
@@ -2155,7 +2302,6 @@ crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
 crm.sales_activity weeks: week calls messages replies demos
 crm.sales_numbers conversion: from to entered moved
-crm.sales_numbers legacy: stage count
 crm.sales_numbers lost_reasons: reason count
 crm.sales_numbers numbers: since qualified conversations demos_prepared proposals negotiations paying unverified collected_rial goal lost open with_demo won won_value_rial
 crm.sales_numbers sources: source deals paying

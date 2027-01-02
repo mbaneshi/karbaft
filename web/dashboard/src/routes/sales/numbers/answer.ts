@@ -33,7 +33,6 @@ export function answer(c: Case, now: Date, tz: string): Record<string, unknown> 
 			collected_rial: com.collectedRial,
 			goal: com.goal,
 			lost: com.lost,
-			legacy: com.legacy,
 			lost_reasons: com.lostReasons
 		},
 		stages: atStage(c.deals),
@@ -65,7 +64,7 @@ export function served(name: string, all: Record<string, unknown>): unknown {
 			days,
 			weeks
 		};
-	const { legacy, lost_reasons } = com as Record<string, unknown>;
+	const { lost_reasons } = com as Record<string, unknown>;
 	return {
 		numbers: {
 			since: '2026-12-22T00:00:00.000Z',
@@ -73,7 +72,6 @@ export function served(name: string, all: Record<string, unknown>): unknown {
 			...pick(t, ['open', 'with_demo', 'won', 'won_value_rial'])
 		},
 		stages: Object.entries(stages as Record<string, number>).map(([stage, count]) => ({ stage, count })),
-		legacy,
 		lost_reasons,
 		conversion,
 		sources,

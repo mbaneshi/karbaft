@@ -405,7 +405,7 @@ async fn a_message_that_may_have_arrived_is_not_said_to_have_failed() {
     open_hours(&t, 50).await;
     let mut ids = vec![];
     for (name, phone) in [("الف", "09120000001"), ("ب", "09120000002")] {
-        ids.push(business(&t, name, phone, "won").await);
+        ids.push(business(&t, name, phone, "payment_received").await);
     }
     let input = json!({"key": "k1", "body": "سلام", "businesses": ids, "confirmed": 2});
     assert_eq!(t.run("crm.notice.send", input).await["accepted"], 2);

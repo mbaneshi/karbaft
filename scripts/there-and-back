@@ -2,6 +2,9 @@
 """There and back with approvals waiting: a released karb makes a site, `karb-ctl upgrade` moves it to
 this checkout, the approvals are decided there, and `karb-ctl rollback` takes it back.
 
+On the branch `base` this stands aside until the lock (step 13 of docs/foundation/PROGRESS.md): a program
+made there opens no database made before it, so there is no way there and none back.
+
     scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR]
 
 The old program is tag v0.18.35, the new one is this checkout, both with the default features and mcp

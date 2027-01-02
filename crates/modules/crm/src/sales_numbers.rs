@@ -5,7 +5,7 @@
 //! person; an assistant and an app have none yet.
 //! `sales_numbers_cases.json` holds made-up data with the answers both give.
 
-use crate::{AcquisitionSource, CUSTOMER_STAGES, LEGACY_STAGES, Stage};
+use crate::{AcquisitionSource, CUSTOMER_STAGES, Stage};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use karb_core::sdk::{
     CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json, zone_in,
@@ -19,8 +19,8 @@ const GOAL_WON: u64 = 10;
 const DAYS: u64 = 14;
 const WEEKS: u64 = 8;
 
-/// The deal's stages in the order of the funnel, the two legacy ones included.
-const STAGES: [&str; 16] = [
+/// The deal's stages in the order of the funnel.
+const STAGES: [&str; 14] = [
     "discovered",
     "qualified",
     "demo_prepared",
@@ -28,10 +28,8 @@ const STAGES: [&str; 16] = [
     "contacted",
     "responded",
     "meeting",
-    "demo",
     "proposal",
     "negotiation",
-    "won",
     "payment_received",
     "onboarding",
     "delivered",
@@ -226,14 +224,10 @@ fn commercial(facts: &Facts) -> Value {
         .collect();
     let (mut qualified, mut conversations, mut prepared, mut presented) = (0u64, 0u64, 0u64, 0u64);
     let (mut proposals, mut negotiations, mut unverified, mut lost) = (0u64, 0u64, 0u64, 0u64);
-    let mut legacy: HashMap<&str, u64> = HashMap::new();
     let mut reasons: BTreeMap<String, u64> = BTreeMap::new();
     for o in &facts.deals {
         let stage = stage_of(o);
         let id = o.id.as_str();
-        if LEGACY_STAGES.contains(&stage) {
-            *legacy.entry(stage).or_default() += 1;
-        }
         prepared += u64::from(!text(&o.data, "demo_url").is_empty());
         presented += u64::from(shown.contains(id));
         if stage == "lost" {
@@ -249,10 +243,6 @@ fn commercial(facts: &Facts) -> Value {
         negotiations += u64::from(stage == "negotiation");
         unverified += u64::from(CUSTOMER_STAGES.contains(&stage) && !paid.contains(id));
     }
-    let legacy: Vec<Value> = LEGACY_STAGES
-        .iter()
-        .filter_map(|s| legacy.get(s).map(|n| json!({"stage": s, "count": n})))
-        .collect();
     // Most frequent first; equal counts keep the order of the text, which a
     // screen may re-order by its language's alphabet.
     let mut reasons: Vec<(String, u64)> = reasons.into_iter().collect();
@@ -278,7 +268,6 @@ fn commercial(facts: &Facts) -> Value {
         "collected_rial": collected,
         "goal": GOAL_WON,
         "lost": lost,
-        "legacy": legacy,
         "lost_reasons": reasons,
     })
 }
@@ -498,7 +487,6 @@ struct ActiveWeek {
 struct Deals {
     numbers: Numbers,
     stages: Vec<AtStage>,
-    legacy: Vec<AtStage>,
     lost_reasons: Vec<LostReason>,
     conversion: Vec<Conversion>,
     sources: Vec<Source>,
@@ -524,8 +512,6 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             .value("numbers")
             .of::<Numbers>()
             .rows("stages")
-            .of::<AtStage>()
-            .rows("legacy")
             .of::<AtStage>()
             .rows("lost_reasons")
             .of::<LostReason>()
@@ -622,7 +608,6 @@ fn deal_parts(all: &Value) -> Value {
             "won_value_rial": totals["won_value_rial"],
         },
         "stages": stages,
-        "legacy": com["legacy"],
         "lost_reasons": com["lost_reasons"],
         "conversion": all["conversion"],
         "sources": all["sources"],

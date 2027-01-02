@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Paved path for "every issue gets its own worktree branch off dev".
+# Paved path for "every issue gets its own worktree branch off the trunk" (scripts/trunk-branch).
 #
 #   scripts/new-issue <issue-number> [slug]      # branch feat/<num>-<slug>
 #   scripts/new-issue <slug>                     # branch feat/<slug> (no issue #)
 #
-# Creates a worktree at .worktrees/<branch>/ off the freshest origin/dev,
+# Creates a worktree at .worktrees/<branch>/ off its freshest tip on origin,
 # copies identity files (.sid-identity + .envrc — worktrees do NOT inherit them),
 # and runs `direnv allow`. Prints the cd line at the end.
 set -euo pipefail
 
+trunk=$(cat "$(dirname "$0")/trunk-branch")
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
@@ -26,9 +27,9 @@ branch="${branch// /-}"
 wt=".worktrees/${branch}"
 [ -e "$wt" ] && { echo "✗ worktree already exists: $wt" >&2; exit 1; }
 
-git fetch -q origin dev
-echo "→ worktree $wt  (branch $branch off origin/dev)"
-git worktree add -b "$branch" "$wt" origin/dev
+git fetch -q origin "$trunk"
+echo "→ worktree $wt  (branch $branch off origin/$trunk)"
+git worktree add -b "$branch" "$wt" "origin/$trunk"
 
 # Worktrees don't inherit identity — copy it in (see global CLAUDE.md § Identity).
 for f in .sid-identity .envrc; do

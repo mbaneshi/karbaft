@@ -10,7 +10,6 @@ const REFERRAL_TAG_SHAPE =
 
 export const CRM = bilingual({
 	pipeline: 'خط فروش',
-	legacyMark: 'قدیمی',
 	pipelineIntro: 'هر فرصت فروش در ستون مرحله‌اش. با تغییر مرحله، تغییر در تاریخچه ثبت می‌شود.',
 	importTitle: 'ورود کسب‌وکارها از فایل',
 	importIntro:

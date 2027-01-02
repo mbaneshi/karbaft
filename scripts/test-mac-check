@@ -49,6 +49,7 @@ git init -q --bare "$t/origin.git"
 git init -q "$REPO"
 mkdir -p "$REPO/scripts" "$REPO/.github/workflows" "$REPO/web/dashboard" "$REPO/docs"
 cp "$here/mac-check" "$here/mac-turn" "$here/ci-verdict" "$REPO/scripts/" || exit 1
+echo dev >"$REPO/scripts/trunk-branch"
 cp "$here/../.github/workflows/ci.yml" "$REPO/.github/workflows/ci.yml" || exit 1
 printf '#!/bin/sh\nexec cargo test "$@"\n' >"$REPO/scripts/ci-test"
 chmod +x "$REPO/scripts/ci-test"

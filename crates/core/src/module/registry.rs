@@ -548,7 +548,6 @@ impl ModuleRegistry {
             ids: id_gen,
             cause: None,
         };
-        crate::entitlement::settle_marks(&pool).await?;
         gate.refresh().await?;
         for c in collected {
             let Collected {
@@ -765,7 +764,7 @@ impl ModuleRegistry {
     }
 
     /// Whether `id` is locked and its rows are still the owner's: what it was
-    /// given, or held at the upgrade, stays open to read.
+    /// once given stays open to read.
     pub fn open_to_read(&self, id: &str) -> bool {
         self.locked(id) && self.inner.gate.ever_held(&module_feature(id))
     }

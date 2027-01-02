@@ -32,7 +32,7 @@ async fn discovered_to_proposal_is_one_audited_update_per_move() {
     let opp = opportunity(&s, &biz).await;
     let mut row = s.get("crm_opportunity", &opp).await.unwrap();
     assert_eq!(row["data"]["stage"], "discovered");
-    for stage in ["qualified", "contacted", "meeting", "demo", "proposal"] {
+    for stage in ["qualified", "contacted", "responded", "meeting", "proposal"] {
         let mut data = row["data"].clone();
         data["stage"] = json!(stage);
         s.run(
@@ -57,8 +57,8 @@ async fn discovered_to_proposal_is_one_audited_update_per_move() {
             "discovered",
             "qualified",
             "contacted",
+            "responded",
             "meeting",
-            "demo",
             "proposal"
         ]
     );
@@ -988,7 +988,7 @@ async fn mark_won_without_an_amount_is_accepted() {
 
 #[tokio::test]
 async fn mark_won_refuses_closed_stages_and_writes_nothing() {
-    for stage in ["won", "lost", "onboarding"] {
+    for stage in ["payment_received", "lost", "onboarding"] {
         let s = site().await;
         let biz = business(&s, 1).await;
         let opp = opportunity(&s, &biz).await;

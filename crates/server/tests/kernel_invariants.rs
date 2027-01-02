@@ -72,7 +72,7 @@ const INFRASTRUCTURE: &[&str] = &[
 ];
 
 /// The audit trail itself (append-only).
-const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
+const AUDIT_TRAIL: &[&str] = &["event_log", "revisions"];
 
 /// Business data with no event of its own: it is written only inside its
 /// owner's command, in the same transaction as the owner's event. A page's
@@ -2212,7 +2212,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             run_owner(w, "crm.outreach.mark_sent", json!({"id": id})).await;
             sqlx::query(
                 "UPDATE crm_crm_opportunity
-                 SET data = json_set(data, '$.stage', 'won',
+                 SET data = json_set(data, '$.stage', 'payment_received',
                                      '$.won_at', '2020-01-01T00:00:00.000Z')
                  WHERE id = 'k1-opp'",
             )

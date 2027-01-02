@@ -8,7 +8,7 @@
 #   ci-verdict reason <session> <name>=<why>...  what the session that ran says about
 #                                           a red part, a run that did not end (its
 #                                           id) or fewer tests; the merger accepts it
-#   ci-verdict                              judge HEAD against the dev tip of now
+#   ci-verdict                              judge HEAD against the tip of scripts/trunk-branch now
 #
 # One branch per run, check-results/<tree>/<session>/<run>: a commit without
 # history, never forced, so a later run stands beside an earlier one and does not
@@ -16,6 +16,7 @@
 # the merge command (scripts/ci-merge) accepted last.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+trunk=$(cat "$here/trunk-branch")
 head=$(git rev-parse 'HEAD^{tree}')
 tree=$head
 work=$(mktemp -d)
@@ -76,8 +77,8 @@ if [ "${1:-}" = reason ]; then
 fi
 
 no() { echo "NOT TESTED: $*"; exit 1; }
-git fetch -q origin dev || no "cannot read the dev tip"
-git merge-base --is-ancestor FETCH_HEAD HEAD || no "the branch does not contain the tip of dev as it is now"
+git fetch -q origin "$trunk" || no "cannot read the $trunk tip"
+git merge-base --is-ancestor FETCH_HEAD HEAD || no "the branch does not contain the tip of $trunk as it is now"
 git fetch -q --prune origin "+refs/heads/check-results/$tree/*:refs/remotes/verdict/*" || no "cannot read the result branches"
 folders=()
 while read -r ref; do

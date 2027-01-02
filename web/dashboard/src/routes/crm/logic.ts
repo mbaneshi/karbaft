@@ -239,11 +239,10 @@ export function summarize(verdicts: Verdict[]) {
 	return n;
 }
 
-/** The pipeline's stages, in order (the server's `Stage` enum). */
 /**
  * Every stage a deal can hold, in the order a deal usually moves: the
- * founder's fourteen (the CRM module's `Stage`) and, in their old places, the
- * two legacy stages. A deal may move to any stage from any stage.
+ * founder's fourteen (the CRM module's `Stage`). A deal may move to any stage
+ * from any stage.
  */
 export const STAGES = [
 	'discovered',
@@ -253,10 +252,8 @@ export const STAGES = [
 	'contacted',
 	'responded',
 	'meeting',
-	'demo',
 	'proposal',
 	'negotiation',
-	'won',
 	'payment_received',
 	'onboarding',
 	'delivered',
@@ -265,33 +262,14 @@ export const STAGES = [
 ] as const;
 export type Stage = (typeof STAGES)[number];
 /** Closed stages: no follow-up is due on them. */
-export const CLOSED: Stage[] = ['won', 'lost'];
-/**
- * Stages from before the fourteen (the module's `LEGACY_STAGES`): `demo` meant
- * a product demo after a meeting, `won` a closed contract. A record that holds
- * one keeps it and shows its old label; no new move may choose it.
- */
-export const LEGACY: Stage[] = ['demo', 'won'];
-/** The fourteen stages a move may choose. */
-export const OFFERED: Stage[] = STAGES.filter((s) => s !== 'demo' && s !== 'won');
+export const CLOSED: Stage[] = ['payment_received', 'lost'];
 /** Stages of a deal that became a customer. Being in one is not proof of payment. */
-export const CUSTOMER: Stage[] = ['won', 'payment_received', 'onboarding', 'delivered', 'active'];
+export const CUSTOMER: Stage[] = ['payment_received', 'onboarding', 'delivered', 'active'];
 
-/** The stages to show: the fourteen, and a legacy one only where a record holds it. */
-export function shownStages(count: (s: Stage) => number): Stage[] {
-	return STAGES.filter((s) => !LEGACY.includes(s) || count(s) > 0);
-}
+export const stageLabel = (labels: Record<string, string>, s: string): string => labels[s] ?? s;
 
-/** A stage's label, with the legacy mark on the two old ones. */
-export function stageLabel(labels: Record<string, string>, s: string, legacyMark: string): string {
-	const label = labels[s] ?? s;
-	return LEGACY.includes(s as Stage) ? `${label} (${legacyMark})` : label;
-}
-
-/** What a deal's stage picker offers: the fourteen, plus the deal's own stage when it is a legacy one. */
-export function stageChoices(labels: Record<string, string>, current: string, legacyMark: string): { value: string; label: string }[] {
-	return STAGES.filter((s) => !LEGACY.includes(s) || s === current).map((s) => ({ value: s, label: stageLabel(labels, s, legacyMark) }));
-}
+/** What a deal's stage picker offers. */
+export const stageChoices = (labels: Record<string, string>): { value: string; label: string }[] => STAGES.map((s) => ({ value: s, label: stageLabel(labels, s) }));
 
 /** `YYYY-MM-DD` of an instant in `tz`. */
 export function dayIn(d: Date, tz: string): string {
@@ -379,7 +357,7 @@ export function funnel(businesses: Row[], opps: Row[], activities: Row[]): Funne
 		outreach: distinctOpps(activities, 'outreach_sent'),
 		replies: distinctOpps(activities, 'reply'),
 		linksOpened: distinctOpps(activities, 'link_opened'),
-		won: stages.won
+		won: CUSTOMER.reduce((sum, s) => sum + stages[s], 0)
 	};
 }
 

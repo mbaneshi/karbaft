@@ -84,8 +84,6 @@ crm_offer_seen.opened_at: kernel
 crm_offer_seen.nudged_at: kernel
 crm_outreach_draft_guard.id: kernel
 crm_outreach_draft_guard.undecided: program
-crm_outreach_followup.id: kernel
-crm_outreach_followup.reason: program
 crm_outreach_followup_opportunity.id: kernel
 crm_outreach_followup_opportunity.opportunity: field crm_outreach_draft.opportunity
 crm_stage_change.opportunity_id: kernel

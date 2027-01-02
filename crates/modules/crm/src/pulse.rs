@@ -55,7 +55,7 @@ const BATCH: u32 = 20;
 const SCAN: i64 = 5000;
 /// Stages still worked on; a paid or lost deal is never followed up. The SQL
 /// below repeats the list.
-const OPEN: [&str; 10] = crate::OPEN_STAGES;
+const OPEN: [&str; 9] = crate::OPEN_STAGES;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -106,9 +106,9 @@ impl Command for PulseRun {
         stale(&mut tx, ctx, &settings, now, &mut out).await?;
         // A tick that kept no write is dropped, not committed: there is
         // nothing to keep. Committing it would trip the kernel's
-        // no-unlogged-change check (K1) when a rolled-back row had inserted
-        // a seal but its create was refused, since `total_changes()` still
-        // counts that insert and no event was counted.
+        // no-unlogged-change check (K1) when a row wrote something and was
+        // then rolled back, since `total_changes()` still counts that write
+        // and no event was counted.
         if out.drafted + out.stale_marked + out.stale_cleared > 0 {
             tx.commit().await?;
             tracing::info!(
@@ -160,7 +160,7 @@ async fn follow_ups(
          WHERE CASE WHEN json_valid(data) THEN
                    COALESCE(json_extract(data, '$.stage'), 'discovered')
                        IN ('discovered', 'qualified', 'demo_prepared', 'ready_for_contact',
-                           'contacted', 'responded', 'meeting', 'demo', 'proposal',
+                           'contacted', 'responded', 'meeting', 'proposal',
                            'negotiation')
                    AND json_extract(data, '$.next_follow_up') <> ''
                ELSE 0 END
@@ -498,7 +498,7 @@ async fn stale(
          WHERE CASE WHEN json_valid(data) THEN
                    COALESCE(json_extract(data, '$.stage'), 'discovered')
                        IN ('discovered', 'qualified', 'demo_prepared', 'ready_for_contact',
-                           'contacted', 'responded', 'meeting', 'demo', 'proposal',
+                           'contacted', 'responded', 'meeting', 'proposal',
                            'negotiation')
                    OR json_extract(data, '$.stale') = 1
                ELSE 0 END

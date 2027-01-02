@@ -46,13 +46,7 @@
 //! `crm_outreach_followup_opportunity`: the pin of a marked draft, which also
 //! says that it is marked once the draft itself is gone. Whether a reason is
 //! still the same, the hook asks the record as it was before the update.
-//!
-//! Two tables are only there for the version before: `crm_outreach_seal`,
-//! never written now, and `crm_outreach_followup`, a copy of the marked reasons,
-//! which that version fills itself when it starts. Rows left in the copy go
-//! with their draft.
 
-use crate::OutreachDraft;
 use crate::assess::SetNextStep;
 use crate::outreach::{
     ApproveOutreach, DraftOutreach, EraseOutreach, MarkSentOutreach, ReconcileOutreach,
@@ -61,15 +55,13 @@ use crate::outreach::{
 use crate::prospect::{FileProspect, ImportProspects};
 use crate::pulse::PulseRun;
 use crate::referral::ReferralAsk;
-use karb_core::sdk::{Column, Command, Entity, Find, RecordHook, SideTable, Value, anyhow, json};
+use karb_core::sdk::{Column, Command, Find, RecordHook, SideTable, Value, anyhow, json};
 
 pub const SETUP: &str = "
-    CREATE TABLE IF NOT EXISTS crm_outreach_seal (kind TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS crm_outreach_draft_guard (
         id TEXT PRIMARY KEY,
         undecided INTEGER NOT NULL
     );
-    DELETE FROM crm_outreach_seal;
     INSERT INTO crm_outreach_draft_guard (id, undecided)
         SELECT id,
                COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'
@@ -77,10 +69,6 @@ pub const SETUP: &str = "
                AND json_extract(data, '$.decided_at') IS NULL
         FROM crm_crm_outreach_draft WHERE true
         ON CONFLICT(id) DO UPDATE SET undecided = undecided AND excluded.undecided;
-    CREATE TABLE IF NOT EXISTS crm_outreach_followup (
-        id TEXT PRIMARY KEY,
-        reason TEXT NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS crm_outreach_followup_opportunity (
         id TEXT PRIMARY KEY,
         opportunity TEXT NOT NULL
@@ -110,15 +98,6 @@ pub(crate) fn pins() -> SideTable {
         .key("id", Column::Id)
         .required("opportunity", Column::Id)
         .kept_for_ever("not for ever: like the guard's row, the hook reads it, then drops it")
-}
-
-/// The copies of marked reasons that an earlier version left. Never written:
-/// declared so that they go with their draft.
-pub(crate) fn old_reasons() -> SideTable {
-    SideTable::new("crm_outreach_followup")
-        .key("id", Column::Id)
-        .required("reason", Column::Word(&[]))
-        .goes_with(OutreachDraft::TYPE)
 }
 
 /// The commands whose writes of a draft the guard lets through. All of crm's
