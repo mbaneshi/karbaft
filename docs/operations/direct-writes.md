@@ -2,6 +2,25 @@
 
 For: 5 (every evening by 20:00 Tehran), m1, m2, steward worker 1, F. The goal, the founder's order as F worded it (31 December, 04:06 UTC): **no unnamed write.** Each goes through the kernel, or stands in the list of exceptions with its reason.
 
+## 2 January, 19:30 Tehran: four numbers for the whole repository
+
+Counted on dev `0988a658e` (#1676, tag v0.18.63; `main` points to it).
+
+| | 1 January | 2 January |
+|---|---|---|
+| 1. rows of LEAVES.md still to leave, of 20 | 8 | **0** |
+| 2. their lines | 8,618 | **0** |
+| lines outside the kernel whose SQL writes, the files service apart | 136 | **135** |
+| of these, held by the guard (`SQL_WRITES_OUTSIDE_THE_KERNEL`) | 87 | **84** |
+
+**Read number 1 and 2 with care: the rows are closed, not emptied.** What stays was counted into the "Stays" rows: server 15,826 → **20,173**, kernel 32,281 → **33,973**.
+
+**3. Where the 135 stand:** engine 40, modules/crm 33, hub 13, visits 10, modules/charges 8, modules/shop 7, plans 7, site 4, modules/knowledge 4, modules/content 3, modules/mcp 3, daftar 1, packs 1, server 1. **4. With a name by folder rule:** engine 40, plans 7, site 4, visits 10, and the files service's 17 apart. The rest were not split into named and unnamed tonight.
+
+**Since yesterday:** engine 38 → 40 and files 16 → 17 (the sweep's taking of a cut-off upload, said with its reason); crm 34 → 33; server 3 → 1. **crm, booking, shop:** 34 → **33**, 0 → **0**, 7 → **7**. The set of the "no" and the sweep (`claude/sweep-one-head`) are both in dev.
+
+**What was answered:** `F` closed the last rows (their reasons stand in LEAVES.md). **What blocks:** `outbox_id` waits for `F`; offers as records waits for the founder. Before a site is upgraded to v0.18.63, its note asks for a count of what the next clean-up will delete (`karb retention-count`).
+
 ## 1 January, 19:30 Tehran: four numbers for the whole repository
 
 Counted on dev `9f7de4005` (#1672). Yesterday's numbers counted again the same way on `63894ae23`: 172, the same as written yesterday.
