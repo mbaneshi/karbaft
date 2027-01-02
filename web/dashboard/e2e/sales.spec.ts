@@ -9,8 +9,8 @@ import READS from './sales-reads.json' with { type: 'json' };
  * business name with no cell clipped. The API is mocked here; every name,
  * number and amount is made up.
  */
-const stages = ['discovered', 'qualified', 'demo_prepared', 'ready_for_contact', 'contacted', 'responded', 'meeting', 'demo', 'proposal', 'negotiation', 'won', 'payment_received', 'onboarding', 'delivered', 'active', 'lost'];
-const labels = ['شناسایی‌شده', 'واجد شرایط', 'دمو آماده', 'آماده تماس', 'تماس گرفته شد', 'پاسخ دریافت شد', 'جلسه هماهنگ شد', 'نمایش محصول', 'پیشنهاد ارسال شد', 'در حال مذاکره', 'قرارداد بستیم', 'پرداخت دریافت شد', 'راه‌اندازی شد', 'تحویل شد', 'فعال', 'از دست رفته'];
+const stages = ['discovered', 'qualified', 'demo_prepared', 'ready_for_contact', 'contacted', 'responded', 'meeting', 'proposal', 'negotiation', 'payment_received', 'onboarding', 'delivered', 'active', 'lost'];
+const labels = ['شناسایی‌شده', 'واجد شرایط', 'دمو آماده', 'آماده تماس', 'تماس گرفته شد', 'پاسخ دریافت شد', 'جلسه هماهنگ شد', 'پیشنهاد ارسال شد', 'در حال مذاکره', 'پرداخت دریافت شد', 'راه‌اندازی شد', 'تحویل شد', 'فعال', 'از دست رفته'];
 const sources = ['unknown', 'own_network', 'referral', 'discovery', 'inbound_form', 'partner', 'other'];
 const sourceLabels = ['نامشخص', 'شبکهٔ خودمان', 'معرفی', 'کشف (جست‌وجوی خودمان)', 'فرم ورودی', 'شریک', 'دیگر'];
 

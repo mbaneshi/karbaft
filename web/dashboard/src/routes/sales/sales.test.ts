@@ -39,8 +39,8 @@ const BUSINESSES = [
 ];
 const OPPS = [
 	row('o1', { business: 'b1', title: 'سایت و نوبت‌دهی', stage: 'contacted', next_follow_up: '2026-12-20T08:00:00Z', estimated_value_rial: 50_000_000 }),
-	row('o2', { business: 'b2', title: 'سایت', stage: 'demo', next_follow_up: '2026-12-22T10:00:00Z', demo_url: 'https://demo.example', stale: true }),
-	row('o3', { business: 'b3', title: 'فروشگاه اینترنتی', stage: 'won', next_follow_up: '2026-12-01T08:00:00Z', won_value_rial: 90_000_000, estimated_value_rial: 1 }),
+	row('o2', { business: 'b2', title: 'سایت', stage: 'meeting', next_follow_up: '2026-12-22T10:00:00Z', demo_url: 'https://demo.example', stale: true }),
+	row('o3', { business: 'b3', title: 'فروشگاه اینترنتی', stage: 'payment_received', next_follow_up: '2026-12-01T08:00:00Z', won_value_rial: 90_000_000, estimated_value_rial: 1 }),
 	row('o4', { business: 'gone', title: 'بدون کسب‌وکار', stage: 'nonsense' })
 ];
 const ACTIVITIES = [
@@ -77,8 +77,8 @@ describe('sales desk logic', () => {
 		expect(byId('o1').due).toBe('overdue');
 		expect(byId('o2').due).toBe('today');
 		expect(byId('o3').due).toBeNull();
-		expect(dueState('not a date', 'demo', NOW, TZ)).toBeNull();
-		expect(dueState('2026-12-23T08:00:00Z', 'demo', NOW, TZ)).toBeNull();
+		expect(dueState('not a date', 'meeting', NOW, TZ)).toBeNull();
+		expect(dueState('2026-12-23T08:00:00Z', 'meeting', NOW, TZ)).toBeNull();
 	});
 	it('shows the contract value once won, the estimate before', () => {
 		expect(byId('o3').valueRial).toBe(90_000_000);
@@ -90,13 +90,13 @@ describe('sales desk logic', () => {
 		expect(sortDeals(all()).map((d) => d.id)).toEqual(['o1', 'o2', 'o4', 'o3']);
 	});
 	it('counts per stage and lists cities and categories', () => {
-		expect(stageCounts(all())).toMatchObject({ discovered: 1, contacted: 1, demo: 1, won: 1, lost: 0 });
+		expect(stageCounts(all())).toMatchObject({ discovered: 1, contacted: 1, meeting: 1, payment_received: 1, lost: 0 });
 		expect(distinct(all(), 'city')).toEqual(['شیراز', 'مرودشت']);
 		expect(distinct(all(), 'category')).toHaveLength(2);
 	});
 	it('filters by stage, city, category and due', () => {
 		const ids = (f: Partial<typeof NO_FILTERS>) => all().filter((d) => matches(d, { ...NO_FILTERS, ...f })).map((d) => d.id);
-		expect(ids({ stage: 'demo' })).toEqual(['o2']);
+		expect(ids({ stage: 'meeting' })).toEqual(['o2']);
 		expect(ids({ city: 'شیراز' })).toEqual(['o1', 'o3']);
 		expect(ids({ category: 'فروشگاه' })).toEqual(['o3']);
 		expect(ids({ dueOnly: true })).toEqual(['o1', 'o2']);
@@ -120,8 +120,8 @@ describe('sales desk logic', () => {
 	});
 	it('changes the stage and keeps every other field and the follow-up hour', () => {
 		const d = byId('o1');
-		const data = applyEdit(d, { ...editOf(d, TZ), stage: 'demo' }, TZ);
-		expect(data).toEqual({ ...d.row.data, stage: 'demo', lost_reason: '' });
+		const data = applyEdit(d, { ...editOf(d, TZ), stage: 'meeting' }, TZ);
+		expect(data).toEqual({ ...d.row.data, stage: 'meeting', lost_reason: '' });
 		expect(data?.next_follow_up).toBe('2026-12-20T08:00:00Z');
 	});
 	it('sets a new follow-up day at 09:00 in the site timezone, and clears it', () => {
@@ -132,7 +132,7 @@ describe('sales desk logic', () => {
 	it('needs a reason for a lost deal and stores it trimmed', () => {
 		const d = byId('o1');
 		expect(editValid({ stage: 'lost', day: null, lostReason: '  ', owner: '', nextAction: '', source: 'unknown' })).toBe(false);
-		expect(editValid({ stage: 'demo', day: null, lostReason: '', owner: '', nextAction: '', source: 'unknown' })).toBe(true);
+		expect(editValid({ stage: 'meeting', day: null, lostReason: '', owner: '', nextAction: '', source: 'unknown' })).toBe(true);
 		expect(applyEdit(d, { ...editOf(d, TZ), stage: 'lost', lostReason: ' گران بود ' }, TZ)).toMatchObject({ stage: 'lost', lost_reason: 'گران بود' });
 	});
 	it('writes owner and next action only when they change, trimmed', () => {
@@ -174,8 +174,8 @@ async function choose(root: HTMLElement, label: string, option: string) {
 }
 
 const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
-const STAGE_ENUM = ['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding'];
-const STAGE_LABELS = ['پیدا شده', 'مناسب است', 'تماس گرفتیم', 'جلسه', 'نمایش محصول', 'پیشنهاد قیمت', 'قرارداد بستیم', 'از دست رفت', 'راه‌اندازی'];
+const STAGE_ENUM = ['discovered', 'qualified', 'contacted', 'responded', 'meeting', 'proposal', 'payment_received', 'lost', 'onboarding'];
+const STAGE_LABELS = ['پیدا شده', 'مناسب است', 'تماس گرفتیم', 'پاسخ گرفتیم', 'جلسه', 'پیشنهاد قیمت', 'پرداخت گرفتیم', 'از دست رفت', 'راه‌اندازی'];
 
 function setup(data: Record<string, unknown[] | Error> = {}, extraProps: Record<string, unknown> = {}) {
 	vi.mocked(mods.modules).mockResolvedValue([
@@ -277,16 +277,16 @@ describe('sales desk screen', () => {
 		setup();
 		render(Sales);
 		const chips = await screen.findByTestId('stage-chips');
-		const demo = within(chips).getByRole('button', { name: /^نمایش محصول/ });
+		const meeting = within(chips).getByRole('button', { name: /^جلسه/ });
 		const every = within(chips).getByRole('button', { name: new RegExp(`^${SALES.all}`) });
-		await fireEvent.click(demo);
-		expect(demo).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(meeting);
+		expect(meeting).toHaveAttribute('aria-pressed', 'true');
 		// Releasing it goes back to all, which stays pressed however often it is pressed.
-		await fireEvent.click(demo);
+		await fireEvent.click(meeting);
 		expect(every).toHaveAttribute('aria-pressed', 'true');
 		await fireEvent.click(every);
 		expect(every).toHaveAttribute('aria-pressed', 'true');
-		await fireEvent.click(demo);
+		await fireEvent.click(meeting);
 		expect(within(screen.getByTestId('deals')).getAllByTestId('deal')).toHaveLength(1);
 		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.shown(1, 4));
 		await fireEvent.click(screen.getByRole('button', { name: SALES.clear }));

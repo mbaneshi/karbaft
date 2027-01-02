@@ -10,9 +10,8 @@
 	import { problemMessage } from '$lib/messages';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../../routes/crm/data';
-	import { dayIn, shownStages, stageChoices, stageLabel, type Stage } from '../../routes/crm/logic';
+	import { dayIn, stageChoices, stageLabel, STAGES, type Stage } from '../../routes/crm/logic';
 	import { amount } from '../../routes/sales/money';
-	import { CRM } from '../../routes/crm/messages';
 	import { closedBusinesses, listPayments, offerStates, type OfferState, type Payment } from '$lib/api/crm';
 	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, stepOff, todayList, type Deal, type Filters } from '../../routes/sales/logic';
 	import { SALES } from '../../routes/sales/messages';
@@ -160,7 +159,7 @@
 	const money = (minor: number | null) => (minor === null ? SALES.none : amount(minor));
 	const chips = $derived([
 		{ value: 'all', label: SALES.all, note: faDigits(beforeStage.length) },
-		...shownStages((s) => counts[s]).map((s) => ({ value: s, label: stageLabel(stageLabels, s, CRM.legacyMark), note: faDigits(counts[s]) }))
+		...STAGES.map((s) => ({ value: s, label: stageLabel(stageLabels, s), note: faDigits(counts[s]) }))
 	]);
 	// One stage or all of them: releasing the pressed button goes back to all.
 	const pick = (v: string) => (filters.stage = v === 'all' ? '' : (v as Stage | ''));
@@ -309,7 +308,7 @@
 {/snippet}
 
 {#snippet stage(d: Deal)}
-	{stageLabel(stageLabels, d.stage, CRM.legacyMark)}
+	{stageLabel(stageLabels, d.stage)}
 	{#if d.hasDemo}<Badge tone="info">{SALES.colDemo}</Badge>{/if}
 	{#if d.unverified}<Badge tone="warning">{SALES.unverified}</Badge>{/if}
 	{#if d.stale}<Badge tone="warning">{SALES.stale}</Badge>{/if}
@@ -351,7 +350,7 @@
 		<RowDialog
 			bind:open={editOpen}
 			deal={editing}
-			stages={stageChoices(stageLabels, editing.stage, CRM.legacyMark)}
+			stages={stageChoices(stageLabels)}
 			ownerFields={hasOwnerFields}
 			sources={Object.entries(enumLabels(info?.crm_opportunity, 'acquisition_source')).map(([value, label]) => ({ value, label }))}
 			steps={Object.entries(stepLabels).map(([value, label]) => ({ value, label }))}

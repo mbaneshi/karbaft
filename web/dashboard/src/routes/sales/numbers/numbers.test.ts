@@ -51,10 +51,10 @@ const ACTIVITIES = [
 ];
 const OPPS = [
 	row('o1', { stage: 'contacted', demo_url: 'https://demo.example' }),
-	row('o2', { stage: 'demo' }),
-	row('o3', { stage: 'won', won_at: '2026-12-20T08:00:00Z', won_value_rial: 90_000_000 }),
+	row('o2', { stage: 'meeting' }),
+	row('o3', { stage: 'payment_received', won_at: '2026-12-20T08:00:00Z', won_value_rial: 90_000_000 }),
 	row('o4', { stage: 'onboarding', won_at: '2026-12-10T08:00:00Z', won_value_rial: 60_000_000 }),
-	row('o5', { stage: 'won' }),
+	row('o5', { stage: 'payment_received' }),
 	row('o6', { stage: 'lost' })
 ];
 // One deal in each of the fourteen stages, for the commercial counts.
@@ -75,9 +75,9 @@ const PIPE = [
 	row('p14', { stage: 'lost', lost_reason: 'گران بود' }),
 	row('p15', { stage: 'lost', lost_reason: ' گران بود ' }),
 	row('p16', { stage: 'lost' }),
-	// Two rows from before the list: a product demo after a meeting, and a closed contract.
-	row('p17', { stage: 'demo' }),
-	row('p18', { stage: 'won' })
+	// A second deal in two of them.
+	row('p17', { stage: 'meeting' }),
+	row('p18', { stage: 'payment_received' })
 ];
 const PIPE_ACTS = [
 	row('x1', { opportunity: 'p5', kind: 'reply', occurred_at: '2026-12-21T08:00:00Z' }),
@@ -136,10 +136,6 @@ describe('sales numbers logic', () => {
 			collectedRial: 40_000_000,
 			goal: GOAL_WON,
 			lost: 3,
-			legacy: [
-				{ stage: 'demo', count: 1 },
-				{ stage: 'won', count: 1 }
-			],
 			lostReasons: [
 				{ reason: 'گران بود', count: 2 },
 				{ reason: '', count: 1 }
@@ -155,7 +151,7 @@ describe('sales numbers logic', () => {
 		expect(c.collectedRial).toBeNull();
 	});
 	it('gives verified zeros for a site with no deal', () => {
-		expect(commercial([], [], [])).toMatchObject({ qualified: 0, conversations: 0, demosPresented: 0, paying: 0, lost: 0, legacy: [], lostReasons: [] });
+		expect(commercial([], [], [])).toMatchObject({ qualified: 0, conversations: 0, demosPresented: 0, paying: 0, lost: 0, lostReasons: [] });
 	});
 	it('has no reply rate when no message was sent', () => {
 		expect(totals([], [{ calls: 3, messages: 0, replies: 0, demos: 0 }]).replyRate).toBeNull();
@@ -215,8 +211,8 @@ describe('conversion and sources', () => {
 	});
 
 	it('counts stages as they are now, and paying businesses by source', () => {
-		const opps = [row('a', { stage: 'proposal', acquisition_source: 'referral' }), row('b', { stage: 'won' }), row('c', { stage: 'nonsense', acquisition_source: 'referral' })];
-		expect(atStage(opps)).toMatchObject({ proposal: 1, won: 1, discovered: 1, contacted: 0 });
+		const opps = [row('a', { stage: 'proposal', acquisition_source: 'referral' }), row('b', { stage: 'payment_received' }), row('c', { stage: 'nonsense', acquisition_source: 'referral' })];
+		expect(atStage(opps)).toMatchObject({ proposal: 1, payment_received: 1, discovered: 1, contacted: 0 });
 		expect(bySource(opps, [pay(1, 'a', 'b1'), pay(2, 'a', 'b1')])).toEqual([
 			{ source: 'referral', deals: 2, paying: 1 },
 			{ source: 'unknown', deals: 1, paying: 0 }

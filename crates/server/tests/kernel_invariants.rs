@@ -2212,7 +2212,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             run_owner(w, "crm.outreach.mark_sent", json!({"id": id})).await;
             sqlx::query(
                 "UPDATE crm_crm_opportunity
-                 SET data = json_set(data, '$.stage', 'won',
+                 SET data = json_set(data, '$.stage', 'payment_received',
                                      '$.won_at', '2020-01-01T00:00:00.000Z')
                  WHERE id = 'k1-opp'",
             )

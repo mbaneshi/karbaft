@@ -181,7 +181,7 @@ async fn opportunity_moves_to_proposal_with_an_audit_trail() {
     // Each pipeline move is a plain audited update (what the board sends).
     let mut version = 1;
     let mut data = got["data"].clone();
-    for stage in ["qualified", "contacted", "meeting", "demo", "proposal"] {
+    for stage in ["qualified", "contacted", "responded", "meeting", "proposal"] {
         data["stage"] = json!(stage);
         let (s, out, _) = call(
             &app,
@@ -229,8 +229,8 @@ async fn opportunity_moves_to_proposal_with_an_audit_trail() {
             "discovered",
             "qualified",
             "contacted",
+            "responded",
             "meeting",
-            "demo",
             "proposal"
         ]
     );

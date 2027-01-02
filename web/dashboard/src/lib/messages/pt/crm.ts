@@ -1,6 +1,5 @@
 export const CRM = {
 	pipeline: 'Funil de vendas',
-	legacyMark: 'antigo',
 	pipelineIntro: 'Cada oportunidade de venda fica na coluna da sua fase. Quando muda a fase, a alteração fica registada no histórico.',
 	importTitle: 'Importar empresas de um ficheiro',
 	importIntro:

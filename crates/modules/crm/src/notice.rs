@@ -234,7 +234,7 @@ async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>,
     let ids: Vec<Vec<u8>> = sqlx::query_scalar(
         "SELECT CAST(json_extract(data, '$.business') AS BLOB) FROM crm_crm_opportunity
          WHERE json_extract(data, '$.stage') IN
-             ('payment_received', 'onboarding', 'delivered', 'active', 'won')
+             ('payment_received', 'onboarding', 'delivered', 'active')
            AND json_extract(data, '$.business') IS NOT NULL",
     )
     .fetch_all(&mut *conn)

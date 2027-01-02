@@ -1,7 +1,6 @@
 /** English twin of routes/crm/messages.ts (same shape). */
 export const CRM = {
 	pipeline: 'Sales pipeline',
-	legacyMark: 'old',
 	pipelineIntro: 'Each sales opportunity sits in the column of its stage. When you change the stage, the change is recorded in the history.',
 	importTitle: 'Import businesses from a file',
 	importIntro:

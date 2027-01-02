@@ -2302,7 +2302,6 @@ crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
 crm.sales_activity weeks: week calls messages replies demos
 crm.sales_numbers conversion: from to entered moved
-crm.sales_numbers legacy: stage count
 crm.sales_numbers lost_reasons: reason count
 crm.sales_numbers numbers: since qualified conversations demos_prepared proposals negotiations paying unverified collected_rial goal lost open with_demo won won_value_rial
 crm.sales_numbers sources: source deals paying

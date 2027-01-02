@@ -19,7 +19,7 @@
 	import DraftDialog from '../../routes/crm/DraftDialog.svelte';
 	import ReplyDialog from '../../routes/crm/ReplyDialog.svelte';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../../routes/crm/data';
-	import { byStage, canCloseDeal, isOverdue, shownStages, stageChoices, stageLabel, type Stage } from '../../routes/crm/logic';
+	import { byStage, canCloseDeal, CLOSED, isOverdue, stageChoices, stageLabel, STAGES, type Stage } from '../../routes/crm/logic';
 	import { money } from '../../routes/crm/money';
 	import { CRM } from '../../routes/crm/messages';
 
@@ -172,10 +172,10 @@
 	</EmptyState>
 {:else}
 	<div class="board" data-testid="pipeline">
-		{#each shownStages((s) => columns?.[s].length ?? 0) as stage (stage)}
+		{#each STAGES as stage (stage)}
 			<section class="column" aria-labelledby="crm-col-{stage}" data-stage={stage}>
 				<h2 id="crm-col-{stage}">
-					{stageLabel(stageLabels, stage, CRM.legacyMark)}
+					{stageLabel(stageLabels, stage)}
 					<span class="count">{faDigits(columns[stage].length)}</span>
 				</h2>
 				<ul>
@@ -191,7 +191,7 @@
 							{#if at}
 								<span class="sub">
 									{CRM.followUp}: {jalali(at)}
-									{#if !['won', 'lost'].includes(stage) && isOverdue(at, now, tz)}<Badge tone="warning">{CRM.overdue}</Badge>{/if}
+									{#if !CLOSED.includes(stage) && isOverdue(at, now, tz)}<Badge tone="warning">{CRM.overdue}</Badge>{/if}
 								</span>
 							{/if}
 							{#if linkOf(o)}
@@ -207,7 +207,7 @@
 							<Select
 								id="crm-stage-{o.id}"
 								label={CRM.stage}
-								options={stageChoices(stageLabels, stage, CRM.legacyMark)}
+								options={stageChoices(stageLabels)}
 								value={stage}
 								disabled={busy === o.id}
 								onchange={(v) => void move(o, v as Stage)}

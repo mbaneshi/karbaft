@@ -206,7 +206,7 @@
     },
     "stage": {
       "default": "discovered",
-      "description": "Where an opportunity stands. `won` is followed by `onboarding`.\nThe fourteen stages of a deal, in the order a deal usually moves (the\nfounder's list and labels of 2026-12-22), then two legacy stages. A deal\nmay move to any stage from any stage: none requires the one before it.\n\nNo stored value is rewritten. `demo` (\"product demo\", after a meeting) and\n`won` (\"contract closed\") meant something the new list has no stage for, so\nthey stay readable with their old labels and are listed in\n[`LEGACY_STAGES`] (the schema has no keyword for it; the dashboard keeps the\nsame two names): a record that holds one keeps it, and it is not offered\nfor a new move. The\nkeys `meeting`, `proposal` and `onboarding` keep their meaning and only\ngain the founder's wording.",
+      "description": "Where an opportunity stands.\nThe fourteen stages of a deal, in the order a deal usually moves (the\nfounder's list and labels of 2026-12-22). A deal may move to any stage from\nany stage: none requires the one before it.",
       "enum": [
         "discovered",
         "qualified",
@@ -221,9 +221,7 @@
         "onboarding",
         "delivered",
         "active",
-        "lost",
-        "demo",
-        "won"
+        "lost"
       ],
       "type": "string",
       "x-label": "مرحله",
@@ -241,9 +239,7 @@
         "راه‌اندازی شد",
         "تحویل شد",
         "فعال",
-        "از دست رفته",
-        "نمایش محصول",
-        "قرارداد بستیم"
+        "از دست رفته"
       ]
     },
     "stale": {

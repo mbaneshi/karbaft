@@ -286,7 +286,7 @@ impl Entity for Contact {
     }
 }
 
-/// Where an opportunity stands. `won` is followed by `onboarding`.
+/// Where an opportunity stands.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(
@@ -295,23 +295,13 @@ impl Entity for Contact {
         "x-labels" = [
             "شناسایی‌شده", "واجد شرایط", "دمو آماده", "آماده تماس", "تماس گرفته شد",
             "پاسخ دریافت شد", "جلسه هماهنگ شد", "پیشنهاد ارسال شد", "در حال مذاکره",
-            "پرداخت دریافت شد", "راه‌اندازی شد", "تحویل شد", "فعال", "از دست رفته",
-            "نمایش محصول", "قرارداد بستیم"
+            "پرداخت دریافت شد", "راه‌اندازی شد", "تحویل شد", "فعال", "از دست رفته"
         ]
     )
 )]
 /// The fourteen stages of a deal, in the order a deal usually moves (the
-/// founder's list and labels of 2026-12-22), then two legacy stages. A deal
-/// may move to any stage from any stage: none requires the one before it.
-///
-/// No stored value is rewritten. `demo` ("product demo", after a meeting) and
-/// `won` ("contract closed") meant something the new list has no stage for, so
-/// they stay readable with their old labels and are listed in
-/// [`LEGACY_STAGES`] (the schema has no keyword for it; the dashboard keeps the
-/// same two names): a record that holds one keeps it, and it is not offered
-/// for a new move. The
-/// keys `meeting`, `proposal` and `onboarding` keep their meaning and only
-/// gain the founder's wording.
+/// founder's list and labels of 2026-12-22). A deal may move to any stage from
+/// any stage: none requires the one before it.
 pub enum Stage {
     #[default]
     Discovered,
@@ -331,8 +321,6 @@ pub enum Stage {
     Delivered,
     Active,
     Lost,
-    Demo,
-    Won,
 }
 
 /// How a deal came to us; `unknown` until someone says.
@@ -352,11 +340,8 @@ pub enum AcquisitionSource {
     Other,
 }
 
-/// Stages no new move may choose; a record that already holds one keeps it.
-pub const LEGACY_STAGES: [&str; 2] = ["demo", "won"];
-
 /// Stages still worked on: a follow-up is due on them and they can go stale.
-pub const OPEN_STAGES: [&str; 10] = [
+pub const OPEN_STAGES: [&str; 9] = [
     "discovered",
     "qualified",
     "demo_prepared",
@@ -364,20 +349,13 @@ pub const OPEN_STAGES: [&str; 10] = [
     "contacted",
     "responded",
     "meeting",
-    "demo",
     "proposal",
     "negotiation",
 ];
 
 /// Stages of a deal that became a customer. Being in one is not proof of
 /// payment: that is the payment evidence on the deal.
-pub const CUSTOMER_STAGES: [&str; 5] = [
-    "won",
-    "payment_received",
-    "onboarding",
-    "delivered",
-    "active",
-];
+pub const CUSTOMER_STAGES: [&str; 4] = ["payment_received", "onboarding", "delivered", "active"];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -1214,7 +1192,7 @@ pub struct MarkWonInput {
     pub value_rial: Option<i64>,
 }
 
-/// Closes a deal by hand: stage `won`, the close time and amount stored, the
+/// Closes a deal by hand: stage `payment_received`, the close time and amount stored, the
 /// follow-up machinery cleared, one fixed-text note logged. One transaction.
 pub struct MarkWon {
     db: Db,

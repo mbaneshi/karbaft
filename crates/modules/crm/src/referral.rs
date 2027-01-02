@@ -1,5 +1,5 @@
 //! `crm.referral.ask` (S6, on a subscription since ADR 0049): a won deal
-//! (stage `won` or `onboarding`) gets one referral ask `referral_after_days`
+//! (any customer stage) gets one referral ask `referral_after_days`
 //! after it closed (`won_at`, else the row's `updated_at`), from the
 //! referral asset, on the channel and contact of its latest decided
 //! outreach. It never sends: the ask is a draft that waits for the founder.

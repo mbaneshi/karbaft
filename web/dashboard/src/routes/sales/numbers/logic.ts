@@ -3,7 +3,7 @@
  * opportunities, computed in the browser. Pure functions.
  */
 import type { EntityRow } from '$lib/types';
-import { CUSTOMER, LEGACY, STAGES, dayIn, type Stage } from '../../crm/logic';
+import { CUSTOMER, STAGES, dayIn, type Stage } from '../../crm/logic';
 import type { Payment, StageChange } from '$lib/api/crm';
 
 /** The pioneer goal of #377: ten paying clinics. */
@@ -154,8 +154,6 @@ export interface Commercial {
 	collectedRial: Known;
 	goal: number;
 	lost: number;
-	/** Deals that still hold a legacy stage, by stage; empty when none does. */
-	legacy: { stage: Stage; count: number }[];
 	/** Lost deals by their recorded reason, most frequent first; '' is a lost deal with no reason. */
 	lostReasons: { reason: string; count: number }[];
 }
@@ -185,14 +183,11 @@ export function commercial(opps: EntityRow[], activities: EntityRow[] | null, pa
 		collectedRial: payments ? payments.reduce((sum, p) => sum + p.amount_rial, 0) : null,
 		goal: GOAL_WON,
 		lost: 0,
-		legacy: [],
 		lostReasons: []
 	};
-	const legacy = new Map<Stage, number>();
 	const reasons = new Map<string, number>();
 	for (const o of opps) {
 		const stage = (STAGES.includes(o.data.stage as Stage) ? o.data.stage : 'discovered') as Stage;
-		if (LEGACY.includes(stage)) legacy.set(stage, (legacy.get(stage) ?? 0) + 1);
 		if (str(o.data.demo_url)) c.demosPrepared++;
 		if (c.demosPresented !== null && shown.has(o.id)) c.demosPresented++;
 		if (stage === 'lost') {
@@ -208,7 +203,6 @@ export function commercial(opps: EntityRow[], activities: EntityRow[] | null, pa
 		if (stage === 'negotiation') c.negotiations++;
 		if (c.unverified !== null && CUSTOMER.includes(stage) && !payments?.some((p) => p.opportunity === o.id)) c.unverified++;
 	}
-	c.legacy = LEGACY.filter((s) => legacy.has(s)).map((s) => ({ stage: s, count: legacy.get(s) ?? 0 }));
 	c.lostReasons = [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason, 'fa'));
 	return c;
 }

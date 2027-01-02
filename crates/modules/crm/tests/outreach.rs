@@ -1657,12 +1657,12 @@ async fn send_does_not_schedule_on_a_won_opportunity() {
         &s,
         "crm_opportunity",
         &f.opp,
-        json!({"stage": "won", "next_follow_up": ""}),
+        json!({"stage": "payment_received", "next_follow_up": ""}),
     )
     .await;
     send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
     let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
-    assert_eq!(opp["data"]["stage"], "won");
+    assert_eq!(opp["data"]["stage"], "payment_received");
     assert!(opp["data"]["next_follow_up"].is_null() || opp["data"]["next_follow_up"] == "");
 }
 

@@ -420,7 +420,7 @@ async fn won_lost_and_onboarding_are_never_followed_up() {
     let s = site().await;
     let f = fx_on(&s).await;
     send_manual(&s, &f).await;
-    for stage in ["won", "lost", "onboarding"] {
+    for stage in ["payment_received", "lost", "onboarding"] {
         patch(
             &s,
             "crm_opportunity",
@@ -612,7 +612,13 @@ async fn stale_flag_set_and_cleared() {
     let out = pulse(&s, "2027-01-20T09:00:00Z").await;
     assert_eq!(out["stale_marked"], 1, "{out}");
     // A closed stage is never stale.
-    patch(&s, "crm_opportunity", &f.opp, json!({"stage": "won"})).await;
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"stage": "payment_received"}),
+    )
+    .await;
     let out = pulse(&s, "2027-01-20T09:00:00Z").await;
     assert_eq!(out["stale_cleared"], 1, "{out}");
     assert_eq!(opp_field(&s, &f.opp, "stale").await, false);
@@ -1000,7 +1006,7 @@ async fn unreadable_referral_clock_is_skipped() {
         &s,
         "crm_opportunity",
         &f.opp,
-        json!({"stage": "won", "won_at": "دیروز"}),
+        json!({"stage": "payment_received", "won_at": "دیروز"}),
     )
     .await;
     let out = pulse(&s, WON_31).await;
@@ -1183,7 +1189,7 @@ async fn referral_asks_are_not_held_to_the_follow_up_batch() {
                    "demo_tag": format!("abcdef{i:06}"),
                    "next_follow_up": format!("2026-12-20T00:{i:02}:00.000Z")})
         } else {
-            json!({"business": f.biz, "title": format!("فرصت {i}"), "stage": "won",
+            json!({"business": f.biz, "title": format!("فرصت {i}"), "stage": "payment_received",
                    "won_at": format!("2026-11-01T00:{i:02}:00.000Z")})
         };
         let opp = s.create("crm_opportunity", data).await.unwrap();

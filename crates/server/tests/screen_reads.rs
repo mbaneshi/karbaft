@@ -79,7 +79,7 @@ async fn the_sales_numbers_are_read_by_name() {
     assert_eq!(numbers["qualified"], 1);
     assert_eq!(numbers["conversations"], 1);
     assert_eq!(numbers["proposals"], 1);
-    assert_eq!(body["stages"].as_array().unwrap().len(), 16);
+    assert_eq!(body["stages"].as_array().unwrap().len(), 14);
     assert_eq!(body["weeks"].as_array().unwrap().len(), 8);
 
     let (status, _, body) = get("/v1/reads/crm.sales_activity", &boss).await;

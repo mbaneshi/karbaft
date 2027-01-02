@@ -33,7 +33,7 @@ beforeEach(() => {
 	vi.mocked(entities.listEntities).mockImplementation((async (type: string) => ({
 		items:
 			type === 'crm_opportunity'
-				? [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'demo', next_follow_up: '2020-01-01T06:00:00.000Z' } }]
+				? [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'meeting', next_follow_up: '2020-01-01T06:00:00.000Z' } }]
 				: type === 'work_task'
 					? [{ id: 't1', version: 1, data: { title: 'تماس', due: '2020-01-01', state: 'open' } }]
 					: [],

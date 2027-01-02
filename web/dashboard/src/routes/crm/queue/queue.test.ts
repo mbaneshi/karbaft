@@ -516,7 +516,7 @@ describe('opportunity card actions', () => {
 		]);
 		vi.mocked(entities.listEntities).mockImplementation((async (t: string) => {
 			if (t === 'crm_opportunity')
-				return page([row('o1', { title: 'سایت', business: 'b1', stage: 'demo' }), row('o2', { title: 'دیگری', business: 'b2', stage: 'demo' })]);
+				return page([row('o1', { title: 'سایت', business: 'b1', stage: 'meeting' }), row('o2', { title: 'دیگری', business: 'b2', stage: 'meeting' })]);
 			if (t === 'crm_growth_asset')
 				return page([
 					row('a1', { tag: 'intro-1', kind: 'message', status: 'approved', title: 'معرفی' }),
@@ -677,7 +677,7 @@ describe('close a deal by hand (#415)', () => {
 	}
 
 	it('offers to record a payment only on open opportunities, not won, lost or onboarding', async () => {
-		board(['proposal', 'won', 'lost', 'onboarding', 'discovered']);
+		board(['proposal', 'payment_received', 'lost', 'onboarding', 'discovered']);
 		render(Pipeline);
 		await screen.findAllByTestId('opportunity');
 		expect(screen.getAllByRole('button', { name: CRM.closeDeal })).toHaveLength(2);

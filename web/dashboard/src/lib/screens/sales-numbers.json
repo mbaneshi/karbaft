@@ -210,20 +210,6 @@
 								"bind": {
 									"from": "crm.sales_numbers"
 								}
-							},
-							{
-								"id": "legacy",
-								"type": "report-panel",
-								"props": {
-									"title": "text:SALES.legacyTitle",
-									"data": "{{item.legacy}}",
-									"level": 3,
-									"emptyTitle": "text:SALES.legacyNone",
-									"note": "text:SALES.legacyBasis"
-								},
-								"bind": {
-									"from": "crm.sales_numbers"
-								}
 							}
 						]
 					},

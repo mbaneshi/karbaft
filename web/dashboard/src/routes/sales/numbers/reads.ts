@@ -19,7 +19,6 @@ export type DealNumbers = {
 		won_value_rial: number;
 	};
 	stages: Stage[];
-	legacy: Stage[];
 	lost_reasons: { reason: string; count: number }[];
 	conversion: { from: string; to: string; entered: number; moved: number }[];
 	sources: { source: string; deals: number; paying: number }[];

@@ -36,9 +36,6 @@ import {
 	summarize,
 	tomanToRial,
 	STAGES,
-	OFFERED,
-	LEGACY,
-	shownStages,
 	stageChoices,
 	stageLabel
 } from './logic';
@@ -135,8 +132,8 @@ describe('pipeline and follow-ups', () => {
 		const due = dueFollowUps(
 			[
 				opp('late', 'contacted', '2026-12-08T05:30:00.000Z'),
-				opp('today', 'demo', '2026-12-10T19:00:00.000Z'), // still the 10th in Tehran (22:30)
-				opp('tomorrow', 'demo', '2026-12-10T21:00:00.000Z'), // 00:30 on the 11th in Tehran
+				opp('today', 'meeting', '2026-12-10T19:00:00.000Z'), // still the 10th in Tehran (22:30)
+				opp('tomorrow', 'meeting', '2026-12-10T21:00:00.000Z'), // 00:30 on the 11th in Tehran
 				opp('lost', 'lost', '2026-12-01T05:30:00.000Z'),
 				opp('none', 'meeting')
 			],
@@ -147,15 +144,13 @@ describe('pipeline and follow-ups', () => {
 	});
 
 	it('groups by stage in order', () => {
-		const g = byStage([opp('a', 'demo'), opp('b', 'proposal'), opp('c', '??')]);
+		const g = byStage([opp('a', 'meeting'), opp('b', 'proposal'), opp('c', '??')]);
 		expect(Object.keys(g)).toEqual([...STAGES]);
-		expect(OFFERED).toHaveLength(14);
-		expect(STAGES.filter((x) => !OFFERED.includes(x))).toEqual(LEGACY);
-		expect(shownStages((x) => g[x].length)).toEqual([...OFFERED.slice(0, 7), 'demo', ...OFFERED.slice(7)]);
-		expect(stageChoices({}, 'won', 'قدیمی').map((o) => o.value)).toContain('won');
-		expect(stageChoices({}, 'meeting', 'قدیمی').map((o) => o.value)).not.toContain('won');
-		expect(stageLabel({ demo: 'نمایش محصول' }, 'demo', 'قدیمی')).toBe('نمایش محصول (قدیمی)');
-		expect(g.demo.map((o) => o.id)).toEqual(['a']);
+		expect(STAGES).toHaveLength(14);
+		expect(stageChoices({}).map((o) => o.value)).toEqual([...STAGES]);
+		expect(stageLabel({ meeting: 'جلسه' }, 'meeting')).toBe('جلسه');
+		expect(stageLabel({}, 'meeting')).toBe('meeting');
+		expect(g.meeting.map((o) => o.id)).toEqual(['a']);
 		expect(g.discovered.map((o) => o.id)).toEqual(['c']);
 	});
 
@@ -177,8 +172,8 @@ describe('pipeline and follow-ups', () => {
 		]);
 		vi.mocked(entities.listEntities).mockResolvedValue({
 			items: [
-				{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', business: 'b1', stage: 'demo', next_follow_up: '2026-12-09T06:00:00.000Z' } },
-				{ id: 'o2', version: 1, data: { title: 'بعداً', business: 'b1', stage: 'demo', next_follow_up: '2026-12-20T06:00:00.000Z' } }
+				{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', business: 'b1', stage: 'meeting', next_follow_up: '2026-12-09T06:00:00.000Z' } },
+				{ id: 'o2', version: 1, data: { title: 'بعداً', business: 'b1', stage: 'meeting', next_follow_up: '2026-12-20T06:00:00.000Z' } }
 			],
 			next: null,
 			ref_titles: { b1: 'کلینیک الف' }
@@ -209,7 +204,7 @@ describe('pipeline and follow-ups', () => {
 			items:
 				t === 'crm_outreach_draft'
 					? drafts
-					: [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'demo', stale: true, next_follow_up: '2026-12-09T06:00:00.000Z' } }],
+					: [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'meeting', stale: true, next_follow_up: '2026-12-09T06:00:00.000Z' } }],
 			next: null,
 			ref_titles: {}
 		})) as never);
@@ -251,7 +246,7 @@ describe('pipeline and follow-ups', () => {
 							task('t1', 'تأیید ۲ نوبت فردا', '2026-12-09', { about: 'bookings', about_id: '2026-12-10' }),
 							task('t2', 'بعداً', '2026-12-30')
 						]
-					: [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'demo', next_follow_up: '2026-12-09T06:00:00.000Z' } }],
+					: [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'meeting', next_follow_up: '2026-12-09T06:00:00.000Z' } }],
 			next: null,
 			ref_titles: {}
 		})) as never);
@@ -291,15 +286,15 @@ describe('funnel', () => {
 	});
 
 	it('unknown_stage_counts_as_discovered', () => {
-		const f = funnel([], [row('o1', { stage: 'demo' }), row('o2', { stage: 'bogus' }), row('o3', {})], []);
-		expect(f.stages.demo).toBe(1);
+		const f = funnel([], [row('o1', { stage: 'meeting' }), row('o2', { stage: 'bogus' }), row('o3', {})], []);
+		expect(f.stages.meeting).toBe(1);
 		expect(f.stages.discovered).toBe(2);
 	});
 
 	it('counts_distinct_opportunities_per_kind', () => {
 		const f = funnel(
 			[],
-			[row('o1', { stage: 'won' }), row('o2', {})],
+			[row('o1', { stage: 'payment_received' }), row('o2', {})],
 			[act('a1', 'outreach_sent', 'o1'), act('a2', 'outreach_sent', 'o1'), act('a3', 'outreach_sent', 'o2'), act('a4', 'reply', 'o1'), act('a5', 'link_opened', 'o2')]
 		);
 		expect(f.outreach).toBe(2);
@@ -350,8 +345,8 @@ describe('Funnel card', () => {
 				{ id: 'b2', data: {} }
 			]),
 			crm_opportunity: page([
-				{ id: 'o1', data: { stage: 'demo' } },
-				{ id: 'o2', data: { stage: 'won' } }
+				{ id: 'o1', data: { stage: 'meeting' } },
+				{ id: 'o2', data: { stage: 'payment_received' } }
 			]),
 			crm_activity: page([
 				{ id: 'a1', data: { kind: 'outreach_sent', opportunity: 'o1', asset_tag: 'dental-1' } },
@@ -370,8 +365,8 @@ describe('Funnel card', () => {
 		expect(asset).toContain('باز شد ۰');
 		expect(num('funnel-found')).toBe('۲');
 		expect(num('funnel-scored')).toBe('۱');
-		expect(num('funnel-stage-demo')).toBe('۱');
-		expect(num('funnel-stage-won')).toBe('۱');
+		expect(num('funnel-stage-meeting')).toBe('۱');
+		expect(num('funnel-stage-payment_received')).toBe('۱');
 		expect(screen.queryByTestId('funnel-won')).toBeNull();
 	});
 
@@ -416,7 +411,7 @@ describe('demo from an opportunity (#415)', () => {
 	}
 
 	it('shows «ساخت دمو» with the business prefilled, and no tracking link without a demo', async () => {
-		setup([{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: '', demo_tag: '' }]);
+		setup([{ title: 'سایت', business: 'b1', stage: 'meeting', demo_url: '', demo_tag: '' }]);
 		render(Pipeline);
 		const card = await screen.findByTestId('opportunity');
 		expect(card.querySelector('[data-testid="tracking-link"]')).toBeNull();
@@ -424,7 +419,7 @@ describe('demo from an opportunity (#415)', () => {
 	});
 
 	it('shows the tracking link and a copy button when a demo is attached', async () => {
-		setup([{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: 'https://x.karbaft.ir', demo_tag: 'a1b2c3d4e5f6' }]);
+		setup([{ title: 'سایت', business: 'b1', stage: 'meeting', demo_url: 'https://x.karbaft.ir', demo_tag: 'a1b2c3d4e5f6' }]);
 		render(Pipeline);
 		const row = await screen.findByTestId('tracking-link');
 		expect(row.textContent).toContain(`${window.location.origin}/d/a1b2c3d4e5f6`);
@@ -433,8 +428,8 @@ describe('demo from an opportunity (#415)', () => {
 
 	it('shows no link row when only one of demo_url and demo_tag is set', async () => {
 		setup([
-			{ title: 'الف', business: 'b1', stage: 'demo', demo_url: 'https://x.karbaft.ir', demo_tag: '' },
-			{ title: 'ب', business: 'b1', stage: 'demo', demo_url: '', demo_tag: 'a1b2c3d4e5f6' }
+			{ title: 'الف', business: 'b1', stage: 'meeting', demo_url: 'https://x.karbaft.ir', demo_tag: '' },
+			{ title: 'ب', business: 'b1', stage: 'meeting', demo_url: '', demo_tag: 'a1b2c3d4e5f6' }
 		]);
 		render(Pipeline);
 		await screen.findAllByTestId('opportunity');
@@ -443,8 +438,8 @@ describe('demo from an opportunity (#415)', () => {
 
 	it('links «ساخت دمو» with the opportunity, business, city and pack, and hides it once a demo exists', async () => {
 		setup([
-			{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: '', demo_tag: '' },
-			{ title: 'دارد', business: 'b1', stage: 'demo', demo_url: 'https://x.karbaft.ir', demo_tag: 'a1b2c3d4e5f6' }
+			{ title: 'سایت', business: 'b1', stage: 'meeting', demo_url: '', demo_tag: '' },
+			{ title: 'دارد', business: 'b1', stage: 'meeting', demo_url: 'https://x.karbaft.ir', demo_tag: 'a1b2c3d4e5f6' }
 		]);
 		const goto = vi.mocked((await import('$app/navigation')).goto);
 		render(Pipeline);
@@ -466,7 +461,7 @@ describe("a deal's value on the board", () => {
 			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
 		]);
 		vi.mocked(entities.listEntities).mockImplementation((async (t: string) => ({
-			items: t === 'crm_opportunity' ? [{ id: 'o1', version: 1, data: { title: 'سایت', stage: 'demo', estimated_value_rial: 250_000 } }] : [],
+			items: t === 'crm_opportunity' ? [{ id: 'o1', version: 1, data: { title: 'سایت', stage: 'meeting', estimated_value_rial: 250_000 } }] : [],
 			next: null,
 			ref_titles: {}
 		})) as never);
