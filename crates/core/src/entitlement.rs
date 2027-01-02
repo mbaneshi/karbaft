@@ -90,84 +90,18 @@ pub fn check_sold(list: &PriceList, known: &BTreeSet<String>) -> anyhow::Result<
     Ok(())
 }
 
-/// The `ref` of the revoked rows that record something without entitling the
-/// site: the upgrade's marks of modules that were off (`off-unchecked` until
-/// looked at), and the operator's word that such a module is to be sold.
-/// Only `was-here`, a module that held rows, also lets the owner read.
-const OFF_UNCHECKED: &str = "off-unchecked";
-const OFF_AT_UPGRADE: &str = "off-at-upgrade";
-const WAS_HERE: &str = "was-here";
+/// The `ref` of the revoked row that records something without entitling the
+/// site: the operator's word that a module that is off is to be sold.
 const SELL_CHOSEN: &str = "sell-chosen";
 
-/// Settles the upgrade's marks, once each: a module whose tables hold a row
-/// was here.
-pub(crate) async fn settle_marks(pool: &SqlitePool) -> sqlx::Result<()> {
-    let marks: Vec<(i64, String)> =
-        sqlx::query_as("SELECT id, feature FROM site_entitlement WHERE ref = ?")
-            .bind(OFF_UNCHECKED)
-            .fetch_all(pool)
-            .await?;
-    for (id, feature) in marks {
-        let prefix = format!("{}_", feature.trim_start_matches("module:"));
-        let tables: Vec<String> = sqlx::query_scalar(
-            "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table'
-             AND substr(name, 1, length(?1)) = ?1",
-        )
-        .bind(&prefix)
-        .fetch_all(pool)
-        .await?;
-        let mut mark = OFF_AT_UPGRADE;
-        for table in tables {
-            let sql = format!(
-                "SELECT EXISTS (SELECT 1 FROM \"{}\")",
-                table.replace('"', "\"\"")
-            );
-            let held: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-                .fetch_one(pool)
-                .await?;
-            if held {
-                mark = WAS_HERE;
-                break;
-            }
-        }
-        sqlx::query("UPDATE site_entitlement SET ref = ? WHERE id = ?")
-            .bind(mark)
-            .bind(id)
-            .execute(pool)
-            .await?;
-    }
-    Ok(())
-}
-
-/// Modules that were off at the upgrade and that nobody has given to the site
-/// or said to sell: a price from the config file does not apply to them.
-pub async fn held_back(pool: &SqlitePool) -> sqlx::Result<Vec<String>> {
-    sqlx::query_scalar(
-        "SELECT DISTINCT substr(m.feature, 8) FROM site_entitlement m
-         WHERE m.ref IN (?1, ?2, ?3) AND NOT EXISTS
-           (SELECT 1 FROM site_entitlement e WHERE e.feature = m.feature
-              AND e.ref NOT IN (?1, ?2, ?3))
-         ORDER BY 1",
-    )
-    .bind(OFF_UNCHECKED)
-    .bind(OFF_AT_UPGRADE)
-    .bind(WAS_HERE)
-    .fetch_all(pool)
-    .await
-}
-
 /// Modules that are off on this site and that it was never given and never
-/// had sold to it, the owner's own switch or the upgrade's mark.
+/// had sold to it: the owner's own switch.
 pub async fn off_undecided(pool: &SqlitePool) -> sqlx::Result<Vec<String>> {
     sqlx::query_scalar(
         "SELECT module FROM site_modules WHERE enabled = 0 AND NOT EXISTS
-           (SELECT 1 FROM site_entitlement WHERE feature = 'module:' || module
-              AND ref NOT IN (?1, ?2, ?3))
+           (SELECT 1 FROM site_entitlement WHERE feature = 'module:' || module)
          ORDER BY module",
     )
-    .bind(OFF_UNCHECKED)
-    .bind(OFF_AT_UPGRADE)
-    .bind(WAS_HERE)
     .fetch_all(pool)
     .await
 }
@@ -372,15 +306,6 @@ impl Gate {
             tracing::warn!(capability = ?name, "price line ignored: no such feature in this build");
         }
         list.units.retain(|u| !unsold.contains(&u.capability));
-        // The config file cannot ask; what it may not take stays free.
-        if self.prices.is_some() {
-            let held: BTreeSet<String> = held_back(&self.pool)
-                .await?
-                .iter()
-                .map(|m| unit_name(&module_feature(m)))
-                .collect();
-            list.units.retain(|u| !held.contains(&u.capability));
-        }
         list.validate()?;
         let units = list.units.into_iter();
         Ok(units
@@ -454,21 +379,16 @@ impl Entitlements for Gate {
         let offers = self.offers().await?;
         let held = held(&mut *self.pool.acquire().await?).await?;
         let ever: Vec<String> =
-            sqlx::query_scalar("SELECT feature FROM site_entitlement WHERE ref NOT IN (?, ?, ?)")
-                .bind(OFF_UNCHECKED)
-                .bind(OFF_AT_UPGRADE)
+            sqlx::query_scalar("SELECT feature FROM site_entitlement WHERE ref <> ?")
                 .bind(SELL_CHOSEN)
                 .fetch_all(&self.pool)
                 .await?;
         let ever = ever.into_iter().collect();
         let taken: Vec<(String, String)> = sqlx::query_as(
             "SELECT feature, MAX(revoked_at) FROM site_entitlement
-             WHERE revoked_at IS NOT NULL AND ref NOT IN (?, ?, ?, ?) GROUP BY feature",
+             WHERE revoked_at IS NOT NULL AND ref <> ? GROUP BY feature",
         )
-        .bind(OFF_UNCHECKED)
-        .bind(OFF_AT_UPGRADE)
         .bind(SELL_CHOSEN)
-        .bind(WAS_HERE)
         .fetch_all(&self.pool)
         .await?;
         let taken = taken.into_iter().collect();

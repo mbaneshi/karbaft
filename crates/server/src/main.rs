@@ -1068,26 +1068,20 @@ async fn data_import(
 }
 
 /// The modules `new` puts a first price on that are off on this site and were
-/// never given to it, and those off at the upgrade that nobody has decided on.
+/// never given to it.
 async fn off_and_newly_priced(
     pool: &sqlx::SqlitePool,
     from_config: Option<&karb_core::wallet::PriceList>,
     new: &karb_core::wallet::PriceList,
 ) -> anyhow::Result<Vec<String>> {
-    use karb_core::entitlement::{held_back, off_undecided};
     let (now, _) = karb_core::wallet::prices(pool, from_config).await?;
-    let held = held_back(pool).await?;
     let priced = |list: &karb_core::wallet::PriceList, module: &str| {
         let name = format!("feature:module:{module}");
         list.units.iter().any(|u| u.capability == name)
     };
-    let mut ask: std::collections::BTreeSet<String> = off_undecided(pool)
-        .await?
-        .into_iter()
-        .filter(|m| priced(new, m) && !priced(&now, m))
-        .collect();
-    ask.extend(held.into_iter().filter(|m| priced(new, m)));
-    Ok(ask.into_iter().collect())
+    let mut off = karb_core::entitlement::off_undecided(pool).await?;
+    off.retain(|m| priced(new, m) && !priced(&now, m));
+    Ok(off)
 }
 
 /// `karb entitlement grant`: as the system actor, the only one that may,
